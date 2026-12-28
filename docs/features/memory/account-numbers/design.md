@@ -99,7 +99,7 @@ ADR 은 쓰지 않는다. 암호화와 key 는 [ADR-20261008 / data-encryption](
 | 그 대화가 맡긴 하위 작업 | 된다 | `not_human_turn` |
 | 사용자가 `/에이전트` 로 직접 맡긴 일 | 된다 | 된다. 사용자가 그 메시지를 직접 썼다 |
 | 예약 작업과 그 작업이 맡긴 일 | 거절(`McpToolRule.ATTENDED_ONLY`) | 거절 |
-| 예약 작업에서 이어졌거나 예약 지시를 다시 시도한 실행 | `not_human_turn` | `not_human_turn` |
+| 예약 작업에서 이어졌거나 예약 지시를 다시 시도한 실행 | 거절(`McpToolRule.ATTENDED_ONLY`). 도는 중에 사용자가 직접 쓴 글이 들어갔어도 `not_human_turn` | 거절. 도는 중에 사용자가 직접 쓴 글이 들어갔어도 `not_human_turn` |
 | 아침 브리핑, 먼저 살펴보기, 하루 정리 | 거절(`McpToolRule.NOT_IN_CHECK`) | 거절 |
 | 화면 조작의 합성 평가 | 거절(`McpCallerResolver`) | 거절 |
 

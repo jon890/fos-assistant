@@ -60,7 +60,7 @@ PR1 의 책임이다.
 | `agent.application.port.AgentConnectorNames` (새 port) | `readyConnectorNames(Collection<Long> agentIds)`. `connector` 가 연결과 바인딩이 모두 READY 인 줄을 한 번에 읽고 플러그인 이름을 카탈로그 캐시로 찾는다. 대시보드를 부를 수 있어 「대시보드를 부르지 않는다」 가 약속인 `AgentConnectorBindings` 와 나눈다 |
 | `agent.application.port.ProfileSkillFiles` | `uploadedNames(String profile)` 을 더한다. 지금 버전과 표식 없이 남은 더 새 버전의 이름을 합친다(`NewSkillRules.uploadedNames` 와 같은 기준). `SkillStore` 에 번들 본문을 읽지 않고 디렉터리 이름만 읽는 메서드를 더한다 |
 | `agent.presentation.AgentController`, `AgentDtos` | 새 PATCH 경로와 `AgentView` 의 새 칸 |
-| `mcp.tool.delegate.application.service.McpAgentListTool` | `agent_list` 가 `AgentCapabilitiesReader` 로 같은 값을 싣는다. `resources/mcp/tools/agent_list.md` 의 설명을 고친다 |
+| `mcp.tool.delegate.application.service.McpAgentListTool` | `agent_list` 가 `AgentCapabilitiesReader` 로 같은 값을 싣는다. `instructions/changes/tool-agent-list/` 의 설명을 고친다 |
 | `agent.application.FirstAgentCreator` | 새 첫 에이전트를 「비서」 와 고정 소개로 만든다 |
 | `web/src/app/globals.css` | 색 여덟의 밝은 화면·어두운 화면 토큰 쌍([rule-56](../../../code-rules/rule-56.md)) |
 | `web/packages/shared/src/lib/agent-badge.ts` | 색 목록과 토큰 class 대응, 자동 색, 머리글자. 서버 목록과 같은 값을 갖는다 |
@@ -600,7 +600,7 @@ REQ8, REQ9 의 책임이다. 테이블과 컬럼을 늘리지 않는다. 대화�
 ### 요약 실행
 
 1. 기본 비서가 아니라 **대화의 에이전트**로, 대화가 고른 모델(`ModelTierService.resolve`)로 실행 줄을 대화 밖 실행(`startDetached`)으로 만든다
-2. 옛 보낼 session(`hermes_session_id`)에 요약 요청 글을 보내고 끝까지 기다린다. 지시는 비운다. 요청 글의 첫 줄은 표지 `[대화 요약 요청]` 이고, 「지금까지의 대화를 다음 날 이어 갈 수 있게 요약한다. 사용자의 요청과 결정, 진행 중인 일과 약속, 사용자에 대해 알게 된 것을 담는다. 도구를 부르지 않는다. 2,000자 안으로 요약만 답한다」 가 요지다
+2. 옛 보낼 session(`hermes_session_id`)에 요약 요청 글을 보내고 끝까지 기다린다. 지시는 비운다. 요청 글의 첫 줄은 표지 `[대화 요약 요청]` 이고, 「지금까지의 대화를 다음 날 이어 갈 수 있게 요약한다. 사용자의 요청과 결정, 진행 중인 일과 약속, 사용자에 대해 알게 된 것을 담는다. 끝낸 일에는 그 일을 한 날짜를, 남은 일과 맡긴 일에는 부탁받거나 남긴 날짜를 함께 적고, 기한이 있으면 따로 적는다. 도구를 부르지 않는다. 2,000자 안으로 요약만 답한다」 가 요지다. 그 뒤에 `[글을 나눈 날짜]` 단락을 붙인다. 오늘 날짜와, 날마다 그날 글의 수와 앞쪽 글 세 개의 머리다. 글은 Hermes session 안에 있어 글마다 날짜를 끼울 수 없으므로 어느 글부터 그날인지를 알려 준다. 날짜가 없으면 비서가 요약한 날을 일을 한 날로 적어, 끝낸 할 일을 찾지 못하고 다시 만든다
 3. 옛 루트 session 에 성공한 실행이 없으면(앞 요약을 붙인 turn 이 모두 실패했다) 앞 요약을 `[앞서 요약한 이야기]` 로 감싸 요청 글에 함께 넣는다. 이틀 연속 실패해도 앞 요약을 잃지 않는다
 4. 성공하고 답이 비어 있지 않으면 실행 줄을 끝내고, 알림 줄을 남긴 뒤 두 session 칸을 바꾼다. 요약 글은 4,000자에서 자른다
 5. 실패(Hermes 실패, 빈 답, 모델 설정 해석 실패, `USER_BUSY`, 예외)면 실행 줄을 그 오류로 끝내고(줄이 생겼으면) 경고 로그만 남긴다. turn 은 옛 session 으로 그대로 잇는다

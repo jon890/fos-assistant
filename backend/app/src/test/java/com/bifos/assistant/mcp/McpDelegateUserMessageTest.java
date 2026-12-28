@@ -14,6 +14,9 @@ import com.bifos.assistant.chat.attachment.infra.AttachmentStore;
 import com.bifos.assistant.chat.attachment.infra.repository.ChatAttachmentRepository;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
+import com.bifos.assistant.chat.conversation.domain.PendingMessages;
+import com.bifos.assistant.chat.conversation.domain.ResumeRef;
+import com.bifos.assistant.chat.conversation.domain.SentParts;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.hermes.StubHermesRunsClient;
@@ -47,7 +50,6 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.web.server.LocalServerPort;
-import org.springframework.jdbc.core.JdbcTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
@@ -98,9 +100,6 @@ class McpDelegateUserMessageTest {
     @Autowired
     HermesRunsClient hermes;
 
-    @Autowired
-    JdbcTemplate jdbc;
-
     private final HttpClient client = HttpClient.newHttpClient();
     private final JsonMapper json = JsonMapper.builder().build();
     private AppUser user;
@@ -111,7 +110,6 @@ class McpDelegateUserMessageTest {
     void setUp() {
         stub().reset();
         stub().willAnswer(McpDelegateUserMessageTest::completed);
-        McpCallSigner.clearRuns(jdbc, List.of(SHARED, MINE, THEIRS));
         for (String code : List.of(MINE, THEIRS)) {
             agents.findByCode(code).ifPresent(agents::delete);
         }
@@ -209,10 +207,37 @@ class McpDelegateUserMessageTest {
     }
 
 
+    @Test
+    @DisplayName("비서가 쓴 제안을 눌러 시작한 글은 사용자의 원문 파일로 넘기지 않고, 함께 보낸 사용자의 글만 담는다")
+    void leavesOutTextWrittenByTheAssistant() throws Exception {
+        String written = "탄산수를 주문해 줘";
+        String typed = "라임 맛으로 부탁해";
+        SentParts.Part proposal = new SentParts.Part(1L, written.length(), Instant.now(), null, ResumeRef.proposal(UUID.randomUUID()));
+        String pressed = McpCallSigner.newRoot();
+        AgentExecution only = turn(pressed, written, new SentParts(List.of(proposal)));
+
+        assertRejected(delegate(pressed, MINE, "받아 줘", true), "INVALID_INPUT");
+        assertThat(attachments.findByConversationIdOrderByIdAsc(only.conversationId())).isEmpty();
+        assertThat(result(delegate(pressed, MINE, "그냥 맡김", false)).path("status").asString()).isIn("RUNNING", "SUCCEEDED");
+
+        String merged = McpCallSigner.newRoot();
+        AgentExecution both = turn(merged, written + PendingMessages.SEPARATOR + typed,
+            new SentParts(List.of(proposal, new SentParts.Part(2L, typed.length(), Instant.now()))));
+        result(delegate(merged, MINE, "받아 줘", true));
+        assertThat(attachments.findByConversationIdOrderByIdAsc(both.conversationId())).singleElement()
+            .satisfies(row -> assertThat(Files.readString(fileOf(row))).isEqualTo(typed));
+    }
+
+
     private AgentExecution turn(String root, String text) {
+        return turn(root, text, null);
+    }
+
+
+    private AgentExecution turn(String root, String text, SentParts parts) {
         Long agentId = agents.findByCode(MINE).orElseThrow().id();
         Conversation conversation = conversations.save(Conversation.startedBy(user.id(), "근거", agentId, Instant.now()));
-        ChatMessage question = messages.save(ChatMessage.fromUser(conversation.id(), user.id(), text, Instant.now()));
+        ChatMessage question = messages.save(ChatMessage.fromUser(conversation.id(), user.id(), text, Instant.now()).withSentParts(parts));
         AgentExecution parent = McpCallSigner.running(executions, user.id(), conversation.id(), SHARED, root);
         questions.link(parent.id(), question.id());
         return parent;

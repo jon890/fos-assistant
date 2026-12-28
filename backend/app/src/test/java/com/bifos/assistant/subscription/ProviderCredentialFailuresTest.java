@@ -43,7 +43,6 @@ import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -52,7 +51,6 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -110,9 +108,6 @@ class ProviderCredentialFailuresTest {
     @Autowired
     JdbcTemplate jdbc;
 
-    private final List<Long> userIds = new ArrayList<>();
-    private final List<Long> agentIds = new ArrayList<>();
-    private final List<Long> executionIds = new ArrayList<>();
     private Long owner;
     private Long admin;
     private Agent first;
@@ -128,15 +123,6 @@ class ProviderCredentialFailuresTest {
         admin = user(UserRole.ADMIN);
         first = agent(owner);
         second = agent(owner);
-    }
-
-
-    @AfterEach
-    void tearDown() {
-        jdbc.update("DELETE FROM notification WHERE user_id IN (?, ?)", owner, admin);
-        executionIds.forEach(executions::deleteById);
-        agentIds.forEach(agents::deleteById);
-        userIds.forEach(users::deleteById);
     }
 
 
@@ -371,7 +357,6 @@ class ProviderCredentialFailuresTest {
 
     private Long user(UserRole role) {
         Long id = users.save(AppUser.of("failure-" + UUID.randomUUID() + "@example.com", "실패", 1L, role)).id();
-        userIds.add(id);
         return id;
     }
 
@@ -380,7 +365,6 @@ class ProviderCredentialFailuresTest {
         String code = "subf-" + UUID.randomUUID().toString().substring(0, 8);
         Agent saved = agents.save(Agent.of(code, code, code, "http://agent-runtime.test/p/" + code,
             CostMode.SUBSCRIPTION, CredentialScope.SHARED_HOUSEHOLD, ownerId));
-        agentIds.add(0, saved.id());
         return saved;
     }
 
@@ -395,7 +379,6 @@ class ProviderCredentialFailuresTest {
             .status(status)
             .startedAt(NOW)
             .build());
-        executionIds.add(0, saved.id());
         return saved;
     }
 }

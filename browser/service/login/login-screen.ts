@@ -38,7 +38,7 @@ export const loginScreen = (command, parts) => {
     return found;
   }
 
-  // 여는 항목은 창 밖에 남을 수 있다. 앱과 본인 정보 칸을 함께 담는 가장 가까운 창이나 양식을 찾는다.
+  // 앱과 본인 정보 칸을 함께 담는 가장 가까운 창이나 양식을 찾는다.
   // 칸이 없으면 요청 단추까지 포함해 앱 단추만 있는 줄로 범위가 좁아지지 않게 한다.
   function authFields(order, refs, visibleAll) {
     const anchors = order.anchorNumbers
@@ -278,11 +278,17 @@ export const loginScreen = (command, parts) => {
       document.documentElement.setAttribute("data-fos-login", "");
       return { top: window === window.top, ok: true };
     }
-    // 결제 창에 본인 정보를 넣기 전에 남긴다. 화면 읽기가 이 표시로 칸의 값을 가리고 사진을 거절한다(page-element.ts 의 identityFilled).
+    // 본인 정보를 넣기 전에 남긴다. 화면 읽기가 이 표시로 칸의 값을 가리고 사진을 거절한다(page-element.ts 의 identityFilled).
     // 사이트가 문서를 통째로 다시 쓰면 속성이 사라지므로, 창에 붙어 문서가 바뀌기 전까지 남는 performance 표시도 함께 둔다
+    // 간편인증이면 다시 뜬 Control Plane 이 남은 창을 닫게 따로 구분한다. 결제 창은 닫지 않는다
     if (order.op === "markIdentity") {
-      document.documentElement.setAttribute("data-fos-identity", "");
+      document.documentElement.setAttribute(
+        "data-fos-identity",
+        order.simpleAuth ? "auth" : "",
+      );
       performance.mark("data-fos-identity");
+      performance.clearMarks("data-fos-simple-auth");
+      if (order.simpleAuth) performance.mark("data-fos-simple-auth");
       return { top: window === window.top, ok: true };
     }
     if (order.op === "clear") {
@@ -413,7 +419,39 @@ export const loginScreen = (command, parts) => {
             ? el.checked
             : dom.attr(el, "aria-checked") === "true",
       }));
-      return { top: window === window.top, ok: true, toggles };
+      // 켜진 라디오가 이 앱 하나의 것인가. 같은 이름의 라디오가 둘 이상이고, 앱과 함께 든 가장 작은 묶음에 누를 것이 이 앱뿐이어야 한다
+      // "간편인증" 같은 방식의 라디오나 다른 앱의 라디오일 수 있어, 확실하지 않으면 골라지지 않은 것으로 본다
+      const appRadio = (el) => {
+        if (el === app) return true;
+        if (!radio(el)) return holds(app, el);
+        const name = dom.attr(el, "name");
+        if (!name) return false;
+        if (boxes.filter((box) => dom.attr(box, "name") === name).length < 2)
+          return false;
+        let wrap = el;
+        while (wrap && !holds(wrap, app)) wrap = dom.parent(wrap);
+        return (
+          !!wrap &&
+          all.every(
+            (each) =>
+              each === el ||
+              !holds(wrap, each) ||
+              holds(each, app) ||
+              holds(app, each),
+          )
+        );
+      };
+      // 앱이 이미 골라져 있다고 화면이 표시했는가. 정부24 는 고른 앱의 title 을 "선택됨" 으로 바꾼다
+      const chosen =
+        !!app &&
+        (["aria-pressed", "aria-checked", "aria-selected"].some(
+          (name) => dom.attr(app, name) === "true",
+        ) ||
+          (dom.attr(app, "title") || "").trim() === "선택됨" ||
+          boxes.some(
+            (el, i) => toggles[i].app && toggles[i].checked && appRadio(el),
+          ));
+      return { top: window === window.top, ok: true, toggles, chosen };
     }
     if (order.op === "keep" || order.op === "markKeep")
       return keep(order, all, attrs, labelOf, shown, labelBox, identity);

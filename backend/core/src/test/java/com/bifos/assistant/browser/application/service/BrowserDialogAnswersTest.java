@@ -168,14 +168,20 @@ class BrowserDialogAnswersTest {
 
 
     @Test
-    @DisplayName("취소에 붙인 글과 500자를 넘는 글은 기록하거나 보내지 않고 거절한다")
+    @DisplayName("취소에 붙인 글과 500자를 넘는 글, 글 없이 확인한 prompt 는 기록하거나 보내지 않고 거절한다")
     void refusesTextServiceWouldReject() {
         assertThat(answers.answer(KEY, "T1", CONFIRM, false, "글", List.of(), LOG).status()).isEqualTo(DialogAnswerStatus.INVALID_TEXT);
         assertThat(answers.answer(KEY, "T1", CONFIRM, true, "가".repeat(501), List.of(), LOG).status()).isEqualTo(DialogAnswerStatus.INVALID_TEXT);
-        assertThat(service.dialogAnswers).isEmpty();
+        PageDialog prompt = new PageDialog("prompt", "이름을 적어 주세요", 3L, "T1");
+        assertThat(answers.answer(KEY, "T1", prompt, true, null, List.of(), LOG).status()).as("사이트의 기본값을 보내지 않는다")
+            .isEqualTo(DialogAnswerStatus.INVALID_TEXT);
         assertThat(logged).isEmpty();
+        assertThat(service.dialogAnswers).isEmpty();
         assertThat(answers.answer(KEY, "T1", CONFIRM, true, "가".repeat(500), List.of(), LOG).status()).isNotEqualTo(DialogAnswerStatus.INVALID_TEXT);
         assertThat(service.dialogAnswers).hasSize(1);
+        service.reset();
+        service.answering = answer -> new Done<>(new Answered("T1", prompt, null));
+        assertThat(answers.answer(KEY, "T1", prompt, false, null, List.of(), LOG).status()).as("취소는 글 없이 된다").isEqualTo(DialogAnswerStatus.ANSWERED);
     }
 
 

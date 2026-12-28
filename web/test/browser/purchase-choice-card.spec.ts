@@ -2351,6 +2351,7 @@ test("영화 두 편의 회차를 고르기 전에는 카드 제목이 한 편�
   const group = "극장 A, 화요일";
   const same = [showtime(group, "09:20"), showtime(group, "11:50")];
   const two = [same[0], { ...same[1], title: "다른 영화 11:50" }];
+  const priced = (row: (typeof same)[number]) => ({ ...row, priceKrw: 15000 });
   const snapshot = { snapshot: { title: same[0].title } };
   // 카드의 글은 제목으로 시작하고 상태가 뒤따른다
   const title = (card: Locator, head: RegExp) => expect(card).toHaveText(head);
@@ -2365,6 +2366,20 @@ test("영화 두 편의 회차를 고르기 전에는 카드 제목이 한 편�
     {
       name: "영화가 하나면 공통인 이름이다",
       offers: [offer(choice({ candidates: same }), snapshot)],
+      check: async (card) => {
+        await title(card, /^합성 영화후보를 골라 주세요/);
+      },
+    },
+    {
+      name: "금액을 모두 읽었어도 영화가 둘이면 묻는다",
+      offers: [offer(choice({ candidates: two.map(priced) }), snapshot)],
+      check: async (card) => {
+        await title(card, /^어느 회차로 볼까요\?후보를 골라 주세요/);
+      },
+    },
+    {
+      name: "금액을 모두 읽었어도 영화가 하나면 공통인 이름이다",
+      offers: [offer(choice({ candidates: same.map(priced) }), snapshot)],
       check: async (card) => {
         await title(card, /^합성 영화후보를 골라 주세요/);
       },
@@ -2459,6 +2474,73 @@ for (const width of [360, 1280])
           ),
         ],
         check: async (card) => void (await shown(card)),
+      },
+    ]);
+  });
+
+for (const width of [360, 1280])
+  test(`고른 회차와 승인할 회차가 다르면 ${width}px 폭에서 승인 단추 위에 두 회차를 함께 보이고, 서버가 알리지 않으면 보이지 않는다`, async ({
+    page,
+  }) => {
+    const changedShowtime = {
+      picked: "합성 영화 · 합성극장 별관, 12월 29일 화요일 14:30 2관",
+      current: `${"아주긴합성영화이름".repeat(6)} · 합성극장 별관, 12월 29일 화요일 16:00 ${"SYNTHETICHALL".repeat(5)}`,
+    };
+    const movie = {
+      ...showtime("합성극장 별관, 12월 29일 화요일", "16:00 3관"),
+      priceKrw: 15000,
+    };
+    const last = {
+      candidates: [movie],
+      candidateId: movie.id,
+      optionIds: [],
+      quantity: 2,
+      budgetKrw: undefined,
+      conditions: { ...conditions, shippingKrw: 0 },
+      orderTotalKrw: 30000,
+      chargeKrw: 30000,
+    };
+    // 연 뒤에 폭을 바꾸면 자리 잡기 전의 화면을 잴 수 있어 먼저 정한다
+    await page.setViewportSize({ width, height: 800 });
+    await checkEach(page, [
+      {
+        name: "달라졌다",
+        offers: [offer(ready({ ...last, changedShowtime }))],
+        check: async (card) => {
+          const notice = card.getByTestId("purchase-choice-changed-showtime");
+          await expect(notice).toContainText("고른 회차와 달라요");
+          await expect(notice).toContainText(
+            `고른 회차: ${changedShowtime.picked}`,
+          );
+          await expect(notice).toContainText(
+            `새 회차: ${changedShowtime.current}`,
+          );
+          const commit = card.getByTestId("purchase-choice-commit").first();
+          await expect(commit).toBeVisible();
+          const box = (await notice.boundingBox())!;
+          expect(box.y + box.height).toBeLessThanOrEqual(
+            (await commit.boundingBox())!.y,
+          );
+          expect(
+            await card.evaluate(
+              (element) =>
+                element.scrollWidth > element.clientWidth ||
+                document.documentElement.scrollWidth > window.innerWidth,
+            ),
+          ).toBe(false);
+        },
+      },
+      {
+        name: "그대로다",
+        offers: [offer(ready(last))],
+        check: async (card) => {
+          await expect(
+            card.getByTestId("purchase-choice-commit").first(),
+          ).toBeVisible();
+          await expect(
+            card.getByTestId("purchase-choice-changed-showtime"),
+          ).toHaveCount(0);
+        },
       },
     ]);
   });

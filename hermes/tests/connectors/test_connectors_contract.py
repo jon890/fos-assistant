@@ -20,6 +20,9 @@ import test_connector_manifest as base
 
 REPO = pathlib.Path(__file__).resolve().parents[3]
 CONNECTORS = REPO / "connectors"
+_RESERVED = json.loads((CONNECTORS / "core/reserved-dirs.json").read_text(encoding="utf-8"))
+# connectors/ 바로 아래에서 플러그인이 아닌 폴더다. 묶음 빌더와 같은 목록을 읽는다.
+NON_PLUGIN_DIRS = (*_RESERVED["shared_code"], *_RESERVED["repository_only"])
 SECRET_WORDS = ("TOKEN", "SECRET", "PASSWORD", "KEY")
 ALLOWED_IMPORTS = {"mcp", "mcp_types", "anyio"}
 SERVER_TIMEOUT_SECONDS = 30
@@ -47,14 +50,22 @@ KNOWN_GAPS = {
     ],
 }
 
+# 커리어의 GitHub 도구를 GitHub 플러그인으로 옮기는 동안만 겹치는 이름이다(이슈 3544). 두 도구는 같은 일을 하고
+# Hermes 의 등록 이름에는 서버 이름이 붙어 실행이 섞이지 않는다. 커리어의 도구를 지우는 PR 이 이 목록도 지운다.
+KNOWN_SHARED_TOOLS = [
+    "두 플러그인이 같은 도구 이름을 쓴다: %s ['career', 'github']" % tool
+    for tool in ("get_github_profile", "update_github_profile")
+]
+
 
 def connector_dirs(connectors: pathlib.Path = CONNECTORS) -> list[pathlib.Path]:
     """바로 아래 플러그인 디렉터리다.
 
-    `docs/` 는 여러 플러그인에 걸친 결정을 두는 저장소 문서, `core/` 는 플러그인이 함께 쓰는 코드라 뺀다.
+    바뀐 점 조각 `changes/`, 여러 플러그인에 걸친 결정 문서 `docs/`, 함께 쓰는 코드 `core/` 는 뺀다.
+    그 목록은 묶음 빌더와 같은 `core/reserved-dirs.json` 이 갖는다.
     """
     return sorted(p for p in connectors.iterdir()
-                  if p.is_dir() and not p.name.startswith(".") and p.name not in ("docs", "core"))
+                  if p.is_dir() and not p.name.startswith(".") and p.name not in NON_PLUGIN_DIRS)
 
 
 def read_json(path: pathlib.Path):
@@ -447,7 +458,7 @@ class ConnectorsContractTest(base.ConnectorGateCase):
                 self.assertEqual(tier_problems(read_json(path)), [])
 
     def test_tool_names_do_not_repeat_across_connectors(self):
-        self.assertEqual(cross_connector_problems(connector_dirs()), [])
+        self.assertEqual(cross_connector_problems(connector_dirs()), KNOWN_SHARED_TOOLS)
 
     def test_bundled_readme_links_survive_manifest_loading(self):
         for name in ("gmail", "github"):

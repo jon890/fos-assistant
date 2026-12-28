@@ -67,7 +67,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -77,7 +76,6 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
-import tools.jackson.databind.node.ObjectNode;
 
 /** 결제 할 일의 "지금 하기" 로 이어 간 실행이 실패했을 때 결제가 할 일로 돌아오고 다시 이어 갈 수 있는지 본다. */
 class ReturnedPaymentTodoTest extends FinancialConnectorTestBase {
@@ -138,14 +136,6 @@ class ReturnedPaymentTodoTest extends FinancialConnectorTestBase {
     PlatformTransactionManager transactionManager;
     private Long conversation;
     private Long subtaskId;
-
-
-    @AfterEach
-    void cleanup() {
-        jdbc.update("delete from product_offer where user_id = ?", user.id());
-        jdbc.update("update agent_execution set subtask_id = null, delegation_key = null where user_id = ?", user.id());
-        jdbc.update("delete from delegated_subtask where user_id = ?", user.id());
-    }
 
 
     @ParameterizedTest(name = "비서가 결제를 보냈나={0}, 오류={1}")
@@ -368,7 +358,7 @@ class ReturnedPaymentTodoTest extends FinancialConnectorTestBase {
 
         boolean first = "카드나 질문 먼저".equals(next);
         String told = ("시간 제한".equals(why) ? "기다리는 시간이 지나" : "서비스가 다시 시작돼") + " 결제를 이어 가지 못하고 할 일로 돌려 뒀어요. "
-            + (first ? "기다리는 카드나 질문을 먼저 마친 뒤 " : "") + AGAIN;
+            + (first ? "대화에 남은 카드나 질문이 있으면 먼저 마치고, 없으면 잠시 기다려 주세요. 그 뒤 " : "") + AGAIN;
         assertThat(flow().phase()).isEqualTo(PaymentPhase.DEFERRED);
         assertThat(returnedNotices()).as("한 번만 알린다").containsExactly(told);
         assertThat(todo().paymentResumable()).as("글이 말한 단추").isEqualTo(!first);
@@ -391,6 +381,41 @@ class ReturnedPaymentTodoTest extends FinancialConnectorTestBase {
 
         assertThat(runs()).as("누르면 실행 하나").isEqualTo(before + 1);
         assertThat(flow().phase()).as("내역 확인부터").isEqualTo(PaymentPhase.LOOKUP);
+    }
+
+
+    @ParameterizedTest(name = "돌아간 까닭={0}")
+    @CsvSource({"시간 제한,기다리는 시간이 지나", "재시작,서비스가 다시 시작돼"})
+    @DisplayName("내역을 확인하는 중에 사용자가 일을 그만둔 결제가 할 일로 돌아가면 보이지 않는 지금 하기를 누르라고 하지 않고, 주문 내역을 확인한 뒤 할 일을 닫으라고 한 번 알린다")
+    void interruptedLookupOfStoppedWorkTellsToClose(String why, String cause) throws Exception {
+        deferred(true);
+        resume();
+        scheduler.stopWork(user.id(), conversation, subtaskId);
+        background.awaitIdle(Duration.ofSeconds(20));
+        if (!"STOPPED".equals(subtaskStatus())) {
+            // 도는 실행이 멈춰야 일이 그만둠으로 끝난다
+            endRun("CANCELLED", null);
+        }
+        assertThat(subtaskStatus()).isEqualTo("STOPPED");
+
+        for (int again = 0; again < 2; again++) {
+            if ("시간 제한".equals(why)) {
+                clock.advance(Duration.ofMinutes(11));
+                limits.closeOverdue(clock.instant());
+            } else {
+                sweep.sweep();
+            }
+        }
+
+        assertThat(flow().phase()).isEqualTo(PaymentPhase.DEFERRED);
+        assertThat(returnedNotices()).containsExactly(
+            cause + " 결제를 이어 가지 못하고 할 일로 돌려 뒀어요. 맡긴 일이 끝나 이어 갈 수 없어요. 주문 내역을 직접 확인한 뒤 할 일에서 끝냄이나 그만둠을 눌러 주세요.");
+        assertThat(todo().paymentResumable()).as("글이 말한 대로 단추가 없다").isFalse();
+        assertThat(todo().paymentWorkEnded()).isTrue();
+
+        close(true);
+
+        assertThat(flow().phase()).isEqualTo(PaymentPhase.TODO_DONE);
     }
 
 
@@ -690,7 +715,7 @@ class ReturnedPaymentTodoTest extends FinancialConnectorTestBase {
     private void choose(AgentExecution caller) {
         assertThat(candidates.receive(caller, JSON.readTree(LISTING))).contains("사람이 고를 카드");
         UUID id = card().offerId();
-        assertThat(candidates.report(caller, preview(id))).contains("조건을 카드에");
+        assertThat(candidates.report(caller, JSON.valueToTree(preview(id)))).contains("조건을 카드에");
         var paid = card().lastChoice().conditions().cards().getFirst();
         offers.commitChoice(user, id, 3, new LastChoice.Selection("cup", List.of(), 1, 0, paid.id()), ChoiceIntent.BUY);
     }
@@ -706,19 +731,25 @@ class ReturnedPaymentTodoTest extends FinancialConnectorTestBase {
     }
 
 
-    private ObjectNode preview(UUID id) {
+    private CheckoutReport preview(UUID id) {
         var view = offers.preview(user, id, 1L, CUP);
         String input = waits.of(subtaskId, Instant.EPOCH).inputs().stream().filter(line -> line.contains("lookupId")).findFirst().orElseThrow();
         var data = JSON.readTree(input.substring(input.indexOf('{'), input.lastIndexOf('}') + 1));
-        var report = JSON.createObjectNode().put("offerId", id.toString()).put("lookupId", data.path("lookupId").asString())
-            .put("revision", view.lastChoice().revision().longValue()).put("shippingKrw", 0).put("discountKrw", 0)
-            .put("orderSubtotalKrw", 18900).put("orderTotalKrw", 18900).put("destination", "집").put("quantity", 1)
-            .put("pointsSupported", true).put("balanceKrw", 20000).put("usableKrw", 18900).put("cardsSupported", true).put("ready", true)
-            .put("orderSheet", true);
-        report.putArray("options");
-        report.putArray("cards").add(JSON.createObjectNode().put("issuer", "가족카드").put("lastFour", "1234"));
-        report.putArray("combinations").addObject().put("pointsKrw", 0).put("discountKrw", 0).put("orderTotalKrw", 18900);
-        return report;
+        return new CheckoutReport(id.toString(), data.path("lookupId").asString(), view.lastChoice().revision(), 0, 0, 18900, 18900, "집", 1,
+            true, 20000, 18900, true, true, true, List.of(), List.of(new ReportedCard("가족카드", "1234")), List.of(new PointCombination(0, 0, 18900)));
+    }
+
+
+    /** 비서가 주문서에서 읽어 알리는 조건이다. 도구에 넘길 때만 JSON 으로 바꾼다. */
+    private record CheckoutReport(String offerId, String lookupId, long revision, long shippingKrw, long discountKrw, long orderSubtotalKrw,
+        long orderTotalKrw, String destination, int quantity, boolean pointsSupported, long balanceKrw, long usableKrw, boolean cardsSupported,
+        boolean ready, boolean orderSheet, List<String> options, List<ReportedCard> cards, List<PointCombination> combinations) {
+    }
+
+    private record ReportedCard(String issuer, String lastFour) {
+    }
+
+    private record PointCombination(long pointsKrw, long discountKrw, long orderTotalKrw) {
     }
 
 

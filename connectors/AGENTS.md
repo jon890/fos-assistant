@@ -6,6 +6,7 @@ Control Plane 과 Hermes plugin 은 서비스 이름을 모르고, 서비스별 
 | 자리 | 무엇 |
 | --- | --- |
 | `<id>/` | 플러그인 하나. 디렉터리 이름이 `assistant.json` 의 `id` 다. 커리어만 앞에 `fos-` 를 붙인 `fos-career` 다 |
+| `changes/<id>/` | 머지 뒤 버전에 반영할 바뀐 점 조각. 플러그인으로 세지 않고 묶지 않는다. 꼴은 `README.md` 의 「버전과 바뀐 점」 이 갖는다 |
 | `career/runner/` | 커리어의 노트북 실행기 소스와 설정. 묶음에는 이것으로 만든 실행 파일만 들어간다 |
 | `core/` | 플러그인이 함께 쓰는 코드. 실행 파일에 묶이면 `runtime/` 과 `connector/`, 빌드와 묶음 검사에만 쓰면 `bundle/` 에 둔다. 플러그인으로 세지 않는다 |
 | `core/runtime/retry.ts` | GitHub, Gmail, 구글 캘린더, 커리어가 GET의 일시 실패를 한 번 더 시도할 때 쓰는 공통 모듈 |

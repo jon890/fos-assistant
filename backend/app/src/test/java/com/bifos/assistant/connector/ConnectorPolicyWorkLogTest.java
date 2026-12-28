@@ -35,7 +35,6 @@ import com.bifos.assistant.hermes.domain.CallResult;
 import com.bifos.assistant.hermes.domain.ConnectorManifest;
 import com.bifos.assistant.hermes.domain.ConnectorTool;
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient;
-import com.bifos.assistant.mcp.McpCallSigner;
 import com.bifos.assistant.mcp.infra.AgentTokenRepository;
 import com.bifos.assistant.orchestration.trace.application.dto.PluginCallEnded;
 import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
@@ -166,12 +165,11 @@ class ConnectorPolicyWorkLogTest {
     private Conversation conversation;
     private String root;
     private WorkLogWriter realWriter;
-    private Long checkId;
 
 
     @BeforeEach
     void setUp() {
-        deleteRows();
+        clearBaselineRows();
         realWriter = (WorkLogWriter)ReflectionTestUtils.getField(workLogs, "writer");
         doReturn(true).when(feedbackConversations).isActive(anyLong());
         ConnectorCatalogTimes.expire();
@@ -197,10 +195,6 @@ class ConnectorPolicyWorkLogTest {
     @AfterEach
     void tearDown() {
         ReflectionTestUtils.setField(workLogs, "writer", realWriter);
-        if (checkId != null) {
-            checks.deleteById(checkId);
-        }
-        deleteRows();
     }
 
 
@@ -382,7 +376,7 @@ class ConnectorPolicyWorkLogTest {
         String session = run.hermesSessionId();
         var check = ProactiveCheck.started(owner.id(), agent.id(), conversation.id(), CheckTrigger.MANUAL, true, Instant.now());
         check.attachRoot(run.id(), session);
-        checkId = checks.save(check).id();
+        checks.save(check);
         // 지금은 승인 줄을 새로 만드는 판정이 없어 배포 전에 만들어진 승인 줄을 직접 저장한다.
         var connection = connections.findByUserIdAndConnectorId(owner.id(), DEMO).orElseThrow();
         Instant now = Instant.now();
@@ -426,13 +420,10 @@ class ConnectorPolicyWorkLogTest {
     }
 
 
-    private void deleteRows() {
-        jdbc.update("DELETE FROM work_log");
-        jdbc.update("DELETE FROM decision_feedback_event");
-        jdbc.update("DELETE FROM connector_action");
+    /** 준비한 줄만 보도록 기준 상태에 든 줄을 비운다. 검사가 남긴 줄은 공통 리스너가 되돌린다. */
+    private void clearBaselineRows() {
         bindings.deleteAll();
         connections.deleteAll();
-        McpCallSigner.clearRuns(jdbc, List.of(PROFILE));
         agents.deleteAll();
         tokens.deleteAll();
         users.deleteAll();

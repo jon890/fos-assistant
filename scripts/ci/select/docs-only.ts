@@ -9,9 +9,10 @@ import { execFileSync } from "node:child_process";
 import { appendFileSync, realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 
-// 실행에 넣는 스킬 본문, 서버와 Hermes 테스트가 읽는 계약 문서와 커넥터 README 는 제품의 입력이라 문서로 보지 않는다.
+// 실행에 넣는 스킬 본문, 서버와 Hermes 테스트가 읽는 계약 문서와 커넥터 README, 커리어 플러그인 테스트가 읽는 커넥터 흐름 문서는
+// 제품의 입력이라 문서로 보지 않는다.
 const PRODUCT_INPUT =
-  /^(?:connectors|playbook|plugin-changes|contracts)\/|^hermes\/docs\/contract\/|\/skills\//;
+  /^(?:connectors|playbook|contracts)\/|^hermes\/docs\/contract\/|^docs\/features\/connectors\/connector\/flow\.md$|\/skills\//;
 const DOCS =
   /^(?:docs|backend\/docs|web\/docs|hermes\/docs)\/.*\.(?:md|json|svg|png)$|(?:^|\/)(?:README(?:\.en)?|AGENTS|CLAUDE)\.md$/;
 

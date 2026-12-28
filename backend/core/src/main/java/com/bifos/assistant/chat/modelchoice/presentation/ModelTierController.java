@@ -34,6 +34,6 @@ public class ModelTierController {
         CurrentUser user = currentUser.require();
         Agent agent = agents.requireStartable(user, agentCode);
         return modelTiers.optionsFor(user, agent, conversationId == null ? null : access.requireOwn(user, conversationId))
-            .withSharedQuota(sharedQuotas.read(user));
+            .withSharedQuota(sharedQuotas.read(user, agent));
     }
 }

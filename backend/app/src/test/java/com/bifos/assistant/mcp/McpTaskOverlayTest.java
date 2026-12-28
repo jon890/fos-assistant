@@ -56,13 +56,11 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -151,8 +149,6 @@ class McpTaskOverlayTest {
     private final JsonMapper json = JsonMapper.builder().build();
     private AppUser owner;
     private AppUser other;
-    private AllowedPerson ownerEntry;
-    private AllowedPerson otherEntry;
     private Agent agent;
     private String token;
     private Conversation conversation;
@@ -166,20 +162,13 @@ class McpTaskOverlayTest {
         TestPlaybookData.seed(jdbc);
         owner = users.save(AppUser.of("overlay-owner-" + UUID.randomUUID() + "@example.com", "검사사용자", 1L, UserRole.ADMIN));
         other = users.save(AppUser.of("overlay-other-" + UUID.randomUUID() + "@example.com", "다른사용자", 1L, UserRole.ADMIN));
-        ownerEntry = allowedPeople.save(AllowedPerson.of(owner.email(), owner.displayName(), "overlay-owner"));
-        otherEntry = allowedPeople.save(AllowedPerson.of(other.email(), other.displayName(), "overlay-other"));
+        allowedPeople.save(AllowedPerson.of(owner.email(), owner.displayName(), "overlay-owner"));
+        allowedPeople.save(AllowedPerson.of(other.email(), other.displayName(), "overlay-other"));
         token = tokens.issue(PROFILE, "overlay").rawToken();
         agent = McpCallSigner.agentFor(agents, PROFILE);
         conversation = conversations.save(Conversation.startedBy(owner.id(), "덧댄 요령 검사", agent.id(), Instant.now()));
         root = McpCallSigner.newRoot();
         run = McpCallSigner.running(executions, agents, owner.id(), conversation.id(), PROFILE, root);
-    }
-
-
-    @AfterEach
-    void tearDown() {
-        allowedPeople.delete(ownerEntry);
-        allowedPeople.delete(otherEntry);
     }
 
 
@@ -934,26 +923,19 @@ class McpTaskOverlayTest {
     @DisplayName("관리자가 지운 사이트는 다음 실행의 목록과 절 읽기에서 모두 사라진다")
     void hidesDeletedSiteFromNextRun() throws Exception {
         Map<String, Integer> revisions = new LinkedHashMap<>();
-        List<Long> ids = new ArrayList<>();
         PlaybookFormat.FILES.forEach(path -> {
             var file = edits.read(SITE, path).file();
             revisions.put(path, file.revision());
-            ids.add(file.id());
         });
         // 풀 수 없는 이름을 주면 사이트 목록이 온다
         ObjectNode siteList = json.createObjectNode().put("site", "모르는 가게");
         assertThat(read(siteList)).contains("\"" + SITE + "\"");
         assertThat(read(site(SECTION))).contains("결제일을 확인한다");
-        try {
-            edits.delete(owner.id(), SITE, revisions);
-            nextRun();
+        edits.delete(owner.id(), SITE, revisions);
+        nextRun();
 
-            assertThat(read(siteList)).contains("\"oliveyoung\"").doesNotContain("\"" + SITE + "\"");
-            assertThat(read(site(SECTION))).doesNotContain("결제일을 확인한다");
-        } finally {
-            ids.forEach(id -> jdbc.update("DELETE FROM memory_revision WHERE memory_id = ? AND change_type = 'DELETED'", id));
-            TestPlaybookData.seed(jdbc);
-        }
+        assertThat(read(siteList)).contains("\"oliveyoung\"").doesNotContain("\"" + SITE + "\"");
+        assertThat(read(site(SECTION))).doesNotContain("결제일을 확인한다");
     }
 
 
@@ -1134,17 +1116,12 @@ class McpTaskOverlayTest {
     }
 
 
-    /** 관리자가 대상 절을 고친 동안 돌린다. */
+    /** 관리자가 대상 절을 고친 뒤 돌린다. */
     private void withEditedSection(Check check) throws Exception {
         var main = edits.read(SITE, PlaybookFormat.MAIN).file();
-        try {
-            assertThat(edits.save(other.id(), SITE, PlaybookFormat.MAIN, main.revision(),
-                main.content().replace("결제일을 확인한다", "결제일과 금액을 본다")).conflict()).isFalse();
-            check.run();
-        } finally {
-            jdbc.update("DELETE FROM memory_revision WHERE memory_id = ? AND revision >= ?", main.id(), main.revision());
-            jdbc.update("UPDATE memory SET content = ?, revision = ? WHERE id = ?", main.content(), main.revision(), main.id());
-        }
+        assertThat(edits.save(other.id(), SITE, PlaybookFormat.MAIN, main.revision(),
+            main.content().replace("결제일을 확인한다", "결제일과 금액을 본다")).conflict()).isFalse();
+        check.run();
     }
 
 

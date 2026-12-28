@@ -73,6 +73,24 @@ test("바뀐 금액은 네 금액만 옮기고 하나라도 없거나 틀리면 
       );
 });
 
+test("달라진 회차는 두 글을 모두 읽고, 하나라도 빠지거나 모양이 틀리면 알림 없이 승인받지 않게 카드를 받지 않는다", () => {
+  const changedShowtime = {
+    picked: "합성 영화 · 극장 A, 화요일 14:30 2관",
+    current: "합성 영화 · 극장 A, 화요일 16:00 2관",
+  };
+  assert.deepEqual(
+    parsed({ changedShowtime: { ...changedShowtime, memo: "x" } })
+      .changedShowtime,
+    changedShowtime,
+  );
+  assert.equal(parsed({ changedShowtime: null }).changedShowtime, undefined);
+  for (const key of Object.keys(changedShowtime))
+    for (const wrong of [undefined, "", 1])
+      assert.throws(() =>
+        parsed({ changedShowtime: { ...changedShowtime, [key]: wrong } }),
+      );
+});
+
 test("옵션의 추가 금액은 할인이면 음수도 읽고 배송비와 상품 값은 음수를 받지 않는다", () => {
   const read = (extraKrw: unknown) =>
     parsed({
