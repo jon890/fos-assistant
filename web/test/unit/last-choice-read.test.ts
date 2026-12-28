@@ -65,6 +65,11 @@ test("바뀐 금액은 네 금액만 옮기고 하나라도 없거나 틀리면 
     change,
   );
   assert.equal(parsed({ change: null }).change, undefined);
+  for (const totalUnread of [true, false])
+    assert.deepEqual(
+      parsed({ change: { ...change, totalUnread } }).change,
+      totalUnread ? { ...change, totalUnread } : change,
+    );
   for (const key of Object.keys(change))
     for (const wrong of [undefined, -1, 0.5, "18900", 1_000_000_000])
       assert.throws(

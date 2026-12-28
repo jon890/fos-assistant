@@ -345,9 +345,9 @@ public class McpBrowserTabCalls {
     static Optional<Order> order(JsonNode raw, List<PageStep> steps) {
         if (steps.size() != 1 || steps.getFirst().action() != PageStep.Action.CLICK || !raw.isObject()
             || !Set.of("offerId", "revision", "product", "store", "options", "matchedOptions", "quantity", "pointsKrw", "card", "destination", "orderTotalKrw",
-                "chargeKrw", "humanConfirms").containsAll(raw.propertyNames())
+                "chargeKrw", "humanConfirms", "totalUnread").containsAll(raw.propertyNames())
             || !raw.path("options").isArray() || !raw.path("matchedOptions").isArray()
-            || raw.has("humanConfirms") && !raw.path("humanConfirms").isBoolean()) {
+            || raw.has("humanConfirms") && !raw.path("humanConfirms").isBoolean() || raw.has("totalUnread") && !raw.path("totalUnread").isBoolean()) {
             return Optional.empty();
         }
         try {
@@ -362,7 +362,8 @@ public class McpBrowserTabCalls {
             return Optional.of(new Order(UUID.fromString(label(raw.path("offerId"))), number(raw, "revision"), label(raw.path("product")),
                 label(raw.path("store")), options, matchedOptions, Math.toIntExact(number(raw, "quantity")), number(raw, "pointsKrw"),
                 raw.has("card") ? label(raw.get("card")) : null, raw.has("destination") ? label(raw.get("destination")) : null,
-                number(raw, "orderTotalKrw"), number(raw, "chargeKrw"), raw.has("humanConfirms") ? raw.path("humanConfirms").booleanValue() : null));
+                number(raw, "orderTotalKrw"), number(raw, "chargeKrw"), raw.has("humanConfirms") ? raw.path("humanConfirms").booleanValue() : null,
+                raw.path("totalUnread").booleanValue(false)));
         } catch (IllegalArgumentException | ArithmeticException ex) {
             return Optional.empty();
         }

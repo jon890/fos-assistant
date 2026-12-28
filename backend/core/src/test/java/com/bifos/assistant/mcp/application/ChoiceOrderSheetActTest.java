@@ -139,7 +139,7 @@ class ChoiceOrderSheetActTest {
         tools = new McpBrowserTabTools(control, tabs, mock(BrowserTabRequests.class), sites, frames, acts, access, grant, logs, trail, ownedSites,
             guard, TestBrowserScopes.none(), new McpBrowserClicks(tabs, acts, ownedSites, guard, grant, sites, frames, trail, TestBrowserScopes.none(), RESOURCES, pages),
             RESOURCES, new McpBrowserActPlan(RESOURCES), mock(BrowserSiteTerms.class), pages, new BrowserReadNotices(),
-            new MoneyPressGate(new MoneyActionJudge(run -> Optional.empty(), new ModelScreenText(new HeldIdentities(Clock.systemUTC()))), grant, new McpBrowserRetries(), RESOURCES, sites, null, blockedScreens), mock(McpBrowserDialogAnswers.class), blockedScreens);
+            new MoneyPressGate(new MoneyActionJudge(run -> Optional.empty(), new ModelScreenText(new HeldIdentities(Clock.systemUTC()))), null, grant, new McpBrowserRetries(), RESOURCES, sites, null, blockedScreens), mock(McpBrowserDialogAnswers.class), blockedScreens);
         shows(true, "[필수] 결제 대행 서비스 약관 동의");
         tools.read(caller);
     }
@@ -214,7 +214,7 @@ class ChoiceOrderSheetActTest {
     void refusesPaymentButtonWithReason() {
         for (String told : List.of(tools.act(caller, PAY, null, null, MONEY).toString(), tools.click(caller, "e3").toString(),
             tools.act(caller, List.of(PageStep.click("e1"), PageStep.click("e3")), null, null, MONEY).toString())) {
-            assertThat(told).contains("purchase_required", "purchase=true", "submission").doesNotContain("page_changed");
+            assertThat(told).contains("purchase_required", "바로 결제되는지 몰라도", "purchase=true", "submission").doesNotContain("page_changed");
         }
         verify(acts, never()).assigned(any(), any(), any(), any(), any(), any());
         verify(acts, never()).act(any(), any(), any(), any(), anyBoolean(), any());

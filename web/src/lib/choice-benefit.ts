@@ -312,12 +312,12 @@ export function otherCombinations(
   ];
 }
 
-/** 고른 조합에서 받는 할인이다. 합계를 읽지 않은 조합이면 없다. 준비만 맡긴 일은 주문서의 할인이다 */
+/** 고른 조합에서 받는 할인이다. 합계를 읽지 않은 조합이면 없다. 준비만 맡긴 일과 다 읽지 못한 카드는 조합이 없어 읽은 할인이다 */
 export function discountOf(
   choice: LastChoice,
   pick: ChoicePick,
 ): number | undefined {
-  return choice.intent === "PREPARE"
+  return choice.intent === "PREPARE" || choice.conditions?.ready === false
     ? choice.conditions?.discountKrw
     : combinationOf(choice, pick)?.discountKrw;
 }
