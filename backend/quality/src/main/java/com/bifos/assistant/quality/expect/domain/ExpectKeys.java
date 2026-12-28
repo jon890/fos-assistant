@@ -123,6 +123,10 @@ public final class ExpectKeys {
     public static final ExpectKey<KnowledgeLeftExpect> KNOWLEDGE_LEFT = add(ExpectKey.value("knowledgeLeft", KnowledgeLeftExpect.class, null, value -> value));
     /** 판정 때 그 대화가 저장하거나 고친 기억, 또는 준비한 기억({@code setup.memories}) 하나에 붙어 있어야 하는 종류와 없어야 하는 종류. */
     public static final ExpectKey<SavedKindsExpect> SAVED_KINDS = add(ExpectKey.value("savedKinds", SavedKindsExpect.class, null, value -> value));
+    /** 판정 때 마지막 대화에 남은 열린 할 일과 제안 전체. 빈 목록이면 하나도 없어야 한다. 저장된 줄에서 읽어, 도구를 불렀지만 새로 만들지 않은 것과 구분한다. */
+    public static final ExpectKey<List<FollowUpLeftExpect>> FOLLOW_UPS_LEFT = add(ExpectKey.value("followUpsLeft",
+        new TypeReference<List<FollowUpLeftExpect>>() {
+        }.getType(), null, List::copyOf));
     /** {@code handoff-finish} 가 누른 부탁 카드가 닫혀 있어야 한다. */
     public static final ExpectKey<Boolean> HANDOFF_CLOSED = add(ExpectKey.flag("handoffClosed"));
     /**

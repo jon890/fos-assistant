@@ -6,7 +6,6 @@ import com.bifos.assistant.notification.domain.NoticeBody;
 import com.bifos.assistant.notification.domain.NotificationTarget;
 import com.bifos.assistant.notification.domain.type.NotificationKind;
 import com.bifos.assistant.notification.domain.type.NotificationTargetType;
-import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.task.domain.Task;
 import com.bifos.assistant.task.domain.TaskRun;
 import com.bifos.assistant.task.domain.type.NotifyPolicy;
@@ -16,7 +15,7 @@ import com.bifos.assistant.task.domain.type.TaskRunStatus;
 import com.bifos.assistant.task.infra.repository.TaskRunRepository;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
-import java.time.LocalDate;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -58,7 +57,6 @@ public class TaskNotices {
     private final NotificationService notifications;
     private final ConversationPublicIdLookup conversations;
     private final TaskRunRepository runs;
-    private final ServiceTimeProperties serviceTime;
     private final Clock clock;
 
 
@@ -79,10 +77,6 @@ public class TaskNotices {
      * @param summary 답 끝에서 뗀 알림용 요약 한 줄. 없으면 null 이고 본문이 빈다
      */
     void announce(Task task, TaskRun run, String summary) {
-        if (run.status() == TaskRunStatus.SKIPPED && run.reason() == TaskRunReason.SHARED_QUOTA_EXHAUSTED) {
-            announceQuotaSkip(task);
-            return;
-        }
         if (task.kind() == TaskKind.WATCH) {
             announceWatchProblem(task, run);
             return;
@@ -136,21 +130,25 @@ public class TaskNotices {
 
 
     /**
-     * 하루 한도로 건너뛴 예약 작업, 지켜보기, 아침 브리핑을 서비스 시간대의 하루에 하나만 알린다(usage-daily-quota 설계 "하루 한 번"). 알림을 끈 예약 작업은 그 하나로
-     * 세지 않는다. 매일 깨우기는 사용자가 시킨 작업이 아니라 알리지 않는다. 함께 건너뛴 발화가 둘을 만들지 않게 부르는 쪽이 사용자 줄을 먼저 잠근다.
+     * 하루 한도로 건너뛴 예약 작업, 지켜보기, 아침 브리핑을 하루에 하나만 알린다(usage-daily-quota 설계 "하루 한 번"). 알림을 끈 예약 작업은 그 하나로 세지 않는다.
+     * 매일 깨우기는 사용자가 시킨 작업이 아니라 알리지 않는다. 함께 건너뛴 발화가 둘을 만들지 않게 부르는 쪽이 사용자 줄을 먼저 잠근다.
+     *
+     * @param resetsAt 건너뛰게 한 판정이 본 한도가 다시 채워지는 때. 하루는 이 값으로 나눈다. 이미 지났으면 한도가 채워져 알리지 않는다
      */
-    private void announceQuotaSkip(Task task) {
+    void announceQuotaSkip(Task task, Instant resetsAt) {
         if (task.kind() == TaskKind.CHECK || task.kind() == TaskKind.TURN && task.notifyPolicy() == NotifyPolicy.NEVER) {
             return;
         }
-        LocalDate today = LocalDate.ofInstant(clock.instant(), serviceTime.zone());
+        if (!clock.instant().isBefore(resetsAt)) {
+            return;
+        }
         notifications.notifyOnce(
             task.ownerUserId(),
             NotificationKind.TASK_SKIPPED,
             "「" + task.title() + "」 실행을 건너뛰었어요",
             QUOTA_LINE,
             taskTarget(task),
-            UUID.nameUUIDFromBytes(("shared-quota-skipped:" + today).getBytes(StandardCharsets.UTF_8)));
+            UUID.nameUUIDFromBytes(("shared-quota-skipped:" + resetsAt).getBytes(StandardCharsets.UTF_8)));
     }
 
 

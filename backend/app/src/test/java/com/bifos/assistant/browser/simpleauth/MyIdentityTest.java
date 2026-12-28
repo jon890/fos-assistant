@@ -130,9 +130,6 @@ class MyIdentityTest {
     @AfterEach
     void tearDown() {
         SecurityContextHolder.clearContext();
-        jdbc.update("DELETE FROM work_log WHERE user_id = ?", owner);
-        jdbc.update("DELETE FROM browser_saved_login WHERE user_id = ?", owner);
-        jdbc.update("DELETE FROM app_user WHERE id = ?", owner);
     }
 
 

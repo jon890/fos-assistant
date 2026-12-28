@@ -2,7 +2,7 @@ package com.bifos.assistant.mcp.tool.conversation.application.service;
 
 import com.bifos.assistant.mcp.tool.conversation.application.support.PastConversationCalls;
 import com.bifos.assistant.shared.domain.type.McpToolName;
-import com.bifos.assistant.chat.search.application.PastConversationReader;
+import com.bifos.assistant.chat.search.application.service.PastConversationReader;
 import com.bifos.assistant.chat.search.application.dto.PastLineView;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.domain.McpToolRule;

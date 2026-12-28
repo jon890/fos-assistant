@@ -44,7 +44,6 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -118,7 +117,6 @@ class ConnectorBrowserHumanCardsTest {
 
     @BeforeEach
     void setUp() {
-        cleanup();
         clock.set(NOW);
         owner = users.save(AppUser.of("human-cards@example.com", "주인", 1L, UserRole.MEMBER));
         agent = McpCallSigner.agentFor(agents, PROFILE);
@@ -260,16 +258,6 @@ class ConnectorBrowserHumanCardsTest {
             .isEqualTo(Step.FORM);
 
         assertThat(cards.holding(owner.id(), STARTED, null)).isEmpty();
-    }
-
-
-    @AfterEach
-    void cleanup() {
-        jdbc.update("DELETE FROM connector_action WHERE connector_id = 'human-cards'");
-        McpCallSigner.clearRuns(jdbc, List.of(PROFILE));
-        jdbc.update("DELETE FROM user_browser WHERE user_id IN (SELECT id FROM app_user WHERE email LIKE 'human-cards%@example.com')");
-        jdbc.update("DELETE FROM conversation WHERE title = ?", TITLE);
-        jdbc.update("DELETE FROM app_user WHERE email LIKE 'human-cards%@example.com'");
     }
 
 
