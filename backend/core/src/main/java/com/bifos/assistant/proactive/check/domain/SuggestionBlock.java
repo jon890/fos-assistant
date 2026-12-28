@@ -3,13 +3,12 @@ package com.bifos.assistant.proactive.check.domain;
 import com.bifos.assistant.proactive.check.domain.type.CheckInvalidReason;
 import com.bifos.assistant.proactive.check.domain.type.SuggestionDropReason;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
-import java.util.TreeMap;
-import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import lombok.AccessLevel;
@@ -24,7 +23,7 @@ import tools.jackson.databind.json.JsonMapper;
  * 받기(PR3)」 표와 「근거를 보이는 제안(PR5, PR6)」 의 결과 블록 표가 갖는다.
  *
  * <p>블록 안은 {@code {"cards": [...], "skipped": [...]}} 객체다. 배열이면 {@code cards} 만 있는 객체로 읽는다. 블록이 없거나 둘 다 아니면 읽지 못한 까닭을
- * 돌려준다. 틀린 카드는 버리고 까닭 분류의 수만 남긴다. 카드 글은 개인 맥락을 담을 수 있어 까닭에 넣지 않는다.
+ * 돌려준다. 틀린 카드는 틀린 칸마다 {@link SuggestionProblem} 을 남긴다. 카드 글은 개인 맥락을 담을 수 있어 까닭에 넣지 않는다.
  *
  * <p>근거가 실제로 있는지와 읽은 곳 기록({@code readIds}, {@code readFrom}, {@code skipped})이 맞는지는 보지 않는다(스펙 DECISION30). 근거는 숨김과 시작을
  * 맞추는 열쇠로만 쓰고(날짜나 공개 정보로 고른 근거는 날짜가 붙어야 숨긴 제안이 다음 해까지 막히지 않는다), 읽은 곳 기록은 글이 아닌 원소만 빼고 저장 크기만 자른다.
@@ -86,35 +85,47 @@ public final class SuggestionBlock {
     }
 
     /**
+     * 카드 하나를 검사한 결과다.
+     *
+     * @param card 검사를 통과한 카드. 버렸으면 null
+     * @param problems 버린 까닭. 통과했으면 비어 있다
+     */
+    public record Checked(Card card, List<SuggestionProblem> problems) {
+
+        public Checked {
+            problems = List.copyOf(problems);
+        }
+
+
+        static Checked dropped(SuggestionDropReason reason, String field, String message) {
+            return new Checked(null, List.of(new SuggestionProblem(reason, field, message)));
+        }
+    }
+
+    /**
      * 읽은 결과다.
      *
      * @param invalid 블록을 읽지 못한 까닭. 읽었으면 null
-     * @param cards 받은 순서대로 검사를 통과한 카드
-     * @param dropped 버린 카드의 까닭({@link SuggestionDropReason} 의 이름)과 수. 받는 쪽이 자기 까닭을 더해 로그로 남긴다
+     * @param checked 받은 순서대로 카드마다 검사한 결과
      * @param skipped 비서가 건너뛰었다고 적은 기록. 대조하지 않고 꼴도 보지 않는다
      */
-    public record Read(CheckInvalidReason invalid, List<Card> cards, Map<String, Integer> dropped, List<String> skipped) {
+    public record Read(CheckInvalidReason invalid, List<Checked> checked, List<String> skipped) {
 
         public Read {
-            cards = List.copyOf(cards);
-            dropped = Map.copyOf(dropped);
+            checked = List.copyOf(checked);
             skipped = List.copyOf(skipped);
         }
 
 
         static Read invalid(CheckInvalidReason reason) {
-            return new Read(reason, List.of(), Map.of(), List.of());
+            return new Read(reason, List.of(), List.of());
         }
-    }
 
-    /** 카드 하나를 검사한 결과다. */
-    private sealed interface Checked {
-    }
 
-    private record Accepted(Card card) implements Checked {
-    }
-
-    private record Dropped(SuggestionDropReason reason) implements Checked {
+        /** 검사를 통과한 카드다. */
+        public List<Card> cards() {
+            return checked.stream().map(Checked::card).filter(Objects::nonNull).toList();
+        }
     }
 
 
@@ -139,69 +150,103 @@ public final class SuggestionBlock {
             return Read.invalid(CheckInvalidReason.NOT_JSON);
         }
         List<String> skipped = root.isObject() ? strings(root.get("skipped"), SKIPPED_MAX) : List.of();
-        List<Card> cards = new ArrayList<>();
-        Map<String, Integer> dropped = new TreeMap<>();
+        List<Checked> checked = new ArrayList<>();
         Set<String> bases = new HashSet<>();
-        int seen = 0;
         for (JsonNode node : list) {
-            if (seen++ >= RECEIVED_MAX) {
-                break;
+            if (checked.size() >= RECEIVED_MAX) {
+                checked.add(Checked.dropped(SuggestionDropReason.TOO_MANY, "cards", "카드는 앞에서 " + RECEIVED_MAX + "개까지만 받는다."));
+                continue;
             }
-            Checked checked = card(node, categories);
-            if (checked instanceof Accepted(Card card) && card.basis() != null && !bases.add(card.basis())) {
-                checked = new Dropped(SuggestionDropReason.DUPLICATE_BASIS);
+            Checked one = card(node, categories);
+            if (one.card() != null && one.card().basis() != null && !bases.add(one.card().basis())) {
+                one = Checked.dropped(SuggestionDropReason.DUPLICATE_BASIS, "basis", "앞 카드와 근거가 같다. 근거 하나에는 카드 하나만 받는다.");
             }
-            switch (checked) {
-                case Accepted(Card card) -> cards.add(card);
-                case Dropped(SuggestionDropReason reason) -> dropped.merge(reason.name(), 1, Integer::sum);
-            }
+            checked.add(one);
         }
-        return new Read(null, cards, dropped, skipped);
+        return new Read(null, checked, skipped);
     }
 
 
-    /** 카드 하나를 검사한다. */
+    /** 카드 하나를 검사한다. 비서가 한 번에 고칠 수 있게 틀린 칸을 모두 모은다. */
     private static Checked card(JsonNode node, Set<String> categories) {
         if (node == null || !node.isObject()) {
-            return new Dropped(SuggestionDropReason.NOT_OBJECT);
+            return Checked.dropped(SuggestionDropReason.NOT_OBJECT, "cards", "카드가 JSON 객체가 아니다.");
         }
+        List<SuggestionProblem> problems = new ArrayList<>();
         String title = line(node.get("title"));
-        if (!within(title, TITLE_MAX)) {
-            return new Dropped(SuggestionDropReason.TITLE);
-        }
+        checkLength(problems, SuggestionDropReason.TITLE, "title", title, TITLE_MAX);
         String evidence = line(node.get("evidence"));
         String why = line(node.get("why"));
         String offer = line(node.get("offer"));
-        if (isEmpty(evidence) || isEmpty(why) || isEmpty(offer)) {
-            return new Dropped(SuggestionDropReason.THREE_PARTS);
-        }
-        String description = String.join(" ", sentence(evidence), sentence(why), sentence(offer));
-        if (!within(description, DESCRIPTION_MAX)) {
-            return new Dropped(SuggestionDropReason.DESCRIPTION);
+        checkFilled(problems, "evidence", evidence);
+        checkFilled(problems, "why", why);
+        checkFilled(problems, "offer", offer);
+        String description = isEmpty(evidence) || isEmpty(why) || isEmpty(offer) ? null
+            : String.join(" ", sentence(evidence), sentence(why), sentence(offer));
+        if (description != null && length(description) > DESCRIPTION_MAX) {
+            problems.add(new SuggestionProblem(SuggestionDropReason.DESCRIPTION, "evidence, why, offer",
+                "세 칸을 붙인 글이 " + length(description) + "자다. 끝 부호와 빈칸을 넣어 " + DESCRIPTION_MAX + "자까지 받는다."));
         }
         String goal = text(node.get("goal"));
-        if (!within(goal, GOAL_MAX)) {
-            return new Dropped(SuggestionDropReason.GOAL);
-        }
-        List<String> steps = steps(node.get("steps"));
-        if (steps == null) {
-            return new Dropped(SuggestionDropReason.STEPS);
-        }
+        checkLength(problems, SuggestionDropReason.GOAL, "goal", goal, GOAL_MAX);
+        List<String> steps = steps(problems, node.get("steps"));
         List<String> asks = strings(node.get("asks"), ASKS_MAX);
         String basis = asks.isEmpty() ? text(node.get("basis")) : null;
         basis = basis == null ? null : SuggestionBasis.normalize(basis);
         if (asks.isEmpty() && (basis == null || !SuggestionBasis.allowed(basis))) {
-            return new Dropped(SuggestionDropReason.BASIS);
+            problems.add(new SuggestionProblem(SuggestionDropReason.BASIS, "basis", "비었거나 정한 꼴(<종류>:<값>, " + SuggestionBasis.MAX
+                + "자까지)이 아니다. ask 는 부탁 번호만 쓰고 public 은 끝에 @날짜를 붙인다."));
         }
-        String all = String.join("\n", title, evidence, why, offer, goal, String.join("\n", steps));
-        if (sensitive(all)) {
-            return new Dropped(SuggestionDropReason.SENSITIVE);
+        checkSensitive(problems, title, evidence, why, offer, goal, steps);
+        if (!problems.isEmpty()) {
+            return new Checked(null, problems);
         }
         String category = text(node.get("category"));
         category = category == null ? OTHER : category.strip().toLowerCase(Locale.ROOT);
         String readFrom = line(node.get("readFrom"));
-        return new Accepted(new Card(title, description, evidence, why, offer, goal, steps, categories.contains(category) ? category : OTHER, basis,
-            strings(node.get("readIds"), READ_IDS_MAX), isEmpty(readFrom) ? null : cut(readFrom, READ_FROM_MAX), asks));
+        return new Checked(new Card(title, description, evidence, why, offer, goal, steps, categories.contains(category) ? category : OTHER, basis,
+            strings(node.get("readIds"), READ_IDS_MAX), isEmpty(readFrom) ? null : cut(readFrom, READ_FROM_MAX), asks), List.of());
+    }
+
+
+    private static void checkFilled(List<SuggestionProblem> problems, String field, String value) {
+        if (isEmpty(value)) {
+            problems.add(new SuggestionProblem(SuggestionDropReason.THREE_PARTS, field, "비었거나 글이 아니다. 한 문장을 쓴다."));
+        }
+    }
+
+
+    private static void checkLength(List<SuggestionProblem> problems, SuggestionDropReason reason, String field, String value, int max) {
+        if (isEmpty(value)) {
+            problems.add(new SuggestionProblem(reason, field, "비었거나 글이 아니다. " + max + "자까지 쓴다."));
+        } else if (length(value) > max) {
+            problems.add(new SuggestionProblem(reason, field, "지금 " + length(value) + "자다. " + max + "자까지 받는다."));
+        }
+    }
+
+
+    /** 화면에 보이는 칸마다 개인 정보 꼴을 찾는다. 칸 하나에는 없고 이어 읽을 때만 드러나는 것도 받지 않는다. */
+    private static void checkSensitive(List<SuggestionProblem> problems, String title, String evidence, String why, String offer, String goal,
+        List<String> steps) {
+        List<String> names = new ArrayList<>(List.of("title", "evidence", "why", "offer", "goal"));
+        List<String> values = new ArrayList<>(Arrays.asList(title, evidence, why, offer, goal));
+        for (int i = 0; i < steps.size(); i++) {
+            names.add("steps[" + i + "]");
+            values.add(steps.get(i));
+        }
+        boolean found = false;
+        for (int i = 0; i < names.size(); i++) {
+            String kinds = isEmpty(values.get(i)) ? "" : String.join(", ", sensitive(values.get(i)));
+            if (!kinds.isEmpty()) {
+                found = true;
+                problems.add(new SuggestionProblem(SuggestionDropReason.SENSITIVE, names.get(i), "카드에 보일 수 없는 값이 들었다(" + kinds + "). 그 값을 빼고 쓴다."));
+            }
+        }
+        List<String> together = found ? List.of() : sensitive(values.stream().filter(Objects::nonNull).collect(Collectors.joining("\n")));
+        if (!together.isEmpty()) {
+            problems.add(new SuggestionProblem(SuggestionDropReason.SENSITIVE, "title, evidence, why, offer, goal, steps",
+                "이웃한 칸을 이어 읽으면 카드에 보일 수 없는 값이 된다(" + String.join(", ", together) + "). 그 값을 빼고 쓴다."));
+        }
     }
 
 
@@ -232,7 +277,7 @@ public final class SuggestionBlock {
 
 
     private static String cut(String value, int max) {
-        return value.codePointCount(0, value.length()) <= max ? value : value.substring(0, value.offsetByCodePoints(0, max));
+        return length(value) <= max ? value : value.substring(0, value.offsetByCodePoints(0, max));
     }
 
 
@@ -241,32 +286,37 @@ public final class SuggestionBlock {
     }
 
 
-    /** 금액, 이어진 숫자 7자리 이상, 메일 주소, 전화번호 꼴이 들었는가. 사람 이름과 주소는 모양으로 알 수 없어 지시와 품질 묶음이 본다. */
-    static boolean sensitive(String text) {
-        if (AMOUNT.matcher(text).find() || EMAIL.matcher(text).find() || PHONE.matcher(text).find()) {
-            return true;
+    /** 글에 든 개인 정보 꼴의 이름이다. 없으면 비어 있다. 사람 이름과 주소는 모양으로 알 수 없어 지시와 품질 묶음이 본다. */
+    static List<String> sensitive(String text) {
+        List<String> kinds = new ArrayList<>();
+        if (AMOUNT.matcher(text).find()) {
+            kinds.add("금액");
         }
-        Matcher digits = DIGITS.matcher(text);
-        while (digits.find()) {
-            if (digits.group().replace(",", "").length() >= LONG_NUMBER) {
-                return true;
-            }
+        if (EMAIL.matcher(text).find()) {
+            kinds.add("메일 주소");
         }
-        return false;
+        if (PHONE.matcher(text).find()) {
+            kinds.add("전화번호");
+        }
+        if (DIGITS.matcher(text).results().anyMatch(digits -> digits.group().replace(",", "").length() >= LONG_NUMBER)) {
+            kinds.add("이어진 숫자 " + LONG_NUMBER + "자리 이상");
+        }
+        return kinds;
     }
 
 
-    private static List<String> steps(JsonNode node) {
+    /** 단계의 글이다. 틀린 점은 {@code problems} 에 더하고, 글인 단계만 돌려준다. */
+    private static List<String> steps(List<SuggestionProblem> problems, JsonNode node) {
         if (node == null || !node.isArray() || node.size() < STEPS_MIN || node.size() > STEPS_MAX) {
-            return null;
+            problems.add(new SuggestionProblem(SuggestionDropReason.STEPS, "steps", "단계는 " + STEPS_MIN + "개에서 " + STEPS_MAX + "개인 글 배열이다."));
         }
         List<String> steps = new ArrayList<>();
-        for (JsonNode step : node) {
-            String value = line(step);
-            if (!within(value, STEP_MAX)) {
-                return null;
+        if (node != null && node.isArray()) {
+            for (JsonNode step : node) {
+                String value = line(step);
+                checkLength(problems, SuggestionDropReason.STEPS, "steps[" + steps.size() + "]", value, STEP_MAX);
+                steps.add(value == null ? "" : value);
             }
-            steps.add(value);
         }
         return steps;
     }
@@ -285,8 +335,8 @@ public final class SuggestionBlock {
     }
 
 
-    private static boolean within(String value, int max) {
-        return value != null && !value.isEmpty() && value.codePointCount(0, value.length()) <= max;
+    private static int length(String value) {
+        return value.codePointCount(0, value.length());
     }
 
 
@@ -303,11 +353,5 @@ public final class SuggestionBlock {
         } catch (JacksonException ex) {
             return null;
         }
-    }
-
-
-    /** 까닭 분류를 로그 한 줄로 낸다. */
-    public static String describe(Map<String, Integer> dropped) {
-        return dropped.entrySet().stream().map(entry -> entry.getKey() + "=" + entry.getValue()).collect(Collectors.joining(","));
     }
 }

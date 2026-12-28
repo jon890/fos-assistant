@@ -76,7 +76,9 @@ public final class ToolInstructions {
             "user_said", "follow_up_list", "start_text", "started", "status", "already_closed", "follow_up", "follow-up:", "key", "id", "ambiguous", "done",
             "confirm", "confirm_exists", "work_tree_list", "column", "finished", "query", "title", "state", "/todo", "isError", "message")),
         Map.entry(McpToolName.CONNECTION_RESUME, tool("tool-connection-resume", "도구: 연결 준비 뒤 이어 가기",
-            "resume", "connector_id", "status", "will_resume", "will_resume_after_check", "isError"))));
+            "resume", "connector_id", "status", "will_resume", "will_resume_after_check", "isError")),
+        Map.entry(McpToolName.TASK_SUGGESTION_CHECK, tool("tool-task-suggestion-check", "도구: 맡길 일 제안 초안 검사",
+            "cards", "accepted", "problems", "field", "problem"))));
 
 
     /** 그 도구의 설명을 DB 로 옮겼으면 선언이고, 아직 파일에 있으면 빈 값이다. */

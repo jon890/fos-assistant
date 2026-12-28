@@ -306,6 +306,10 @@ export const LABELS: Record<string, Label> = {
     running: "연결한 서비스를 확인하고 있어요",
     done: "연결한 서비스를 확인했어요",
   },
+  task_suggestion_check: {
+    running: "제안할 일을 확인하고 있어요",
+    done: "제안할 일을 확인했어요",
+  },
   connection_resume: {
     running: "이어서 할 일을 정하고 있어요",
     done: "이어서 할 일을 정했어요",
