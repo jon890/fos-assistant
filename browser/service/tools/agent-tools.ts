@@ -814,7 +814,7 @@ export const texts: Readonly<Record<string, string>> = {
   "money.handed_button.next":
     "browser_page_act 에 handoff_purchase_button 을 더해 같은 단계를 다시 보낸다",
   "money.blocked_handoff.message":
-    "이 화면의 구매 단추를 누르거나 넘기지 않기로 해 사용자에게 넘기지 않았다. 아무 단계도 하지 않았다.",
+    "이 화면의 구매 단추를 앞서 누르지 않기로 해 사용자에게 넘기지 않았다. 아무 단계도 하지 않았다.",
   "money.blocked_handoff.next":
     "읽은 값과 확인하지 못한 값, 누르지 않은 까닭을 답한다. 구매를 부탁받은 일이면 되묻지 않고 구매 승인부터 받는다. " +
     "사람 확인이나 본인 인증이 필요한 화면이면 browser_handoff 에 그 type 으로 넘긴다",
