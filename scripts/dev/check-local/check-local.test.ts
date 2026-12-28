@@ -145,3 +145,11 @@ test("계약 밖만 바꾸면 계약 변경 조각 검사를 건너뛰고 까닭
   assert.ok(!plan.tests.includes("contract-fragments"));
   assert.ok(plan.skipped.includes("contract-fragments: 변경이 없어 건너뛴다."));
 });
+
+test("플러그인 바뀐 점 조각만 바꾸면 플러그인 계약 검사도 돌지 않는다", () => {
+  const plan = fastPlan(["connectors/changes/gmail/search.minor.md"]);
+  assert.deepEqual(plan.tests, []);
+  assert.deepEqual(fastPlan(["connectors/gmail/src/server.ts"]).tests, [
+    "connector-contract",
+  ]);
+});

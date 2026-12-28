@@ -381,7 +381,7 @@ class UnsentAttachmentTest {
 
     /** 원고에 넣으려고 만든 그림 사본 행. 파일은 보지 않으므로 만들지 않는다. */
     private ChatAttachment draftCopy(Long room) {
-        ChatAttachment copy = attachmentRows.save(ChatAttachment.draftImageCopy(
+        ChatAttachment copy = attachmentRows.save(ChatAttachment.serverCopy(
             room, dad.id(), 77L, "그림.png", "image/png", IMAGE.length, UPLOADED.plus(Duration.ofDays(30))));
         copy.nameStoredFile(AttachmentStore.storedName(copy.id(), "png"));
         return attachmentRows.save(copy);

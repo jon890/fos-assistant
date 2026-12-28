@@ -59,13 +59,19 @@
         "backend/core/src/main/java/com/bifos/assistant/orchestration/subtask/application/SubtaskRunner.java",
         "backend/core/src/main/java/com/bifos/assistant/orchestration/work/application/WorkResultSource.java",
         "backend/core/src/main/java/com/bifos/assistant/mcp/tool/report/application/McpReportTool.java",
-        "backend/core/src/main/resources/mcp/tools/agent_report.md",
+        "instructions/tool-agent-report.md",
+        "instructions/changes/tool-agent-report/",
         "backend/core/src/main/java/com/bifos/assistant/mcp/tool/delegate/application/service/McpAgentDelegateTool.java",
         "backend/core/src/main/java/com/bifos/assistant/mcp/tool/delegate/application/service/McpAgentDelegateStepsTool.java",
         "backend/core/src/main/java/com/bifos/assistant/mcp/tool/delegate/application/support/DelegationCalls.java",
         "backend/core/src/main/java/com/bifos/assistant/mcp/tool/delegate/application/support/WorkStates.java",
         "backend/core/src/main/java/com/bifos/assistant/mcp/tool/delegate/application/support/SingleDelegations.java",
-        "backend/core/src/main/resources/mcp/tools/agent_delegate"
+        "instructions/tool-agent-delegate.md",
+        "instructions/changes/tool-agent-delegate/",
+        "instructions/tool-agent-delegate-steps.md",
+        "instructions/changes/tool-agent-delegate-steps/",
+        "instructions/delegation-tier-rules.md",
+        "instructions/changes/delegation-tier-rules/"
       ],
       "timeoutMinutes": 15,
       "pass": {

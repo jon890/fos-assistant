@@ -2351,6 +2351,7 @@ test("영화 두 편의 회차를 고르기 전에는 카드 제목이 한 편�
   const group = "극장 A, 화요일";
   const same = [showtime(group, "09:20"), showtime(group, "11:50")];
   const two = [same[0], { ...same[1], title: "다른 영화 11:50" }];
+  const priced = (row: (typeof same)[number]) => ({ ...row, priceKrw: 15000 });
   const snapshot = { snapshot: { title: same[0].title } };
   // 카드의 글은 제목으로 시작하고 상태가 뒤따른다
   const title = (card: Locator, head: RegExp) => expect(card).toHaveText(head);
@@ -2365,6 +2366,20 @@ test("영화 두 편의 회차를 고르기 전에는 카드 제목이 한 편�
     {
       name: "영화가 하나면 공통인 이름이다",
       offers: [offer(choice({ candidates: same }), snapshot)],
+      check: async (card) => {
+        await title(card, /^합성 영화후보를 골라 주세요/);
+      },
+    },
+    {
+      name: "금액을 모두 읽었어도 영화가 둘이면 묻는다",
+      offers: [offer(choice({ candidates: two.map(priced) }), snapshot)],
+      check: async (card) => {
+        await title(card, /^어느 회차로 볼까요\?후보를 골라 주세요/);
+      },
+    },
+    {
+      name: "금액을 모두 읽었어도 영화가 하나면 공통인 이름이다",
+      offers: [offer(choice({ candidates: same.map(priced) }), snapshot)],
       check: async (card) => {
         await title(card, /^합성 영화후보를 골라 주세요/);
       },

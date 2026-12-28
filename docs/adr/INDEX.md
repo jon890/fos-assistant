@@ -126,7 +126,7 @@ node scripts/docs/adr-index.ts
 | [ADR-20261121 / found-link-image-source](ADR-20261121-found-link-image-source.md) | 비서가 찾은 사진 주소는 웹 도구의 결과에 실제로 있던 것만 받는다 | `fos-ctx` 가 웹 도구의 결과에서 주소를 뽑아 Control Plane 에 알리고, Control Plane 은 그 해시를 대화에 남긴다. | Accepted |
 | [ADR-20261201 / message-pages](ADR-20261201-message-pages.md) | 긴 대화는 메시지 번호를 기준으로 30개씩 나눠 받고, 한 묶음은 자르지 않는다 | 어디까지 받았는지는 메시지 번호로 가리킨다. | Accepted |
 | [ADR-20261201 / personal-subscription](ADR-20261201-personal-subscription.md) | 개인 구독 모델은 주인의 토큰으로, 주인의 비공개 에이전트에서만 돈다 | 모델을 공용과 개인 구독이라는 범주로 나누고, 관리자가 범주마다 단계표를 정한다. | Accepted |
-| [ADR-20261201 / publish-images](ADR-20261201-publish-images.md) | 운영 이미지는 main 의 CI 를 통과한 커밋에서만 만들어 GHCR 에 올린다 | main 커밋의 backend, web, 배포 묶음 이미지를 GitHub Actions 가 만들고, 검사를 통과하면 출처 증명과 태그를 붙인다. | Accepted |
+| [ADR-20261201 / publish-images](ADR-20261201-publish-images.md) | 운영 이미지는 main 의 CI 를 통과한 커밋에서만 만들어 GHCR 에 올린다 | main 커밋의 backend, web, 배포 묶음 이미지를 그 커밋의 CI 가 통과한 뒤 GitHub Actions 가 만들고, 출처 증명과 태그를 붙인다. | Accepted |
 | [ADR-20261201 / service-timezone](ADR-20261201-service-timezone.md) | 모든 시각을 서버 설정 하나의 시간대로 해석하고, 작업마다 시간대를 저장하지 않는다 | 예약 작업, 브리핑, 조용한 시간, 하루의 경계는 모두 `Asia/Seoul` 로 센다. | Accepted |
 | [ADR-20261202 / attachment-inspect-tool](ADR-20261202-attachment-inspect-tool.md) | 사진 원본은 지금 실행에 묶인 plugin 도구가 이미지로 다시 보여 준다 | `fos-ctx` 가 등록한 `attachment_inspect` 도구가 대화의 사진 원본을 읽어 모델에게 이미지로 돌려준다. | Accepted |
 | [ADR-20261202 / ci-job-selection](ADR-20261202-ci-job-selection.md) | PR 은 바뀐 파일에 걸리는 검사만 돌리고, 결과는 판정 job 하나가 모아 본다 | PR 의 바뀐 경로로 돌릴 검사를 고르고, `required` 하나가 돌린 검사의 성공과 건너뛴 검사의 까닭을 함께 확인한다. | Accepted |
@@ -150,5 +150,6 @@ node scripts/docs/adr-index.ts
 | [ADR-20261225 / career-document-kinds](ADR-20261225-career-document-kinds.md) | 커리어 문서의 종류는 Control Plane 이 정한 여섯 가지만 쓰고 기억 줄에 평문으로 적는다 | 경력, 역할 선호, 지원 이력, 이력서, 공부, 면접 준비의 여섯 종류를 Control Plane 코드가 갖는다. | Accepted |
 | [ADR-20261226 / admin-eval-service](ADR-20261226-admin-eval-service.md) | 어드민과 평가를 비서와 따로 배포하는 한 서비스로 떼어 낸다 | 어드민 화면과 평가 서버를 비서와 따로 배포하는 한 서비스로 만들고, 평가의 문항과 결과는 비서와 다른 DB 에 둔다. | Accepted |
 | [ADR-20261226 / instructions-in-db](ADR-20261226-instructions-in-db.md) | 비서의 지시문은 DB 하나를 원본으로 하고 소스에 두지 않는다 | 비서와 판단 모델에게 시키는 글(지시문)은 DB 의 글 하나만 원본으로 두고, 코드에는 그 글을 찾아 쓰는 데 필요한 선언만 남긴다. | Accepted |
+| [ADR-20261228 / subscription-token-refresh](ADR-20261228-subscription-token-refresh.md) | 갱신하는 구독 토큰은 Control Plane 만 갱신하고, 공용 계정과 다른 provider 이름으로 쓴다 | 단추로 연결한 구독의 갱신 토큰은 Control Plane 만 갖고 갱신하며, Hermes 에는 곧 만료되는 접근 토큰만 우리 이름의 provider 로 준다. | Accepted |
 
 <!-- adr-list end -->

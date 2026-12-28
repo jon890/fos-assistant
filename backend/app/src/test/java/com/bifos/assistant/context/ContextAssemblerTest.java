@@ -31,7 +31,9 @@ import com.bifos.assistant.memory.infra.repository.MemoryRepository;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.shared.util.Sha256;
+import com.bifos.assistant.shared.cache.RefreshableCaches;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
+import com.bifos.assistant.testsupport.CacheTestSupport;
 import com.bifos.assistant.testsupport.TestClock;
 import com.bifos.assistant.testsupport.TestContextAssemblers;
 import java.sql.Timestamp;
@@ -84,6 +86,9 @@ class ContextAssemblerTest {
 
     @Autowired
     AgentRepository agents;
+
+    @Autowired
+    RefreshableCaches caches;
 
     @Autowired
     JdbcTemplate jdbc;
@@ -935,6 +940,7 @@ class ContextAssemblerTest {
         assertThat(assembler.assemble(ADMIN, agentId).instructions()).contains("짧은 요약");
 
         MemorySummaryRows.useBudget(jdbc, ADMIN.groupId(), "{\"version\":1,\"summaryMaxChars\":10,\"maxChars\":8000}");
+        CacheTestSupport.clear(caches);
 
         assertThat(assembler.assemble(ADMIN, agentId).instructions()).doesNotContain("짧은 요약").contains("- [" + fact.id() + "] (core) 짧은 사실");
     }

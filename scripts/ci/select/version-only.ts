@@ -22,7 +22,7 @@ export type Reader = {
 const CATALOG = "test/resources/connector-argument-catalog.json";
 const CONTRACT = "contracts/control-plane/openapi.yaml";
 const FRAGMENT =
-  /^(?:contracts\/changes|plugin-changes\/[a-z0-9-]+)\/[a-z0-9._-]+\.(?:major|minor|patch)\.md$/;
+  /^(?:contracts\/changes|connectors\/changes\/[a-z0-9-]+)\/[a-z0-9._-]+\.(?:major|minor|patch)\.md$/;
 const MANIFEST = ".claude-plugin/plugin.json";
 const PLUGIN_FILE =
   /^connectors\/([a-z0-9-]+)\/(\.claude-plugin\/plugin\.json|\.codex-plugin\/plugin\.json|plugin\.json|package\.json|src\/server\.ts|CHANGELOG\.md)$/;
