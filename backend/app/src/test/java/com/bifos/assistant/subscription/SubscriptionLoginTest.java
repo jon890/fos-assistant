@@ -89,7 +89,7 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * 단추로 구독을 연결하는 흐름이다(ChatGPT 와 Grok 구독 연결 스펙 REQ2 ~ REQ7, REQ11).
+ * 버튼으로 구독을 연결하는 흐름이다(ChatGPT 와 Grok 구독 연결 스펙 REQ2 ~ REQ7, REQ11).
  *
  * <p>회사와 대시보드 plugin 의 답은 대역이 정하고, 저장과 암호화는 실제 빈으로 한다. 뒤에서 도는 기다리기는 띄우지 않고 한 번씩 직접 묻는다.
  */
@@ -328,6 +328,21 @@ class SubscriptionLoginTest {
 
 
     @Test
+    @DisplayName("기동 직후 연결을 누른 뒤 이어 묻기가 돌아도 같은 로그인을 묻는 일은 하나만 띄운다")
+    void watchesEachLoginOnce() {
+        call(post(ROW + "/login"));
+
+        waiter.resumeAll();
+        call(post(ROW + "/login"));
+
+        assertThat(watched).hasSize(1);
+        call(delete(ROW + "/login"));
+        call(post(ROW + "/login"));
+        assertThat(watched).hasSize(2);
+    }
+
+
+    @Test
     @DisplayName("Hermes 가 다시 뜨는 동안에는 로그인이 끝나지 않고, 선언을 읽지 못하면 승인을 잃지 않게 묻지 않고 기다린다")
     void survivesHermesRestart() {
         call(post(ROW + "/login"));
@@ -446,7 +461,7 @@ class SubscriptionLoginTest {
 
 
     @Test
-    @DisplayName("단추로 연결하는 구독에는 토큰을 붙여 넣을 수 없고, 토큰을 붙여 넣는 구독은 단추로 연결할 수 없다")
+    @DisplayName("버튼으로 연결하는 구독에는 토큰을 붙여 넣을 수 없고, 토큰을 붙여 넣는 구독은 버튼으로 연결할 수 없다")
     void refusesTheOtherMethod() throws Exception {
         MockHttpServletResponse pasted = call(put(ROW).contentType(MediaType.APPLICATION_JSON)
             .content(json.writeValueAsString(Map.of("value", ACCESS))));

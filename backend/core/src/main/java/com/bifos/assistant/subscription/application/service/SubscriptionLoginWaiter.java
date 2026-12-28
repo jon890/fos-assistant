@@ -22,7 +22,9 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
@@ -54,6 +56,9 @@ public class SubscriptionLoginWaiter {
     private final SubscriptionProperties properties;
     private final Clock clock;
 
+    /** 지금 기다리는 로그인의 번호다. 같은 로그인을 둘이 물으면 한쪽이 승인을 받은 뒤 다른 쪽이 이미 쓴 코드의 거절로 그 연결을 끝낸다. */
+    private final Set<String> watching = ConcurrentHashMap.newKeySet();
+
 
     /** 기동할 때 기다리던 로그인을 이어서 묻는다. 검사에서는 설정으로 끄고 {@link #resumeAll} 을 직접 부른다. */
     @EventListener(ApplicationReadyEvent.class)
@@ -75,12 +80,19 @@ public class SubscriptionLoginWaiter {
     }
 
 
-    /** 그 로그인이 끝날 때까지 뒤에서 묻는다. */
+    /** 그 로그인이 끝날 때까지 뒤에서 묻는다. 이미 묻고 있으면 더 띄우지 않는다. 기동 직후에는 이어 묻기와 새로 누른 연결이 겹칠 수 있다. */
     void watch(Long userId, PendingLogin login) {
+        if (!watching.add(login.loginId())) {
+            return;
+        }
         backgroundTasks.start("subscription-login-" + userId + "-" + login.provider(), () -> {
-            Optional<Duration> next = Optional.of(Duration.ofSeconds(login.intervalSeconds()));
-            while (next.isPresent() && pause(next.get())) {
-                next = askSafely(userId, login);
+            try {
+                Optional<Duration> next = Optional.of(Duration.ofSeconds(login.intervalSeconds()));
+                while (next.isPresent() && pause(next.get())) {
+                    next = askSafely(userId, login);
+                }
+            } finally {
+                watching.remove(login.loginId());
             }
         });
     }
