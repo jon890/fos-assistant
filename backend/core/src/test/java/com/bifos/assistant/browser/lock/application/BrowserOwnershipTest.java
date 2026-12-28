@@ -202,6 +202,7 @@ class BrowserOwnershipTest {
     @Test
     @DisplayName("자리가 둘이면 막은 일은 그 일이 선 자리를 쥔 일이고, 다른 자리의 일은 막은 일로 알리지 않는다")
     void busyLooksAtOwnSeat() {
+        when(seats.multipleAllowed()).thenReturn(true);
         when(seats.next(eq(USER), any())).thenReturn(Optional.empty(), Optional.of(2), Optional.empty());
         turns.request(USER, "turn:1", 3L, false);
         turns.request(USER, "turn:2", 4L, false);

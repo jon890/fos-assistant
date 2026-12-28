@@ -1066,9 +1066,9 @@ class ProductOffersTest extends ProductOfferTestBase {
         answerStart("{\"status\":\"NAVIGATE\",\"tab\":\"TAB9\",\"document\":\"PRODUCTDOC\"}");
 
         assertThat(resumes.resume(user, next, null, false, id)).contains("상품 탭을 열었어요");
-        assertThat(grants.find(user.id(), next.conversationId(), next.treeRootId(), "TAB9", SELLER_URL)).as("새 실행이 상품 탭을 조작한다")
+        assertThat(grants.find(BrowserTurnKeys.browser(next), next.conversationId(), next.treeRootId(), "TAB9", SELLER_URL)).as("새 실행이 상품 탭을 조작한다")
             .hasValueSatisfying(grant -> assertThat(grant.writable()).isTrue());
-        assertThat(grants.find(user.id(), before.conversationId(), before.treeRootId(), "TAB9", SELLER_URL)).as("앞 실행은 조작하지 못한다")
+        assertThat(grants.find(BrowserTurnKeys.browser(before), before.conversationId(), before.treeRootId(), "TAB9", SELLER_URL)).as("앞 실행은 조작하지 못한다")
             .hasValueSatisfying(grant -> assertThat(grant.writable()).isFalse());
 
         resumes.resume(user, next, null, false, id);

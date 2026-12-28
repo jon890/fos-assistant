@@ -227,7 +227,7 @@ public class PurchasePaymentExecutions {
     public void confirm(Long userId, UUID actionId) {
         // 결과 읽기는 브라우저 차례 줄에 선다. 사람이 쥐었으면 줄에 서지 않고 지금처럼 읽고, 너무 오래 기다리면 읽지 않고 확인하지 못한 결과로 적는다
         // (docs/features/browser/browser-lock/design.md 의 「승인한 실행의 줄 서기」)
-        if (browsers.held(userId)) {
+        if (browsers.held(userId, actionId)) {
             confirm(userId, actionId, true);
             return;
         }

@@ -109,7 +109,7 @@ class ConnectorApprovalBrowserTest {
     @Test
     @DisplayName("사람이 브라우저를 쥐고 있으면 켜지 않고 CONNECTOR_BROWSER_HELD 로 거절한다. 브라우저를 쓰지 않는 플러그인은 그대로 지난다")
     void refusesWhileHeldByPerson() {
-        when(holds.human(7L)).thenReturn(true);
+        when(holds.human(KEY)).thenReturn(true);
         row(7L, "naver-shopping", ActionStatus.PENDING, NOW.plus(Duration.ofMinutes(5)));
 
         assertCode(ErrorCode.CONNECTOR_BROWSER_HELD);

@@ -20,12 +20,6 @@ public interface UserBrowserRepository extends JpaRepository<UserBrowser, Long>,
     List<UserBrowser> findByUserIdOrderBySeatNoAsc(Long userId);
 
 
-    /** 그 사람의 첫 자리다. 일의 열쇠를 아는 쪽은 {@link #find} 로 찾는다. */
-    default Optional<UserBrowser> findByUserId(Long userId) {
-        return findByUserIdAndSeatNo(userId, UserBrowser.FIRST_SEAT);
-    }
-
-
     default Optional<UserBrowser> findSeat(BrowserSeat seat) {
         return findByUserIdAndSeatNo(seat.userId(), seat.no());
     }
