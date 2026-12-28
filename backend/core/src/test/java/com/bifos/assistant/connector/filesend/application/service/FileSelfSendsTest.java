@@ -35,9 +35,9 @@ class FileSelfSendsTest {
     @DisplayName("연결이 하나면 고르지 않아도 그 연결로 보내고, 없으면 보내지 않고 연결이 없다고 한다")
     void usesTheOnlyConnection() {
         when(sends.knownTargets(7L)).thenReturn(List.of(NOTES)).thenReturn(List.of());
-        when(sends.send(7L, "demo-notes", 31L, "run-1")).thenReturn(new FileSent(true, "member@example.com", "확인서.pdf"));
+        when(sends.send(7L, "demo-notes", 31L, "run-1")).thenReturn(new FileSent(true, false, "member@example.com", "확인서.pdf"));
 
-        assertThat(mail.send(7L, 31L, null, "run-1")).isEqualTo(new SelfFileMailOutcome(Status.SENT, "확인서.pdf", "member@example.com", List.of()));
+        assertThat(mail.send(7L, 31L, null, "run-1")).isEqualTo(new SelfFileMailOutcome(Status.SENT, false, "확인서.pdf", "member@example.com", List.of()));
         assertThat(mail.send(7L, 31L, null, "run-1").status()).isEqualTo(Status.NOT_CONNECTED);
     }
 
@@ -46,15 +46,15 @@ class FileSelfSendsTest {
     @DisplayName("연결이 여럿이면 보내지 않고 고를 연결을 주며, 고른 연결로만 보내고 모르는 연결이면 다시 고르게 한다")
     void asksWhichConnection() {
         when(sends.knownTargets(7L)).thenReturn(List.of(NOTES, MAIL));
-        when(sends.send(7L, "demo-mail", 31L, "run-1")).thenReturn(new FileSent(false, "member@example.com", "확인서.pdf"));
+        when(sends.send(7L, "demo-mail", 31L, "run-1")).thenReturn(new FileSent(false, true, "member@example.com", "확인서.pdf"));
 
         for (String given : new String[] {null, "other"}) {
-            assertThat(mail.send(7L, 31L, given, "run-1")).isEqualTo(new SelfFileMailOutcome(Status.CHOOSE_CONNECTION, null, null,
+            assertThat(mail.send(7L, 31L, given, "run-1")).isEqualTo(new SelfFileMailOutcome(Status.CHOOSE_CONNECTION, false, null, null,
                 List.of(new Connection("demo-notes", "내 메모로 보내기"), new Connection("demo-mail", "내 메일로 보내기"))));
         }
         verify(sends, never()).send(anyLong(), any(), anyLong(), any());
 
-        assertThat(mail.send(7L, 31L, "demo-mail", "run-1").status()).isEqualTo(Status.UNKNOWN);
+        assertThat(mail.send(7L, 31L, "demo-mail", "run-1")).isEqualTo(new SelfFileMailOutcome(Status.UNKNOWN, true, "확인서.pdf", "member@example.com", List.of()));
     }
 
 

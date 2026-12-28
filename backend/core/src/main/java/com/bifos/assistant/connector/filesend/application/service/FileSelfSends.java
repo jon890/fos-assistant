@@ -33,10 +33,10 @@ public class FileSelfSends implements SelfFileMail {
             List<Connection> chosen = connectorId == null ? connections
                 : connections.stream().filter(connection -> connection.id().equals(connectorId)).toList();
             if (chosen.size() != 1) {
-                return new SelfFileMailOutcome(Status.CHOOSE_CONNECTION, null, null, connections);
+                return new SelfFileMailOutcome(Status.CHOOSE_CONNECTION, false, null, null, connections);
             }
             FileSent sent = sends.send(userId, chosen.getFirst().id(), fileId, attempt);
-            return new SelfFileMailOutcome(sent.confirmed() ? Status.SENT : Status.UNKNOWN, sent.fileName(), sent.address(), List.of());
+            return new SelfFileMailOutcome(sent.confirmed() ? Status.SENT : Status.UNKNOWN, sent.repeated(), sent.fileName(), sent.address(), List.of());
         } catch (ApiException ex) {
             return SelfFileMailOutcome.of(statusOf(ex));
         } catch (ConnectorExecutionUnknown ex) {

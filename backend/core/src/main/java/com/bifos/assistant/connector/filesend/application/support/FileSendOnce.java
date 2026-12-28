@@ -41,7 +41,7 @@ public class FileSendOnce {
 
 
     /**
-     * 처음 온 열쇠면 {@code send} 를 부르고, 아니면 앞선 결과를 기다려 그대로 준다.
+     * 처음 온 열쇠면 {@code send} 를 부르고, 아니면 앞선 결과를 기다려 되풀이라고 표시해 준다.
      *
      * @param send 보냈는지 모르면 예외가 아니라 {@code confirmed} 가 거짓인 결과를 준다. 예외는 보내지 않은 것이 분명할 때만 던진다
      */
@@ -69,7 +69,7 @@ public class FileSendOnce {
 
     private static FileSent joined(Attempt attempt) {
         try {
-            return attempt.result().join();
+            return attempt.result().join().again();
         } catch (CompletionException ex) {
             if (ex.getCause() instanceof RuntimeException cause) {
                 throw cause;

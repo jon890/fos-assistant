@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.RETURNS_DEEP_STUBS;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -26,7 +27,15 @@ import com.bifos.assistant.connector.connection.application.dto.ConnectionUsed;
 import com.bifos.assistant.connector.connection.domain.ConnectorConnection;
 import com.bifos.assistant.connector.connection.domain.type.ConnectionStatus;
 import com.bifos.assistant.connector.connection.infra.ConnectorConnectionRepository;
+import com.bifos.assistant.agent.application.AgentService;
+import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.connector.filesend.application.dto.FileSent;
+import com.bifos.assistant.connector.filesend.application.service.FileSelfSends;
+import com.bifos.assistant.mcp.application.dto.McpCaller;
+import com.bifos.assistant.mcp.tool.file.application.dto.FileSpaceSendArguments;
+import com.bifos.assistant.mcp.tool.file.application.service.McpFileSpaceSendTool;
+import com.bifos.assistant.usage.execution.application.ExecutionQuestions;
+import com.bifos.assistant.usage.tree.application.UnattendedOrigins;
 import com.bifos.assistant.connector.filesend.application.support.FileSendOnce;
 import com.bifos.assistant.hermes.application.port.ConnectorExecutionUnknown;
 import com.bifos.assistant.hermes.domain.ConnectorFileSend;
@@ -48,6 +57,8 @@ import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.context.ApplicationEventPublisher;
 
 class FileSendsTest {
@@ -57,7 +68,7 @@ class FileSendsTest {
     private static final String NOTES = "demo-notes";
     private static final String ADDRESS = "member@example.com";
     private static final String PRESS = "press-1";
-    private static final FileSent SENT = new FileSent(true, ADDRESS, "확인서.pdf");
+    private static final FileSent SENT = new FileSent(true, false, ADDRESS, "확인서.pdf");
     private static final Instant NOW = Instant.parse("2026-12-26T00:00:00Z");
     private static final Instant REVISION = Instant.parse("2026-12-25T00:00:00Z");
 
@@ -121,7 +132,7 @@ class FileSendsTest {
     @DisplayName("같은 누르기가 되풀이되면 한 번만 보내고 앞선 결과를 주며, 새로 누르면 다시 보낸다")
     void repeatedRequestSendsOnce() {
         assertThat(send(PRESS)).isEqualTo(SENT);
-        assertThat(send(PRESS)).isEqualTo(SENT);
+        assertThat(send(PRESS)).as("이번에 새로 보내지 않았다고 표시한다").isEqualTo(SENT.again());
 
         verifySent(1);
         verify(events).publishEvent(new ConnectionUsed(5L, REVISION));
@@ -148,7 +159,7 @@ class FileSendsTest {
         release.countDown();
 
         assertThat(first.get(5, TimeUnit.SECONDS)).isEqualTo(SENT);
-        assertThat(second.get(5, TimeUnit.SECONDS)).isEqualTo(SENT);
+        assertThat(second.get(5, TimeUnit.SECONDS)).isEqualTo(SENT.again());
         verifySent(1);
     }
 
@@ -167,13 +178,51 @@ class FileSendsTest {
     void unknownOutcomeIsNotReportedAsSentNorRetried() {
         doThrow(new ConnectorExecutionUnknown()).when(verifier).sendFile(any(), any(), any(), any(), any(), any());
 
-        assertThat(send(PRESS)).isEqualTo(new FileSent(false, ADDRESS, "확인서.pdf"));
-        assertThat(send(PRESS).confirmed()).isFalse();
+        assertThat(send(PRESS)).isEqualTo(new FileSent(false, false, ADDRESS, "확인서.pdf"));
+        assertThat(send(PRESS)).isEqualTo(new FileSent(false, true, ADDRESS, "확인서.pdf"));
         verifySent(1);
 
         doThrow(new IllegalStateException("broken answer")).when(verifier).sendFile(any(), any(), any(), any(), any(), any());
         assertThat(send("press-2").confirmed()).as("보내기를 시작한 뒤의 알 수 없는 실패도 모르는 것이다").isFalse();
         verifyNoInteractions(events);
+    }
+
+
+    @ParameterizedTest(name = "첫 결과를 모름={0}")
+    @ValueSource(booleans = {false, true})
+    @DisplayName("같은 질문의 두 실행이 비서 도구로 같은 파일을 보내면 메일은 한 번만 가고, 새 질문이면 다시 간다")
+    void retriedQuestionMailsOnce(boolean unknown) {
+        if (unknown) {
+            doThrow(new ConnectorExecutionUnknown()).when(verifier).sendFile(any(), any(), any(), any(), any(), any());
+        }
+        ExecutionQuestions questions = mock(ExecutionQuestions.class);
+        when(questions.messageIdOf(40L)).thenReturn(Optional.of(500L));
+        when(questions.messageIdOf(60L)).thenReturn(Optional.of(500L));
+        when(questions.messageIdOf(80L)).thenReturn(Optional.of(501L));
+        AgentService agents = mock(AgentService.class);
+        Agent agent = mock(Agent.class);
+        when(agent.acceptsAttachmentsFrom(USER)).thenReturn(true);
+        when(agents.findById(9L)).thenReturn(Optional.of(agent));
+        McpFileSpaceSendTool tool = new McpFileSpaceSendTool(new FileSelfSends(sends), agents, mock(UnattendedOrigins.class), questions);
+
+        String first = tool.call(callerOf(40L), new FileSpaceSendArguments("31", null)).text();
+        String retried = tool.call(callerOf(60L), new FileSpaceSendArguments("31", null)).text();
+
+        verifySent(1);
+        assertThat(first).contains("\"confirmed\":" + !unknown, "\"already\":false");
+        assertThat(retried).contains("\"confirmed\":" + !unknown, "\"already\":true");
+
+        tool.call(callerOf(80L), new FileSpaceSendArguments("31", null));
+        verifySent(2);
+    }
+
+
+    private static McpCaller callerOf(long rootId) {
+        McpCaller caller = mock(McpCaller.class, RETURNS_DEEP_STUBS);
+        when(caller.user().id()).thenReturn(USER);
+        when(caller.originExecution().agentId()).thenReturn(9L);
+        when(caller.originExecution().treeRootId()).thenReturn(rootId);
+        return caller;
     }
 
 

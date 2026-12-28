@@ -96,7 +96,7 @@ public class FileSends {
             if (confirmed) {
                 used(connection);
             }
-            return new FileSent(confirmed, address, file.name());
+            return new FileSent(confirmed, false, address, file.name());
         });
     }
 

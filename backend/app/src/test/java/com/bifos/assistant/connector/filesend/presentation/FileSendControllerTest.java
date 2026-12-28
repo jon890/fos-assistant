@@ -52,7 +52,7 @@ class FileSendControllerTest {
     @DisplayName("보낼 수 있는 연결과 보낸 결과를 계약 모양으로 준다")
     void answersInContractShape() throws Exception {
         when(sends.targets(7L)).thenReturn(List.of(new FileSendTargetView("demo-notes", "내 메모로 보내기", 10L)));
-        when(sends.send(7L, "demo-notes", 31L, REQUEST)).thenReturn(new FileSent(false, "member@example.com", "확인서.pdf"));
+        when(sends.send(7L, "demo-notes", 31L, REQUEST)).thenReturn(new FileSent(false, false, "member@example.com", "확인서.pdf"));
 
         mvc.perform(get(SEND + "/targets")).andExpect(status().isOk())
             .andExpect(jsonPath("$[0].label").value("내 메모로 보내기"));
@@ -64,7 +64,7 @@ class FileSendControllerTest {
     @Test
     @DisplayName("요청에 받는 사람이나 내용을 넣어도 쓰지 않고, 누른 번호가 없으면 거절한다")
     void ignoresRecipientAndContent() throws Exception {
-        when(sends.send(7L, "demo-notes", 31L, REQUEST)).thenReturn(new FileSent(true, "member@example.com", "확인서.pdf"));
+        when(sends.send(7L, "demo-notes", 31L, REQUEST)).thenReturn(new FileSent(true, false, "member@example.com", "확인서.pdf"));
 
         mvc.perform(json(SEND, SEND_BODY.replace("}", ",\"to\":\"other@example.com\",\"content\":\"AAAA\"}")))
             .andExpect(status().isOk()).andExpect(jsonPath("$.address").value("member@example.com"));
