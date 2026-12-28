@@ -132,6 +132,23 @@ class FinancialOrderOpeningTest extends FinancialConnectorTestBase {
 
 
     @Test
+    @DisplayName("동반 연결에서 승인이 필요한 쓰기를 준비하면 승인 카드가 생기고 실행은 보내지 않는다")
+    void approvalUsesSamePolicyForCompanion() {
+        Long agentId = jdbc.queryForObject("select agent_id from agent_execution where hermes_session_id = ?", Long.class, session);
+        tx().executeWithoutResult(status -> bindings.findByAgentId(agentId).getFirst().attachedAsCompanion());
+
+        var answer = prepare(UUID.randomUUID().toString(), trade("create_order", ARGS));
+
+        assertThat(answer.allowed()).isFalse();
+        assertThat(answer.actionId()).isNotNull();
+        assertThat(answer.message()).startsWith(ConnectorApprovalReply.PENDING_MARKER);
+        assertThat(action(answer).status()).isEqualTo(ActionStatus.PENDING);
+        assertThat(action(answer).agentId()).isEqualTo(agentId);
+        assertThat(counters().path("financial").intValue()).isZero();
+    }
+
+
+    @Test
     @DisplayName("정책 요청을 받은 뒤 금융 준비에 넘기기까지 기한을 넘겼으면 준비 HTTP 와 승인 줄 없이 deadline 으로 거절한다")
     void timeSpentInPolicyDecisionCountsTowardDeadline(CapturedOutput output) {
         // decide 가 요청을 받은 시각만 now 이고, 그 뒤에 읽는 시각은 모두 기한을 넘긴 뒤다.

@@ -147,11 +147,16 @@ export const pageAround = ({ command, parts, text, traits }) => {
   const fillPressable = (elements, nodes) => {
     // 지금 눌리지 않는 요소도 목록에 남기고 까닭을 준다. 눌리는지는 사실만 알리고, 무엇을 먼저 열지는 모델이 고른다
     elements.forEach((row, index) => {
-      const blocked = blockOf(nodes[index]);
-      row.pressable = !blocked;
+      const el = nodes[index];
+      const blocked = blockOf(el);
+      const label =
+        row.toggle && (blocked || parts.tinyCheckbox(el))
+          ? parts.checkboxLabel(el)
+          : undefined;
+      row.pressable = !!label || !blocked;
       // 끼워진 화면이면 바깥 문서에서 그 자리가 덮였는지 frames.ts 가 다시 본다
-      if (command?.inner) row.at = parts.shownPoint(nodes[index]);
-      if (blocked) row.blocked_by = blocked;
+      if (command?.inner) row.at = parts.shownPoint(label ?? el);
+      if (blocked && !label) row.blocked_by = blocked;
     });
   };
 

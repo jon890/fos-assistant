@@ -8,6 +8,7 @@ import java.util.List;
  * 보고를 부른 실행과 시각은 내지 않는다.
  *
  * @param kind 일 종류 코드. 모르면 null 이다
+ * @param summary 결과 한 줄. 확인한 근거나 확인하지 못한 까닭이 있으면 뒤에 붙인다
  * @param fields 바꾼 칸. 가린 칸은 {@code before}, {@code after} 가 null 이고 {@code sensitive} 가 참이다
  * @param view 결과를 보러 갈 사이트의 단추
  * @param steps 칸이 차례로 하는 단계다. 웹은 단계 줄로 그린다
@@ -28,7 +29,7 @@ public record SubtaskReportView(String kind, String basis, String summary, List<
         return new SubtaskReportView(
             report.kind(),
             report.basis(),
-            report.summary(),
+            summary(report),
             report.fields().stream()
                 .map(field -> new Field(field.name(), field.before(), field.after(), field.state(), field.waitLabel(), field.sensitive(),
                     field.stage()))
@@ -36,6 +37,11 @@ public record SubtaskReportView(String kind, String basis, String summary, List<
             report.nextAction() == null ? null : new Link(report.nextAction().label(), report.nextAction().url()),
             report.view() == null ? null : new SiteLink(report.view().label(), report.view().url()),
             report.steps());
+    }
+
+
+    private static String summary(SubtaskReport report) {
+        return report.evidence() == null || report.summary() == null ? report.summary() : report.summary() + " · " + report.evidence();
     }
 
 

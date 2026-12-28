@@ -260,7 +260,9 @@ Memory 제목 검색과 본문 읽기, 기억과 개인 지식 문서 남기기�
 
 **도구 설명은 영어 요지 한 문장으로 시작한다.** Hermes 의 도구 검색(`tool_search`)은 영어 낱말만 색인하고 매 실행 목록에는 설명의 첫 문장만 들어가서, 한국어 설명만 있으면 이름과 인자 이름으로만 찾힌다.
 요지는 무엇을 하는지와 언제 부르는지를 80자 안에 담고, 서비스 이름과 사이트 이름은 넣지 않는다.
-화면 도구의 요지는 `browser/service/tools/agent-tools.ts` 의 `lead` 가, 나머지 도구의 요지는 도구 클래스가 이름, 부를 수 있는 조건(`McpToolRule`)과 함께 갖는다. 새 방식은 `McpTool` 인터페이스를 구현한 클래스이고([ADR-20261225 / mcp-tool-registry](../../../../backend/docs/adr/ADR-20261225-mcp-tool-registry.md)), 아직 옮기지 않은 도구는 `@McpToolMethod` 를 붙인 메서드이거나 `McpToolDeclaration` 이다. 브라우저 순서와 로그인, 서비스 연결, 구매 후보, 결제 도구의 요지만 아직 `McpToolCatalog` 의 `ENGLISH_LEADS` 에 있고 조건은 `McpController` 에 있다. 목록을 만들 때 한국어 설명 앞에 붙인다.
+새 방식의 도구는 [도구 등록부 ADR](../../../../backend/docs/adr/ADR-20261225-mcp-tool-registry.md)을 따른다. `McpTool` 을 구현한 클래스가 이름과 부를 수 있는 조건(`McpToolRule`)을 갖고, 한국어 설명과 영어 요지는 `ToolInstructions` 가 선언한 DB 지시문에서 읽는다. 초기 문장은 [지시문 변경 파일](../../../../instructions/README.md)에 둔다.
+
+아직 옮기지 않은 도구는 `@McpToolMethod` 를 붙인 메서드이거나 `McpToolDeclaration` 이다. 화면 도구의 요지는 `browser/service/tools/agent-tools.ts` 의 `lead` 에 있다. 브라우저 순서와 로그인, 서비스 연결, 구매 후보, 결제 도구의 요지는 `McpToolCatalog` 의 `ENGLISH_LEADS` 에 있고 조건은 `McpController` 에 있다. 목록을 만들 때 한국어 설명 앞에 요지를 붙인다.
 계획 카드가 켜져 있으면 `agent_delegate_steps` 의 요지만 계획 카드를 말하는 문장으로 바뀐다([계획 카드 설계](../../agent/plan-preview/design.md) 의 "비서의 지시").
 `McpToolCatalogTest` 가 목록의 모든 도구를 만들어 이름이 영어 낱말 둘 이상의 snake_case 인지, 이름이 겹치지 않는지, 설명이 이름의 낱말을 담은 영어 문장으로 시작하는지 본다. 플러그인 도구의 같은 규칙은 `hermes/tests/connectors/test_connectors_contract.py` 의 `tool_search_problems` 가 본다.
 
@@ -322,7 +324,7 @@ MCP 서버를 등록하는 설정 틀은 `hermes/profile-template/` 가 갖는�
 | 사진 관찰 | `list_media_observations`(현재 대화) | `list_media_observations` | `record_media_observation` | `record_media_observation` 의 `expectedRevision`. 사용자가 정정한 값은 바꾸지 못한다 | 길 없음(정하지 않음). 첨부를 지울 때 함께 지워진다 |
 | 기억 | `memory_search`, 실행 입력의 요약 구역 | `memory_read` | `memory_remember`, 승인 카드 없이 바로 | `memory_remember` 의 `memory_id`, `replaces`. 종류만은 `memory_set_kinds` | `memory_forget`. 이번 사람 메시지가 지우라고 한 기억만 카드 없이 지우고 `memory_undo` 로 되돌릴 수 있다. `knowledge_archive` 도 기억을 보관하며 이 조건이 없다 |
 | 개인 지식 문서 | `memory_search`, 요약 구역 | `memory_read`(링크 key 를 번호로 풀어 준다) | `knowledge_write`, 승인 카드 없이 바로 | `knowledge_write` 의 `memory_id`, `replaces`. 종류만은 `memory_set_kinds` | `knowledge_archive`(보관, 되살릴 수 있다). `memory_forget` 도 지식 문서 줄을 받는다 |
-| 할 일 | `follow_up_list`(열린 것만), `work_tree_list` | `follow_up_list` | `follow_up_propose`. 사용자가 시켰으면 바로 열고 아니면 제안으로 남긴다 | 길 없음(정하지 않음). 제목과 기한을 고치는 도구가 없다 | 끝내기만 `follow_up_done`. 버리기와 다시 열기는 길이 없다([서비스 개념 스펙](../../agent/service-concepts/spec.md) DECISION34) |
+| 할 일 | `follow_up_list`(열린 것만), `work_tree_list` | `follow_up_list` | `follow_up_propose`. 사용자가 시켰으면 바로 열고 아니면 제안으로 남긴다 | `follow_up_done` 의 `title`, `due_at`. 조건은 끝내기와 같다 | 끝내기만 `follow_up_done`. 버리기와 다시 열기는 길이 없다([서비스 개념 스펙](../../agent/service-concepts/spec.md) DECISION34) |
 | 예약 작업 | `task_list` | `task_read` | `task_create`, 바로 | `task_update`, `task_set_state`, 바로 | `task_delete`, 바로. Hermes 의 `cronjob` 은 관리자 전용이고 막아 둔다([실행 공간 계약](../../../../hermes/docs/contract/sandbox.md)) |
 | 원고 | 길 없음(정하지 않음). 앞의 쓰기 결과에서 `draftId` 를 알아야 한다 | `content_draft_read`(현재 대화) | `content_draft_write`, `content_draft_image`, `content_draft_preview` | `content_draft_write` 의 `expectedRevision` | 길 없음(정하지 않음). 외부 임시저장은 `content_draft_save`가 승인 카드 없이 시작한다 |
 | 연결 | `connector_list` | `connector_list` | `service_connect` 가 카드를 띄우고 사람이 마친다 | 길 없음(정하지 않음) | 길 없음(막음, [서비스 개념 스펙](../../agent/service-concepts/spec.md) DECISION6. 떼기와 해제는 사람이 한다) |

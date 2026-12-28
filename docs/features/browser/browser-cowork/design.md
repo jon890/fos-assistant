@@ -39,9 +39,11 @@
 
 ```text
 UserBrowserSweeper.stopIdle
-  후보: RUNNING 이고 BrowserUsage 가 쓰지 않는 줄. 기준은 now - idle-timeout
-  BrowserWaitDemand.waiting(userId, 그 줄의 started_at) 이 참이면 기준을 now - wait-hold-timeout 으로 바꾸고, 기다린 시각을 메모리에 적는다
+  후보: RUNNING 이고 마지막 활동 시각이 now 보다 앞선 줄. 기준은 now - idle-timeout
+  BrowserWaitDemand.waiting(userId, 그 줄의 started_at) 이 참이면 기다린 시각을 메모리에 적는다
+  BrowserUsage 가 쓰는 중이면 기다림을 점검한 뒤 건너뛴다
   기다림이 끝났고 적어 둔 시각에서 idle-timeout 이 지나지 않았으면 건너뛴다
+  기다리는 중이면 기준을 now - wait-hold-timeout 으로 바꾼다
   기준보다 앞서면 stopIfIdle(id, 그 기준) 으로 끈다. 아니면 건너뛴다
 ```
 

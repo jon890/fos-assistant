@@ -16,12 +16,14 @@ public enum PaymentPhase {
     PAYMENT_CONFIRMED,
     UNKNOWN,
     TODO_DONE,
+    /** 사용자가 결제 할 일을 하지 않기로 닫았다. 결제했는지는 모른다. */
+    TODO_CLOSED,
     NOT_SENT,
     STOPPED;
 
 
     private static final Set<PaymentPhase> WAITING = Set.of(CHECKING, WRAPPING, LOOKUP, RESUBMITTING, REOPENING, REAPPROVING);
-    private static final Set<PaymentPhase> ENDED = Set.of(DONE, PAYMENT_CONFIRMED, UNKNOWN, TODO_DONE, NOT_SENT, STOPPED);
+    private static final Set<PaymentPhase> ENDED = Set.of(DONE, PAYMENT_CONFIRMED, UNKNOWN, TODO_DONE, TODO_CLOSED, NOT_SENT, STOPPED);
 
 
     /** 서버나 비서, 새 승인 카드를 기다리는 상태인가. 기다림 시각을 적는 상태는 이것보다 넓다({@link #timed()}). */
@@ -44,9 +46,9 @@ public enum PaymentPhase {
     }
 
 
-    /** 사람이 할 일을 끝냄으로 닫았거나 결제를 그만둔 상태인가. */
+    /** 사람이 결제 할 일을 닫았거나 결제를 그만둔 상태인가. */
     public boolean closedByUser() {
-        return this == TODO_DONE || this == STOPPED;
+        return this == TODO_DONE || this == TODO_CLOSED || this == STOPPED;
     }
 
 

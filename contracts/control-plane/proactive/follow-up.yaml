@@ -230,6 +230,39 @@ paths:
               schema:
                 $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
       summary: POST /api/v1/follow-ups/{id}/start
+  /api/v1/follow-ups/{id}/redirect:
+    post:
+      tags:
+      - proactive
+      operationId: redirectFollowUp
+      description: 할 일의 "다르게 하기" 다. 할 일의 제목과 시작 글, 사용자가 적은 글을 함께 요청자의 기본 대화의 대기 줄에 넣는다. 챙기는(OPEN) 할 일이면 시작 글이 없거나 결제 할 일이어도 받는다. 비서가 스스로 낸 제안이면 받아들이기와 시작을 한 번에 한다. 이 할 일이 진행 중이면 새로 넣지 않고 ALREADY_STARTED 로 답한다. 적은 글이 비었거나 500자를 넘으면 400(VALIDATION_FAILED), 요청자의 할 일이 없으면 404(FOLLOW_UP_NOT_FOUND), 챙기는 할 일이나 만료되지 않은 비서의 제안이 아니거나 누른 화면이 본 것과 상태가 다르면 409(FOLLOW_UP_STATE_CONFLICT), 대기 줄이 가득 찼으면 409(PENDING_QUEUE_FULL)다
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RedirectFollowUpRequest'
+        required: true
+      responses:
+        '200':
+          description: 시작했거나 이미 진행 중이다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/follow-up.yaml#/components/schemas/FollowUpStartView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: POST /api/v1/follow-ups/{id}/redirect
   /api/v1/follow-ups/{id}/done:
     post:
       tags:
@@ -261,6 +294,7 @@ paths:
       tags:
       - proactive
       operationId: drop
+      description: 할 일의 "하지 않기" 다. 챙기는(OPEN) 할 일은 DROPPED 로 닫고, 받아들이지 않은 제안(PROPOSED)은 REJECTED 로 닫아 같은 대화에서 30일 동안 다시 내지 않는다. 결제 할 일이면 이어 가던 결제도 끝낸다. 요청자의 할 일이 없으면 404(FOLLOW_UP_NOT_FOUND), 이미 닫혔거나 만료된 제안이면 409(FOLLOW_UP_STATE_CONFLICT)다
       parameters:
       - name: id
         in: path
@@ -338,6 +372,18 @@ components:
           description: 화면이 제안 카드로 보이던 것을 눌렀으면 참, 챙기는 할 일이면 거짓이다. 지금 상태와 다르면 새로 시작하지 않는다
       required:
       - proposal
+    RedirectFollowUpRequest:
+      type: object
+      properties:
+        proposal:
+          type: boolean
+          description: 화면이 제안 카드로 보이던 것을 눌렀으면 참, 챙기는 할 일이면 거짓이다. 지금 상태와 다르면 새로 시작하지 않는다
+        direction:
+          type: string
+          description: 사용자가 적은 다른 방향이다. 앞뒤 공백을 빼고 1자부터 500자까지다
+      required:
+      - proposal
+      - direction
     UpdateFollowUpRequest:
       type: object
       description: 보낸 칸만 고친다. 기한에 null 을 보내면 지우고, 제목과 기다림에 null 을 보내면 기존 값을 유지한다

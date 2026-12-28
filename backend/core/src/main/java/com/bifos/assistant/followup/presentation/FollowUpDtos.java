@@ -12,6 +12,8 @@ import com.bifos.assistant.shared.contract.common.FollowUpStartView;
 import com.bifos.assistant.shared.contract.common.FollowUpStatusView;
 import com.bifos.assistant.shared.contract.common.FollowUpProposalView;
 import com.bifos.assistant.shared.contract.common.FollowUpView;
+import java.util.Map;
+import java.util.UUID;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 
@@ -42,8 +44,22 @@ public final class FollowUpDtos {
     public record StartFollowUpRequest(Boolean proposal) {
     }
 
+    /**
+     * @param proposal 화면이 제안 카드로 보이던 것을 눌렀으면 참, 챙기는 할 일이면 거짓이다
+     * @param direction 사용자가 적은 다른 방향
+     */
+    public record RedirectFollowUpRequest(Boolean proposal, String direction) {
 
-    static FollowUpView from(FollowUpSnapshot snapshot) {
+        /** 적은 글을 빼고 낸다. 로그에 남기지 않는다. */
+        @Override
+        public String toString() {
+            return "RedirectFollowUpRequest[proposal=" + proposal + "]";
+        }
+    }
+
+
+    /** @param running 진행 중인 할 일마다 그 일이 도는 대화 */
+    static FollowUpView from(FollowUpSnapshot snapshot, Map<UUID, UUID> running) {
         FollowUpStatusView status = switch (snapshot.status()) {
             case PROPOSED -> FollowUpStatusView.PROPOSED;
             case OPEN -> FollowUpStatusView.OPEN;
@@ -56,7 +72,8 @@ public final class FollowUpDtos {
             snapshot.createdAt(), snapshot.acceptedAt(), snapshot.closedAt(), snapshot.paymentResumable(), snapshot.paymentWorkEnded(), snapshot.paymentWorkWaiting(),
             snapshot.startText(), snapshot.proposal() == null
                 ? null
-                : new FollowUpProposalView(snapshot.proposal().reason(), snapshot.proposal().source(), snapshot.proposal().offer()));
+                : new FollowUpProposalView(snapshot.proposal().reason(), snapshot.proposal().source(), snapshot.proposal().offer()),
+            running.get(snapshot.publicId()));
     }
 
 

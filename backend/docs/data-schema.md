@@ -400,6 +400,8 @@ Hermes profile 이 Control Plane 의 MCP 도구를 부를 때 쓰는 장기 토�
 
 사용자와 에이전트가 나눈 대화 하나가 한 줄이다. 엔티티는 [`Conversation`](../core/src/main/java/com/bifos/assistant/chat/conversation/domain/Conversation.java) 이다.
 
+`evaluation_session` 은 평가 전용 사용자의 대화만 갖는 JSON 이다. 지울 때와 아직 비우지 않은 것, 고정한 모델을 담는다. 모양은 [`EvaluationSession`](../core/src/main/java/com/bifos/assistant/chat/conversation/domain/EvaluationSession.java), 쓰는 규칙은 [평가 서비스 설계](../../docs/features/admin/admin-eval-service/design.md#자리의-저장과-끊김) 가 갖는다. 대화의 본문을 지울 때 함께 비운다.
+
 ### chat_message
 
 대화에 남은 사용자, 에이전트, 시스템 메시지 하나가 한 줄이다. 엔티티는 [`ChatMessage`](../core/src/main/java/com/bifos/assistant/chat/conversation/domain/ChatMessage.java) 다.
@@ -695,6 +697,12 @@ Control Plane 이 다시 떠도 등록 줄은 그대로라, 이미 등록한 하
 - 떼면 행을 지운다. 떼기는 재시작을 기다리지 않아 남길 상태가 없고, 이력은 `connector_action` 이 갖는다.
 - `skipped_skills` 는 설치 응답을 받을 때마다 덮어쓰고, 설치가 실패하면 옛 값을 둔다. `READY` 바인딩은 정의 어긋남 점검이 설치 상태 조회의 `skipped_skills` 로도 맞춘다(응답에 칸이 없으면 두고 빈 목록이면 비운다). [에이전트용 스킬 스펙](../../docs/features/agent/agent-skill/spec.md) 의 REQ8 이 갖는다.
 - `event_watch_enabled` 는 같은 연결에서 바인딩 하나만 켠다([ADR-20261105 / event-watch](../../docs/adr/ADR-20261105-event-watch.md)). `event_watch_state` 의 칸 뜻은 [`EventWatchState`](../core/src/main/java/com/bifos/assistant/connector/connection/domain/EventWatchState.java) 가 갖는다. 켤 때 만들고 끄면 비우며, 항목의 제목과 본문은 담지 않는다. H2 의 `JSON` 컬럼이 글 인자를 JSON 문자열 하나로 저장해 `TEXT` 로 둔다. `skipped_skills` 도 같다.
+
+- `origin` 은 동반 선언으로 자동 설치한 줄(`COMPANION`)과 그 밖의 줄(`MANUAL`)을 구분한다. 준비 조건이 사라지면 자동 설치한 동반 연결만 거둔다.
+
+### detached_companion
+
+사용자가 담당 에이전트에서 직접 뗀 연결을 기억한다. `connection_id` 와 `agent_id` 가 함께 기본 키다. 사용자가 그 연결을 직접 붙이면 기록을 지우고, 연결이나 에이전트를 삭제해도 지운다.
 
 ### connector_action
 
