@@ -2478,6 +2478,30 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
     }
 
 
+    @Test
+    @DisplayName("합계를 모르고 보낸 결제의 내역에 주문이 없었으면, 금액이 없어도 확인한 때와 주문이 없다는 결과를 남겨 새 카드에서 결제 결과를 모른다고 하지 않는다")
+    void remembersAbsenceWithoutPrice() {
+        approvedOnTab();
+        plainReturned(HandoffNeed.UNEXPECTED_PAGE);
+        assertThat(pay()).isFalse();
+        assertThat(checked(true, List.of())).contains("이 주문이 없다");
+        clock.advance(Duration.ofMinutes(1));
+        assertThat(click(itemsOnly(18900), true)).as(refusal).isTrue();
+        clock.advance(Duration.ofMinutes(30));
+        UUID lookup = expired();
+        Instant startedAt = flow().lookup().startedAt();
+        empty(lookup);
+        assertThat(flow().phase()).isEqualTo(PaymentPhase.REAPPROVING);
+
+        assertThat(lastChoices.pickedChoices(subtaskId)).singleElement().satisfies(earlier -> {
+            assertThat(earlier.checkedAt()).isEqualTo(startedAt);
+            assertThat(earlier.checkedPrice()).isNull();
+            assertThat(earlier.absent()).isTrue();
+        });
+        assertThat(candidates.receive(caller, cupListing())).contains("사람이 고를 카드").doesNotContain("이미 결제했을 수 있고 결과를 아직 모른다");
+    }
+
+
     @ParameterizedTest(name = "앞에서 넘긴 화면={0}")
     @ValueSource(strings = {"일반 화면", "주문서", "비서가 내역을 읽었지만 보이지 않음", "없음", "이미 확인함"})
     @DisplayName("다시 찾기 뒤의 지시와 새 카드, 조건 보고의 답은, 확인하지 않은 앞 화면이 남아 있을 때만 결제됐는지 모른다고 비서에게 알린다")

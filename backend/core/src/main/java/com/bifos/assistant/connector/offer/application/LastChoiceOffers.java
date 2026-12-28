@@ -964,16 +964,24 @@ public class LastChoiceOffers implements PurchaseCandidates {
             // 다시 찾기로 끝난 카드가 아니면 이 칸이 비어 있다
             var ended = row.choice() == null ? null : JsonMapper.shared().readTree(row.choice()).path(CHECKED);
             return ended != null && ended.isObject()
-                ? new EarlierChoice(choice, Instant.parse(ended.path("at").stringValue()), new LastChoice.Price(ended.path("orderTotalKrw").longValue(), ended.path("chargeKrw").longValue()), ended.path("answered").asBoolean(false), ended.path("absent").asBoolean(false))
+                ? new EarlierChoice(choice, Instant.parse(ended.path("at").stringValue()), ended.has("orderTotalKrw") ? new LastChoice.Price(ended.path("orderTotalKrw").longValue(), ended.path("chargeKrw").longValue()) : null,
+                    ended.path("answered").asBoolean(false), ended.path("absent").asBoolean(false))
                 : check != null && check.absent() ? new EarlierChoice(choice, check.startedAt(), check.price(), false, true) : new EarlierChoice(choice, null, null, false, false);
         }).filter(earlier -> earlier.choice().chosenAt() != null).toList();
     }
 
 
-    /** 카드를 끝내며 언제까지의 화면을 얼마로 확인했는지 남긴다. 그 확인의 결과는 사용자에게 알렸다. 확인하지 않은 채 기한만 지난 카드에는 남기지 않아 앞에서 넘긴 화면을 잊지 않는다. */
+    /** 카드를 끝내며 언제까지의 화면을 얼마로 확인했는지 남긴다. 금액을 모르고 확인했으면 금액만 비운다. 그 확인의 결과는 사용자에게 알렸다. 확인하지 않은 채 기한만 지난 카드에는 남기지 않아 앞에서 넘긴 화면을 잊지 않는다. */
     private static String checked(LastChoice.OrderCheck check, boolean answered) {
-        return check == null || check.price() == null ? "{}" : JsonMapper.shared().writeValueAsString(Map.of(CHECKED,
-            Map.of("at", check.startedAt().toString(), "orderTotalKrw", check.price().orderTotalKrw(), "chargeKrw", check.price().chargeKrw(), "answered", answered, "absent", check.absent())));
+        if (check == null) {
+            return "{}";
+        }
+        var ended = JsonMapper.shared().createObjectNode().put("at", check.startedAt().toString()).put("answered", answered).put("absent", check.absent());
+        // 합계를 모르고 보낸 시도의 확인에는 금액이 없다
+        if (check.price() != null) {
+            ended.put("orderTotalKrw", check.price().orderTotalKrw()).put("chargeKrw", check.price().chargeKrw());
+        }
+        return JsonMapper.shared().createObjectNode().set(CHECKED, ended).toString();
     }
 
 
