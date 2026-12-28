@@ -21,15 +21,6 @@ class PaymentRuleReadTest {
 
 
     @Test
-    @DisplayName("본인 인증 화면으로 본 규칙도 정해 둔 코드 모양만 받고, 화면 글이 섞였거나 오지 않았으면 비운다")
-    void acceptsOnlyAuthenticationRuleCodes() {
-        assertThat(read(",\"authentication_rule\":\"heading,one_time_code,keypad\"").authenticationRule()).isEqualTo("heading,one_time_code,keypad");
-        assertThat(read(",\"authentication_rule\":\"인증번호 입력\"").authenticationRule()).isEmpty();
-        assertThat(read("").authenticationRule()).isEmpty();
-    }
-
-
-    @Test
     @DisplayName("다른 화면으로 가는 링크만 목적지를 확인할 근거로 남기고 모델에는 주지 않으며, 앞 버전 이미지가 보낸 둘레 글은 버린다")
     void keepsEvidenceForMovedElements() {
         String page = """

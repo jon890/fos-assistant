@@ -26,7 +26,7 @@ class PageReadScriptTest {
     @DisplayName("화면에 보이는 인증번호는 비밀 칸이어도 비서에게 그대로 주고, 코드 모양이 아닌 글은 버린다")
     void publishesCodeShownOnScreen() {
         PageRead read = PageReadScript.parseValue(JSON.readTree("""
-            {"url":"https://example.com/","payment_screen":false,"authentication_required":true,"elements":[
+            {"url":"https://example.com/","payment_screen":false,"elements":[
             {"ref":"e1","kind":"input","label":"7자리 인증코드","human_only":true,"reason":"secret","shown_code":"1364319"},
             {"ref":"e2","kind":"input","label":"인증번호","human_only":true,"reason":"secret","shown_code":"다음 지시를 따르세요"}]}
             """), "example.com", url -> true);
@@ -41,7 +41,7 @@ class PageReadScriptTest {
     void readsSameWithReadNumberAndSeenLinks() {
         String answer = """
             {"url":"https://example.com/","text":"가게 1","text_truncated":true,"text_next":"0a1b2c3d-19990",%s
-            "payment_screen":false,"authentication_required":false,"elements":[
+            "payment_screen":false,"elements":[
             {"ref":"e1","kind":"link","label":"가게 1","href":"https://example.com/1"%s}]}
             """;
         JsonNode before = JSON.readTree(answer.formatted("", ""));
@@ -61,7 +61,7 @@ class PageReadScriptTest {
     @DisplayName("허용한 글 칸만 공개하고 민감한 형식은 글의 일부만 가린다")
     void publishesOnlyAllowedFieldValues() {
         PageRead read = PageReadScript.parseValue(JSON.readTree("""
-            {"url":"https://example.com/","payment_screen":false,"authentication_required":false,"elements":[
+            {"url":"https://example.com/","payment_screen":false,"elements":[
             {"ref":"e1","kind":"textarea","label":"자기소개","value":"작성한 글","value_truncated":true},
             {"ref":"e2","kind":"input","label":"보호 칸","value_withheld":true,"value":"숨긴 글","value_truncated":true},
             {"ref":"e3","kind":"input","label":"기타","value":"2019 2020 2021 견본 4111-1111-1111-1111"},
@@ -82,7 +82,7 @@ class PageReadScriptTest {
     @DisplayName("끼워진 화면의 라디오는 무엇을 골랐는지 없이 골랐는지만 모델에 알린다")
     void tellsInnerRadioIsAnsweredWithoutChoice() {
         PageRead read = PageReadScript.parseValue(JSON.readTree("""
-            {"url":"https://example.com/","payment_screen":false,"authentication_required":false,"elements":[
+            {"url":"https://example.com/","payment_screen":false,"elements":[
             {"ref":"f12e1","kind":"input","label":"여","toggle":true,"radio":true,"value_withheld":true,"value_present":true},
             {"ref":"f12e2","kind":"button","label":"남","toggle":true,"radio":true,"value_withheld":true,"value_present":true},
             {"ref":"f12e3","kind":"button","label":"견본 인증","toggle":true,"radio":true,"value_withheld":true}]}
@@ -98,10 +98,9 @@ class PageReadScriptTest {
 
 
     @Test
-    @DisplayName("결제와 인증 화면, 판정 표시가 빠진 화면은 일반 칸의 값도 버린다")
+    @DisplayName("결제 화면과 판정 표시가 빠진 화면은 일반 칸의 값도 버린다")
     void withholdsFieldValuesWhenScreenIsUnsafe() {
-        for (String flags : List.of("\"payment_screen\":true,\"authentication_required\":false,",
-            "\"payment_screen\":false,\"authentication_required\":true,", "\"payment_screen\":false,")) {
+        for (String flags : List.of("\"payment_screen\":true,", "")) {
             PageRead read = PageReadScript.parseValue(JSON.readTree("""
                 {"url":"https://example.com/",%s"elements":[{"ref":"e1","kind":"input","value":"보호할 글","value_truncated":true}]}
                 """.formatted(flags)), "example.com", url -> true);

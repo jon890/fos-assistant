@@ -83,13 +83,18 @@ const PERSON_ACTION =
   MONEY_HANDOFF +
   VIEW_ONLY +
   LOGIN_ACTION +
-  "결제의 추가 인증은 browser_handoff 의 type payment 와 stage VERIFY 로 넘긴다. " +
+  "비밀번호를 넣는 숫자 키패드는 누르지 않고 사용자에게 넘긴다. 좌석, 날짜, 수량, 쪽 번호처럼 고르는 숫자 단추는 그대로 누른다. 어느 쪽인지는 화면의 글과 단추를 읽고 정한다. " +
+  "결제 단추를 누른 뒤에 결제 비밀번호, 숫자 키패드, 인증번호, 결제 앱 승인을 기다리는 화면이면 browser_handoff 의 type payment 와 stage VERIFY 로 넘기고, 결제와 상관없는 비밀번호 키패드나 인증번호면 type identity 로 넘긴다. " +
   "사람 확인, 그림 글자처럼 스스로 진행할 수 없는 화면이면 글로 안내하거나 다른 길을 권하지 말고 browser_handoff 로 지금 화면을 넘긴다. " +
   "저장, 게시, 전송 같은 일반 쓰기는 넘기지 않고 바로 실행한다. " +
   HANDOFF_CARD +
   "누르기 전에 사용자의 확인을 받아야 하면 대화로 묻고, 답을 받은 뒤 직접 누른다. " +
   "쓰기를 마치면 화면이나 조회로 결과를 확인하고 확인한 사실을 한 번만 알린다. " +
   "확인하지 못했으면 그렇게 알린다.";
+
+/** 결제를 보낸 뒤의 화면이 사람 차례인지 비서가 읽고 정하는 방법이다. 서버는 화면을 판정하지 않는다. */
+const PAYMENT_VERIFY =
+  "지금 화면이 결제 비밀번호, 숫자 키패드, 인증번호, 결제 앱 승인을 기다리면 누르거나 넣지 말고 browser_handoff 에 type 은 payment, tab 은 current, stage 는 VERIFY 로 주어 사용자에게 넘긴다.";
 
 const SENSITIVE_ACTION = PURCHASE_ACTION + PERSON_ACTION;
 
@@ -333,7 +338,7 @@ export const tools: readonly AgentTool[] = [
     lead: "Act on a browser page with ordered steps (any click or select also needs money).",
     description:
       "browser_page_read 의 elements 의 ref 로, 그 화면에서 할 누르기(click), 글자 넣기(type), 고르기 칸의 선택지 고르기(select, option 에 " +
-      "options 의 이름 하나)를 차례대로 묶어 바로 실행한다. 비밀번호·인증·카드 칸에는 넣지 않는다. " +
+      "options 의 이름 하나)를 차례대로 묶어 바로 실행한다. 비밀번호·인증·카드 칸에는 넣지 않는다. 비밀번호를 넣는 숫자 키패드는 누르지 않는다. " +
       LOOKUP_JUDGMENT +
       PAYMENT_JUDGMENT +
       " 그 단추 앞에서 멈춰 넘기기 카드를 띄운다. " +
@@ -818,8 +823,11 @@ export const texts: Readonly<Record<string, string>> = {
     "이 일에는 구매 맡김이 없어 조작하지 않았다. 사람에게 넘기지 않는다.",
   "purchase.not_granted.next":
     "기존 일을 고쳐 이어 가지 말고 agent_delegate_steps 로 새 구매 계획 카드를 만든다. 조건이 갖춰지면 서버가 바로 주문 준비를 시작한다.",
-  "purchase.verify.message":
-    "추가 인증이 필요하다. 조작하지 말고 browser_handoff 에 type 은 payment, tab 은 current, stage 는 VERIFY 로 주어 사용자에게 넘긴다.",
+  "purchase.verify.message": PAYMENT_VERIFY,
+  "purchase.sent.message":
+    "결제 단추를 눌렀다. 먼저 browser_page_read 로 지금 화면을 읽는다. " +
+    PAYMENT_VERIFY +
+    " 그런 화면이 아니면 주문 내역을 확인한다. 주문 내역 확인 전에는 완료로 알리거나 다시 누르지 않는다.",
   "purchase.checkout_page.message":
     "주문서에서는 아무것도 누르지 않는다. 주문서에 닿았으면 approval_resume 을 부른다.",
   "purchase.unverified.message":

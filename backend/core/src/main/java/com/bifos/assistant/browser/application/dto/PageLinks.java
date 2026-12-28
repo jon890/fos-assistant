@@ -108,7 +108,7 @@ public record PageLinks(List<Map<String, Object>> elements, boolean truncated, L
 
 
     private static boolean closed(PageRead read) {
-        return read.paymentScreen() || read.authenticationRequired();
+        return read.paymentScreen();
     }
 
 

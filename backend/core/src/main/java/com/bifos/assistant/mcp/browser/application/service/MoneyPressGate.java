@@ -201,7 +201,7 @@ public class MoneyPressGate {
             && Objects.equals(before.documentUrl(), after.documentUrl())
             && was.identity(ref).equals(now.identity(ref))
             && target(was, ref).equals(target(now, ref))
-            && was.paymentScreen() == now.paymentScreen() && was.authenticationRequired() == now.authenticationRequired();
+            && was.paymentScreen() == now.paymentScreen();
     }
 
 

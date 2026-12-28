@@ -170,7 +170,7 @@ class ToolDenialApiTest {
         refused(mine, act, "money_press:payment");
         refused(mine, click, "money_press:payment");
         refused(another, act, "money_press:payment");
-        refused(mine, McpToolName.BROWSER_PAGE_READ.runName(), "identity_screen:one_time_code,keypad");
+        refused(mine, McpToolName.BROWSER_PAGE_READ.runName(), "payment_screen:transfer_submit");
         // 중계 도구로 부른 호출은 plugin 기록이 알려 준 실제 도구로 센다
         ExecutionEvent bridged = line(mine, "tool_call", true, "money_press:payment", null);
         bridged.recordCalledTool(act);
@@ -181,7 +181,7 @@ class ToolDenialApiTest {
 
         assertThat(browser.path("total").asLong()).isEqualTo(5);
         assertThat(browser.path("reasons").findValuesAsString("reason"))
-            .containsExactly("money_press:payment", "identity_screen:one_time_code,keypad");
+            .containsExactly("money_press:payment", "payment_screen:transfer_submit");
         JsonNode first = browser.path("reasons").get(0);
         assertThat(first.path("count").asLong()).isEqualTo(4);
         assertThat(first.path("tools").findValuesAsString("tool")).containsExactly("browser_page_act", "browser_page_click");

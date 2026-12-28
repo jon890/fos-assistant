@@ -209,7 +209,7 @@ class BrowserPurchaseGrantTest {
 
 
     @Test
-    @DisplayName("구매를 맡긴 실행과 마지막에 결제나 인증 화면으로 읽은 탭은 확인 창이 떠도 구매와 이어진 화면으로 본다")
+    @DisplayName("구매를 맡긴 실행과 마지막에 결제 화면으로 읽은 탭은 확인 창이 떠도 구매와 이어진 화면으로 본다")
     void dialogKeepsPurchaseBoundary() {
         var preparation = mock(PurchasePreparationGrants.class);
         var gate = new BrowserPurchaseGrant(mock(PurchaseTabGrants.class), preparation, mock(BrowserTabControl.class), null, RESOURCES,
@@ -220,12 +220,10 @@ class BrowserPurchaseGrantTest {
         gate.remember(caller, new ScreenRead("T1", READ, null, PRODUCT, "1"));
         assertThat(gate.purchaseRelated(caller, "T1", PRODUCT)).as("일반 화면").isFalse();
 
-        for (boolean payment : List.of(true, false)) {
-            gate.remember(caller, new ScreenRead("T1", new PageRead(PageReadStatus.OK, "shop.example.test", "주문서", "", false, List.of(), false, "S1", "",
-                payment, !payment), null, PRODUCT, "1"));
-            assertThat(gate.purchaseRelated(caller, "T1", PRODUCT)).isTrue();
-            assertThat(gate.purchaseRelated(caller, "T2", PRODUCT)).as("다른 탭").isFalse();
-        }
+        gate.remember(caller, new ScreenRead("T1", new PageRead(PageReadStatus.OK, "shop.example.test", "주문서", "", false, List.of(), false, "S1", "", true),
+            null, PRODUCT, "1"));
+        assertThat(gate.purchaseRelated(caller, "T1", PRODUCT)).isTrue();
+        assertThat(gate.purchaseRelated(caller, "T2", PRODUCT)).as("다른 탭").isFalse();
         when(execution.subtaskId()).thenReturn(88L);
         assertThat(gate.purchaseRelated(caller, "T2", PRODUCT)).as("구매와 무관한 맡긴 일").isFalse();
         when(preparation.startedPlan(caller.executionId())).thenReturn(true);
@@ -396,7 +394,7 @@ class BrowserPurchaseGrantTest {
         BrowserKey browserKey = caller.browserKey();
         when(tabs.screenSince(browserKey)).thenReturn(Optional.of(Instant.EPOCH));
         when(preparation.bind(execution, "T1", Instant.EPOCH, "S1", true)).thenReturn(Optional.of(new Bound(null, 1L, "T1", Instant.EPOCH, "S1")));
-        var seen = new ScreenRead("T1", new PageRead(PageReadStatus.OK, "shop.example.test", "상품", "", false, List.of(), false, "S1", "S1", false, false),
+        var seen = new ScreenRead("T1", new PageRead(PageReadStatus.OK, "shop.example.test", "상품", "", false, List.of(), false, "S1", "S1", false),
             null, PRODUCT, "1");
         when(tabs.readAssigned(eq(browserKey), any(), any(), eq("T1"), eq(Instant.EPOCH), any())).thenReturn(seen.with(alert("둘째")));
 
@@ -437,7 +435,7 @@ class BrowserPurchaseGrantTest {
         when(preparation.bind(eq(execution), eq("T1"), eq(Instant.EPOCH), eq("S1"), anyBoolean())).thenReturn(Optional.of(bound));
         when(submissions.claim(execution, bound, order)).thenReturn(Optional.of(claim));
         var seen = new ScreenRead("T1", new PageRead(PageReadStatus.OK, "shop.example.test", "주문서", "", false,
-            List.of(Map.of("ref", "e1", "kind", "button", "label", "주문하기", "delegatable", true)), false, "S1", "", true, false), null, PRODUCT, "1");
+            List.of(Map.of("ref", "e1", "kind", "button", "label", "주문하기", "delegatable", true)), false, "S1", "", true), null, PRODUCT, "1");
         gate.remember(caller, seen);
         var confirm = new PageDialogs(new PageDialog("confirm", "주문할까요?"), List.of());
         when(acts.assigned(any(), any(), any(), any(), any(), any()))
@@ -448,7 +446,7 @@ class BrowserPurchaseGrantTest {
 
         assertThat(pressed.body()).containsEntry("status", "checking_orders").containsKeys("open_dialog", "open_dialog_notice");
         assertThat(pressed.body().get("message").toString()).contains("다시 누르지 않는다");
-        verify(submissions).sent(execution, claim, null);
+        verify(submissions).sent(execution, claim);
         verify(submissions, never()).notSent(any(), any());
 
         gate.submit(caller, PageActScreen.seen(seen, List.of()), List.of(PageStep.click("e1")), mock(PageActLog.class), order, next -> null);
@@ -491,7 +489,7 @@ class BrowserPurchaseGrantTest {
         when(preparation.bind(eq(execution), eq("T1"), eq(Instant.EPOCH), eq("S1"), anyBoolean())).thenReturn(Optional.of(bound));
         when(submissions.claim(execution, bound, order)).thenThrow(new PurchaseSubmissions.AnotherSubmitting());
         var seen = new ScreenRead("T1", new PageRead(PageReadStatus.OK, "shop.example.test", "주문서", "", false,
-            List.of(Map.of("ref", "e1", "kind", "button", "label", "주문하기", "delegatable", true)), false, "S1", "", true, false), null, PRODUCT, "1");
+            List.of(Map.of("ref", "e1", "kind", "button", "label", "주문하기", "delegatable", true)), false, "S1", "", true), null, PRODUCT, "1");
         gate.remember(caller, seen);
 
         var outcome = gate.submit(caller, PageActScreen.seen(seen, List.of()), List.of(PageStep.click("e1")), mock(PageActLog.class), order, next -> null);
@@ -499,7 +497,7 @@ class BrowserPurchaseGrantTest {
         assertThat(outcome.refused()).isTrue();
         assertThat(outcome.body()).containsEntry("status", "another_purchase_submitting");
         verify(acts, never()).assigned(any(), any(), any(), any(), any(), any());
-        verify(submissions, never()).sent(any(), any(), any());
+        verify(submissions, never()).sent(any(), any());
         verify(submissions, never()).notSent(any(), any());
     }
 
@@ -524,7 +522,7 @@ class BrowserPurchaseGrantTest {
         when(preparation.bind(eq(execution), eq("T1"), eq(Instant.EPOCH), eq("S1"), anyBoolean())).thenReturn(Optional.of(bound));
         when(submissions.claim(execution, bound, order)).thenReturn(Optional.of(claim));
         var seen = new ScreenRead("T1", new PageRead(PageReadStatus.OK, "shop.example.test", "주문서", "", false,
-            List.of(Map.of("ref", "e1", "kind", "button", "label", "주문하기", "delegatable", true)), false, "S1", "", true, false), null, PRODUCT, "1");
+            List.of(Map.of("ref", "e1", "kind", "button", "label", "주문하기", "delegatable", true)), false, "S1", "", true), null, PRODUCT, "1");
         gate.remember(caller, seen);
         when(acts.assigned(any(), any(), any(), any(), any(), any()))
             .thenReturn(PageActResult.covered(0, "T1", null, new Cover("dialog", "쿠폰 안내", List.of())));
@@ -532,7 +530,7 @@ class BrowserPurchaseGrantTest {
         var outcome = gate.submit(caller, PageActScreen.seen(seen, List.of()), List.of(PageStep.click("e1")), mock(PageActLog.class), order, next -> null);
 
         assertThat(outcome.body()).containsEntry("status", "checking_orders");
-        verify(submissions).sent(execution, claim, null);
+        verify(submissions).sent(execution, claim);
         verify(submissions, never()).notSent(any(), any());
     }
 
@@ -557,7 +555,7 @@ class BrowserPurchaseGrantTest {
         when(preparation.bind(eq(execution), eq("T1"), eq(Instant.EPOCH), eq("S1"), anyBoolean())).thenReturn(Optional.of(bound));
         when(submissions.claim(execution, bound, order)).thenReturn(Optional.of(claim));
         var seen = new ScreenRead("T1", new PageRead(PageReadStatus.OK, "shop.example.test", "주문서", "", false,
-            List.of(Map.of("ref", "e1", "kind", "button", "label", "주문하기", "delegatable", true)), false, "S1", "", true, false), null, PRODUCT, "1");
+            List.of(Map.of("ref", "e1", "kind", "button", "label", "주문하기", "delegatable", true)), false, "S1", "", true), null, PRODUCT, "1");
         gate.remember(caller, seen);
         var refused = List.of(PageActStatus.BROWSER_STOPPED, PageActStatus.UNKNOWN_TAB, PageActStatus.NON_PUBLIC_ADDRESS, PageActStatus.NOT_LOGGED,
             PageActStatus.PAGE_CHANGED);
@@ -570,7 +568,7 @@ class BrowserPurchaseGrantTest {
             assertThat(outcome.refused()).as(status.name()).isTrue();
             assertThat(outcome.body()).as(status.name()).containsEntry("status", status.name().toLowerCase(Locale.ROOT)).containsEntry("done", 0);
             verify(submissions).notSent(execution, claim);
-            verify(submissions, never()).sent(any(), any(), any());
+            verify(submissions, never()).sent(any(), any());
         }
     }
 
@@ -595,14 +593,14 @@ class BrowserPurchaseGrantTest {
         when(preparation.bind(eq(execution), eq("T1"), eq(Instant.EPOCH), eq("S1"), anyBoolean())).thenReturn(Optional.of(bound));
         when(submissions.claim(execution, bound, order)).thenReturn(Optional.of(claim));
         var seen = new ScreenRead("T1", new PageRead(PageReadStatus.OK, "shop.example.test", "주문서", "", false,
-            List.of(Map.of("ref", "e1", "kind", "button", "label", "주문하기", "delegatable", true)), false, "S1", "", true, false), null, PRODUCT, "1");
+            List.of(Map.of("ref", "e1", "kind", "button", "label", "주문하기", "delegatable", true)), false, "S1", "", true), null, PRODUCT, "1");
         gate.remember(caller, seen);
         var held = new ApiException(ErrorCode.BROWSER_HUMAN_HELD, "held");
         when(acts.assigned(eq(browserKey), any(), any(), any(), any(), any())).thenThrow(held);
         assertThatThrownBy(() -> gate.submit(caller, PageActScreen.seen(seen, List.of()), List.of(PageStep.click("e1")), mock(PageActLog.class), order,
             next -> null)).isSameAs(held);
         verify(submissions).notSent(execution, claim);
-        verify(submissions, never()).sent(any(), any(), any());
+        verify(submissions, never()).sent(any(), any());
 
         clearInvocations(submissions);
         doReturn(new PageActResult(PageActStatus.DONE, 1, "T1")).when(acts).assigned(eq(browserKey), any(), any(), any(), any(), any());
@@ -610,18 +608,18 @@ class BrowserPurchaseGrantTest {
             next -> {
                 throw held;
             })).as("누른 뒤 화면을 읽다 사람이 쥐었다").isSameAs(held);
-        verify(submissions).sent(execution, claim, null);
+        verify(submissions).sent(execution, claim);
 
         clearInvocations(submissions);
         doThrow(new IllegalStateException("page act failed")).when(acts).assigned(eq(browserKey), any(), any(), any(), any(), any());
         assertThatThrownBy(() -> gate.submit(caller, PageActScreen.seen(seen, List.of()), List.of(PageStep.click("e1")), mock(PageActLog.class), order,
             next -> null)).as("응답을 잃었다").isInstanceOf(IllegalStateException.class);
-        verify(submissions).sent(execution, claim, null);
+        verify(submissions).sent(execution, claim);
 
         clearInvocations(submissions);
         doReturn(new PageActResult(PageActStatus.TAKEN_OVER, 0, "T1")).when(acts).assigned(eq(browserKey), any(), any(), any(), any(), any());
         gate.submit(caller, PageActScreen.seen(seen, List.of()), List.of(PageStep.click("e1")), mock(PageActLog.class), order, next -> null);
-        verify(submissions).sent(execution, claim, null);
+        verify(submissions).sent(execution, claim);
         verify(submissions, never()).notSent(any(), any());
     }
 
@@ -642,7 +640,7 @@ class BrowserPurchaseGrantTest {
         when(preparation.bind(eq(execution), eq("T1"), eq(Instant.EPOCH), eq("S1"), anyBoolean()))
             .thenReturn(Optional.of(new Bound(null, 1L, "T1", Instant.EPOCH, "S1")));
         var seen = new ScreenRead("T1", new PageRead(PageReadStatus.OK, "shop.example.test", "상품", "", false,
-            List.of(Map.of("ref", "e1", "kind", "button", "label", "담기", "delegatable", true)), false, "S1", "", false, false), null, PRODUCT, "1");
+            List.of(Map.of("ref", "e1", "kind", "button", "label", "담기", "delegatable", true)), false, "S1"), null, PRODUCT, "1");
         gate.remember(caller, seen);
         when(acts.assigned(any(), any(), any(), any(), any(), any())).thenReturn(new PageActResult(PageActStatus.TAKEN_OVER, 1, "T1")
             .with(new PageDialogs(new PageDialog("confirm", "주문할까요?"), List.of(new PageDialog("alert", "품절 임박")))));
@@ -951,36 +949,19 @@ class BrowserPurchaseGrantTest {
 
 
     @Test
-    @DisplayName("결제를 보내고 결과를 기다리는 동안 앱에 넣을 코드가 보이면 인증 화면 표시가 없어도 결제 인증으로 보아 비서가 확인을 누르지 않는다")
-    void codeScreenWhileAwaitingResultIsPaymentAuthentication() {
+    @DisplayName("비서가 결제 인증이라고 한 화면은 보낸 결제가 결과를 기다릴 때만 그 결제의 인증으로 넘긴다")
+    void handsVerificationOnlyWhileAwaitingResult() {
         var execution = mock(AgentExecution.class);
         var caller = clickCaller(execution);
         var submissions = mock(PurchaseSubmissions.class);
+        when(submissions.handVerification(execution, "T1")).thenReturn(true);
         var gate = boundGate(execution, mock(BrowserPageActs.class), submissions, new BrowserToolSites(), UUID.randomUUID());
-        var code = clickScreen(Map.of("ref", "e1", "kind", "input", "label", "", "readonly", true, "shown_code", "1234567"));
+        var screen = clickScreen(Map.of("ref", "e1", "kind", "button", "label", "1"));
 
-        assertThat(gate.paymentAuthentication(caller, code)).isFalse();
+        assertThat(gate.handChoiceVerification(caller, screen)).isFalse();
+        verify(submissions, never()).handVerification(any(), any());
         when(submissions.awaitingResult(execution)).thenReturn(true);
-        assertThat(gate.paymentAuthentication(caller, code)).isTrue();
-    }
-
-
-    @Test
-    @DisplayName("맡긴 주문서에 본인 확인을 마친 인증번호 칸이 남아 있어도 결제 인증으로 보지 않는다")
-    void finishedVerificationOnOrderSheetIsNotPaymentAuthentication() {
-        var caller = clickCaller(mock(AgentExecution.class));
-        var preparation = mock(PurchasePreparationGrants.class);
-        when(preparation.allows(anyLong(), any(), any())).thenReturn(true);
-        var grants = mock(PurchaseTabGrants.class);
-        when(grants.find(any(), any(), eq("T1"))).thenReturn(Optional.of(GRANT));
-        var gate = new BrowserPurchaseGrant(grants, preparation, mock(BrowserTabControl.class), null, RESOURCES, mock(DelegationOutput.class),
-            mock(PurchaseSubmissions.class), new BrowserToolSites());
-
-        for (var done : List.of("disabled", "readonly")) {
-            var sheet = codeScreen(Map.of("ref", "e1", "kind", "input", "label", "인증번호", done, true, PageRead.SHOWN_CODE, "787878"));
-            assertThat(gate.available(caller, sheet)).isTrue();
-            assertThat(gate.paymentAuthentication(caller, sheet)).as(done).isFalse();
-        }
+        assertThat(gate.handChoiceVerification(caller, screen)).isTrue();
     }
 
 

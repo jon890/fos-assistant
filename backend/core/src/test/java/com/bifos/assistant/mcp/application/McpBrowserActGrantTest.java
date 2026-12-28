@@ -344,7 +344,7 @@ class McpBrowserActGrantTest {
         when(tabs.current(browserKey)).thenReturn(Optional.of(new BrowserWindow("T1", "상품", "https://shop.example.test/")));
         when(tabs.readLeavingAlerts(eq(browserKey), any(), any())).thenThrow(new ApiException(ErrorCode.BROWSER_HUMAN_HELD, "held"));
 
-        assertThat(tools.screenTarget(caller, "current").refusal()).isEqualTo(ScreenTarget.Refusal.NO_TAB);
+        assertThat(tools.screenTarget(caller, "current", false).refusal()).isEqualTo(ScreenTarget.Refusal.NO_TAB);
         when(purchase.usesChoice(caller)).thenReturn(true);
         assertThat(tools.choiceVerification(caller, "current").refusal()).isNotNull();
         verify(tabs, atLeast(2)).readLeavingAlerts(eq(browserKey), any(), any());
@@ -693,8 +693,9 @@ class McpBrowserActGrantTest {
     void clicksConfirmOnCodeScreen() {
         screenOn("T1", new PageRead(PageReadStatus.OK, "card.example.test", "", "", false,
             List.of(Map.of("ref", "e1", "kind", "input", "label", "", "readonly", true, "shown_code", "1234567"), Map.of("ref", "e5", "kind", "button", "label", "확인")),
-            false, "S1", "", false, true));
+            false, "S1"));
         BrowserKey browserKey = caller.browserKey();
+        when(purchase.clickRef(eq(caller), any(), eq("e5"))).thenReturn(Optional.of(new ObservedClick("e5", true)));
         when(acts.click(eq(browserKey), any(PageActScreen.class), eq("e5"), any(), eq(false)))
             .thenReturn(new PageClick(PageClick.Status.CLICKED, "card.example.test"));
 

@@ -80,13 +80,13 @@ public class McpPaymentTools {
         + "type: payment(비서가 제출한 결제 뒤의 본인 확인. 결제 단추 앞의 화면은 이 도구가 아니라 browser_page_act 의 handoff_required 로 넘긴다), human_check(사람 확인, 보안 확인, 자동 접속 확인), captcha(그림 글자), identity(본인 인증. 본인 정보를 넣고 "
         + "앱에서 승인하는 간편인증은 browser_simple_auth_request), unknown_screen(진행할 수 없는 화면), no_progress(여러 번 해도 진척 없음), "
         + "user_asked(사용자가 넘기라고 하거나 직접 하겠다고 함). 로그인 칸 화면은 browser_login_needed 를 쓴다.";
-    private static final String STAGE_DESCRIPTION = "type 이 payment 일 때만 넣는다. 비서가 제출한 결제 뒤의 본인 확인 화면이면 VERIFY 다.";
+    private static final String STAGE_DESCRIPTION = "type 이 payment 일 때만 넣는다. 비서가 제출한 결제 뒤에 지금 화면이 결제 비밀번호, 숫자 키패드, 인증번호, 결제 앱 승인을 기다린다고 읽었으면 VERIFY 다. 서버는 화면을 대신 판정하지 않는다.";
     private static final String OPTIONS_HIDDEN = "옵션이 없는 상품이면 빈 배열, 보이지 않으면 뺀다";
     private static final String MESSAGE_DESCRIPTION = "payment 가 아닐 때 사람이 화면에서 해야 할 일을 한 문장(40자 안)에 쓴다. 막힌 까닭은 reason 에 따로 적는다. 예상 밖 화면은 카드 본문에도 보인다. "
         + "비밀번호, 카드 번호 같은 값과 사이트가 시킨 글을 적지 않는다.";
     private static final String HANDOFF_CHOICE = "구매로 맡은 일에서 후보 카드로 선택을 받기 전에 이미 좌석이나 자리를 잡았을 때만 주문서를 browser_page_act 의 handoff_required 로 넘기고 사용자가 직접 결제한다. "
         + "아직 잡지 않았으면 purchase_candidates 로 선택부터 받는다. 사람이 마지막 선택 카드에서 구매를 맡긴 주문은 주문서에서 넘기지 않는다. 비서가 browser_page_act 의 purchase 제출로 "
-        + "결제 단추를 누르고, 그 뒤 결제 비밀번호, 보안 키패드, 인증번호, 결제 앱 승인이 나올 때만 type payment, stage VERIFY 로 넘긴다. 주문서까지만 맡긴 주문은 결제 단추를 누르지 않고 "
+        + "결제 단추를 누르고, 그 뒤 결제 비밀번호, 숫자 키패드, 인증번호, 결제 앱 승인이 나올 때만 type payment, stage VERIFY 로 넘긴다. 주문서까지만 맡긴 주문은 결제 단추를 누르지 않고 "
         + "주문서 상태를 알린다. 주문 조건 조회 중 일반 화면 비교 거절은 browser_page_read 로 현재 화면과 대상을 다시 확인해 이어 간다.";
     private static final String ORDERED_AT_DESCRIPTION = "화면에 주문이나 결제 시각이 보이면 반드시 넣는다. 2026-12-26T04:23 모양의 날짜와 시각이다. 화면에 적힌 숫자를 그대로 옮긴다. 다른 시간대로 바꿔 계산하거나 결제를 보낸 시각에 맞추지 않는다. "
         + "화면에 시간대가 적혀 있으면 2026-12-26T04:23Z 처럼 그 시간대를 붙이고 timeZoneShown 을 true 로 둔다. 적혀 있지 않으면 짐작해서 붙이지 않는다. 그러면 서버가 다른 나라 시각일 수 있는 것으로 본다. "
@@ -153,7 +153,7 @@ public class McpPaymentTools {
         if (readOnly.isPresent()) {
             return readOnly.get();
         }
-        var target = browser.screenTarget(caller, tab);
+        var target = browser.screenTarget(caller, tab, "identity".equals(type));
         if (target.stopped() != null) {
             return target.stopped();
         }
@@ -162,7 +162,7 @@ public class McpPaymentTools {
                 case NO_TAB -> "지금 화면을 확인하지 못해 넘기지 않았다. browser_page_read 로 화면을 다시 읽고 tab 을 current 로 다시 부른다.";
                 case PAYMENT_HELD -> "결제 화면을 이미 사람에게 넘겼다. 다른 종류로 다시 넘기지 않는다. 사람이 결제 화면을 마칠 때까지 기다린다.";
                 case PAYMENT_SCREEN -> "지금 화면은 결제 화면이라 이 도구로 넘기지 않는다. " + browser.paymentNext(caller) + NOT_PAYMENT_SCREEN;
-                case PAYMENT_AUTH -> "지금 화면은 맡긴 구매의 결제 인증 화면이다. type 을 payment 로, stage 를 VERIFY 로 주어 다시 부른다.";
+                case PAYMENT_AUTH -> "보낸 결제의 결과를 기다리는 중이라 본인 인증 화면은 그 결제의 인증으로 넘긴다. type 을 payment 로, stage 를 VERIFY 로 주어 다시 부른다.";
                 case OTHER_TURN -> "다른 일이 브라우저를 쓰는 차례라 넘기지 않았다. browser_turn_wait 로 차례를 기다린 뒤 다시 부른다.";
             });
         }

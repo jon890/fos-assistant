@@ -159,8 +159,8 @@ class ChoiceOrderSheetActTest {
         List<Map<String, Object>> elements = List.of(element("e1", "input", first, true, sheet, assigned), element("e2", "input", "[필수] 개인정보 제공 동의", true, sheet, assigned),
             element("e3", "button", "16,000원 결제하기", false, sheet, assigned), payment("e4", sheet && !assigned, assigned));
         boolean locked = sheet && !assigned;
-        return new ScreenRead("T1", new PageRead(PageReadStatus.OK, "shop.example.com", "주문서", "", false, elements, false, "S1", "", locked, false,
-            locked ? "payment_submit:due" : "", ""), null, "https://shop.example.com/order", "1");
+        return new ScreenRead("T1", new PageRead(PageReadStatus.OK, "shop.example.com", "주문서", "", false, elements, false, "S1", "", locked,
+            locked ? "payment_submit:due" : ""), null, "https://shop.example.com/order", "1");
     }
 
 

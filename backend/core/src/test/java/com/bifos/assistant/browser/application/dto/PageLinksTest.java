@@ -76,18 +76,6 @@ class PageLinksTest {
 
 
     @Test
-    @DisplayName("본인 확인 화면에서는 링크와 화면의 주소를 모두 주지 않는다")
-    void withholdsOnAuthenticationScreen() {
-        ScreenRead screen = screen(LIST, false, true, List.of(link("e1", "가상 머그컵", PRODUCT)));
-        Map<String, Object> body = new HashMap<>();
-        PageLinks.putScreen(body, screen);
-
-        assertThat(PageLinks.of(screen, screen.read().modelElements(), List.of()).elements().getFirst()).containsEntry("url_withheld", true).doesNotContainKey("url");
-        assertThat(body).isEqualTo(Map.of("url_withheld", true));
-    }
-
-
-    @Test
     @DisplayName("사람만 할 링크는 상품 주소여도 주지 않는다")
     void withholdsHumanOnlyLink() {
         Map<String, Object> human = new HashMap<>(link("e1", "바로 결제", PRODUCT));
@@ -101,7 +89,7 @@ class PageLinksTest {
     @DisplayName("주문 내역 화면에서는 상품 자리에 있어도 주문 번호처럼 긴 번호의 링크를 주지 않고, 다른 화면에서는 준다")
     void stricterOnPersonalPage() {
         String numbered = "https://shop.example.com/view.do?itemNo=771234567890";
-        ScreenRead orders = screen("https://shop.example.com/pc/history", false, false, List.of(link("e1", "상세", numbered), link("e2", "가상 머그컵", PRODUCT)));
+        ScreenRead orders = screen("https://shop.example.com/pc/history", false, List.of(link("e1", "상세", numbered), link("e2", "가상 머그컵", PRODUCT)));
 
         List<Map<String, Object>> personal = PageLinks.of(orders, orders.read().modelElements(), List.of()).elements();
 
@@ -152,12 +140,12 @@ class PageLinksTest {
 
 
     private static ScreenRead screen(boolean payment, List<Map<String, Object>> elements) {
-        return screen(LIST, payment, false, elements);
+        return screen(LIST, payment, elements);
     }
 
 
-    private static ScreenRead screen(String address, boolean payment, boolean authentication, List<Map<String, Object>> elements) {
-        return new ScreenRead("A1", new PageRead(PageReadStatus.OK, "shop.example.com", "검색", "", false, elements, false, "S1", "", payment, authentication),
+    private static ScreenRead screen(String address, boolean payment, List<Map<String, Object>> elements) {
+        return new ScreenRead("A1", new PageRead(PageReadStatus.OK, "shop.example.com", "검색", "", false, elements, false, "S1", "", payment),
             null, address, "1");
     }
 }

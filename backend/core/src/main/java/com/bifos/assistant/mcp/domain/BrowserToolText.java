@@ -165,6 +165,7 @@ public enum BrowserToolText {
     PURCHASE_NOT_LOGGED_MESSAGE("purchase.not_logged.message"),
     PURCHASE_NOT_GRANTED_MESSAGE("purchase.not_granted.message"),
     PURCHASE_NOT_GRANTED_NEXT("purchase.not_granted.next"),
+    PURCHASE_SENT_MESSAGE("purchase.sent.message"),
     PURCHASE_VERIFY_MESSAGE("purchase.verify.message"),
     PAYMENT_SCREEN_NEXT("payment_screen.next"),
     PAYMENT_SCREEN_HAND("payment_screen.hand"),

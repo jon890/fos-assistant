@@ -221,19 +221,6 @@ public class McpBrowserActPlan {
     }
 
 
-    public static Map<String, Object> verificationRequired(McpBrowserTabDefinitions resources) {
-        return McpToolService.jsonFailure(Map.of("status", "payment_handoff_required", "message", "추가 인증은 사용자가 직접 한다."),
-            ToolFailureText.alternative("payment_handoff_required", resources.text(BrowserToolText.PURCHASE_VERIFY_MESSAGE)));
-    }
-
-
-    /** 결제와 무관한 본인 인증 화면이다. 누르지 않고 사람에게 넘긴다. */
-    public static Map<String, Object> identityRequired() {
-        return McpToolService.jsonFailure(Map.of("status", "identity_handoff_required", "message", "본인 인증 화면은 사용자가 직접 한다."),
-            ToolFailureText.alternative("identity_handoff_required", "browser_handoff 에 type 은 identity, tab 은 current 로 주어 사용자에게 넘긴다."));
-    }
-
-
     /** 결제 화면으로 본 규칙을 서버 로그에 남기고 실행 기록에 적을 코드로 준다. */
     public static String paymentRule(McpCaller caller, PageRead read) {
         String rule = read.paymentRule().isEmpty() ? "unknown" : read.paymentRule();
@@ -242,17 +229,20 @@ public class McpBrowserActPlan {
     }
 
 
-    /** 본인 인증 화면으로 본 규칙을 서버 로그에 남기고 실행 기록에 적을 코드로 준다. */
-    public static String identityRule(McpCaller caller, PageRead read) {
-        String rule = read.authenticationRule().isEmpty() ? "unknown" : read.authenticationRule();
-        log.info("브라우저 본인 인증 화면 판정 executionId={} rule={}", caller.executionId(), rule);
-        return "identity_screen:" + rule;
+    /** 보낸 결제의 결과를 기다리는 동안의 다음 행동이다. 지금 화면이 사람 차례인지부터 비서가 정하고, 아니면 주문 내역을 본다. */
+    public static String checkingNext(McpBrowserTabDefinitions resources) {
+        return resources.text(BrowserToolText.PURCHASE_CHECKING_NOTICE) + " " + verifyOrCheck(resources) + ".";
+    }
+
+
+    private static String verifyOrCheck(McpBrowserTabDefinitions resources) {
+        return resources.text(BrowserToolText.PURCHASE_VERIFY_MESSAGE) + " " + resources.text(BrowserToolText.PURCHASE_CHECKING_NEXT);
     }
 
 
     /** 결제 화면을 만났을 때의 다음 행동이다. 보낸 결제의 결과를 기다리는 중이면 같은 주문을 다시 넘기지 않게 주문 내역부터 보게 한다. 단계를 모르는 실행이 쓴다. */
     static String paymentNext(McpBrowserTabDefinitions resources, boolean checkingOrders) {
-        return checkingOrders ? resources.text(BrowserToolText.PURCHASE_CHECKING_NOTICE) + " " + resources.text(BrowserToolText.PURCHASE_CHECKING_NEXT) + "."
+        return checkingOrders ? checkingNext(resources)
             : resources.text(BrowserToolText.PAYMENT_SCREEN_NEXT) + " " + resources.text(BrowserToolText.PAYMENT_SCREEN_HAND) + ".";
     }
 
@@ -738,13 +728,13 @@ public class McpBrowserActPlan {
         if (!outcome.refused()) {
             return McpToolService.success(JSON.writeValueAsString(outcome.body()));
         }
-        ToolFailureText next = ToolFailureText.alternative(status, resources.text(switch (status) {
+        ToolFailureText next = ToolFailureText.alternative(status, CHECKING_ORDERS.equals(status) ? verifyOrCheck(resources) : resources.text(switch (status) {
             case "purchase_not_granted" -> BrowserToolText.PURCHASE_NOT_GRANTED_NEXT;
             case "purchase_split_handoff" -> BrowserToolText.PURCHASE_SPLIT_NEXT;
             case DIALOG_OPEN -> BrowserToolText.DIALOG_OPEN_PURCHASE_NEXT;
             case PAGE_WAITING -> BrowserToolText.PAGE_WAITING_NEXT;
             case COVERED -> BrowserToolText.COVERED_PURCHASE_NEXT;
-            case CHECKING_ORDERS, PURCHASE_HANDED_OVER, PURCHASE_ORDERS_UNCHECKED -> BrowserToolText.PURCHASE_CHECKING_NEXT;
+            case PURCHASE_HANDED_OVER, PURCHASE_ORDERS_UNCHECKED -> BrowserToolText.PURCHASE_CHECKING_NEXT;
             case PURCHASE_WAITING_RETURN -> BrowserToolText.PURCHASE_WAITING_RETURN_NEXT;
             default -> BrowserToolText.PURCHASE_REFUSED_NEXT;
         }));
@@ -788,9 +778,9 @@ public class McpBrowserActPlan {
     }
 
 
-    /** 구매 중 주문서나 추가 인증 화면에 닿으면 그 탭을 즉시 넘긴다. */
-    Map<String, Object> unexpectedOrder(McpCaller caller, String tabId, PurchaseActOutcome outcome, boolean authentication) {
-        var opened = payments.getObject().open(caller.user().id(), caller.executionId(), tabId, authentication ? PaymentHandoffs.Stage.VERIFY : PaymentHandoffs.Stage.ORDER_SHEET, null);
+    /** 구매 중 주문서에 닿으면 그 탭을 즉시 넘긴다. */
+    Map<String, Object> unexpectedOrder(McpCaller caller, String tabId, PurchaseActOutcome outcome) {
+        var opened = payments.getObject().open(caller.user().id(), caller.executionId(), tabId, PaymentHandoffs.Stage.ORDER_SHEET, null);
         if (!opened.opened()) {
             return paymentRefused(opened.message(), outcome.body().get("done"), outcome.body());
         }
