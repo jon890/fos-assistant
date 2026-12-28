@@ -144,6 +144,17 @@ class LoginReads {
 
 
     /**
+     * 화면 읽기가 정한 결제 화면인가. 화면 읽기는 지금 탭 하나만 읽으므로, 답이 그 탭의 것이 아니거나 거절됐거나 표시가 없으면 빈 값이다. 탭을 지정해 읽으면 구매를 맡긴
+     * 탭으로 보아 결제 화면으로 치지 않으므로 지정하지 않는다. 화면 글은 쓰지 않는다.
+     */
+    Optional<Boolean> paymentScreen(Target target, String tab) {
+        return screens.read(target, new BrowserScreenLink.Rules(List.of(), Set.of(), Set.of())) instanceof BrowserScreenLink.Done<BrowserScreenLink.Screen> done
+            && tab.equals(done.value().tabId()) && done.value().page() != null && done.value().page().path("payment_screen").isBoolean()
+                ? Optional.of(done.value().page().path("payment_screen").booleanValue()) : Optional.empty();
+    }
+
+
+    /**
      * 서비스가 아는 탭 번호 전부다. 다시 뜬 뒤 남은 로그인 창을 찾을 때만 쓴다.
      *
      * @throws IllegalStateException 서비스가 거절했거나 닿지 못했다

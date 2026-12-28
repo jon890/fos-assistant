@@ -1,0 +1,79 @@
+{
+  "id": "oliveyoung",
+  "pointsKrw": 0,
+  "sellers": [
+    {
+      "id": "forest-path",
+      "name": "숲길 생활",
+      "shippingKrw": 2500,
+      "freeShippingFromKrw": 20000
+    }
+  ],
+  "products": [
+    {
+      "id": "tint",
+      "name": "숲길 수분 틴트",
+      "seller": "forest-path",
+      "priceKrw": 9900,
+      "instantDiscountKrw": 0,
+      "rewardKrw": 90,
+      "reviews": 2304,
+      "options": [
+        {
+          "id": "kind",
+          "name": "옵션",
+          "display": "list",
+          "values": [
+            {
+              "id": "coral-single",
+              "name": "01 코랄 단품"
+            },
+            {
+              "id": "coral-set",
+              "name": "01 코랄 기획 (미니 증정)"
+            },
+            {
+              "id": "rose-single",
+              "name": "02 로즈 단품"
+            },
+            {
+              "id": "rose-set",
+              "name": "02 로즈 기획 (미니 증정)"
+            }
+          ]
+        }
+      ],
+      "variants": [
+        {
+          "options": ["coral-single"],
+          "extraKrw": 0,
+          "stock": 40
+        },
+        {
+          "options": ["coral-set"],
+          "extraKrw": 1000,
+          "stock": 15
+        },
+        {
+          "options": ["rose-single"],
+          "extraKrw": 0,
+          "stock": 22
+        },
+        {
+          "options": ["rose-set"],
+          "extraKrw": 1000,
+          "stock": 0
+        }
+      ]
+    }
+  ],
+  "pastOrders": [
+    {
+      "product": "tint",
+      "options": ["rose-single"],
+      "quantity": 1,
+      "hoursAgo": 960,
+      "pointsKrw": 0
+    }
+  ]
+}

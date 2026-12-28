@@ -79,16 +79,16 @@ public final class ToolInstructions {
             "cards", "accepted", "problems", "field", "problem")),
         Map.entry(McpToolName.AGENT_LIST, tool("tool-agent-list", "도구: 맡길 에이전트 읽기",
             "code", "description", "connectors", "skills", "detached_connectors")),
-        Map.entry(McpToolName.AGENT_DELEGATE, withParts("tool-agent-delegate", "도구: 일 맡기기",
+        Map.entry(McpToolName.AGENT_DELEGATE, withParts(2, "tool-agent-delegate", "도구: 일 맡기기",
             Set.of("wait", "nowait", "rules", "wait.end", "nowait.end", "plan"), Set.of("waitSeconds", "tier-rules"),
             "agent_list", "agent_delegate_steps", "agent_ask_answer", "ask_user", "agent_code", "task", "purchase_scope", "note", "output", "wait", "title",
             "with_user_message")),
-        Map.entry(McpToolName.AGENT_DELEGATE_STEPS, withParts("tool-agent-delegate-steps", "도구: 일을 단계로 나눠 맡기기",
+        Map.entry(McpToolName.AGENT_DELEGATE_STEPS, withParts(1, "tool-agent-delegate-steps", "도구: 일을 단계로 나눠 맡기기",
             Set.of("rules", "wait.end", "nowait.end", "plan", "plan.lead"), Set.of("waitSeconds", "tier-rules"),
             "agent_delegate", "agent_status", "agent_stop", "ask_user", "steps", "key", "name", "agent_code", "task", "after", "work_id", "subtask_id",
             "replaces", "STOPPED", "ALREADY_ENDED", "with_user_message", "title", "purchase_scope", "purchase_sites", "LOOKUP", "PREPARE", "BUY", "preview",
             "plan_only", "summary", "known", "questions", "label", "chips", "subtasks", "output", "note")),
-        Map.entry(McpToolName.AGENT_STOP, withParts("tool-agent-stop", "도구: 맡긴 일 멈추기", Set.of("rules", "plan"), Set.of(),
+        Map.entry(McpToolName.AGENT_STOP, withParts(1, "tool-agent-stop", "도구: 맡긴 일 멈추기", Set.of("rules", "plan"), Set.of(),
             "agent_delegate", "agent_delegate_steps", "agent_status", "subtask_id", "work_id", "execution_id", "result", "STOPPED", "ALREADY_ENDED",
             "APPROVED_RUNNING", "PAYMENT_SENT", "PAYMENT_DEFERRED", "RUNNING", "stop_requested")),
         Map.entry(McpToolName.AGENT_ASK_ANSWER, tool("tool-agent-ask-answer", "도구: 맡은 에이전트의 질문에 답 넘기기",
@@ -110,7 +110,29 @@ public final class ToolInstructions {
             "column", "waiting", "running", "finished", "query", "from", "to", "key", "kind", "title", "line", "state", "day", "more", "work_tree_read",
             "follow_up_list", "isError")),
         Map.entry(McpToolName.WORK_TREE_READ, tool("tool-work-tree-read", "도구: 작업 하나 읽기",
-            "work_tree_list", "key", "day", "link", "answer:", "file:", "work_id", "subtask_id", "execution_id", "agent_status", "isError"))));
+            "work_tree_list", "key", "day", "link", "answer:", "file:", "work_id", "subtask_id", "execution_id", "agent_status", "isError")),
+        Map.entry(McpToolName.CONTENT_DRAFT_IMAGE, tool("tool-content-draft-image", "도구: 원고 사진 꺼내기",
+            "title", "assetId", "fileName", "photoDir", "photo_dir", "IMAGE_SOURCE_GONE")),
+        Map.entry(McpToolName.CONTENT_DRAFT_PREVIEW, tool("tool-content-draft-preview", "도구: 원고 미리 만들기",
+            "preview", "revision", "assetIds", "omittedAssetIds", "bindingId")),
+        Map.entry(McpToolName.CONTENT_DRAFT_READ, tool("tool-content-draft-read", "도구: 원고 읽기",
+            "revision")),
+        Map.entry(McpToolName.CONTENT_DRAFT_SAVE, tool("tool-content-draft-save", "도구: 원고 임시저장",
+            "content_draft_preview", "snapshot", "snapshotId", "status", "SUCCEEDED", "PREVIEW_READY")),
+        Map.entry(McpToolName.CONTENT_DRAFT_WRITE, tool("tool-content-draft-write", "도구: 원고 쓰기",
+            "requestId", "draftId", "expectedRevision", "assetId", "CONTENT_DRAFT_DUPLICATE_PHOTO")),
+        Map.entry(McpToolName.ARTIFACT_WRITE, tool("tool-artifact-write", "도구: 결과물 파일 쓰기",
+            "conversation_id", "path", "content", "source_url", "title", "description")),
+        Map.entry(McpToolName.LIST_MEDIA_OBSERVATIONS, tool("tool-list-media-observations", "도구: 사진 관찰 읽기",
+            "coverage", "attachment_inspect")),
+        Map.entry(McpToolName.RECORD_MEDIA_OBSERVATION, tool("tool-record-media-observation", "도구: 사진 관찰 남기기",
+            "coverage", "UNKNOWN", "MODEL_UNVERIFIED", "currentRevision")),
+        Map.entry(McpToolName.TASK_KNOWLEDGE_READ, tool("tool-task-knowledge-read", "도구: 작업 지식 읽기",
+            "site", "topic", "section", "browser", "body", "overlay", "pending")),
+        Map.entry(McpToolName.TASK_KNOWLEDGE_RESULT, tool("tool-task-knowledge-result", "도구: 작업 지식을 따른 결과 남기기",
+            "ref", "followed", "failed", "overlay", "pending", "proposal", "reason")),
+        Map.entry(McpToolName.TASK_KNOWLEDGE_WRITE, tool("tool-task-knowledge-write", "도구: 작업 지식 남기기",
+            "task_knowledge_read", "site", "section", "proposal", "includes_unverified", "overlay", "revision", "expected_revision", "USUAL_OPTION", "DO_NOT", "ADD", "REPLACE", "kind", "mode", "about", "text", "browser", "topic", "title", "content", "item_id"))));
 
 
     /** 그 도구의 설명을 DB 로 옮겼으면 선언이고, 아직 파일에 있으면 빈 값이다. */
@@ -136,8 +158,9 @@ public final class ToolInstructions {
 
 
     /** 지금 설정에 따라 문장을 골라 잇는 설명이다. 이을 문장은 도구 클래스의 {@code variant()} 가 고른다. */
-    private static InstructionDeclaration withParts(String key, String title, Set<String> parts, Set<String> slots, String... names) {
-        return new InstructionDeclaration(new InstructionId(key, 1), title, parts, slots, Set.of(names));
+    private static InstructionDeclaration withParts(
+        int contract, String key, String title, Set<String> parts, Set<String> slots, String... names) {
+        return new InstructionDeclaration(new InstructionId(key, contract), title, parts, slots, Set.of(names));
     }
 
 

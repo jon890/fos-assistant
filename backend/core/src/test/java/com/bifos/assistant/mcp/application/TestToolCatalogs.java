@@ -30,8 +30,12 @@ import com.bifos.assistant.mcp.tool.contentdraft.application.support.ContentDraf
 import com.bifos.assistant.mcp.tool.mediaobservation.application.service.McpMediaObservationListTool;
 import com.bifos.assistant.mcp.tool.mediaobservation.application.service.McpMediaObservationRecordTool;
 import com.bifos.assistant.mcp.tool.mediaobservation.application.support.MediaObservationCalls;
+import com.bifos.assistant.mcp.server.presentation.McpSdkServer;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Properties;
+import org.springframework.boot.info.BuildProperties;
+import tools.jackson.databind.json.JsonMapper;
 import com.bifos.assistant.mcp.tool.file.application.McpFileSpaceRead;
 import com.bifos.assistant.mcp.tool.file.application.McpFileSpaceSearch;
 import com.bifos.assistant.mcp.tool.file.application.McpFileSpacePut;
@@ -94,6 +98,14 @@ import static org.mockito.Mockito.mock;
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class TestToolCatalogs {
     static final DelegationProperties SETTINGS = new DelegationProperties(2, 4, 16, Duration.ofSeconds(30), 1000, Duration.ofSeconds(20), Duration.ZERO);
+
+
+    /** 요청을 실제 MCP SDK 로 읽고 답하는 서버다. */
+    public static McpSdkServer server() {
+        Properties build = new Properties();
+        build.setProperty("version", "test");
+        return new McpSdkServer(new BuildProperties(build), JsonMapper.builder().build());
+    }
 
 
     public static McpToolCatalog catalog(LiveProperties<DelegationProperties> properties) {
