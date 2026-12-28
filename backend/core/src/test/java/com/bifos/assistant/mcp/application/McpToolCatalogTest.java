@@ -28,7 +28,7 @@ import static org.mockito.Mockito.when;
 
 class McpToolCatalogTest {
     private static final String LOGIN_IN_WORK = "맡은 일이 로그인 화면을 만나면 맡은 에이전트가 일 카드에서 사용자에게 로그인을 받고 이어 간다.";
-    private static final String PURCHASE_BEFORE_READ = "신규 구매를 맡길 때는 외부 화면이나 내역을 읽기 전에 구매 범위를 등록한다.";
+    private static final String PURCHASE_SCOPE = "후보 조회나 주문서 준비, 구매 요청은 단계가 하나여도 agent_delegate_steps 의 purchase_scope 를 사용해 맡긴다.";
 
 
     private static List<Map<String, Object>> definitions(DelegationProperties settings) {
@@ -55,16 +55,16 @@ class McpToolCatalogTest {
 
 
     @Test
-    @DisplayName("신규 구매는 단일 맡기기와 단계 맡기기 안내 모두 외부 화면 확인 전에 범위를 등록한다")
-    void givesPurchaseRegistrationPriorityOverLoginRead() {
+    @DisplayName("신규 구매는 단일 맡기기와 단계 맡기기 안내 모두 구매 범위를 적어 맡기게 하고 먼저 읽지 말라고 하지 않는다")
+    void handsPurchaseOverWithScope() {
         var tools = definitions(settings(20));
         for (String name : List.of("agent_delegate", "agent_delegate_steps")) {
             String text = description(tools, name);
-            assertThat(text).contains(LOGIN_IN_WORK);
+            assertThat(text).contains(LOGIN_IN_WORK).doesNotContain("읽기 전에");
             if (AgentExecution.LAST_CHOICE_INTAKE) {
-                assertThat(text).containsSubsequence(PURCHASE_BEFORE_READ, LOGIN_IN_WORK);
+                assertThat(text).containsSubsequence(PURCHASE_SCOPE, LOGIN_IN_WORK);
             } else {
-                assertThat(text).doesNotContain(PURCHASE_BEFORE_READ);
+                assertThat(text).doesNotContain(PURCHASE_SCOPE);
             }
         }
     }

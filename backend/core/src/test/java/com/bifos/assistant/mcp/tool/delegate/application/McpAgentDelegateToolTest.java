@@ -67,12 +67,13 @@ class McpAgentDelegateToolTest {
 
 
     @Test
-    @DisplayName("구매를 맡기지 않은 일이 구매 단추를 막은 채 실패한 결과를 바로 받으면, 그 까닭으로는 다시 맡기지 말라고 먼저 알리고 다른 까닭일 때만 다시 맡기는 안내를 준다")
+    @DisplayName("구매를 맡기지 않은 일이 구매 단추를 막은 채 실패한 결과를 바로 받으면, 그 까닭으로는 다시 맡기지 말고 이미 부탁받은 구매는 이번 질문에서 구매로 맡기라고 먼저 알리고, 다른 까닭일 때만 다시 맡기는 안내를 준다")
     void blockedPurchaseFailureTellsReasonFirst() {
         WorkLine failure = new WorkLine(1L, 1L, "조회", "worker", SubtaskStatus.FAILED, List.of(), null, "누르지 못했다", null, false, false, true);
         when(waiter.awaitWork(parent, 1L)).thenReturn(new WorkWait(List.of(failure), true, true, false, true));
 
-        assertThat(delegate()).containsSubsequence("구매 단추 앞에서 멈춘 것이면 읽은 데까지 답하고", "그 까닭으로는 새 일로 다시 맡기거나", "다른 까닭으로 실패했으면", "한 번만 다시 맡기거나 직접");
+        assertThat(delegate()).containsSubsequence("구매 단추 앞에서 멈춘 것이면 읽은 데까지 답하고", "그 까닭으로는 새 일로 다시 맡기거나",
+            "아직 구매를 맡기지 않았으면 agent_delegate_steps 의 단계에 purchase_scope 를 적어", "다른 까닭으로 실패했으면", "한 번만 다시 맡기거나 직접");
     }
 
 

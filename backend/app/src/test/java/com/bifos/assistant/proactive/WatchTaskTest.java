@@ -498,7 +498,8 @@ class WatchTaskTest extends ProactiveTestSupport {
         assertThat(wrapped).contains("토요일 저녁 표가 두 장 있다", "표가 나왔어요", "https://example.com/schedule", INSTRUCTION).doesNotContain(ASK);
         assertThat(section.replace(wrapped, "")).contains(ASK).doesNotContain(INSTRUCTION);
         assertThat(section).contains("지금도 그런지 확인하고", "승인을 받는다");
-        assertThat(section).as("외부 화면을 읽은 뒤에는 구매로 등록하지 못한다").contains("구매, 예매, 주문서 준비면", "화면을 열거나 읽기 전에 agent_delegate_steps");
+        assertThat(section).as("먼저 읽지 말라는 말 없이 구매로 맡기게 한다").contains("구매, 예매, 주문서 준비면 agent_delegate_steps 의 단계 하나로 맡긴다")
+            .doesNotContain("읽기 전에", "직접 하지 않는다");
         assertThat(section).as("범위는 처음 부탁에서 고른다").contains("purchase_scope 는 처음 부탁의 범위대로", "PREPARE", "BUY", "부탁보다 넓히지 않는다");
 
         events.publishEvent(new PendingResumeCancelled(line.conversationId(), user.id(), ResumeRef.watch(line.id())));

@@ -40,6 +40,9 @@ public class WorkStates {
     private static final String BROWSER_TURN = "브라우저 차례를 기다려요. 사용자가 할 일은 없어요";
     private static final String NO_RESULT_NOTE = "끝난 하위 작업이 없어 결과가 따로 오지 않는다. 무엇을 못 했는지 이 답에서 알린다.";
     private static final String CLOSED_PAYMENT_NEXT = "사용자가 결제를 마쳤거나 그만뒀다고 알리고 닫은 구매는 실패로 끝났어도 다시 하거나 맡기지 않고, 결과에 적은 사실만 전한다. 함께 부탁했고 아직 사지 않은 다른 상품은 그 상품만 맡길 수 있다.";
+    /** 결과를 같은 질문 안에서 바로 받았을 때만 붙인다. 그 질문이 아직 구매를 맡기지 않았으면 이어서 맡길 수 있다. */
+    private static final String BUY_IN_THIS_QUESTION = " 사용자가 이미 사 달라고 했고 이번 질문에서 아직 구매를 맡기지 않았으면 agent_delegate_steps 의 단계에 purchase_scope 를 적어 구매로 맡긴다. "
+        + "이번 질문에서 이미 구매를 맡겼으면 구매를 다시 부탁해 달라고 한다.";
     private static final String LATER_NOTE = "결과는 이 대화의 다음 차례에 따로 온다. 결과를 짐작해 쓰지 않는다.";
     /** 맡은 에이전트가 질문 카드를 올렸을 때의 안내다(docs/features/agent/delegated-ask/spec.md 의 DECISION16). */
     private static final String ASKED_NOTE = "맡은 에이전트가 일 카드에 질문을 올렸다. 질문을 되풀이하지 말고, 일 카드에서 고르거나 이 대화에 답하면 이어 간다고 알린다. "
@@ -154,7 +157,7 @@ public class WorkStates {
         }
         String next = WorkResultSource.STOPPED_NOTE + notPressed + "그 밖에는 " + FAILED_NEXT;
         if (failed.stream().anyMatch(WorkLine::purchaseBlocked)) {
-            next = WorkResultSource.BLOCKED_PURCHASE_NOTE.strip() + " 다른 까닭으로 실패했으면 " + next;
+            next = WorkResultSource.BLOCKED_PURCHASE.strip() + BUY_IN_THIS_QUESTION + " 다른 까닭으로 실패했으면 " + next;
         }
         return failed.stream().anyMatch(WorkLine::paymentClosed) ? CLOSED_PAYMENT_NEXT + " 나머지 실패는 " + next : next;
     }
