@@ -473,3 +473,38 @@ test("저장하지 않은 초안은 되돌리기를 취소하면 남고 확인�
   await expect(editor).toHaveValue(OLDER);
   expect(writes).toEqual([{ toRevision: 1, revision: 2 }]);
 });
+
+test("초안 없이 되돌리다가 충돌하면 새로 저장된 글을 읽고 옛 글을 초안으로 남기지 않는다 @both", async ({
+  page,
+}) => {
+  const writes = await stub(page, { conflict: true });
+  await page.goto(`${PAGE}/${KEY}`);
+  await page.getByRole("button", { name: /버전 1/ }).click();
+  const restore = page.getByRole("button", { name: "이 버전으로 되돌리기" });
+  const rejected = page.waitForResponse(
+    (response) =>
+      response.request().method() === "POST" &&
+      new URL(response.url()).pathname === `${DETAIL}/restore`,
+  );
+  await restore.click();
+  expect((await rejected).status()).toBe(409);
+  await expect(page.getByRole("textbox", { name: "본문" })).toHaveValue(NEWER);
+  await expect(
+    page.getByRole("button", { name: "저장", exact: true }),
+  ).toBeDisabled();
+  await expect(
+    page.getByRole("region", { name: "지금 저장된 글과 쓰던 글의 차이" }),
+  ).toHaveCount(0);
+
+  await clickAndWaitForResponse(
+    page,
+    restore,
+    "POST",
+    /\/connection-card\/restore$/,
+  );
+  await expect(page.getByRole("textbox", { name: "본문" })).toHaveValue(OLDER);
+  expect(writes).toEqual([
+    { toRevision: 1, revision: 2 },
+    { toRevision: 1, revision: 3 },
+  ]);
+});

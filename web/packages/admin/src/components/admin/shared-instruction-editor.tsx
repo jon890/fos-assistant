@@ -85,6 +85,7 @@ function InstructionEditor({ initial }: { initial: InstructionDetail }) {
   const [confirmation, setConfirmation] = useState<Confirmation | null>(null);
 
   const instruction = detail.instruction;
+  const hasDraft = draft !== instruction.body;
   const blocked = busy || reloadError !== null || confirmation !== null;
 
   async function readCurrent() {
@@ -94,6 +95,9 @@ function InstructionEditor({ initial }: { initial: InstructionDetail }) {
     );
     if (result.ok) {
       setDetail(result.data);
+      setDraft((current) =>
+        current === instruction.body ? result.data.instruction.body : current,
+      );
       setReloadError(null);
       setConflict(true);
     } else {
@@ -201,7 +205,7 @@ function InstructionEditor({ initial }: { initial: InstructionDetail }) {
           >
             저장
           </Button>
-          {conflict ? (
+          {conflict && hasDraft ? (
             <LineDiffView
               label="지금 저장된 글과 쓰던 글의 차이"
               before={instruction.body}
@@ -212,7 +216,7 @@ function InstructionEditor({ initial }: { initial: InstructionDetail }) {
         <SharedInstructionHistory
           detail={detail}
           busy={blocked}
-          hasDraft={draft !== instruction.body}
+          hasDraft={hasDraft}
           onRestore={(version) =>
             void apply({
               draft,
