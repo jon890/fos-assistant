@@ -5,6 +5,7 @@ import com.bifos.assistant.chat.nextturn.application.dto.DelegationFinished;
 import com.bifos.assistant.mcp.tool.delegate.application.dto.WorkSubtaskStatus;
 import com.bifos.assistant.mcp.tool.delegate.application.support.WorkStates;
 import com.bifos.assistant.connector.offer.application.SubtaskOfferWaits;
+import com.bifos.assistant.connector.offer.domain.type.OfferStatus;
 import com.bifos.assistant.connector.offer.infra.ProductOfferRepository;
 import com.bifos.assistant.orchestration.subtask.domain.BrowserTurnKeys;
 import com.bifos.assistant.browser.lock.application.BrowserTurns;
@@ -2487,7 +2488,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
     @CsvSource({"일반 화면, 다시 찾기", "일반 화면, 다시 찾기 두 번", "일반 화면, 로그인을 다시 엶", "주문서, 다시 찾기", "주문서, 다시 찾기 두 번",
         "일반 화면, 확인을 마치기 전에 승인을 거둠"})
     @DisplayName("승인을 다시 받아도 앞에서 넘긴 화면을 기억해, 주문 내역에 이 주문이 없는 것을 확인한 뒤에만 한 번 결제한다")
-    void newApprovalChecksOrdersForEarlierScreens(String screen, String way) {
+    void newApprovalChecksOrdersForEarlierScreens(String screen, String way) throws Exception {
         approvedOnTab();
         handedAndReturned(screen);
         if (way.startsWith("확인을 마치기 전")) {
@@ -2507,7 +2508,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
     @ParameterizedTest(name = "앞에서 넘긴 화면={0}")
     @ValueSource(strings = {"일반 화면", "주문서"})
     @DisplayName("앞에서 넘긴 화면에서 이미 주문된 구매는 승인을 다시 받아도 내역에서 그 주문을 찾아 다시 결제하지 않는다")
-    void newApprovalFindsOrderFromEarlierScreen(String screen) {
+    void newApprovalFindsOrderFromEarlierScreen(String screen) throws Exception {
         approvedOnTab();
         handedAndReturned(screen);
         var ordered = seen("컵", 18900L);
@@ -2525,7 +2526,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
     @ParameterizedTest(name = "다시 승인받는 길={0}")
     @ValueSource(strings = {"다시 찾기", "다시 찾기 두 번", "로그인을 다시 엶"})
     @DisplayName("화면을 넘긴 적이 없는 구매는 승인을 다시 받으면 전과 같이 바로 한 번 결제한다")
-    void newApprovalWithoutScreensPaysAtOnce(String way) {
+    void newApprovalWithoutScreensPaysAtOnce(String way) throws Exception {
         approvedOnTab();
         approvedAnew(way);
 
@@ -2536,7 +2537,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
 
     @Test
     @DisplayName("앞 카드에서 이미 내역을 확인한 화면은 승인을 다시 받은 뒤 또 확인하게 하지 않는다")
-    void newApprovalSkipsScreensAlreadyChecked() {
+    void newApprovalSkipsScreensAlreadyChecked() throws Exception {
         approvedOnTab();
         handedAndReturned("일반 화면");
         assertThat(pay()).isFalse();
@@ -2574,7 +2575,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
 
     @Test
     @DisplayName("앞 카드에서 확인한 금액과 다른 금액으로 새로 승인했으면, 그 금액으로 내역을 다시 확인한 뒤에만 결제한다")
-    void newApprovalAtOtherPriceChecksOrdersAgain() {
+    void newApprovalAtOtherPriceChecksOrdersAgain() throws Exception {
         approvedOnTab();
         plainReturned(HandoffNeed.UNEXPECTED_PAGE);
         assertThat(pay()).isFalse();
@@ -2605,12 +2606,18 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
 
 
     /** 승인의 기한이 지난 뒤 새 실행이 새 카드를 띄우고 사람이 다시 승인한다. */
-    void approvedAnew(String way) {
+    void approvedAnew(String way) throws Exception {
         for (int turn = 0; turn < ("다시 찾기 두 번".equals(way) ? 2 : 1); turn++) {
             clock.advance(Duration.ofMinutes(61));
-            jdbc.update("update delegated_subtask set status = 'PAUSED' where id = ?", subtaskId);
-            if (way.startsWith("확인을 마치기 전")) {
+            boolean withdrawn = way.startsWith("확인을 마치기 전");
+            if (withdrawn) {
                 new TransactionTemplate(transactionManager).executeWithoutResult(status -> lastChoices.approved(caller).ifPresent(lastChoices::withdraw));
+            }
+            // 화면을 돌려받거나 승인을 거두면 멈춘 하위 작업을 뒤에서 다시 시작한다. 아래에서 만드는 실행과 겹치지 않게 그 요청이 끝난 뒤에 멈춘다
+            background.awaitIdle(Duration.ofSeconds(20));
+            jdbc.update("update delegated_subtask set status = 'PAUSED' where id = ?", subtaskId);
+            if (withdrawn) {
+                assertThat(productOffers.findByPublicIdAndUserId(id, user.id()).orElseThrow().status()).as("거둔 카드").isEqualTo(OfferStatus.RETRIED);
             } else if ("로그인을 다시 엶".equals(way)) {
                 new TransactionTemplate(transactionManager).executeWithoutResult(status -> offerWaits.releaseExpiredChoice(user.id(), subtaskId, clock.instant()));
             } else {
@@ -2674,7 +2681,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
     @ParameterizedTest(name = "앞에서 넘긴 화면={0}")
     @ValueSource(strings = {"일반 화면", "주문서", "비서가 내역을 읽었지만 보이지 않음", "없음", "이미 확인함"})
     @DisplayName("다시 찾기 뒤의 지시와 새 카드, 조건 보고의 답은, 확인하지 않은 앞 화면이 남아 있을 때만 결제됐는지 모른다고 비서에게 알린다")
-    void tellsUnknownPaymentWhileSearchingAgain(String screen) {
+    void tellsUnknownPaymentWhileSearchingAgain(String screen) throws Exception {
         String unknown = "이미 결제했을 수 있고 결과를 아직 모른다";
         approvedOnTab();
         if (!"없음".equals(screen)) {

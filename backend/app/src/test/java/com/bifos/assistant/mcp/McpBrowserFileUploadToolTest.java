@@ -172,7 +172,7 @@ class McpBrowserFileUploadToolTest {
         openForm();
         screens.acting = act -> {
             Acted done = FakeBrowserScreens.stoppedAt(act, 1, null);
-            return new BrowserScreenLink.Done<>(new Acted(done.tabId(), 1, null, done.steps(), null, PageDialogs.NONE, null, null, true));
+            return new BrowserScreenLink.Done<>(new Acted(done.tabId(), 1, null, done.steps(), null, PageDialogs.NONE, null, null, true, true));
         };
 
         Answer result = upload("e1", "/files?item=" + mine);
@@ -180,6 +180,7 @@ class McpBrowserFileUploadToolTest {
         assertThat(result.error()).as(result.text()).isFalse();
         UploadedFiles output = json.readValue(result.text(), UploadedFiles.class);
         assertThat(output.status()).isEqualTo("uploaded");
+        assertThat(result.text()).as("이번 올리기가 띄운 화면이 아직 뜨는 중이다").contains("page_loading");
         assertThat(output.message()).contains("이미 제출되거나 게시됐을 수 있다", "다시 넣거나 제출하지 않는다");
     }
 

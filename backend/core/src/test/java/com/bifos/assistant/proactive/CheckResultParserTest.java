@@ -40,7 +40,7 @@ class CheckResultParserTest {
               "findings": [%s],
               "questions": ["다음 주에는 무엇을 볼까요"],
               "followUpCandidates": ["예제 실습"],
-              "sourceFailures": ["blog.example: 접속 실패"]
+              "sourceFailures": [{"connectorId": "gmail", "text": "메일을 읽지 못했다"}, {"text": "blog.example: 접속 실패"}]
             }""".formatted(FINDING);
 
     private final CheckResultParser parser = new CheckResultParser();
@@ -74,7 +74,8 @@ class CheckResultParserTest {
         assertThat(result.summary()).isEqualTo("한 건을 찾았어요");
         assertThat(result.questions()).containsExactly("다음 주에는 무엇을 볼까요");
         assertThat(result.followUpCandidates()).containsExactly("예제 실습");
-        assertThat(result.sourceFailures()).containsExactly("blog.example: 접속 실패");
+        assertThat(result.sourceFailures()).containsExactly(
+            new CheckResultBlock.SourceFailure("gmail", "메일을 읽지 못했다"), new CheckResultBlock.SourceFailure(null, "blog.example: 접속 실패"));
         assertThat(result.findings()).hasSize(1);
         Finding finding = result.findings().get(0);
         assertThat(finding.area()).isEqualTo("study");
@@ -314,7 +315,7 @@ class CheckResultParserTest {
                   "findings": [%s],
                   "questions": ["%s", "q2", "q3", "q4"],
                   "followUpCandidates": ["f1", "f2", "f3", "f4"],
-                  "sourceFailures": ["s1", "s2", "s3", "s4", "s5", "s6"]
+                  "sourceFailures": ["글만 있는 원소", {"connectorId": "gmail"}, {"text": "s1"}, {"text": "s2"}, {"text": "s3"}, {"text": "s4"}, {"text": "s5"}, {"text": "s6"}]
                 }""".formatted(
             "가".repeat(301),
             String.join(",", longFinding(), FINDING, FINDING, FINDING, FINDING, FINDING, FINDING, FINDING),
@@ -327,7 +328,7 @@ class CheckResultParserTest {
         assertThat(result.questions()).hasSize(3);
         assertThat(result.questions().get(0)).hasSize(300);
         assertThat(result.followUpCandidates()).containsExactly("f1", "f2", "f3");
-        assertThat(result.sourceFailures()).containsExactly("s1", "s2", "s3", "s4", "s5");
+        assertThat(result.sourceFailures()).extracting(CheckResultBlock.SourceFailure::text).containsExactly("s1", "s2", "s3", "s4", "s5");
 
         Finding clipped = result.findings().get(0);
         assertThat(clipped.area()).hasSize(40);

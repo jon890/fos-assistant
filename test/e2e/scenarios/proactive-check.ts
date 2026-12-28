@@ -1426,7 +1426,7 @@ export const proactiveCheckScenario: Scenario = {
           version: 1,
           outcome: "FINDINGS",
           findings: [],
-          sourceFailures: [SOURCE_FAILURE],
+          sourceFailures: [{ text: SOURCE_FAILURE }],
         }),
       });
       const beforeDisconnected = (await statusOf(context)).lastCheck;
@@ -1485,7 +1485,7 @@ export const proactiveCheckScenario: Scenario = {
           version: 1,
           outcome: "NOTHING_NEW",
           findings: [],
-          sourceFailures: [SOURCE_FAILURE],
+          sourceFailures: [{ text: SOURCE_FAILURE }],
         }),
       });
       const beforeNothingNewFailure = (await statusOf(context)).lastCheck;

@@ -81,7 +81,7 @@ class SuggestionBlockTest {
     @Test
     @DisplayName("받지 못한 카드는 틀린 칸마다 까닭을 모두 적고, 받은 값은 까닭에 옮기지 않는다")
     void tellsEveryWrongField() {
-        String wrong = "{\"title\": \"" + "가".repeat(41) + "\", \"evidence\": \"관리비 12,000원이 나왔어요\", \"why\": \"\", \"offer\": \"someone@example.com 에 답할게요\","
+        String wrong = "{\"title\": \"" + "가".repeat(41) + "\", \"evidence\": \"주문 7654321 이 늦어요\", \"why\": \"\", \"offer\": \"someone@example.com 에 답할게요\","
             + " \"goal\": \"010-1234-5678 로 연락해 줘\", \"steps\": [\"주문 1234567 찾기\", \"" + "나".repeat(41) + "\"], \"basis\": \"web:x\"}";
 
         SuggestionBlock.Checked checked = SuggestionBlock.read(answer(wrong), CATEGORIES).checked().getFirst();
@@ -91,41 +91,38 @@ class SuggestionBlockTest {
             .containsExactly("title", "why", "steps[1]", "basis", "evidence", "offer", "goal", "steps[0]");
         assertThat(checked.problems()).extracting(SuggestionProblem::message)
             .contains("지금 41자다. 40자까지 받는다.")
-            .anySatisfy(message -> assertThat(message).contains("금액"))
             .anySatisfy(message -> assertThat(message).contains("메일 주소"))
             .anySatisfy(message -> assertThat(message).contains("전화번호"))
             .anySatisfy(message -> assertThat(message).contains("이어진 숫자"))
-            .noneSatisfy(message -> assertThat(message).containsAnyOf("12,000", "someone", "1234"));
+            .noneSatisfy(message -> assertThat(message).containsAnyOf("7654321", "someone", "1234"));
     }
 
 
     @Test
-    @DisplayName("이웃한 두 칸에 나눠 적은 금액도 받지 않는다")
-    void rejectsAmountSplitAcrossFields() {
-        String split = threeParts("관리비 확인 카드", "이번 관리비는 12,000", "원 단위로 확인해요", "할 일", "mail:x2");
+    @DisplayName("이웃한 두 칸에 나눠 적은 전화번호도 받지 않는다")
+    void rejectsPhoneSplitAcrossFields() {
+        String split = threeParts("연락 확인 카드", "연락할 곳은 010-1234", "5678 이에요", "할 일", "mail:x2");
 
         SuggestionBlock.Checked checked = SuggestionBlock.read(answer(split), CATEGORIES).checked().getFirst();
 
         assertThat(checked.problems()).singleElement().satisfies(problem -> {
             assertThat(problem.reason()).isEqualTo(SuggestionDropReason.SENSITIVE);
-            assertThat(problem.message()).contains("이웃한 칸", "금액");
+            assertThat(problem.message()).contains("이웃한 칸", "전화번호");
         });
     }
 
 
     @Test
-    @DisplayName("금액, 이어진 숫자 7자리 이상, 메일 주소, 전화번호 꼴이 든 카드는 버리고 날짜와 짧은 숫자는 받는다")
+    @DisplayName("이어진 숫자 7자리 이상, 메일 주소, 전화번호 꼴이 든 카드는 버리고 날짜와 짧은 숫자, 금액은 받는다")
     void dropsSensitiveText() {
-        assertThat(SuggestionBlock.sensitive("관리비 12,000원 납부")).isNotEmpty();
-        assertThat(SuggestionBlock.sensitive("보험료 3만 원 확인")).isNotEmpty();
         assertThat(SuggestionBlock.sensitive("주문 1234567 배송 확인")).isNotEmpty();
-        assertThat(SuggestionBlock.sensitive("1,234,567 정리")).isNotEmpty();
         assertThat(SuggestionBlock.sensitive("someone@example.com 에 답장")).isNotEmpty();
         assertThat(SuggestionBlock.sensitive("010-1234-5678 로 연락")).isNotEmpty();
         assertThat(SuggestionBlock.sensitive("2027-01-15 마감 전에 서류 3개 정리")).isEmpty();
-        assertThat(SuggestionBlock.sensitive("12월 원서 접수 준비")).isEmpty();
+        assertThat(SuggestionBlock.sensitive("관리비 12,000원 납부")).isEmpty();
+        assertThat(SuggestionBlock.sensitive("보험료 1,234,567원 확인")).isEmpty();
 
-        SuggestionBlock.Read read = SuggestionBlock.read(answer(card("관리비 12,000원 납부해 드릴게요", "life", "mail:x1")), CATEGORIES);
+        SuggestionBlock.Read read = SuggestionBlock.read(answer(card("주문 1234567 확인해 드릴게요", "life", "mail:x1")), CATEGORIES);
         assertThat(read.cards()).isEmpty();
         assertThat(dropped(read)).containsEntry("SENSITIVE", 1);
     }
@@ -199,10 +196,10 @@ class SuggestionBlockTest {
 
 
     @Test
-    @DisplayName("세 칸에 금액, 긴 숫자, 메일 주소 꼴이 들면 SENSITIVE 로 버리고, 물건 이름과 사이트 이름은 받는다")
+    @DisplayName("세 칸에 긴 숫자, 메일 주소, 전화번호 꼴이 들면 SENSITIVE 로 버리고, 물건 이름과 사이트 이름은 받는다")
     void checksThreePartsForSensitiveText() {
         String cards = String.join(",",
-            threeParts("금액 카드", "가상몰 주문이 12,000원이에요", "까닭", "할 일", "order:a"),
+            threeParts("전화 카드", "010-1234-5678 에서 연락이 왔어요", "까닭", "할 일", "order:a"),
             threeParts("번호 카드", "근거", "주문 1234567 이 늦어요", "할 일", "order:b"),
             threeParts("메일 카드", "근거", "까닭", "someone@example.com 에 답할게요", "mail:c"),
             threeParts("물건 카드", "가상몰에서 산 무선 이어폰의 교환 기한이 금요일이에요", "까닭", "할 일", "order:d"));

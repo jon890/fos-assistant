@@ -28,7 +28,7 @@ class EarlierChoiceOrdersTest extends ChoiceSubmissionTest {
     @ParameterizedTest(name = "앞에서 넘긴 화면={0}, 연 가게={1}")
     @CsvSource({"일반 화면, 지금 가게", "일반 화면, 앞 가게", "일반 화면, 없음", "주문서, 지금 가게"})
     @DisplayName("다시 승인할 때 판매처가 앞과 달라졌으면, 앞 선택까지 모든 판매처의 주문 내역을 연 기록이 있을 때만 확인을 마친다")
-    void otherShopNeedsBothHistories(String screen, String visited) {
+    void otherShopNeedsBothHistories(String screen, String visited) throws Exception {
         movedToOtherShop(screen);
         assertThat(pay()).as("내역을 확인하기 전").isFalse();
         assertThat(refusal).contains(EARLIER_TOO, "가게: 가게, 사이트: example.com, 상품: 컵").doesNotContain("사이트: example.net");
@@ -45,7 +45,7 @@ class EarlierChoiceOrdersTest extends ChoiceSubmissionTest {
 
     @Test
     @DisplayName("다시 승인할 때 판매처가 앞과 달라졌어도, 모든 판매처의 내역에 주문이 없는 것을 확인하면 한 번 결제한다")
-    void otherShopPaysOnceAfterBothHistories() {
+    void otherShopPaysOnceAfterBothHistories() throws Exception {
         movedToOtherShop("일반 화면");
         assertThat(pay()).isFalse();
         opened("order.example.com");
@@ -60,7 +60,7 @@ class EarlierChoiceOrdersTest extends ChoiceSubmissionTest {
 
     @Test
     @DisplayName("다시 승인할 때 판매처가 앞과 달라졌어도, 앞 선택의 주문을 찾으면 그 주문으로 마무리하고 결제하지 않는다")
-    void otherShopFindsEarlierOrder() {
+    void otherShopFindsEarlierOrder() throws Exception {
         movedToOtherShop("일반 화면");
         assertThat(pay()).isFalse();
         opened("order.example.com");
@@ -80,7 +80,7 @@ class EarlierChoiceOrdersTest extends ChoiceSubmissionTest {
 
     @Test
     @DisplayName("다시 승인할 때 상품이 앞과 달라졌으면 앞 선택의 상품과 금액도 함께 찾고, 그 주문일 수 있는 줄이 있으면 먼저 묻게 한다")
-    void otherProductLooksForEarlierOrder() {
+    void otherProductLooksForEarlierOrder() throws Exception {
         approvedOnTab();
         plainReturned(HandoffNeed.UNEXPECTED_PAGE);
         var ordered = seen("컵", 18900L);
@@ -101,7 +101,7 @@ class EarlierChoiceOrdersTest extends ChoiceSubmissionTest {
     @ParameterizedTest(name = "내역을 엶={0}")
     @ValueSource(booleans = {true, false})
     @DisplayName("다시 승인할 때 옵션만 앞과 달라졌으면 비서가 받는 글은 그대로 두고, 앞 선택의 옵션도 함께 찾아 내역을 연 기록이 있을 때만 확인을 마친다")
-    void otherOptionLooksForEarlierOrder(boolean visited) {
+    void otherOptionLooksForEarlierOrder(boolean visited) throws Exception {
         approvedOnTab();
         plainReturned(HandoffNeed.UNEXPECTED_PAGE);
         approvedAnew("다시 찾기만");
@@ -131,7 +131,7 @@ class EarlierChoiceOrdersTest extends ChoiceSubmissionTest {
     @ParameterizedTest(name = "모두 엶={0}")
     @ValueSource(booleans = {true, false})
     @DisplayName("애매한 주문을 물을 때도 확인할 범위를 앞 선택까지 맞추고, 화면을 다시 읽을 때도 같은 글을 준다")
-    void ambiguousOrderAsksAboutEarlierShop(boolean all) {
+    void ambiguousOrderAsksAboutEarlierShop(boolean all) throws Exception {
         movedToOtherShop("일반 화면");
         assertThat(pay()).isFalse();
         opened("order.example.net");
@@ -173,7 +173,7 @@ class EarlierChoiceOrdersTest extends ChoiceSubmissionTest {
     @ParameterizedTest(name = "새 금액={0}")
     @ValueSource(longs = {18900, 19800})
     @DisplayName("판매처와 상품이 앞과 같으면 금액이 달라도 비서가 받는 확인 지시는 조회 번호와 시각 말고는 글자까지 처음 승인 때와 같다")
-    void sameItemKeepsInstruction(long price) {
+    void sameItemKeepsInstruction(long price) throws Exception {
         approvedOnTab();
         plainReturned(HandoffNeed.UNEXPECTED_PAGE);
         assertThat(pay()).isFalse();
@@ -192,7 +192,7 @@ class EarlierChoiceOrdersTest extends ChoiceSubmissionTest {
 
     @Test
     @DisplayName("앞 카드에서 넘긴 화면이 없으면 판매처가 달라졌어도 전과 같이 지금 고른 판매처의 내역만 확인한다")
-    void screenOfNewCardDoesNotWidenCheck() {
+    void screenOfNewCardDoesNotWidenCheck() throws Exception {
         approvedOnTab();
         approvedAnew("다시 찾기만");
         approves(new Listing("컵", "옆 가게", "example.net", 18900, false));
@@ -256,7 +256,7 @@ class EarlierChoiceOrdersTest extends ChoiceSubmissionTest {
     @ParameterizedTest(name = "다시 고른 가게={0}")
     @ValueSource(strings = {"가게", "옆 가게"})
     @DisplayName("앞에서 합계를 모르고 승인했으면, 다시 승인한 금액이 같아도 앞 주문을 따로 찾아 마무리하고 승인한 금액보다 많이 낸 것을 알리게 한다")
-    void findsEarlierOrderApprovedWithoutTotal(String store) {
+    void findsEarlierOrderApprovedWithoutTotal(String store) throws Exception {
         boolean moved = "옆 가게".equals(store);
         approvedWithoutTotal();
         plainReturned(HandoffNeed.UNEXPECTED_PAGE);
@@ -290,7 +290,7 @@ class EarlierChoiceOrdersTest extends ChoiceSubmissionTest {
 
 
     /** 판매처를 바꿔 다시 승인한다. 금액은 앞과 같다. */
-    private void movedToOtherShop(String screen) {
+    private void movedToOtherShop(String screen) throws Exception {
         approvedOnTab();
         handedAndReturned(screen);
         approvedAnew("다시 찾기만");
