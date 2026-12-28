@@ -35,6 +35,9 @@ const frame = (src: string, more = "") =>
   `<iframe src="${src}" style="width:300px;height:120px" ${more}></iframe>`;
 const inner = "<p>안쪽 글</p><button>안쪽</button>";
 const PAY = `<h1>결제하기</h1><p>총 12,000원</p><button>결제하기</button>`;
+const ORDER = "<button>주문하기</button>";
+/** 표준 고르기 칸이 아니라 페이지가 만든 고르는 칸이다. */
+const choice = (label: string) => `<div role="combobox">${label}</div>`;
 
 interface Body {
   body: string;
@@ -258,6 +261,46 @@ test("보이는데 읽지 못한 끼워진 화면을 알린다", { skip }, async
       ["바깥", "결제하기"],
       [{ reason: "protected", count: 1 }],
     ],
+    [
+      "페이지가 만든 고르는 칸은 끼워진 화면에서도 읽는다",
+      frame(NEAR) + frame(APART),
+      { [NEAR]: choice("지역"), [APART]: alone(choice("정렬")) },
+      ["바깥", "지역", "정렬"],
+      [],
+    ],
+    [
+      "끼워진 화면에서도 이름이 결제인 고르는 칸은 읽지 않는다",
+      frame(NEAR) + frame(APART),
+      {
+        [NEAR]: inner + choice("결제"),
+        [APART]: alone("<button>옆</button>" + choice("결제")),
+      },
+      ["바깥", "안쪽", "옆"],
+      [],
+    ],
+    ...[PAY, ORDER].flatMap((paying) =>
+      [NEAR, APART].flatMap((src): (typeof cases)[number][] => {
+        const served = (body: string) =>
+          ({ [src]: src === APART ? alone(body) : body }) as const;
+        const where = `${paying === PAY ? "결제" : "주문"} 화면, ${src === APART ? "다른" : "같은"} 렌더러`;
+        return [
+          [
+            `바깥이 돈을 쓰는 화면이면 안쪽의 고르는 칸을 읽지 않는다(${where})`,
+            paying + frame(src),
+            served(choice("지역")),
+            ["바깥", paying === PAY ? "결제하기" : "주문하기"],
+            [{ reason: "protected", count: 1 }],
+          ],
+          [
+            `안쪽이 돈을 쓰는 화면이면 그 안의 고르는 칸을 읽지 않는다(${where})`,
+            frame(src),
+            served(paying + choice("지역")),
+            ["바깥"],
+            [{ reason: "protected", count: 1 }],
+          ],
+        ];
+      }),
+    ),
     [
       "작거나 보이지 않는 화면은 세지 않는다",
       `<iframe src="${OTHER}" width="1" height="1"></iframe>
