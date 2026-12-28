@@ -377,11 +377,12 @@ public class BrowserServiceScreens implements BrowserScreenLink {
         JsonNode state = target.path("state");
         boolean known = state.isBoolean() || state.isString() && ("unknown".equals(state.asString()) || state.asString().isEmpty());
         if (!target.path("ref").isString() || !target.path("kind").isString() || !target.path("label").isString()
-            || !target.path("human").isBoolean() || !known) {
+            || !target.path("human").isBoolean() || !known || target.has("expanded") && !target.path("expanded").isBoolean()) {
             return Optional.empty();
         }
         return Optional.of(new ActTarget(target.path("ref").asString(), target.path("kind").asString(), target.path("label").asString(),
-            target.path("human").asBoolean(), state.isBoolean() ? (Object)state.asBoolean() : state.asString(), null));
+            target.path("human").asBoolean(), state.isBoolean() ? (Object)state.asBoolean() : state.asString(), null, null,
+            target.path("expanded").isBoolean() ? target.path("expanded").asBoolean() : null));
     }
 
 

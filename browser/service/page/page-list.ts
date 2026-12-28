@@ -282,6 +282,11 @@ export const pageList = ({
       else others++;
     }
     const row = { ref: "e" + seen, kind, label };
+    if (kind === "button" || kind === "link") {
+      const expanded = dom.attr(el, "aria-expanded")?.toLowerCase();
+      if (expanded === "true" || expanded === "false")
+        row.expanded = expanded === "true";
+    }
     if (kind === "input")
       row.input_type = cut(
         parts.altered(
