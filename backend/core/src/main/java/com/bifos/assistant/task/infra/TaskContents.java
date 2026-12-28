@@ -167,7 +167,7 @@ public class TaskContents implements TaskContentOpener {
     /** 줄 번호가 있는 작업의 쓸 곳을 저장할 글로 바꾼다. 암호화가 꺼져 있으면 평문이고 key 가 없다. */
     public SealedText sealWriteTarget(Task task, WriteTarget target) {
         ObjectNode content = JSON.createObjectNode().put("v", 1);
-        content.putObject(WRITE_TARGET).put("id", target.id()).put("tab", target.tab()).put("title", target.title());
+        content.putObject(WRITE_TARGET).put("id", target.id()).put("tab", target.tab()).put("title", target.title()).put("link", target.link());
         String plain = JSON.writeValueAsString(content);
         return cipher.enabled()
             ? cipher.seal(task.ownerUserId(), aad(task, WRITE_TARGET), plain).orElseThrow(() -> new IllegalStateException("task encryption is not enabled"))
@@ -179,7 +179,8 @@ public class TaskContents implements TaskContentOpener {
         try {
             JsonNode target = JSON.readTree(plain).path(WRITE_TARGET);
             return target.path("id").isString() && target.path("tab").isString() && target.path("title").isString()
-                ? Optional.of(new WriteTarget(target.path("id").stringValue(), target.path("tab").stringValue(), target.path("title").stringValue()))
+                ? Optional.of(new WriteTarget(target.path("id").stringValue(), target.path("tab").stringValue(), target.path("title").stringValue(),
+                    target.path("link").asStringOpt().orElse(null)))
                 : Optional.empty();
         } catch (JacksonException ex) {
             return Optional.empty();

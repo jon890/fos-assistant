@@ -9,13 +9,26 @@ import java.util.Objects;
  * @param id 문서 번호. 바깥 서비스가 정한 값이다
  * @param tab 문서 안의 탭 이름
  * @param title 문서 이름
+ * @param link 사용자가 눌러 맞는 문서인지 볼 주소. 번호로 서버가 만들고, 만들지 못했으면 null
  */
-public record WriteTarget(String id, String tab, String title) {
+public record WriteTarget(String id, String tab, String title, String link) {
 
     public WriteTarget {
         Objects.requireNonNull(id, "id");
         Objects.requireNonNull(tab, "tab");
         Objects.requireNonNull(title, "title");
+    }
+
+
+    /** 링크를 만들지 못한 곳이다. */
+    public WriteTarget(String id, String tab, String title) {
+        this(id, tab, title, null);
+    }
+
+
+    /** 링크는 번호에서 나온 표시라 견주지 않는다. */
+    public boolean samePlace(WriteTarget other) {
+        return other != null && id.equals(other.id) && tab.equals(other.tab) && title.equals(other.title);
     }
 
 

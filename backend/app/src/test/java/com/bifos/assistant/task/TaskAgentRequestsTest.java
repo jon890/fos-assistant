@@ -6,6 +6,7 @@ import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
+import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
@@ -401,6 +402,39 @@ class TaskAgentRequestsTest {
         assertThat(requests.update(owner, origin.id(), id, aimed(null, null, only(owner).contentHash(), hidden), false, false))
             .isInstanceOf(TaskToolFailure.class);
         assertThat(only(owner).writeTarget().id()).isEqualTo("sheet-made-up-2");
+    }
+
+
+    @Test
+    @DisplayName("사람이 없는 일에서 나온 실행은 쓸 곳을 만들지도 바꾸지도 못하고, 앞서 정한 번호와 근거가 그대로다")
+    void unattendedRunCannotSetWriteTarget() {
+        CurrentUser owner = member();
+        Agent agent = agentOf(owner);
+        Conversation conversation = conversationOf(owner, agent);
+        AgentExecution origin = rootOf(owner, agent, conversation);
+        AgentExecution unattended = executions.save(execution(owner, agent, conversation).fromUnattendedWork(true).build());
+        TaskWriteTarget first = new TaskWriteTarget("sheet-made-up-1", "기록", "가상 장부");
+        TaskWriteTarget second = new TaskWriteTarget("sheet-made-up-2", "기록", "가상 장부");
+
+        assertThat(requests.create(owner, unattended.id(), aimed("장부 적기", "0 7 * * *", null, first), false).status()).isEqualTo(TaskToolStatus.USER_ONLY);
+        assertThat(tasks.findByOwnerUserIdAndKindAndStateNotOrderByIdDesc(owner.id(), TaskKind.TURN, TaskState.ARCHIVED)).isEmpty();
+
+        messages.save(ChatMessage.fromUser(conversation.id(), owner.id(), "가상 장부에 매일 한 줄 적어 줘", NOW.minusSeconds(30)));
+        requests.create(owner, origin.id(), aimed("장부 적기", "0 7 * * *", null, first), false);
+        Task before = only(owner);
+        assertThat(before.requestMessageIds()).isNotEmpty();
+
+        String id = before.publicId().toString();
+        assertThat(requests.update(owner, unattended.id(), id, aimed(null, null, before.contentHash(), second), false, false).status())
+            .as("부르는 쪽이 표시를 빠뜨려도 실행 줄로 막는다").isEqualTo(TaskToolStatus.USER_ONLY);
+        assertThat(requests.update(owner, origin.id(), id, aimed(null, null, before.contentHash(), second), true, false).status())
+            .isEqualTo(TaskToolStatus.USER_ONLY);
+
+        Task after = only(owner);
+        assertThat(after.writeTarget()).isEqualTo(before.writeTarget());
+        assertThat(after.writeTarget().id()).isEqualTo("sheet-made-up-1");
+        assertThat(after.requestMessageIds()).isEqualTo(before.requestMessageIds());
+        assertThat(after.contentHash()).isEqualTo(before.contentHash());
     }
 
 

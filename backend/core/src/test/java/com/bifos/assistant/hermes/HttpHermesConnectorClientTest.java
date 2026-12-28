@@ -901,12 +901,15 @@ class HttpHermesConnectorClientTest {
         closed.put("null_target", "{" + items + ",\"target\":null}");
         closed.put("items_target", "{" + items + ",\"target\":\"subjects\"}");
         closed.put("ids_target", "{" + items + ",\"ids\":\"note_ids\",\"undone_by\":\"restore_notes\",\"target\":\"note_ids\"}");
+        closed.put("link_only", "{" + items + ",\"target_link\":\"https://books.example.com/d/{target}\"}");
+        closed.put("plain_link", "{" + items + ",\"target\":\"book_id\",\"target_link\":\"http://books.example.com/d/{target}\"}");
+        closed.put("host_link", "{" + items + ",\"target\":\"book_id\",\"target_link\":\"https://{target}/d\"}");
         closed.put("same_ids", "{" + items + ",\"ids\":\"subjects\",\"undone_by\":\"restore_notes\"}");
         StringBuilder tools = new StringBuilder("\"absent\":" + write + "}"
             + ",\"create\":" + write + ",\"scheduled_write\":{" + items + "}}"
             + ",\"trash\":" + write + ",\"scheduled_write\":{" + items
             + ",\"ids\":\"note_ids\",\"undone_by\":\"restore_notes\"}}"
-            + ",\"append\":" + write + ",\"scheduled_write\":{" + items + ",\"target\":\"book_id\"}}");
+            + ",\"append\":" + write + ",\"scheduled_write\":{" + items + ",\"target\":\"book_id\",\"target_link\":\"https://books.example.com/d/{target}/edit\"}}");
         closed.forEach((name, value) -> tools.append(",\"" + name + "\":" + write + ",\"scheduled_write\":" + value + "}"));
         String tail = "\"mcp_server\":\"demo\"";
         server.expect(requestTo(BASE + "/api/connectors/catalog?include=standard"))
@@ -921,7 +924,7 @@ class HttpHermesConnectorClientTest {
             .containsExactly(
                 tuple("create", new ConnectorScheduledWrite("subjects", null, null)),
                 tuple("trash", new ConnectorScheduledWrite("subjects", "note_ids", "restore_notes")),
-                tuple("append", new ConnectorScheduledWrite("subjects", null, null, "book_id")));
+                tuple("append", new ConnectorScheduledWrite("subjects", null, null, "book_id", "https://books.example.com/d/{target}/edit")));
         server.verify();
     }
 

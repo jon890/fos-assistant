@@ -370,8 +370,12 @@ class DirectedWriteReaderTest {
     @DisplayName("쓸 곳을 정해야 하는 도구는 정하지 않은 예약에서 묻지 않고 닫혀 정하는 길을 알리고, 정하면 그곳을 함께 물어 실행에 넘긴다")
     void targetedToolNeedsSavedTarget() {
         ConnectorCatalogTimes.expire();
-        when(connector.readCatalog()).thenReturn(List.of(manifest(new ConnectorScheduledWrite("subjects", null, null, "book_id"))));
+        when(connector.readCatalog()).thenReturn(List.of(manifest(new ConnectorScheduledWrite("subjects", null, null, "book_id", "https://books.example.com/d/{target}/edit"))));
         TaskToolInput rename = new TaskToolInput("장부 적기", null, null, null, null, null);
+        Conversation room = conversations.save(Conversation.startedBy(owner.id(), "방", agent.id(), NOW.minusSeconds(120)));
+        Long origin = executions.save(AgentExecution.builder().userId(owner.id()).conversationId(room.id()).agentId(agent.id())
+            .profileName(agent.hermesProfile()).costMode(CostMode.SUBSCRIPTION).model("example-model").status(ExecutionStatus.SUCCEEDED)
+            .timing(NOW, NOW).build()).id();
 
         assertThat(reading()).isEqualTo(DirectedWriting.NONE);
         assertThat(stub().judged()).isEmpty();
@@ -381,7 +385,7 @@ class DirectedWriteReaderTest {
 
         TaskWriteTarget chosen = new TaskWriteTarget("book-made-up-1", "기록", "가상 장부");
         String hash = tasks.findById(task.id()).orElseThrow().contentHash();
-        var aimed = (TaskChangeReply)requests.update(owner, 0L, task.publicId().toString(),
+        var aimed = (TaskChangeReply)requests.update(owner, origin, task.publicId().toString(),
             new TaskToolInput(null, null, null, null, null, null, false, List.of(), List.of(), hash, chosen), false, true);
         assertThat(aimed.outsideAccess()).as("사용자의 글이 근거로 없어 지시를 새로 확인받아야 한다").isEqualTo(TaskOutsideAccess.READ_ONLY);
         assertThat(aimed.task().writeTarget()).isEqualTo(chosen);
@@ -391,7 +395,8 @@ class DirectedWriteReaderTest {
 
         var open = (TaskChangeReply)requests.update(owner, 0L, task.publicId().toString(), rename, false, true);
         assertThat(open.outsideAccess()).isEqualTo(TaskOutsideAccess.DIRECTED_WRITES);
-        assertThat(open.message()).contains("write_target 에만 쓰고 다른 시트에는 쓰지 못한다");
+        assertThat(open.message()).contains("write_target 에만 쓰고 다른 시트에는 쓰지 못한다", "https://books.example.com/d/book-made-up-1/edit");
+        assertThat(tasks.findById(task.id()).orElseThrow().writeTarget().link()).isEqualTo("https://books.example.com/d/book-made-up-1/edit");
         DirectedWriting writing = reading();
         assertThat(writing.tools()).extracting(DirectedWriting.Tool::name).containsExactly(TRASH);
         assertThat(writing.target()).isEqualTo(new DirectedWriting.Target("book-made-up-1", "기록", "가상 장부"));

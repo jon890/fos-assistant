@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.bifos.assistant.connector.connection.application.dto.ScheduledWriteTool;
 import com.bifos.assistant.task.directedwrite.application.dto.DirectedWriteQuestion;
+import com.bifos.assistant.hermes.domain.ConnectorScheduledWrite;
 import com.bifos.assistant.task.domain.WriteTarget;
 import java.util.List;
 import java.util.Set;
@@ -61,7 +62,7 @@ class DirectedWriteJudgeTest {
     @DisplayName("쓸 곳을 정해야 하는 도구가 있을 때만 정한 곳을 함께 싣고, 그 도구에 표시를 단다")
     void targetIsSentOnlyForTargetedTools() {
         JsonNode input = JsonMapper.builder().build().readTree(DirectedWriteJudge.input(new DirectedWriteQuestion("가상 장부에 한 줄 적는다", List.of(), TARGET,
-            List.of(new ScheduledWriteTool("mcp__mail__archive", "보관", null), new ScheduledWriteTool("mcp__book__append", "줄 추가", null, true)))));
+            List.of(new ScheduledWriteTool("mcp__mail__archive", "보관", null), new ScheduledWriteTool("mcp__book__append", "줄 추가", null, new ConnectorScheduledWrite("range", null, null, "book_id", null))))));
 
         assertThat(input.path("target").toString()).isEqualTo("{\"title\":\"가상 장부\",\"tab\":\"기록\",\"id\":\"sheet-made-up-1\"}");
         assertThat(input.path("tools").get(0).has("writes_to_target")).isFalse();

@@ -327,7 +327,7 @@ public class TaskService {
         // 지켜보기의 대화 방식, 알림, 놓친 실행은 종류가 정하므로 받은 값을 쓰지 않는다
         task.edit(agent.id(), title(input.title()), input.instruction(), watch ? task.conversationMode() : modeOf(input),
             watch ? task.notifyPolicy() : notifyOf(input));
-        boolean targetChanged = target != null && !target.equals(task.writeTarget());
+        boolean targetChanged = target != null && !target.samePlace(task.writeTarget());
         if (targetChanged) {
             requireVisible(target);
         }

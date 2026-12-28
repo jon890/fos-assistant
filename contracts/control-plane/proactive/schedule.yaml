@@ -460,6 +460,7 @@ components:
       - id
       - tab
       - title
+      - link
       properties:
         id:
           type: string
@@ -470,6 +471,10 @@ components:
         title:
           type: string
           description: 비서가 읽어 적은 문서 이름이다. 서버는 견주지 않는다
+        link:
+          type: string
+          nullable: true
+          description: 저장한 번호로 서버가 만든 그 문서의 주소다. 만들지 못했으면 null 이다
     TaskView:
       type: object
       required:

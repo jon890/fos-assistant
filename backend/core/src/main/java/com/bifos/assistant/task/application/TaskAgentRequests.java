@@ -45,6 +45,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Function;
@@ -72,6 +73,7 @@ public class TaskAgentRequests implements TaskRequests {
     private static final String TARGET_NOT_SAVED = "이름과 시각이 같은 작업이 이미 있어 새로 만들지 않았고, 준 write_target 은 저장하지 않았다. "
         + "그 작업이 쓸 시트를 바꾸려면 task_read 로 읽은 뒤 task_update 에 write_target 과 base_hash 를 준다.";
     private static final String AIMED = "시트에는 task 의 write_target 에만 쓰고 다른 시트에는 쓰지 못한다. 답에 시트 이름과 탭을 적어 사용자가 맞는지 보게 한다.";
+    private static final String TARGET_LINK = "답에 이 시트 링크도 그대로 적어 사용자가 눌러 보게 한다: ";
     private static final String NO_TARGET = " 도구는 이 작업에 쓸 시트를 정하지 않아 닫혀 있다. 지시문이 그 도구로 쓰는 일을 시켰으면 사용자가 고른 시트를 읽어 확인하고 task_update 의 write_target 으로 정한다. "
         + "어느 시트인지 모르면 사용자에게 묻는다. 정하기 전에는 그 일을 하지 않고 할 일로 남긴다고 알린다.";
     private static final String DIRECTED = "이 작업은 때가 되면 지시문이 분명히 시킨 일 가운데 scheduled_writes 의 도구로 하는 것만 묻지 않고 하고, 나머지 바깥 쓰기는 할 일로 남긴다. "
@@ -121,6 +123,9 @@ public class TaskAgentRequests implements TaskRequests {
         if (input.watch() && input.startText() != null) {
             return startTextOnWatch();
         }
+        if (input.writeTarget() != null && origin.get().startedFromUnattendedWork(executions::findById)) {
+            return targetRefused();
+        }
         Optional<UUID> same = lookup.sameTask(user, input.title(), input.cron(), input.fireAt(), input.watch());
         if (same.isPresent()) {
             // 같은 호출을 다시 받아도 두 번 만들지 않는다. 이름과 시각이 같은 작업이 이미 있으면 그것을 알린다.
@@ -139,7 +144,7 @@ public class TaskAgentRequests implements TaskRequests {
             }
             TaskInput created = new TaskInput(input.title(), input.instruction(), schedule,
                 ConversationMode.NEW_PER_RUN, null, notifyOf(input.notifyPolicy()), null);
-            TaskDetail detail = tasks.createInConversation(user, created, input.startText(), target(input.writeTarget()),
+            TaskDetail detail = tasks.createInConversation(user, created, input.startText(), target(user, input.writeTarget()),
                 basis(user, origin.get(), List.of()), source(instructedByPerson));
             return withOutsideAccess(done(TaskToolStatus.CREATED, user, detail.task().publicId()), user, detail.task());
         } catch (ApiException ex) {
@@ -165,6 +170,9 @@ public class TaskAgentRequests implements TaskRequests {
             boolean watch = task.kind() == TaskKind.WATCH;
             if (watch && unattended) {
                 return new TaskToolFailure(TaskToolStatus.USER_ONLY, "사람이 없는 실행에서는 지켜보는 일을 고칠 수 없다.");
+            }
+            if (changes.writeTarget() != null && (unattended || fromUnattendedWork(originExecutionId))) {
+                return targetRefused();
             }
             if (watch && changes.startText() != null) {
                 return startTextOnWatch();
@@ -213,7 +221,7 @@ public class TaskAgentRequests implements TaskRequests {
                 task.modelTier());
             List<Long> basis = watch ? request
                 : Optional.ofNullable(originExecutionId).flatMap(executions::findById).map(origin -> basis(user, origin, task.requestMessageIds())).orElse(List.of());
-            TaskDetail updated = tasks.updateInConversation(user, taskId, edited, task.contentHash(), changes.startText(), target(changes.writeTarget()), basis,
+            TaskDetail updated = tasks.updateInConversation(user, taskId, edited, task.contentHash(), changes.startText(), target(user, changes.writeTarget()), basis,
                 source(instructedByPerson));
             return withOutsideAccess(done(TaskToolStatus.UPDATED, user, taskId), user, updated.task());
         });
@@ -367,15 +375,38 @@ public class TaskAgentRequests implements TaskRequests {
         Task task = tasks.get(user, taskId).task();
         TaskChangeReply found = withOutsideAccess(done(TaskToolStatus.EXISTS, user, taskId), user, task);
         String startText = input.startText();
-        WriteTarget target = target(input.writeTarget());
+        WriteTarget target = target(user, input.writeTarget());
         String unsaved = joined(startText == null || startText.equals(task.startText()) ? null : START_TEXT_NOT_SAVED,
-            target == null || target.equals(task.writeTarget()) ? null : TARGET_NOT_SAVED);
+            target == null || target.samePlace(task.writeTarget()) ? null : TARGET_NOT_SAVED);
         return unsaved == null ? found : found.toBuilder().message(joined(unsaved, found.message())).build();
     }
 
 
-    private static WriteTarget target(TaskWriteTarget given) {
-        return given == null ? null : new WriteTarget(given.id(), given.tab(), given.title());
+    /** 링크는 플러그인이 선언한 모양에 번호를 넣어 만든다. 모양이 없거나 여럿이라 어느 서비스인지 모르면 링크 없이 저장한다. */
+    private WriteTarget target(CurrentUser user, TaskWriteTarget given) {
+        if (given == null) {
+            return null;
+        }
+        List<String> links = writes.openTools(user).stream().map(tool -> tool.linkTo(given.id())).filter(Objects::nonNull).distinct().toList();
+        return new WriteTarget(given.id(), given.tab(), given.title(), links.size() == 1 ? links.getFirst() : null);
+    }
+
+
+    private static String aimed(WriteTarget target) {
+        return target.link() == null ? AIMED : joined(AIMED, TARGET_LINK + target.link());
+    }
+
+
+    private boolean fromUnattendedWork(Long executionId) {
+        return Optional.ofNullable(executionId).flatMap(executions::findById)
+            .map(origin -> origin.startedFromUnattendedWork(executions::findById)).orElse(true);
+    }
+
+
+    /** 묻지 않고 써도 되는 곳은 사용자가 있는 대화에서만 정한다. 멈춘 작업을 켜는 것과 같은 권한이다. */
+    private static TaskToolFailure targetRefused() {
+        return new TaskToolFailure(TaskToolStatus.USER_ONLY, "사람이 없는 일에서 나온 실행은 예약 작업이 쓸 시트를 정하거나 바꿀 수 없어 아무것도 저장하지 않았다. 다시 부르지 않는다. "
+            + "사용자에게 시트를 정하거나 바꾸려면 대화에서 새 메시지로 말해 달라고 알린다.");
     }
 
 
@@ -397,7 +428,7 @@ public class TaskAgentRequests implements TaskRequests {
         List<ScheduledWriteTool> declared = DirectedWriteScope.of(task).openable() ? writes.openTools(user) : List.of();
         List<ScheduledWriteTool> open = declared.stream().filter(tool -> task.writeTarget() != null || !tool.targeted()).toList();
         List<String> aimless = declared.stream().filter(tool -> !open.contains(tool)).map(ScheduledWriteTool::label).toList();
-        String targetNote = !aimless.isEmpty() ? String.join(", ", aimless) + NO_TARGET : open.stream().anyMatch(ScheduledWriteTool::targeted) ? AIMED : null;
+        String targetNote = !aimless.isEmpty() ? String.join(", ", aimless) + NO_TARGET : open.stream().anyMatch(ScheduledWriteTool::targeted) ? aimed(task.writeTarget()) : null;
         boolean directed = !open.isEmpty() && DirectedWriteScope.of(task).directed();
         String directedNote = task.instructionUnconfirmed() ? BY_REQUEST
             : task.requestMessageIds().isEmpty() ? DIRECTED : joined(DIRECTED, TYPED_ONLY);

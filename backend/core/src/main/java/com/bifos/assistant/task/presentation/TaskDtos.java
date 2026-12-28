@@ -264,11 +264,12 @@ public final class TaskDtos {
      * 작업이 묻지 않고 써도 되는 곳이다. 비서가 대화에서 정하고 화면은 보이기만 한다.
      *
      * @param id 문서 번호. 서버는 이 번호와 같은 곳에만 쓴다
+     * @param link 그 문서를 여는 주소. 만들지 못했으면 null
      */
-    public record WriteTargetView(String id, String tab, String title) {
+    public record WriteTargetView(String id, String tab, String title, String link) {
 
         static WriteTargetView from(WriteTarget target) {
-            return target == null ? null : new WriteTargetView(target.id(), target.tab(), target.title());
+            return target == null ? null : new WriteTargetView(target.id(), target.tab(), target.title(), target.link());
         }
     }
 

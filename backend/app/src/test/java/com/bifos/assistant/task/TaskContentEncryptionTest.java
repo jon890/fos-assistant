@@ -211,7 +211,7 @@ class TaskContentEncryptionTest {
     @Test
     @DisplayName("묻지 않고 쓸 곳은 암호문으로 남고 화면의 고치기가 지우지 않으며, 다른 작업으로 옮긴 암호문은 풀지 못해 정하지 않은 것과 같다")
     void writeTargetIsSealedAndKept() {
-        WriteTarget target = new WriteTarget("sheet-marker-6620", "기록", "평문-표식-6620 장부");
+        WriteTarget target = new WriteTarget("sheet-marker-6620", "기록", "평문-표식-6620 장부", "https://books.example.com/d/sheet-marker-6620/edit");
         Task created = service.createInConversation(owner, input(TITLE, INSTRUCTION), null, target, List.of(), InstructionSource.ASSISTANT).task();
         Long other = service.create(owner, input("평문-표식-6621 둘째", INSTRUCTION)).task().id();
         assertThat(created.writeTarget()).isEqualTo(target);

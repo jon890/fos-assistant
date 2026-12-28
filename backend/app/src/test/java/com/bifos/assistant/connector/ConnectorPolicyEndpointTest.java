@@ -133,7 +133,7 @@ class ConnectorPolicyEndpointTest {
             new ConnectorTool("append_rows", "WRITE", "none", "줄 추가", null, List.of(), null, null, null, Boolean.FALSE, null, false, false, false,
                 false, List.of(), null, "values"),
             new ConnectorTool("append_book", "WRITE", "none", "장부에 줄 추가", null, List.of(), null, null, null, Boolean.FALSE, null, false, false, false,
-                false, List.of(), new ConnectorScheduledWrite("range", null, null, "bookId")),
+                false, List.of(), new ConnectorScheduledWrite("range", null, null, "bookId", null)),
             new ConnectorTool("mail_note", "WRITE", "required", null, Boolean.FALSE),
             new ConnectorTool("purge_notes", "DESTRUCTIVE", "always", null, null),
             new ConnectorTool("pay_invoice", "FINANCIAL", "always", null, null)));

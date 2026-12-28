@@ -13,19 +13,33 @@ import tools.jackson.databind.JsonNode;
  * @param ids 대상 번호가 든 인자. 새로 만드는 도구처럼 번호가 없으면 null
  * @param undoneBy 되돌리는 도구의 이름. {@code ids} 가 없으면 null
  * @param target 어디에 쓰는지의 번호가 든 인자. 선언하면 예약에 저장한 번호와 같은 호출만 열린다. 예약마다 쓸 곳을 정하지 않는 도구면 null
+ * @param targetLink 그 번호의 문서를 여는 주소의 모양. {@code {target}} 자리에 번호를 넣는다. 없으면 null
  */
-public record ConnectorScheduledWrite(String items, String ids, String undoneBy, String target) {
+public record ConnectorScheduledWrite(String items, String ids, String undoneBy, String target, String targetLink) {
 
 
-    private static final Set<String> KEYS = Set.of("items", "ids", "undone_by", "target");
+    private static final Set<String> KEYS = Set.of("items", "ids", "undone_by", "target", "target_link");
 
     private static final Pattern ARGUMENT = Pattern.compile("[A-Za-z_][A-Za-z0-9_]{0,30}");
 
     private static final Pattern TOOL = Pattern.compile("[A-Za-z0-9_.-]{1,128}");
 
+    private static final String LINK_SLOT = "{target}";
+
+    private static final Pattern LINK = Pattern.compile("https://[a-z0-9.-]+/[A-Za-z0-9/_.~-]*\\{target}[A-Za-z0-9/_.~-]*");
+
+    /** 주소의 한 마디에 그대로 넣어도 뜻이 바뀌지 않는 번호다. */
+    private static final Pattern LINKABLE = Pattern.compile("[A-Za-z0-9_-]{1,200}");
+
     /** 예약마다 쓸 곳을 정하지 않는 도구다. */
     public ConnectorScheduledWrite(String items, String ids, String undoneBy) {
-        this(items, ids, undoneBy, null);
+        this(items, ids, undoneBy, null, null);
+    }
+
+
+    /** 그 번호의 문서를 여는 주소다. 주소의 모양을 선언하지 않았거나 번호의 형식이 다르면 null 이다. */
+    public String linkTo(String id) {
+        return targetLink != null && matches(LINKABLE, id) ? targetLink.replace(LINK_SLOT, id) : null;
     }
 
 
@@ -47,13 +61,17 @@ public record ConnectorScheduledWrite(String items, String ids, String undoneBy,
         if (declared.has("target") && (!matches(ARGUMENT, target) || target.equals(items))) {
             return null;
         }
+        String targetLink = text(declared, "target_link");
+        if (declared.has("target_link") && (target == null || !matches(LINK, targetLink))) {
+            return null;
+        }
         if (!declared.has("ids") && !declared.has("undone_by")) {
-            return new ConnectorScheduledWrite(items, null, null, target);
+            return new ConnectorScheduledWrite(items, null, null, target, targetLink);
         }
         String ids = text(declared, "ids");
         String undoneBy = text(declared, "undone_by");
         return matches(ARGUMENT, ids) && !ids.equals(items) && !ids.equals(target) && matches(TOOL, undoneBy)
-            ? new ConnectorScheduledWrite(items, ids, undoneBy, target)
+            ? new ConnectorScheduledWrite(items, ids, undoneBy, target, targetLink)
             : null;
     }
 
