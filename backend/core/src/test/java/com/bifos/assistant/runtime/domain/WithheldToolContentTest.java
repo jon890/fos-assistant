@@ -29,4 +29,15 @@ class WithheldToolContentTest {
     void keepsOtherTools(String name) {
         assertThat(WithheldToolContent.browser(name)).isFalse();
     }
+
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"task_suggestion_check", "mcp__fos_assistant__task_suggestion_check"})
+    @DisplayName("비서 제안 초안 검사는 제안의 글이 실린 인자와 오류 글을 가린다")
+    void withholdsSuggestionDraft(String name) {
+        assertThat(WithheldToolContent.remembers(name)).isTrue();
+        assertThat(WithheldToolContent.withholdsErrorText(name)).isTrue();
+        assertThat(ToolDetailRedactor.redactFailedArguments("{\"cards\":[{\"title\":\"합성제안제목\"}]}", name)).doesNotContain("합성제안제목");
+        assertThat(WithheldToolContent.remembers("my_task_suggestion_check")).isFalse();
+    }
 }
