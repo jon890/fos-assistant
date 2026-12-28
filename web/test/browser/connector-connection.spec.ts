@@ -13,6 +13,7 @@ const demoConnector = {
   id: DEMO_ID,
   title: "검사용 메모",
   description: "검사에서만 쓰는 플러그인입니다.",
+  companions: [],
   myStatus: "DISCONNECTED",
   available: true,
   bindings: [],
@@ -99,6 +100,86 @@ test.beforeEach(async ({ page }) => {
   await page.route(`**/api/connections/${DEMO_ID}/options/scope`, (route) =>
     route.fulfill({ json: [{ value: SCOPE_ID, label: "범위 A" }] }),
   );
+});
+
+test("플러그인 연결 전후에 미연결 플러그인만 권하고, 단추로 그 연결 화면을 연다 @both", async ({
+  page,
+}) => {
+  const heading = page.getByRole("heading", {
+    name: "함께 연결하면 좋은 플러그인",
+  });
+  const reason = "연결하면 저장소의 메모를 함께 정리할 수 있어요.";
+  const suggested = { id: "demo-repo", title: "검사용 저장소" };
+  const link = page.getByRole("link", {
+    name: "연결 화면 열기 (검사용 저장소)",
+  });
+  let source = disconnected;
+  let companionConnected = false;
+  await page.route("**/api/connectors", (route) =>
+    route.fulfill({
+      json: [
+        {
+          ...demoConnector,
+          myStatus: source.status,
+          companions: [
+            { ...suggested, reason, connected: companionConnected },
+            {
+              id: "demo-archive",
+              title: "검사용 보관함",
+              reason: "보관한 메모도 정리할 수 있어요.",
+              connected: true,
+            },
+          ],
+        },
+        { ...demoConnector, ...suggested, fields: [] },
+      ],
+    }),
+  );
+  await page.route(`**/api/connections/${DEMO_ID}`, (route) =>
+    route.fulfill({ json: source }),
+  );
+  await page.route(`**/api/connections/${suggested.id}`, (route) =>
+    route.fulfill({ json: { ...disconnected, connectorId: suggested.id } }),
+  );
+  const badge = page.getByTestId("connection-status");
+
+  await test.step("연결하기 전에도 미연결 플러그인의 이름과 권유 이유가 보인다", async () => {
+    await page.goto(`/connections/${DEMO_ID}`);
+    await expect(badge).toHaveText("연결 안 됨");
+    await expect(heading).toBeVisible();
+    await expect(
+      page.getByText(suggested.title, { exact: true }),
+    ).toBeVisible();
+    await expect(page.getByText(reason)).toBeVisible();
+    await expect(page.getByText("검사용 보관함", { exact: true })).toHaveCount(
+      0,
+    );
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= window.innerWidth,
+      ),
+    ).toBe(true);
+  });
+
+  await test.step("연결한 뒤에도 권유가 보이고 단추를 누르면 추천한 플러그인의 연결 화면이 열린다", async () => {
+    source = ready;
+    await page.reload();
+    await expect(badge).toHaveText("연결됨");
+    await expect(link).toBeVisible();
+    await link.click();
+    await expect(page).toHaveURL(`/connections/${suggested.id}`);
+    await expect(page.getByTestId("connection-status")).toHaveText(
+      "연결 안 됨",
+    );
+  });
+
+  await test.step("권할 플러그인을 모두 연결했으면 권유 영역 전체가 사라진다", async () => {
+    companionConnected = true;
+    await page.goto(`/connections/${DEMO_ID}`);
+    await expect(badge).toHaveText("연결됨");
+    await expect(heading).toHaveCount(0);
+    await expect(link).toHaveCount(0);
+  });
 });
 
 test("목록에 연결 안 됨으로 보인 서비스를 연결 하나의 화면에서 값을 등록하고 확인한 뒤 연결됨을 본다 @both", async ({
@@ -460,6 +541,7 @@ test("운영 목록에서 빠진 연결은 붙인 에이전트까지 쓸 수 없
   await expect(page.getByLabel("토큰", { exact: true })).toHaveCount(0);
   await page.getByRole("button", { name: "연결 해제" }).click();
   await expect(page.getByTestId("connection-status")).toHaveText("연결 안 됨");
+  await expect(heading).toHaveCount(0);
 });
 
 const SHOWN_SINCE = "2026-10-01T00:00:00.123456Z";
