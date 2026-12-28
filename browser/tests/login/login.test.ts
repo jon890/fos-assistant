@@ -3277,17 +3277,20 @@ test(
               await page.setContent(
                 `<p>본인 정보</p>${names.map((each, index) => choice(each, index === chosen)).join("")}<div style="cursor:pointer">여권 발급</div>`,
               );
-              await page.evaluate(
-                (labels) =>
-                  document.documentElement.setAttribute(
-                    "data-fos-gender-choices",
-                    JSON.stringify(labels),
-                  ),
-                names,
-              );
+              // 앞 시나리오가 같은 문서에 남긴 기록이 먼저 읽히므로 제품의 markChoices 처럼 기록과 속성을 함께 남긴다
+              await page.evaluate((labels) => {
+                const mark = "data-fos-gender-choices";
+                performance.mark(mark, { detail: labels });
+                document.documentElement.setAttribute(
+                  mark,
+                  JSON.stringify(labels),
+                );
+              }, names);
               const { text, elements } = await page.evaluate(
                 pageExpression({ op: "read", fieldValues: true }),
               );
+              // click_key 는 서버가 대상을 대조할 때만 쓰고 비서에게 주지 않는다(PageRead.modelElements)
+              for (const row of elements) delete row.click_key;
               return { text, elements };
             };
             const first = await seen(0);
