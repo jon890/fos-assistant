@@ -40,7 +40,7 @@ test("지식 문서의 기록은 지식 문구로 보이고 고치기를 숨긴�
   assert.equal(captureHeadline(capture(document)), "지식에 남겼어요");
   assert.equal(
     captureHeadline(capture({ ...document, kind: "UPDATED" })),
-    "지식을 고쳤어요",
+    "기억을 고쳤어요",
   );
   assert.equal(
     captureHeadline(capture({ ...document, kind: "ARCHIVED", archive: true })),

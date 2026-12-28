@@ -27,6 +27,7 @@ export type MemoryCapture = {
     | "FORGOTTEN_PART";
   status: "ACCEPTED" | "PROPOSED" | "REJECTED" | "FORGOTTEN";
   title: string;
+  /** 지금 본문이다. 고친 기록은 비어 있고, 앞뒤 본문은 `readMemoryChanges` 가 누를 때 읽는다. */
   content: string;
   alwaysInject: boolean;
   /** 기억의 지금 버전 번호다. 고칠 때 돌려보낸다. 지우기가 확정되어 기억이 없으면 null 이다. */
@@ -58,6 +59,15 @@ export const readMemoryCaptures = (conversationId: string) =>
   memoryRequest<MemoryCapture[]>(
     `/api/chat/conversations/${conversationId}/memory-captures`,
     READ_FAILED,
+  );
+
+export type MemoryChanges = components["schemas"]["MemoryCaptureChangesView"];
+
+/** 고친 기록의 고치기 전과 뒤 본문을 읽는다. */
+export const readMemoryChanges = (id: number) =>
+  memoryRequest<MemoryChanges>(
+    `/api/memory-captures/${id}/changes`,
+    "바뀐 곳을 읽지 못했어요.",
   );
 
 /** 되돌린다. 되돌릴 수 없으면 `conflictMessage` 를 안내로 준다. 기본은 그 뒤에 바뀐 항목의 안내다. */
