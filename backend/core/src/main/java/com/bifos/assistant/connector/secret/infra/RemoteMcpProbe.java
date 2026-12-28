@@ -2,6 +2,8 @@ package com.bifos.assistant.connector.secret.infra;
 
 import com.bifos.assistant.connector.connection.application.port.ConnectorRelayProbe;
 import com.bifos.assistant.connector.connection.domain.RelayTools;
+import com.bifos.assistant.connector.connection.domain.ConnectorToolPolicies;
+import com.bifos.assistant.connector.connection.domain.type.ToolRisk;
 import com.bifos.assistant.hermes.domain.ConnectorManifest;
 import com.bifos.assistant.hermes.domain.ConnectorRemote;
 import java.io.IOException;
@@ -70,6 +72,14 @@ public class RemoteMcpProbe implements ConnectorRelayProbe {
                 reply.body().readNBytes(RemoteMcpTransport.MESSAGE_MAX_BYTES);
             }
             JsonNode tools = tools(remote, credentials.get(), session, version);
+            String identityTool = manifest.tools().stream().map(tool -> tool.callConstraints())
+                .filter(constraints -> constraints != null && constraints.valid() && constraints.profileFile() != null)
+                .map(constraints -> constraints.profileFile().identityTool()).findFirst().orElse(null);
+            boolean identityToolListed = identityTool != null && RelayTools.callable(manifest, tools, identityTool);
+            String accountLogin = accountLogin(manifest, remote, credentials.get(), session, version, identityToolListed);
+            if (accountLogin != null) {
+                ((ObjectNode)tools).put("account_login", accountLogin);
+            }
             List<String> missing = RelayTools.missing(manifest, tools);
             if (!missing.isEmpty()) {
                 log.warn("connector {} relay snapshot lacks {} declared tools: {}", connectorId, missing.size(), missing);
@@ -90,6 +100,60 @@ public class RemoteMcpProbe implements ConnectorRelayProbe {
         } finally {
             close(remote, credentials.get(), session);
         }
+    }
+
+
+    /** 프로필 파일 제한이 선언됐으면 연결 때 확인한 계정 이름을 목록 스냅샷에 보관한다. */
+    private String accountLogin(ConnectorManifest manifest, ConnectorRemote remote, Map<String, String> credentials, String session,
+        String version, boolean identityToolListed) {
+        for (var tool : manifest.tools()) {
+            var constraints = tool.callConstraints();
+            var profile = constraints == null ? null : constraints.profileFile();
+            if (profile == null || !constraints.valid()) {
+                continue;
+            }
+            String identityTool = profile.identityTool();
+            String resultPath = profile.identityResultPath();
+            if (identityTool.isBlank() || resultPath.isBlank() || !identityToolListed
+                || ConnectorToolPolicies.find(manifest, identityTool).filter(policy -> policy.risk() == ToolRisk.READ).isEmpty()) {
+                return null;
+            }
+            ObjectNode call = request("fos-relay-account", "tools/call");
+            call.putObject("params").put("name", identityTool).putObject("arguments");
+            JsonNode result;
+            try (RemoteMcpReply reply = post(remote, credentials, session, version, call)) {
+                result = result(reply, "fos-relay-account");
+            } catch (IOException | InterruptedException | RemoteMcpFailure ex) {
+                if (ex instanceof InterruptedException) {
+                    Thread.currentThread().interrupt();
+                }
+                return null;
+            }
+            JsonNode identity = result.path("structuredContent");
+            for (String component : resultPath.split("\\.")) {
+                identity = identity.path(component);
+            }
+            if (identity.isString() && !identity.asString().isBlank()) {
+                return identity.asString();
+            }
+            for (JsonNode content : result.path("content")) {
+                if (content.path("type").asString("").equals("text") && content.path("text").isString()) {
+                    try {
+                        JsonNode decoded = JSON.readTree(content.path("text").asString());
+                        for (String component : resultPath.split("\\.")) {
+                            decoded = decoded.path(component);
+                        }
+                        if (decoded.isString() && !decoded.asString().isBlank()) {
+                            return decoded.asString();
+                        }
+                    } catch (RuntimeException ignored) {
+                        return null;
+                    }
+                }
+            }
+            return null;
+        }
+        return null;
     }
 
 

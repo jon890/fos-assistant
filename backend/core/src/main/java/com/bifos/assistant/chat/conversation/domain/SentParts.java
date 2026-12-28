@@ -128,9 +128,9 @@ public record SentParts(List<Part> parts, StoppedQuestionRef stoppedQuestion, bo
         }
 
 
-        /** 사용자가 쓴 글이 아니라 단추가 대신 넣은 글인가. */
+        /** 사용자가 쓴 글이 아니라 단추가 대신 넣은 글인가. 할 일의 「다르게 하기」 에 적은 글은 사용자가 쓴 글이다. */
         public boolean pressed() {
-            return resume != null || Boolean.TRUE.equals(card) || Boolean.TRUE.equals(button);
+            return resume != null && !resume.writtenByUser() || Boolean.TRUE.equals(card) || Boolean.TRUE.equals(button);
         }
     }
 
@@ -211,7 +211,7 @@ public record SentParts(List<Part> parts, StoppedQuestionRef stoppedQuestion, bo
 
 
     /**
-     * 모델이 쓴 글이 든 조각을 다른 글로 바꾼 본문이다. 지켜보기의 「이어서 하기」 에는 모델이 지은 작업 이름이, 제안의 「지금 바로 진행하기」 에는 비서가 쓴 시작 글이 들어 있어 사용자의 말로
+     * 모델이 쓴 글이 든 조각을 다른 글로 바꾼 본문이다. 지켜보기의 「이어서 하기」 에는 모델이 지은 작업 이름이, 제안의 「지금 하기」 에는 비서가 쓴 시작 글이 들어 있어 사용자의 말로
      * 전하면 안 되는 곳에서 쓴다. 본문과 경계가 맞지 않으면 어느 글이 단추의 것인지 알 수 없어 바꿀 글만 준다.
      *
      * @param replaced 조각의 참조와 글을 받아 대신할 글을 준다. 경계가 맞지 않으면 빈 글을 받는다

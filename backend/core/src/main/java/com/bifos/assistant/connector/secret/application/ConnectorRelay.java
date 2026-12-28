@@ -4,6 +4,7 @@ import com.bifos.assistant.connector.connection.application.ConnectorCatalogCach
 import com.bifos.assistant.connector.connection.application.dto.ConnectionAccessToken;
 import com.bifos.assistant.connector.connection.application.port.ConnectionOAuth;
 import com.bifos.assistant.connector.connection.domain.ConnectorConnection;
+import com.bifos.assistant.connector.connection.domain.RelayCallArguments;
 import com.bifos.assistant.connector.connection.domain.ConnectorToolPolicies;
 import com.bifos.assistant.connector.connection.domain.ToolPolicy;
 import com.bifos.assistant.connector.connection.domain.type.ConnectionStatus;
@@ -26,6 +27,8 @@ import java.io.IOException;
 import java.security.SecureRandom;
 import java.time.Duration;
 import java.util.Base64;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Optional;
@@ -333,10 +336,33 @@ public class ConnectorRelay {
         throws IOException, InterruptedException {
         JsonNode id = message.get("id");
         JsonNode cached = target.cached() == null ? JSON.createObjectNode() : target.cached().path("tools");
-        if (!RelayTools.callable(target.manifest(), cached, message.path("params").path("name").asString(""))) {
+        String toolName = message.path("params").path("name").asString("");
+        if (!RelayTools.callable(target.manifest(), cached, toolName)) {
             return refused(target, id, "tool_not_open", request.sessionId());
         }
         JsonNode arguments = message.path("params").get("arguments");
+        boolean argumentObject = arguments instanceof ObjectNode;
+        Map<String, String> stringArguments = new LinkedHashMap<>();
+        Set<String> presentArguments = new HashSet<>();
+        Set<String> trueBooleanArguments = new HashSet<>();
+        if (argumentObject) {
+            for (var entry : arguments.properties()) {
+                if (!CREDENTIAL_ARG.equals(entry.getKey())) {
+                    presentArguments.add(entry.getKey());
+                }
+                if (entry.getValue().isString()) {
+                    stringArguments.put(entry.getKey(), entry.getValue().asString());
+                } else if (entry.getValue().isBoolean() && entry.getValue().asBoolean()) {
+                    trueBooleanArguments.add(entry.getKey());
+                }
+            }
+        }
+        RelayCallArguments checkedArguments = new RelayCallArguments(argumentObject, stringArguments, presentArguments, trueBooleanArguments);
+        String accountLogin = target.cached() == null ? null : target.cached().path("account_login").asString(null);
+        if (!RelayTools.argumentsAllowed(target.manifest(), toolName, checkedArguments, accountLogin)) {
+            boolean unknownAccount = RelayTools.needsAccount(target.manifest(), toolName) && (accountLogin == null || accountLogin.isBlank());
+            return refused(target, id, unknownAccount ? "account_unknown" : "arguments_not_allowed", request.sessionId());
+        }
         JsonNode ticket = arguments instanceof ObjectNode args ? args.remove(CREDENTIAL_ARG) : null;
         if (ticket == null || !ticket.isString()) {
             return refused(target, id, "ticket", request.sessionId());
@@ -513,7 +539,8 @@ public class ConnectorRelay {
      */
     private RelayAnswer forward(Target target, RelayRequest request, String method, Map<String, String> credentials, byte[] body,
         String rpcMethod) throws IOException, InterruptedException {
-        Map<String, String> headers = new LinkedHashMap<>(credentials);
+        Map<String, String> headers = RemoteMcpTransport.staticHeaders(target.remote());
+        headers.putAll(credentials);
         if (body != null) {
             headers.put("Content-Type", "application/json");
         }
@@ -542,6 +569,8 @@ public class ConnectorRelay {
         log.warn("connector-relay rejected binding={} reason={}", target.bindingId(), reason);
         String head = switch (reason) {
             case "tool_not_open" -> "이 플러그인이 열지 않은 도구다";
+            case "arguments_not_allowed" -> "이 플러그인이 허용하지 않는 인자라 서비스에 보내지 않았다";
+            case "account_unknown" -> "연결한 계정의 이름을 아직 확인하지 못해 서비스에 보내지 않았다";
             case "forbidden" -> "서비스가 이 호출을 거절했다";
             case "service_refused" -> "서비스가 지금 이 호출을 받지 않는다";
             case "unconfirmed", "unconfirmed_reconnect_required", "unconfirmed_unavailable" -> "서비스가 토큰을 거절해 실행됐는지 확인하지 못했다";
@@ -550,6 +579,8 @@ public class ConnectorRelay {
         };
         String next = switch (reason) {
             case "tool_not_open" -> "도구 목록에 있는 다른 도구를 쓰고, 없으면 사용자에게 이 일은 할 수 없다고 알린다";
+            case "arguments_not_allowed" -> "연결 문제가 아니다. 도구 설명에 있는 인자와 값으로 고쳐 다시 부르고, 그것으로 할 수 없는 일이면 사용자에게 할 수 없다고 알린다";
+            case "account_unknown" -> "사용자에게 연결 화면에서 이 연결의 '연결 다시 확인' 을 눌러 달라고 알린다";
             case "reconnect_required", "credential_rejected" -> "사용자에게 연결 화면에서 이 연결을 다시 연결해 달라고 알린다";
             case "forbidden" -> "지금은 하지 못했다고 알린다. 권한이 모자라거나 서비스의 사용 한도를 넘었을 수 있다";
             case "service_refused" -> "되풀이해 부르지 않는다. 지금은 쓸 수 없으니 조금 뒤 다시 물어봐 달라고 알린다";

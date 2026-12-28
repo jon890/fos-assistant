@@ -162,6 +162,9 @@ public interface ConnectorActionRepository extends JpaRepository<ConnectorAction
         @Param("userId") Long userId, @Param("status") ActionStatus status, @Param("now") Instant now);
 
 
+    List<ConnectorAction> findByUserIdAndStatusAndRiskIn(Long userId, ActionStatus status, Collection<ToolRisk> risks);
+
+
     /** 그 사용자의 그 상태이고 위험도가 주어진 것 가운데 하나인 승인 줄이 가리키는 플러그인이다. 사람의 브라우저 회수가 묻는다. */
     @Query("""
             select distinct a.connectorId from ConnectorAction a

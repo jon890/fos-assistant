@@ -117,6 +117,26 @@ class HttpHermesConnectorValuesTest {
 
 
     @Test
+    @DisplayName("카탈로그에서 도구 선택 고정값을 읽고 인증 헤더의 고정값은 거절한다")
+    void readsOnlyToolSelectionAsAStaticHeader() {
+        String item = """
+            {"id":"%s","title":"t","fields":[],"mcp_server":"remote","transport":"http",
+             "remote":{"url":"https://remote.example.test/mcp","headers":[{"name":"%s","value":"search,create"}]}}
+            """;
+        server.expect(requestTo(BASE + "/api/connectors/catalog?include=standard")).andRespond(withSuccess("[" + String.join(",",
+            item.formatted("a-tools", "X-MCP-Tools"), item.formatted("b-authorization", "aUtHoRiZaTiOn"),
+            item.formatted("c-key", "X-Api-Key")) + "]", MediaType.APPLICATION_JSON));
+
+        List<ConnectorManifest> catalog = client.readCatalog();
+
+        assertThat(catalog.get(0).remoteServer().headers())
+            .containsExactly(new ConnectorRemote.Header("X-MCP-Tools", null, null, "search,create"));
+        assertThat(catalog.get(1).remoteServer()).isNull();
+        assertThat(catalog.get(2).remoteServer()).isNull();
+    }
+
+
+    @Test
     @DisplayName("확인 호출은 값과 통로 주소를, 로컬 설치는 값 받기 주소를, 원격 설치는 값을 본문에 넣는다")
     void callAndBindBodies() {
         server.expect(requestTo(BASE + "/api/connectors/" + DEMO + "/call"))

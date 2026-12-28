@@ -1,6 +1,7 @@
 package com.bifos.assistant.connector.connection.application;
 
 import com.bifos.assistant.hermes.domain.ConnectorTransport;
+import com.bifos.assistant.hermes.application.dto.ConnectorProbeFailure;
 import com.bifos.assistant.browser.config.BrowserProperties;
 import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.connector.connection.infra.ConnectorRelayTokens;
@@ -196,7 +197,7 @@ public class ConnectorBindingInstalls {
 
 
     /** 현재 시도에만 설치와 probe 결과를 적는다. 이 단계는 연결의 revision을 바꾸지 않는다. */
-    void record(ConnectorBinding binding, ConnectorBindingAttempt attempt, ConnectorInstallResult result) {
+    void record(ConnectorBinding binding, ConnectorBindingAttempt attempt, ConnectorInstallResult result, Instant retryAt) {
         Instant now = binding.updatedAt().isAfter(attempt.startedAt()) ? binding.updatedAt() : attempt.startedAt();
         Instant resultAt = clock.instant();
         if (result.installed() != null) {
@@ -211,7 +212,10 @@ public class ConnectorBindingInstalls {
             binding.pending(now);
             // 켜기는 같은 설치를 다시 보낼 뿐이라 실패해도 여기서 표시하지 않는다. 횟수 상한은 ConnectorBindingCycles 가 센다.
             boolean failing = attempt.automatic() || attempt.resumedFailure();
-            if (failing && FAILED.contains(result.outcome()) && attempt.cycleStep() != CycleStep.ON) {
+            if (retryAt != null && result.retryable()) {
+                binding.scheduleApply(retryAt);
+                binding.clearApplyFailed();
+            } else if (failing && FAILED.contains(result.outcome()) && attempt.cycleStep() != CycleStep.ON) {
                 binding.markApplyFailed(now);
             } else if (attempt.automatic() && result.installed() != null
                 && (attempt.resumedFailure() || binding.applyFailedAt() != null) && !FAILED.contains(result.outcome())) {
@@ -312,7 +316,8 @@ public class ConnectorBindingInstalls {
                 outcome = ResyncOutcome.NO_TOOLS;
                 log.warn("connector {} failed at {}: no_tools", attempt.connectorId(), STEP_PROBE);
             }
-            return new ConnectorInstallResult(installed, outcome, undeclared);
+            return new ConnectorInstallResult(installed, outcome, undeclared, !probe.ok()
+                && (probe.failure() == ConnectorProbeFailure.TIMEOUT || probe.failure() == ConnectorProbeFailure.CONNECTION_CLOSED));
         } catch (ConnectorSandboxUnavailable | ConnectorInstallConflict | ConnectorProfileRejected ex) {
             if (!attempt.checkInstallation() && !attempt.replaceValues() && !attempt.automatic()) {
                 throw ex;
@@ -321,8 +326,21 @@ public class ConnectorBindingInstalls {
             return new ConnectorInstallResult(installed, ResyncOutcome.CALL_FAILED, null);
         } catch (RuntimeException ex) {
             warn(step, attempt.connectorId(), ex);
-            return new ConnectorInstallResult(installed, ResyncOutcome.CALL_FAILED, null);
+            return new ConnectorInstallResult(installed, ResyncOutcome.CALL_FAILED, null, temporaryFailure(ex));
         }
+    }
+
+
+    /** 재시작 중에도 나올 수 있는 통신 실패다. 권한 오류와 응답 형식 오류는 다시 보내지 않는다. */
+    static boolean temporaryFailure(RuntimeException failure) {
+        if (!(failure instanceof DashboardCallFailed dashboard)) {
+            return false;
+        }
+        return switch (dashboard.reason()) {
+            case TRANSPORT, TIMEOUT -> true;
+            case HTTP_STATUS -> dashboard.status() >= 500;
+            case EMPTY_BODY, MALFORMED -> false;
+        };
     }
 
 

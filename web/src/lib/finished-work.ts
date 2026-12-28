@@ -137,9 +137,12 @@ export function rowKindText(item: FinishedItem): string | null {
   return named === null ? null : KIND_TEXT[item.kind];
 }
 
-/** 줄에 보일 상태다. 완료 열의 끝난 일은 열 이름이 이미 말하므로 null 이다(ui-redesign 스펙 REQ10) */
+/** 할 일은 끝난 까닭을 보인다. 다른 종류는 완료 열에서 끝남을 생략한다. */
 export function rowStateText(item: FinishedItem): string | null {
-  return item.state === "DONE" ? null : STATE_TEXT[item.state];
+  if (item.kind === "FOLLOW_UP" && item.state === "DROPPED") return "하지 않음";
+  return item.state === "DONE" && item.kind !== "FOLLOW_UP"
+    ? null
+    : STATE_TEXT[item.state];
 }
 
 /** 줄을 펼치면 더 볼 것이 있는가. 할 일과 승인한 일은 늘 결과 글이 있다 */
@@ -245,7 +248,7 @@ export function resultLines(
     case "FOLLOW_UP":
       return [
         ...(detail.dueAt ? [`기한 ${when(detail.dueAt)}`] : []),
-        item.state === "DROPPED" ? "그만뒀어요" : "끝냈어요",
+        item.state === "DROPPED" ? "하지 않음" : "끝남",
       ];
     case "APPROVAL":
       return [

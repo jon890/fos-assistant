@@ -20,7 +20,11 @@
 여기 두지 않는 플러그인도 같은 `assistant.json` 으로 붙는다. 그 서비스의 저장소에 두고 운영 목록에 올리면 된다.
 서비스가 MCP 를 직접 열면 그 저장소의 플러그인을 원격 MCP 플러그인으로 받는다. 주소는 운영 목록의 `url` 이 갖는다([ADR-20261026 / remote-mcp-plugin](docs/adr/ADR-20261026-remote-mcp-plugin.md)). 금융 워크벤치가 그렇다.
 
-남이 운영하는 공식 MCP 서버에 붙는 플러그인은 이 저장소에 둔다. [`google-sheets/`](google-sheets) 와 로그인 없이 붙는 [`law-search/`](law-search) 가 그렇다. 우리가 띄울 코드가 없어 `src/`, `dist/`, `package.json`, `bun.lock`, `tsconfig.json` 을 두지 않고, `.mcp.json` 에는 `type: http` 와 `url` 만 적는다. 실제로 붙는 주소는 운영 목록의 `url` 이라 저장소에 있어도 그 항목을 넣기 전에는 카탈로그에 나오지 않는다. 서버의 도구 목록은 `tests/server-tools.json` 에 적어 두고 공통 검사가 선언과 견준다. 검사와 CI 는 그 서버에 접속하지 않는다.
+남이 운영하는 공식 MCP 서버에 붙는 플러그인은 이 저장소에 둔다. [`google-sheets/`](google-sheets) 와 [`github/`](github), 로그인 없이 붙는 [`law-search/`](law-search) 가 그렇다. 우리가 띄울 코드가 없어 `src/`, `dist/`, `package.json`, `bun.lock`, `tsconfig.json` 을 두지 않고, `.mcp.json` 에는 `type: http` 와 `url` 만 적는다. 실제로 붙는 주소는 운영 목록의 `url` 이라 저장소에 있어도 그 항목을 넣기 전에는 카탈로그에 나오지 않는다.
+
+서버의 도구 목록은 `tests/server-tools.json` 에 적어 두고 공통 검사가 선언과 비교한다. 검사와 CI 는 그 서버에 접속하지 않는다.
+
+도구 선택이 필요한 원격 플러그인은 `assistant.json` 의 `headers` 에 `X-MCP-Tools` 와 쉼표로 이은 도구 이름을 선언할 수 있다. 인증 헤더는 고정값으로 선언할 수 없다.
 
 ## 디렉터리
 
@@ -552,7 +556,7 @@ plugin 디렉터리 root 에 둔다. 소유는 그 plugin 의 저장소다. 같�
 | `file_send` | 선택. 사용자의 파일을 연결한 계정 자신에게 보내는 선언이다. 칸과 검증은 아래 "파일 보내기 선언" 이 갖는다 |
 | `use_cases` | 선택. 사용 사례 탭의 「이런 일을 맡길 수 있어요」 카드 목록이다. 칸과 검사는 아래 「사용 사례 선언」 이 갖는다 |
 | `start_use_case` | 선택. `use_cases` 의 `id` 하나다. 연결 완료 안내가 그 사례의 제목으로 시작 단추를 그리고, 누르면 사례의 글을 기본 대화에 보낸다. 문자열이 아니거나 검사를 통과한 사례의 `id` 가 아니면 이 칸만 버리고 경고 로그를 남긴다 |
-| `companions` | 선택. 함께 연결하면 좋은 플러그인의 `{ "id", "reason" }` 목록이다. 5개 이하이고 `id` 는 겹치거나 자기 자신일 수 없으며, `reason` 은 연결 화면에 그대로 보이는 존댓말 한 문장(80자 이하)이다. 하나라도 어기면 이 칸만 버리고 경고 로그를 남긴다. 권유일 뿐이라 연결, 바인딩, 도구 정책, 승인은 이 칸을 읽지 않는다 |
+| `companions` | 선택. 함께 연결하면 좋은 플러그인의 `{ "id", "reason" }` 목록이다. 5개 이하이고 `id` 는 겹치거나 자기 자신일 수 없으며, `reason` 은 연결 화면에 그대로 보이는 존댓말 한 문장(80자 이하)이다. 하나라도 어기면 이 칸만 버리고 경고 로그를 남긴다. 독립 기능 플러그인의 담당 에이전트는 [같은 사용자의 준비된 동반 연결](../docs/features/connectors/connector/flow.md#연결-뒤-붙이기)을 함께 쓴다 |
 | `operator_secrets` | 운영자가 주는 비밀의 env 이름 목록. 지금은 지원하지 않는다. 비어 있지 않으면 그 플러그인을 카탈로그에 내지 않는다([ADR-046](docs/adr/ADR-046-운영-비밀은-operator-env-와-다른-칸으로-선언하고-자식-mcp-프로세스에만-넣는다.md)) |
 | `oauth` | 선택. 「GitHub 으로 연결」 같은 단추로 연결할 수 있다는 선언이다. `provider` 는 `github`, `google`, `google-agent` 가운데 하나다. `google-agent` 는 구글의 공식 MCP 서버에 붙는 플러그인이 쓰는 전용 Google 앱이다. `scopes` 는 Google 만 받는 비지 않은 scope 목록이다. `fields` 는 단추로 연결하면 비워 두는 칸 key 목록이다. 대개 `"secret": true` 칸이고, Gmail 의 `client_id` 처럼 공유 앱 값으로 대신하는 비밀 아닌 칸도 된다. `token_env` 는 토큰 통로 주소를 받을 env 이름이다. 제공자 주소는 선언하지 않고 대시보드 plugin 의 제공자 표가 갖는다. 틀린 선언은 그 칸만 버리고 경고 로그를 남기며 입력 칸 연결은 남는다. 원격 MCP 플러그인은 `provider` 와 `scopes` 만 받는다. 토큰은 Control Plane 이 `Authorization: Bearer` 로 넣으므로 `fields` 와 `token_env` 를 적거나 `Authorization` 헤더를 함께 선언하면 틀린 선언이다. 이런 플러그인은 단추로만 연결한다([ADR-20261120 / connector-oauth](docs/adr/ADR-20261120-connector-oauth.md)) |
 | `errors` | 도구 오류 코드를 공통 어휘로 바꾸는 표. 키는 `^[A-Z][A-Z0-9_]{0,63}$` 이다. 값은 공통 어휘 글이거나 아래 「오류 복구 계약」 의 객체다. 표에 없는 코드는 `unavailable` 이다. `outcome_unknown` 은 쓰기를 보냈는데 됐는지 모른다는 뜻이다 |
@@ -619,18 +623,26 @@ plugin 디렉터리 root 에 둔다. 소유는 그 plugin 의 저장소다. 같�
 | 칸 | 뜻 |
 | --- | --- |
 | `tool` | 조회 도구. `tools` 에 `READ` 와 승인 `none` 으로 선언한 도구여야 한다. 대시보드가 부르기 전에 `tools/list` 의 `readOnlyHint: true` 도 본다 |
-| `args` | 도구 인자. 값은 글, 정수, boolean 이다. 글의 자리는 `{since}` 하나이고 대시보드가 조회 시작 시각(초 단위 epoch)으로 바꾼다 |
-| `requested_args` | 선택. 사용자가 부탁한 항목을 찾을 때 `args` 대신 넣는 도구 인자. 모양은 `args` 와 같다. 이 조회에는 `skip_labels` 를 적용하지 않는다 |
-| `terms` | 선택. `{"arg", "until", "sender"}`. `args` 와 `requested_args` 의 검색식 인자 이름과, 그 뒤에 띄어 덧붙일 조건 둘이다. `until` 의 `{until}` 은 조회 끝 시각(초 단위 epoch), `sender` 의 `{sender}` 는 주소 모양을 확인한 보낸 사람의 이메일 주소로 바꾼다 |
+| `args` | 도구 인자. 값은 글, 정수, boolean 이다. 값 전체가 `{since}` 이면 대시보드가 조회 시작 시각(밀리초 epoch 정수)으로 바꾼다. 글 안에 섞은 자리는 받지 않는다. 검색 문법은 도구 안에 둔다 |
 | `items` | 결과에서 항목 배열의 칸 이름 |
 | `page_token` | 선택. `{"result", "arg"}`. 결과의 다음 쪽 식별자 칸과 그 값을 넣을 인자 이름이다. 대시보드는 4쪽까지 읽고 넘으면 `truncated` 를 참으로 둔다 |
 | `id`, `received_at`, `labels` | 항목에서 읽을 칸 이름. 식별자는 영문, 숫자, `_`, `-` 128자까지만 받는다. 받은 시각은 RFC 2822, ISO-8601, 밀리초 epoch 를 읽어 UTC 로 맞춘다 |
 | `skip_labels` | 선택. 이 라벨이 붙은 항목은 돌려주지 않는다. 20개까지 |
+| `quota` | 선택. 그 서비스의 하루 한도다. 아래 표의 다섯 칸을 모두 갖는다 |
 | `noun` | 화면과 알림이 쓰는 항목 이름. 20자까지 |
 | `link` | 원문 링크 틀. `https://` 로 시작하고 `{id}` 자리가 하나 있다. 에이전트가 답에 원문 링크를 붙일 때 쓴다 |
 
 틀린 선언은 그 플러그인을 카탈로그에서 뺀다. 카탈로그에는 `tool`, `noun`, `link` 만 실린다.
-`requested_args` 와 `terms` 는 지금 검증만 하고 부르지 않는다. [중요한 메일 감시](../docs/features/proactive/mail-watch/design.md)의 감지가 쓴다. 이 칸을 모르는 옛 대시보드 plugin 은 플러그인을 카탈로그에서 빼므로 plugin 과 함께 배포한다.
+
+| `quota` 의 칸 | 뜻 |
+| --- | --- |
+| `daily_limit` | 하루에 쓸 수 있는 건수 |
+| `reserved` | 그 가운데 대화와 브리핑의 몫으로 남길 건수. `daily_limit` 보다 작다 |
+| `reset_zone` | 이 시간대의 자정에 건수를 처음부터 센다. `America/Los_Angeles` 같은 이름이다 |
+| `project` | `{"field", "pattern"}`. 하루 한도를 함께 쓰는 연결을 묶는 규칙이다. `field` 는 비밀값이 아닌 연결 칸이고, 그 값에 `pattern` 을 맞춰 하나뿐인 묶음을 꺼낸다. 단추로 만든 연결은 그 칸이 비므로 로그인에 쓴 앱의 같은 값에 맞춘다 |
+| `unanswered` | `{"list", "read"}`. 답을 받지 못한 찾기와 읽기를 셀 건수. 답을 받으면 응답의 `quota_units` 로 센다 |
+
+`quota` 는 지금 검증만 하고 쓰지 않는다. [중요한 메일 감시](../docs/features/proactive/mail-watch/design.md#하루-한도와-확인-간격)의 감지가 쓴다. 이 칸을 모르는 옛 대시보드 plugin 은 플러그인을 카탈로그에서 빼므로 plugin 과 함께 배포한다.
 
 ### 파일 보내기 선언
 

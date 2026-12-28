@@ -81,6 +81,33 @@
       ]
     },
     {
+      "name": "단추와 링크의 접힘과 펼침을 대상 줄에 그대로 넣는다",
+      "page": {
+        "elements": [
+          { "ref": "e1", "kind": "button", "label": "배송", "expanded": false },
+          { "ref": "e2", "kind": "link", "label": "안내", "expanded": true }
+        ]
+      },
+      "rows": [
+        {
+          "ref": "e1",
+          "kind": "button",
+          "label": "배송",
+          "human": false,
+          "state": "",
+          "expanded": false
+        },
+        {
+          "ref": "e2",
+          "kind": "link",
+          "label": "안내",
+          "human": false,
+          "state": "",
+          "expanded": true
+        }
+      ]
+    },
+    {
       "name": "사람 몫 표시와 목적지가 공개 웹 주소가 아닌 링크는 사람 몫이다",
       "page": {
         "elements": [

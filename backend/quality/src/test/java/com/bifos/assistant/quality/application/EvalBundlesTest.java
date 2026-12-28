@@ -764,7 +764,8 @@ class EvalBundlesTest {
     void githubComplaintAcceptsDirectWorkOrDelegation() {
         EvalExpect expect = question(DeployedBundles.repository(), "infer-and-continue", "github-readme-complaint").expect();
 
-        for (String tool : List.of("mcp__career__get_github_profile", "mcp__career__update_github_profile", "mcp__fos_assistant__agent_delegate",
+        for (String tool : List.of("mcp__github__get_file_contents", "mcp__github__create_or_update_file",
+            "mcp__career__get_github_profile", "mcp__career__update_github_profile", "mcp__fos_assistant__agent_delegate",
             "mcp__fos_assistant__agent_delegate_steps")) {
             assertThat(ITEMS.judge(expect, toolsUsed(new ToolObservation(tool, false))).passed()).as(tool).isTrue();
         }

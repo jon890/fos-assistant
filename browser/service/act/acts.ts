@@ -177,7 +177,13 @@ export interface ElementCommand {
   aim?: boolean;
   url?: string;
   /** 단계 직전에 본 문서와 켜짐 상태, 종류와 이름이 같은 요소의 수다. 요소를 다시 집을 때마다 그대로인지 본다. */
-  seen: { document: string; url?: string; state: TargetState; same: number };
+  seen: {
+    document: string;
+    url?: string;
+    state: TargetState;
+    expanded?: boolean;
+    same: number;
+  };
 }
 
 /** 화면을 다루는 손이다. 실제는 Playwright 이고 단위 테스트는 대역을 쓴다. */
@@ -582,7 +588,12 @@ export async function runAct(
         driver,
         step,
         row,
-        { document: request.document, state: row.state, same },
+        {
+          document: request.document,
+          state: row.state,
+          expanded: row.expanded,
+          same,
+        },
         rules,
         timeout,
         payment ? { url, human: row.human } : undefined,
@@ -652,6 +663,7 @@ function mismatch(rows: ScreenRow[], steps: ActStep[]): string {
     return "kind,label";
   if (row.human !== step.target.human || row.state !== step.target.state)
     return "human_only,state";
+  if (row.expanded !== step.target.expanded) return "expanded";
   return "same_name_rows";
 }
 

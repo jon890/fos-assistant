@@ -1,6 +1,7 @@
 package com.bifos.assistant.browser.lock.application;
 
 import com.bifos.assistant.browser.domain.BrowserSeat;
+import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.browser.infra.repository.UserBrowserRepository;
 import com.bifos.assistant.browser.lock.application.dto.HumanCard;
 import com.bifos.assistant.browser.application.BrowserHumanStops;
@@ -58,12 +59,6 @@ public class BrowserHumanCharge {
     private final Map<BrowserSeat, Long> screenOpens = new ConcurrentHashMap<>();
 
 
-    /** 지금 사람이 브라우저를 쥐었는가. DB 를 읽는다. 읽지 못하면 런타임 예외다. 중계와 Control Plane 브라우저 도구의 거절이 쓴다. */
-    public boolean human(Long userId) {
-        return load(userId).human();
-    }
-
-
     /** 지금 판정이다. DB 를 읽는다. 읽지 못하면 런타임 예외다. 차례 줄의 훑기가 쓴다. */
     public HumanCharge read(Long userId) {
         return load(userId);
@@ -115,7 +110,7 @@ public class BrowserHumanCharge {
 
     /** 사람이 카드에서 원격 화면을 열었다. 승인한 실행이 도는 동안은 시각을 남기지 않는다. 오래된 카드의 화면을 열었다고 그 실행이 끊기면 결과를 모르게 된다(browser-cowork 스펙 REQ6). */
     void screenOpened(BrowserSeat seat) {
-        if (!approvedOnFirstSeat(seat)) {
+        if (!approvedOn(seat)) {
             screenOpens.merge(seat, 1L, Long::sum);
             humanInput(seat);
         }
@@ -129,9 +124,18 @@ public class BrowserHumanCharge {
     }
 
 
-    /** 승인 실행의 화면 보호는 구매 권한을 자리별로 연결할 때까지 첫 자리에 둔다. */
-    private boolean approvedOnFirstSeat(BrowserSeat seat) {
-        return seat.no() == UserBrowser.FIRST_SEAT && approvedRuns.running(seat.userId());
+    /** 승인 실행의 자리를 확인하지 못하면 그 사용자의 화면을 보기 전용으로 둔다. */
+    private boolean approvedOn(BrowserSeat seat) {
+        if (!approvedRuns.running(seat.userId())) {
+            return false;
+        }
+        BrowserTurns assignments = turns.getObject();
+        if (!assignments.multipleAllowed()) {
+            return seat.no() == UserBrowser.FIRST_SEAT;
+        }
+        Set<String> works = approvedRuns.works(seat.userId());
+        return works.isEmpty() || works.stream().anyMatch(work -> assignments.assignedSeat(new BrowserKey(seat.userId(), work))
+            .map(seat::equals).orElse(true));
     }
 
 
@@ -226,7 +230,7 @@ public class BrowserHumanCharge {
                 Set<HumanCard> cards = read.cards().stream().filter(card -> turns.getObject().usesSeat(userId, card.work(), browser.seatNo()))
                     .collect(Collectors.toUnmodifiableSet());
                 boolean human = !cards.isEmpty();
-                boolean approved = !human && approvedOnFirstSeat(browser.seat());
+                boolean approved = !human && approvedOn(browser.seat());
                 seats.put(browser.seatNo(), new HumanCharge(human, approved, read.startedAt(), read.activeAt(), cards));
             }
         }

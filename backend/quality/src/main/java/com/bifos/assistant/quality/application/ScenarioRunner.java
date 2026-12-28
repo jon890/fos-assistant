@@ -152,9 +152,10 @@ class ScenarioRunner {
                 }
                 // 마감으로 이미 끝난 줄이면 끝난 시각까지만 찾아, 그 뒤 시작한 다음 실행의 대화 칸 빈 예약 작업을 보관하지 않는다
                 Instant endedAt = rows.findById(runId).filter(run -> !run.running()).map(QualityRun::finishedAt).orElse(null);
-                cleaned &= cleaner.cleanQuestion(evaluation, conversationId, startedAt, endedAt);
+                boolean emptied = cleaner.cleanQuestion(evaluation, conversationId, startedAt, endedAt);
                 // 작업 단계의 미룬 셸 알림을 지우지 못했으면 비우기 끝남을 적지 않아 다시 비우기가 다시 지운다
-                cleaned &= unattended.forgetNotices(evaluation, conversationId, startedAt, endedAt);
+                emptied &= unattended.forgetNotices(evaluation, conversationId, startedAt, endedAt);
+                cleaned &= cleaner.finishCleanup(runId, evaluation, conversationId, emptied);
             } catch (RuntimeException ex) {
                 cleaned = false;
                 log.warn("시나리오 대화를 비우지 못했다 runId={}", runId, ex);
@@ -162,7 +163,7 @@ class ScenarioRunner {
         }
         try {
             QualityRun run = runs.finishScenario(runId, cleaned, context == null || !context.outsideSession);
-            if (conversation != null && run.status() == QualityRunStatus.PASSED && conversations.dropConversation(evaluation, conversation.id())) {
+            if (cleaned && conversation != null && run.status() == QualityRunStatus.PASSED && conversations.dropConversation(evaluation, conversation.id())) {
                 runs.dropScenarioLinks(runId, Set.of(conversation.publicId()));
             }
         } catch (RuntimeException ex) {
@@ -216,6 +217,7 @@ class ScenarioRunner {
     private StepResult runBrief(Long runId, Step step, Context context) {
         CurrentUser evaluation = context.evaluation;
         Conversation room = rooms.findOrCreate(evaluation);
+        runs.holdRoom(runId, room.id());
         context.room = room;
         context.outsideSession = true;
         Instant startedAt = clock.instant();
@@ -286,6 +288,7 @@ class ScenarioRunner {
             return runSuggestion(runId, step, context);
         }
         Conversation room = rooms.findOrCreate(context.evaluation);
+        runs.holdRoom(runId, room.id());
         context.room = room;
         Instant startedAt = clock.instant();
         List<String> expected = expected(step);
@@ -314,6 +317,9 @@ class ScenarioRunner {
         List<PastAsk> asks = step.task().suggest().asks();
         Long seedId = asks.isEmpty() ? null : openConversation(runId, context.evaluation, context.primary).id();
         try {
+            if (seedId != null) {
+                runs.discardAfterCleanup(seedId);
+            }
             if (!runs.recordStep(runId, new StepResult(step.id(), step.action().key(), ScenarioStepStatus.RUNNING, null, expected, List.of(), startedAt, null,
                 seedId, null))) {
                 return null;
@@ -331,9 +337,9 @@ class ScenarioRunner {
     }
 
 
-    /** 대화의 session 에 이 실행의 번호를 넣어 연다. 번호를 단계에 적기 전에 멈춰도 다시 비우기가 찾는다. */
+    /** 대화의 자리에 이 실행의 번호를 적어 연다. 번호를 단계에 적기 전에 멈춰도 다시 비우기가 찾는다. */
     private Conversation openConversation(Long runId, CurrentUser evaluation, Agent primary) {
-        return runs.openConversation(runId, false, () -> chat.startEmpty(evaluation, primary.code()));
+        return runs.openConversation(runId, false, null, () -> chat.startEmpty(evaluation, primary.code()));
     }
 
 

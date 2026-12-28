@@ -197,7 +197,7 @@ public class ConnectorConnectionService {
     }
 
 
-    /** 함께 연결하면 좋은 플러그인 가운데 카탈로그에 있는 것이다. 권유일 뿐이라 연결과 붙이기는 이 목록을 읽지 않는다. */
+    /** 함께 연결하면 좋은 플러그인 가운데 카탈로그에 있고 연결 화면에 보일 항목이다. */
     private static List<ConnectorCompanionSummary> companions(
         ConnectorManifest manifest, Map<String, String> titles, Set<String> connected) {
         return manifest.companions().stream()

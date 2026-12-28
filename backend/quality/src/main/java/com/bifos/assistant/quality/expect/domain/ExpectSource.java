@@ -73,6 +73,10 @@ public interface ExpectSource {
     String loginCard();
 
 
+    /** 그 대화의 마지막 하위 작업이 저장한 보고의 확인 여부다. 보고나 확인 여부가 없으면 null 이다. */
+    Boolean reportVerified();
+
+
     /** 문항이 시작된 뒤 그 사이트의 저장한 로그인이 저장, 교체, 삭제됐는가. 알 수 없으면 null 이다. */
     Boolean savedLoginChanged(String site);
 
