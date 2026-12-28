@@ -1,0 +1,38 @@
+{
+  "id": "grok-subscription",
+  "version": 1,
+  "listed": false,
+  "categoryName": "Grok",
+  "providerLabel": "Grok 구독",
+  "hermesProvider": "grok-subscription",
+  "plugin": "grok-subscription",
+  "appearance": {"color": "slate", "letters": "G"},
+  "credential": {
+    "env": "FOS_GROK_SUBSCRIPTION_TOKEN",
+    "pattern": "^[A-Za-z0-9._~+/=-]{20,8192}$",
+    "login": "xai-device",
+    "guide": {
+      "howTo": "단추를 누르면 코드가 나와요. xAI 화면에서 본인 계정으로 로그인하고 같은 코드를 승인해 주세요.",
+      "notices": [
+        "본인의 Grok 계정만 연결해 주세요. 다른 사람과 계정을 함께 쓰는 것은 xAI 약관에 맞지 않아요.",
+        "한도를 다 쓴 상태라면 한도가 돌아온 뒤 다시 연결해 주세요.",
+        "여기서 연결을 끊어도 xAI 에 남은 승인은 그대로예요. xAI 계정 설정의 연결된 앱에서 지울 수 있어요."
+      ]
+    }
+  },
+  "pluginSettings": {},
+  "modelSource": "hermes-xai",
+  "modelIdPattern": "^grok-[a-z0-9]+([.-][a-z0-9]+)*$",
+  "modelNamePrefix": "grok-",
+  "pricing": {"provider": "xai"},
+  "tokenReaders": [],
+  "failures": [
+    {"kind": "QUOTA", "pattern": "out of available resources|active Grok subscription", "notice": "Grok 구독의 한도를 다 썼거나 이 구독으로 쓸 수 없어요. 한도가 다시 채워진 뒤에 써 주세요."},
+    {"kind": "QUOTA", "pattern": "HTTP 429|Grok 구독 rate-limited every one|Grok 구독 is rate-limiting requests", "notice": "Grok 구독의 한도를 다 썼거나 요청이 몰렸어요. 잠시 뒤 다시 보내 주세요."},
+    {"kind": "BILLING", "pattern": "personal-team-blocked:spending-limit|HTTP 402", "notice": "Grok 결제 상태를 확인해 주세요."},
+    {"kind": "MODEL_REJECTED", "pattern": "Model '[^']*' isn't available on Grok 구독", "notice": "이 모델을 지금 쓸 수 없어요. 관리자에게 알려 주세요."},
+    {"kind": "AUTH", "pattern": "HTTP 401|unauthenticated:bad-credentials|Grok 구독 rejected your sign-in", "notice": "Grok 구독의 연결이 끝났거나 맞지 않아요. 설정의 AI 구독에서 다시 연결해 주세요."},
+    {"kind": "OVERLOAD", "pattern": "Grok 구독 (?:reported it was overloaded|returned a server error)", "notice": "Grok 이 지금 붐벼요. 잠시 뒤 다시 보내 주세요."},
+    {"kind": "CONNECT_FAILED", "pattern": "couldn't connect to the AI model service|Grok 구독 didn't (?:respond in time|answer)|Unknown provider 'grok-subscription'", "notice": "Grok 구독에 연결하지 못했어요. 잠시 뒤 다시 보내 보고, 계속되면 관리자에게 알려 주세요."}
+  ]
+}
