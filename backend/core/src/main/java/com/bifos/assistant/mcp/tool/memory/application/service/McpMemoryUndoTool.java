@@ -15,7 +15,6 @@ import java.util.Set;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 
 /**
@@ -65,7 +64,7 @@ public class McpMemoryUndoTool implements McpTool<MemoryUndoArguments> {
             case FORGET_UNDONE -> McpToolResult.text("지우기를 되돌렸다. 번호 " + arguments.memoryId() + " 의 기억이 지우기 전으로 돌아왔다.");
             case ALREADY_UNDONE -> McpToolResult.text("이미 되돌린 것이다. 이번에 바뀐 것은 없다.");
             case PERSON_ONLY -> McpToolResult.failed(ToolFailureText.askUser("지운 기억은 사용자가 직접 말을 건 대화의 답에서만 되돌린다. 되돌리지 않았다."));
-            case CHANGED -> McpToolResult.failed(changed(arguments.memoryId(), result.currentId()));
+            case CHANGED -> McpToolResult.failed(changed(arguments.memoryId(), result));
             case EXPIRED -> McpToolResult.failed(ToolFailureText.alternative(
                 "합친 지 24시간이 지나 옛 문서를 지웠다. 되돌리지 않았다.", "memory_read 로 합친 문서를 읽고, 그 문서를 고칠지 사용자에게 물을지 정한다"));
             case ERASED -> McpToolResult.failed(ToolFailureText.askUser("이미 실제로 지워져 되돌릴 수 없다."));
@@ -75,8 +74,9 @@ public class McpMemoryUndoTool implements McpTool<MemoryUndoArguments> {
     }
 
 
-    /** 문서가 바뀌어 되돌리지 못한 답이다. 앞 버전은 그 문서를 고쳤을 때만 이력에 남고, 또 합쳤으면 합친 문서에 없어 마지막 합치기를 먼저 되돌리는 길을 준다. */
-    private static ToolFailureText changed(Long memoryId, @Nullable Long currentId) {
+    /** 문서가 바뀌어 되돌리지 못한 답이다. 앞 버전은 그 문서를 고쳤을 때만 이력에 남고, 또 합쳤으면 합친 문서에 없어 끝까지 되돌릴 수 있을 때만 마지막 합치기를 먼저 되돌리는 길을 준다. */
+    private static ToolFailureText changed(Long memoryId, MemoryUndoResult result) {
+        Long currentId = result.currentId();
         String failure = "그 뒤에 문서가 바뀌었다. 되돌리면 바뀐 내용이 사라져 되돌리지 않았다.";
         String decide = ", 그 문서를 고칠지 사용자에게 물을지 정한다";
         if (currentId == null) {
@@ -87,9 +87,13 @@ public class McpMemoryUndoTool implements McpTool<MemoryUndoArguments> {
             return ToolFailureText.alternative(
                 failure + " 사용자에게 이 까닭과, 지우지 않은 앞 버전을 기억 화면에서 그 문서를 펼쳐 「이력 보기」 로 볼 수 있다는 것을 알린다.", read);
         }
+        String merged = failure + " 그 문서는 번호 " + currentId + " 의 문서에 또 합쳐졌다.";
+        if (result.laterFirst()) {
+            return ToolFailureText.alternative(merged + " 사용자에게 이 까닭을 알린다.",
+                read + ". 앞 합치기까지 되돌리려면 memory_undo 에 memory_id " + currentId + " 를 먼저 주고, 되돌아온 뒤 번호 " + memoryId + " 로 다시 부른다");
+        }
         return ToolFailureText.alternative(
-            failure + " 그 문서는 번호 " + currentId + " 의 문서에 또 합쳐졌다. 사용자에게 이 까닭을 알린다.",
-            read + ". 앞 합치기까지 되돌리려면 memory_undo 에 memory_id " + currentId + " 를 먼저 주고, 되돌아온 뒤 번호 " + memoryId + " 로 다시 부른다");
+            merged + " 마지막 합치기를 되돌려도 이 합치기는 되돌릴 수 없다. 사용자에게 이 까닭을 알린다.", read);
     }
 
 }

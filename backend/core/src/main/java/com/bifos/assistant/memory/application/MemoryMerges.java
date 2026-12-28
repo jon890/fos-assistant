@@ -209,6 +209,36 @@ public class MemoryMerges {
 
 
     /**
+     * 그 문서가 또 합쳐졌을 때, 마지막 합치기부터 차례로 되돌리면 이 합치기까지 되돌릴 수 있는가. 가운데 문서를 하나라도 고쳤으면 그 문서의 합치기에서 막히므로 거짓이다.
+     * 고쳤는지는 {@link #keepEarlierMerge} 와 같은 기준으로 본다.
+     */
+    public boolean undoableAfterLater(MemoryCapture capture, Memory created) {
+        Instant now = clock.instant();
+        MemoryCapture current = capture;
+        Memory document = created;
+        Set<Long> seen = new HashSet<>();
+        while (undoable(current, now) && seen.add(document.id())) {
+            Optional<Long> newer = mergedInto(document);
+            if (newer.isEmpty()) {
+                return !document.id().equals(created.id()) && unchanged(current, document);
+            }
+            Long olderId = document.id();
+            Optional<Memory> next = memories.findById(newer.get());
+            Optional<MemoryCapture> later = captures.findByMemoryIdAndKindAndUndoneAtIsNull(newer.get(), MemoryCaptureKind.CREATED).stream()
+                .filter(row -> isMerge(row) && row.replacedMemoryIds().contains(olderId))
+                .findFirst();
+            boolean edited = current.baseRevision() != null && document.revision() - 1 != current.baseRevision();
+            if (edited || next.isEmpty() || later.isEmpty()) {
+                return false;
+            }
+            document = next.get();
+            current = later.get();
+        }
+        return false;
+    }
+
+
+    /**
      * 그 항목들 가운데 지금 되돌릴 수 있는 합치기로 만든 새 문서마다 그 합치기 기록과, 되돌리면 돌아올 옛 문서 수다. 하루 정리가 함께 옮긴 제안은 되돌려도 돌아오지 않아
      * 세지 않고, 돌아올 옛 문서가 없으면 내지 않는다. {@code GET /api/v1/memories} 의 {@code merge} 칸이 쓴다.
      */

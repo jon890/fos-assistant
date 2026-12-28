@@ -193,8 +193,27 @@ class McpMemoryUndoToolTest {
         assertThat(memoryRepository.findById(merged).orElseThrow().content()).isEqualTo("부산 여행 3박");
 
         Long last = merge("trip-c", "여행 정리", memoryRepository.findById(merged).orElseThrow());
-        assertThat(undo(merged).text()).contains("memory_read 에 id " + last, "memory_undo 에 memory_id " + last)
-            .as("합친 문서의 이력에는 앞 문서의 버전이 없다").doesNotContain("이력 보기");
+        assertThat(undo(merged).text()).contains("memory_read 에 id " + last, "마지막 합치기를 되돌려도 이 합치기는 되돌릴 수 없다")
+            .as("고친 문서를 또 합쳤으면 마지막 합치기만 풀리는 길을 권하지 않고, 합친 문서에 없는 이력도 안내하지 않는다")
+            .doesNotContain("memory_undo 에", "이력 보기");
+    }
+
+
+    @Test
+    @DisplayName("고치지 않은 문서를 두 번 더 합쳤으면 마지막 합치기부터 되돌리라고 알리고, 안내대로 차례로 부르면 맨 앞 합치기까지 되돌아간다")
+    void guidesThroughLaterMerges() throws Exception {
+        Memory first = document("trip-a", "여행 메모", "부산 여행");
+        Long second = merge("trip-b", "여행", first);
+        Long third = merge("trip-c", "여행 정리", memoryRepository.findById(second).orElseThrow());
+        Long last = merge("trip-d", "여행 최종", memoryRepository.findById(third).orElseThrow());
+
+        assertThat(undo(second).text()).contains("memory_undo 에 memory_id " + last).doesNotContain("이력 보기");
+        assertThat(undo(last).error()).isFalse();
+        assertThat(undo(second).text()).contains("memory_undo 에 memory_id " + third);
+        assertThat(undo(third).error()).isFalse();
+        assertThat(undo(second).error()).isFalse();
+
+        assertThat(memoryRepository.findById(first.id()).orElseThrow().content()).isEqualTo("부산 여행");
     }
 
 
