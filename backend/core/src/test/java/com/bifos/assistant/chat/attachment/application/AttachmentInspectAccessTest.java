@@ -62,7 +62,7 @@ class AttachmentInspectAccessTest {
         inspection,
         mock(AttachmentCleaner.class),
         transactions,
-        new MediaPipelineEvents());
+        new MediaPipelineEvents(), null);
 
 
     @BeforeEach

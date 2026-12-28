@@ -63,7 +63,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -161,16 +160,6 @@ class ConnectorSecretsRegistrationTest {
         when(connector.readConnector(anyString(), anyString()))
             .thenReturn(new ConnectorState("p", true, true, false, true, HermesConnectorClient.MODE_BIND));
         when(connector.probe(anyString(), anyString())).thenReturn(new ProbeResult(true, List.of("list_scopes")));
-    }
-
-
-    @AfterEach
-    void tearDown() {
-        jdbc.update("DELETE FROM work_log");
-        bindings.deleteAll();
-        connections.deleteAll();
-        agents.deleteAll();
-        users.deleteAll();
     }
 
 
@@ -295,7 +284,7 @@ class ConnectorSecretsRegistrationTest {
 
         service.register(user, REMOTE, Map.of("token", NEW_TOKEN));
 
-        assertThat(stored(user, REMOTE).relayTools()).isEqualTo(SNAPSHOT);
+        assertThat(RelayTools.sameContent(stored(user, REMOTE).relayTools(), SNAPSHOT)).isTrue();
         verify(relayProbe).snapshot(manifestOf(REMOTE), eq(Map.of("token", NEW_TOKEN)), isNull());
         ArgumentCaptor<BindValues> bound = ArgumentCaptor.forClass(BindValues.class);
         verify(connector, timeout(5000)).bindConnector(eq(agent.hermesProfile()), eq(REMOTE), anyString(), anyString(), isNull(),
@@ -377,10 +366,10 @@ class ConnectorSecretsRegistrationTest {
 
         service.check(user, REMOTE);
 
-        assertThat(stored(user, REMOTE).relayTools()).isEqualTo(refreshed);
+        assertThat(RelayTools.sameContent(stored(user, REMOTE).relayTools(), refreshed)).isTrue();
         when(relayProbe.snapshot(manifestOf(REMOTE), anyMap(), isNull())).thenReturn(Optional.empty());
         assertThatThrownBy(() -> service.check(user, REMOTE)).isInstanceOf(ApiException.class);
-        assertThat(stored(user, REMOTE).relayTools()).isEqualTo(refreshed);
+        assertThat(RelayTools.sameContent(stored(user, REMOTE).relayTools(), refreshed)).isTrue();
     }
 
 
@@ -393,7 +382,7 @@ class ConnectorSecretsRegistrationTest {
 
         service.check(user, REMOTE);
 
-        assertThat(stored(user, REMOTE).relayTools()).isEqualTo(SNAPSHOT);
+        assertThat(RelayTools.sameContent(stored(user, REMOTE).relayTools(), SNAPSHOT)).isTrue();
     }
 
 

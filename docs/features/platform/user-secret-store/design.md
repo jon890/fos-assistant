@@ -16,7 +16,7 @@
 - 칸도 단추 연결도 없는 원격 플러그인은 중계로 바꾸지 않는다. 지킬 값이 없고, 그런 플러그인에는 값 표식을 주지 않는다("값 표식" 의 발급 조건). 대시보드는 그런 플러그인의 `relay_url` 설치를 400 으로 거절한다
 - 카탈로그의 원격 항목은 `remote: {url, headers: [{name, prefix, field}]}` 를 낸다. `field` 는 칸 `key` 다. Control Plane 이 값을 칸 key 로 갖고 있어 env 이름을 거치지 않는다. 원격 주소와 헤더 틀을 받는 경계는 [ADR-20261204 / connector-generic-connection](../../../../connectors/docs/adr/ADR-20261204-connector-generic-connection.md)가 정한다
 - `relay_tools` 가 없는 칸 있는 원격 연결의 바인딩은 값 사본으로 설치한다. 값 없는 목록 요청을 거절하는 원격 서버면 중계가 답할 목록이 없어 도구가 끊기기 때문이다. 등록은 바인딩 설치 전에 `relay_tools` 를 쓰므로 새 연결은 처음부터 중계로 붙는다
-- 등록과 "연결 다시 확인" 은 Control Plane 이 원격 서버에 값을 넣어 직접 붙어 `initialize` 와 `tools/list` 를 받는다. 대시보드의 `tools` 는 `initialize` 결과를 주지 않는다. Control Plane 이 붙지 못하면 중계도 붙지 못하므로 등록과 확인을 실패로 둔다. `relay_tools` 는 65535 바이트(TEXT)까지다
+- 등록과 "연결 다시 확인" 은 Control Plane 이 원격 서버에 값을 넣어 직접 붙어 `initialize` 와 `tools/list` 를 받는다. 대시보드의 `tools` 는 `initialize` 결과를 주지 않는다. Control Plane 이 붙지 못하면 중계도 붙지 못하므로 등록과 확인을 실패로 둔다. `relay_tools` 에 담는 목록은 65,489바이트까지다. TEXT 의 65,535바이트에서 쓸 때마다 바뀌는 표식 자리를 뺀 값이다
 - 중계가 `initialize` 를 마지막 목록으로 대신 답하면 `Mcp-Session-Id` 를 `fos-relay-<무작위>` 로 준다. 그 session 의 `tools/list`, `initialize` 는 마지막 목록, `ping` 은 빈 결과, 그 밖의 요청은 -32601, 알림은 202, `GET` 은 405, `DELETE` 는 200 이다. 대신 답하는 `initialize` 의 capabilities 는 `tools` 만 남긴다. 마지막 목록으로 답하는 `tools/list` 도 닫힌 스키마를 연다
 - 원격 서버의 401, 403 을 넘길 때 `WWW-Authenticate` 는 넘기지 않는다. Hermes 가 OAuth 로그인을 시작하지 않게 하려는 것이다. 값을 넣은 도구 호출이 401, 403 이면 상태 대신 `credential_rejected` 오류 결과로 답한다. 단추로 연결한 플러그인은 401 뒤 토큰을 새로 받고 403 을 `forbidden` 으로 나눈다([토큰 넣기와 갱신](../../connectors/google-drive/design.md#토큰-넣기와-갱신)). 3xx 는 502 다. JSON-RPC 묶음은 400 이다
 - 값 표식은 중계 바인딩의 profile 과도 맞아야 한다(`connection_mismatch`)

@@ -8,11 +8,16 @@ import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
+import com.bifos.assistant.chat.conversation.domain.PendingMessages;
+import com.bifos.assistant.chat.conversation.domain.ResumeRef;
+import com.bifos.assistant.chat.conversation.domain.SentParts;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.orchestration.subtask.domain.DelegatedSubtask;
 import com.bifos.assistant.orchestration.subtask.domain.type.PurchaseScope;
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -52,6 +57,57 @@ class SubtaskPurchaseQuestionTest {
         } else {
             assertThat(input).isEmpty();
         }
+    }
+
+
+    @Test
+    @DisplayName("제안을 눌러 시작한 구매는 비서가 쓴 시작 글을 사용자의 요청 원문으로 적지 않고, 비서가 쓴 글이라고 알려 전한다")
+    void tellsProposalTextFromUsersRequest() {
+        String written = "탄산수 500ml 20개를 주문해 줘\n지난번과 같은 것으로";
+        String input = questionInput(written, new SentParts(List.of(proposal(1L, written))));
+
+        assertThat(input).doesNotContain("이번 사용자의 구매 요청 원문", "이번 요청 원문")
+            .contains("이번 구매를 시작한 글:", "비서가 쓴 시작 글이고 사용자가 직접 쓴 글이 아니다", "> 탄산수 500ml 20개를 주문해 줘\n> 지난번과 같은 것으로",
+                "purchase_candidates 로 후보 카드를 띄우고");
+    }
+
+
+    @Test
+    @DisplayName("제안을 누른 글과 사용자가 직접 쓴 글이 합쳐지면 사용자의 글만 원문 그대로 두고 비서의 글은 표시한다")
+    void keepsTypedTextNextToProposal() {
+        String written = "탄산수를 주문해 줘";
+        String typed = "라임 맛으로 부탁해";
+        String input = questionInput(written + PendingMessages.SEPARATOR + typed,
+            new SentParts(List.of(proposal(1L, written), new SentParts.Part(2L, typed.length(), Instant.now()))));
+
+        assertThat(input).contains("이번 사용자의 구매 요청 원문:", "> " + written + PendingMessages.SEPARATOR + typed).doesNotContain("> " + typed);
+    }
+
+
+    @Test
+    @DisplayName("비서가 쓴 글의 경계를 알 수 없으면 그 본문을 전하지 않고, 사지 말고 사용자에게 다시 물으라고 한다")
+    void asksAgainWhenProposalTextIsUnreadable() {
+        String input = questionInput("경계와 맞지 않는 본문", new SentParts(List.of(proposal(1L, "탄산수"))));
+
+        assertThat(input).doesNotContain("경계와 맞지 않는 본문").contains("아무것도 잡거나 사지 않고");
+    }
+
+
+    private String questionInput(String content, SentParts parts) {
+        DelegatedSubtask row = mock(DelegatedSubtask.class);
+        Agent agent = mock(Agent.class);
+        when(row.purchaseQuestionId()).thenReturn(7L);
+        when(row.userId()).thenReturn(5L);
+        when(row.conversationId()).thenReturn(2L);
+        when(row.purchaseScope()).thenReturn(PurchaseScope.BUY);
+        when(agent.acceptsAttachmentsFrom(5L)).thenReturn(true);
+        when(messages.findById(7L)).thenReturn(Optional.of(ChatMessage.fromUser(2L, 5L, content, Instant.now()).withSentParts(parts)));
+        return runner.purchaseQuestion(row, agent);
+    }
+
+
+    private static SentParts.Part proposal(long pendingId, String text) {
+        return new SentParts.Part(pendingId, text.length(), Instant.now(), null, ResumeRef.proposal(UUID.randomUUID()));
     }
 
 

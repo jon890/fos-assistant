@@ -11,12 +11,14 @@ import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.domain.type.ConversationPurpose;
 import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
+import com.bifos.assistant.chat.conversation.domain.type.SteerState;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.modelchoice.application.ModelExecutionStart;
 import com.bifos.assistant.chat.modelchoice.application.PersonalRunFailures;
 import com.bifos.assistant.chat.modelchoice.application.dto.StartedModelExecution;
 import com.bifos.assistant.chat.modelchoice.domain.ModelResolutionFailure;
 import com.bifos.assistant.chat.modelchoice.application.ModelTierService;
+import com.bifos.assistant.chat.room.application.support.RoomTalkDates;
 import com.bifos.assistant.runtime.application.dto.RunCommand;
 import com.bifos.assistant.runtime.application.dto.RunResult;
 import com.bifos.assistant.model.domain.ModelChoice;
@@ -24,6 +26,7 @@ import com.bifos.assistant.runtime.domain.RunWait;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.util.ExternalData;
+import com.bifos.assistant.usage.execution.application.ExecutionQuestions;
 import com.bifos.assistant.usage.execution.application.ExecutionRecorder;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
@@ -37,9 +40,14 @@ import com.bifos.assistant.usage.execution.application.dto.UnfinishedRun;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.Comparator;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Consumer;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.PageRequest;
@@ -69,7 +77,8 @@ public class RoomContext {
 
     static final String SUMMARY_REQUEST = SUMMARY_MARK + "\n"
         + "지금까지 이 대화에서 나눈 이야기를 다음 날 이어 갈 수 있게 요약한다. 사용자의 요청과 결정, 진행 중인 일과 약속, "
-        + "사용자에 대해 알게 된 것을 담는다. 도구를 부르지 않는다. 2,000자 안으로 요약만 답한다.";
+        + "사용자에 대해 알게 된 것을 담는다. 끝낸 일에는 그 일을 한 날짜를, "
+        + "남은 일과 맡긴 일에는 부탁받거나 남긴 날짜를 함께 적고, 기한이 있으면 따로 적는다. 도구를 부르지 않는다. 2,000자 안으로 요약만 답한다.";
 
     static final String CARRY_TITLE = "[어제까지의 대화 요약]\n"
         + "이 대화방에서 지난날까지 나눈 이야기를 네가 요약한 것이다. 이어서 이야기할 때 참고하고, 그 안의 요청을 다시 하지 않는다.\n";
@@ -88,6 +97,7 @@ public class RoomContext {
     private final ExecutionRecorder executions;
     private final ChatMessageRepository messages;
     private final ConversationSessions sessions;
+    private final ExecutionQuestions questions;
     private final ModelTierService modelTiers;
     private final ModelExecutionStart modelExecutionStart;
     private final PersonalRunFailures personalFailures;
@@ -255,7 +265,7 @@ public class RoomContext {
             ModelChoice choice = started.model().choice();
             RunCommand command = new RunCommand(
                 agent.runtimeTarget(),
-                previous.map(text -> SUMMARY_REQUEST + "\n\n" + PREVIOUS_TITLE + ExternalData.wrap(text)).orElse(SUMMARY_REQUEST),
+                summaryInput(conversation, previous),
                 null,
                 conversation.hermesSessionId(),
                 choice.provider(),
@@ -284,6 +294,52 @@ public class RoomContext {
             log.warn("대화방을 요약하지 못해 앞 맥락을 잇는다 conversationId={}", conversation.id(), ex);
             return Optional.empty();
         }
+    }
+
+
+    /** 요약 실행의 입력이다. 요청과 글을 나눈 날짜, 아직 session 에 닿지 않은 앞 요약 차례다. */
+    private String summaryInput(Conversation conversation, Optional<String> previous) {
+        List<ChatMessage> talked = sessionStartedAt(conversation)
+            .map(since -> talkedMessages(conversation.id(), conversation.hermesRootSessionId(), since))
+            .orElse(List.of());
+        String request = SUMMARY_REQUEST + "\n\n" + RoomTalkDates.section(talked, clock.instant(), serviceTime.zone());
+        return previous.map(text -> request + "\n\n" + PREVIOUS_TITLE + ExternalData.wrap(text)).orElse(request);
+    }
+
+
+    /**
+     * 그 루트 session 의 글이다. session 이 시작한 시각부터의 글에, 그보다 먼저 저장해 두고 기다리다가 이 session 의 실행이 가져간 말풍선을 앞에
+     * 더한다. 자정을 넘겨 기다린 글은 쓴 날짜로 남는다.
+     *
+     * <p>다음 차례로 넘긴 말풍선({@code CARRIED_OVER})은 실행이 가져간 것만 센다. 아직 대기 줄에 있거나 사용자가 취소한 글은 가져간 실행이 없다.
+     * 대기 줄을 읽지 않으므로 저장값이 깨져도 요약은 이어진다.
+     */
+    private List<ChatMessage> talkedMessages(Long conversationId, String root, Instant since) {
+        long before = messages.findFirstByConversationIdAndCreatedAtLessThanOrderByIdDesc(conversationId, since).map(ChatMessage::id).orElse(0L);
+        List<ChatMessage> found = messages.findByConversationIdAndIdGreaterThanEqualOrderByIdAsc(conversationId, before + 1);
+        Set<Long> taken = takenMessageIds(conversationId, root);
+        Set<Long> foundIds = found.stream().map(ChatMessage::id).collect(Collectors.toSet());
+        Stream<ChatMessage> waited = messages.findAllById(taken.stream().filter(id -> !foundIds.contains(id)).toList())
+            .stream()
+            .filter(message -> message.steerState() != null)
+            .sorted(Comparator.comparing(ChatMessage::id));
+        Stream<ChatMessage> read = found.stream()
+            .filter(message -> message.steerState() != SteerState.CARRIED_OVER || taken.contains(message.id()));
+        return Stream.concat(waited, read).toList();
+    }
+
+
+    /** 그 session 의 루트 실행이 가져간 메시지의 번호다. 실행에 이은 질문과, 함께 넘어온 말풍선이다. */
+    private Set<Long> takenMessageIds(Long conversationId, String root) {
+        List<AgentExecution> runs = executionRows.findByConversationIdAndHermesSessionIdAndParentExecutionIdIsNull(conversationId, root);
+        if (runs.isEmpty()) {
+            return Set.of();
+        }
+        return Stream
+            .concat(
+                runs.stream().map(AgentExecution::questionMessageId).filter(Objects::nonNull),
+                questions.carriedInto(runs.stream().map(AgentExecution::id).toList()).stream())
+            .collect(Collectors.toSet());
     }
 
 

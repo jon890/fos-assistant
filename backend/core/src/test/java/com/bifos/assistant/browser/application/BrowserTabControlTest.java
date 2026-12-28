@@ -1,6 +1,8 @@
 package com.bifos.assistant.browser.application;
 
+import static org.mockito.ArgumentMatchers.argThat;
 import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
+import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.browser.domain.BrowserKeys;
 import com.bifos.assistant.browser.application.dto.PageOpened;
 import com.bifos.assistant.browser.domain.BrowserRef;
@@ -129,6 +131,24 @@ class BrowserTabControlTest {
 
 
     @Test
+    @DisplayName("같은 사람의 두 일이 브라우저를 하나씩 쓰면 저마다 자기 일의 브라우저를 찾고 그 탭만 본다")
+    void twoWorksOfOneUserReachTheirOwnBrowser() {
+        BrowserKey first = new BrowserKey(OWNER, "turn:1");
+        BrowserKey second = new BrowserKey(OWNER, "turn:2");
+        UserBrowser firstBrowser = repository.find(first).orElseThrow();
+        UserBrowser secondBrowser = repository.find(browser(OTHER)).orElseThrow();
+        when(repository.find(second)).thenReturn(Optional.of(secondBrowser));
+        // 사용자 번호로 찾으면 언제나 첫 브라우저가 나온다
+        when(repository.findByUserId(OWNER)).thenReturn(Optional.of(firstBrowser));
+
+        assertThat(control.running(first).orElseThrow().browser().browserRef()).isEqualTo(OWNER_BROWSER);
+        assertThat(control.running(second).orElseThrow().browser().browserRef()).isEqualTo(OTHER_BROWSER);
+        assertThat(control.list(first).tabs()).extracting(BrowserWindow::id).containsExactly("A1", "A2");
+        assertThat(control.list(second).tabs()).extracting(BrowserWindow::id).containsExactly("B1");
+    }
+
+
+    @Test
     @DisplayName("에이전트가 쥔 탭과 넘기기 카드가 지키는 탭은 목록에 없다")
     void hidesAndKeepsHeldAndKeptTabs() {
         agentTabs.hold(11L, "A1");
@@ -187,7 +207,7 @@ class BrowserTabControlTest {
     void doesNotStartStoppedBrowser() {
         UserBrowser stopped = UserBrowser.create(OWNER, "p", NOW);
         ReflectionTestUtils.setField(stopped, "id", 11L);
-        when(repository.findByUserId(OWNER)).thenReturn(Optional.of(stopped));
+        when(repository.find(browser(OWNER))).thenReturn(Optional.of(stopped));
 
         assertThat(control.list(browser(OWNER)).running()).isFalse();
         assertThat(control.list(browser(OWNER)).tabs()).isEmpty();
@@ -317,7 +337,7 @@ class BrowserTabControlTest {
         assertThat(control.screenshot(browser(OWNER), null, List.of()).read().status()).isEqualTo(PageReadStatus.UNKNOWN_TAB);
         keptFailure = null;
 
-        when(repository.findByUserId(OWNER)).thenReturn(Optional.empty());
+        when(repository.find(browser(OWNER))).thenReturn(Optional.empty());
         assertThat(control.read(browser(OWNER), null, List.of()).read().status()).isEqualTo(PageReadStatus.BROWSER_STOPPED);
 
         assertThat(screens.calls).isEmpty();
@@ -653,7 +673,7 @@ class BrowserTabControlTest {
         browser.beginStart(NOW);
         browser.markRunning(ref, NOW);
         ReflectionTestUtils.setField(browser, "id", browserId);
-        when(repository.findByUserId(userId)).thenReturn(Optional.of(browser));
+        when(repository.find(argThat(key -> key != null && key.userId().equals(userId)))).thenReturn(Optional.of(browser));
         when(host.locate(ref)).thenReturn(true);
     }
 

@@ -252,14 +252,6 @@ ConnectorInterruptibleWork
 ConnectorListings
 ConnectorManifests
 ConnectorNameLookup
-ConnectorOAuthAlerts
-ConnectorOAuthApps
-ConnectorOAuthConnections
-ConnectorOAuthFlows
-ConnectorOAuthPassage
-ConnectorOAuthSigner
-ConnectorOAuthSigning
-ConnectorOAuthTokens
 ConnectorPaymentContexts
 ConnectorPolicyCredentials
 ConnectorPolicyService
@@ -598,9 +590,6 @@ OwnConversations
 OwnTaskProposals
 PageReadScript
 PastAsks
-PastConversationReader
-PastConversationSearch
-PastLineViews
 PaymentApprovals
 PaymentContinuations
 PaymentFlows

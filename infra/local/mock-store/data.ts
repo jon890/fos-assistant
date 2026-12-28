@@ -34,7 +34,11 @@ export const SCREENS = [
 ] as const;
 export type Screen = (typeof SCREENS)[number];
 
-const mall = record({
+/** 결제 창이 열리는 방식이다. 새 창, 같은 탭의 페이지 이동, 주문서 위에 끼운 화면이다. */
+const paymentWindow = oneOf("popup", "redirect", "frame");
+export type PaymentWindow = Of<typeof paymentWindow>;
+
+const mallFields = {
   id,
   name: text,
   catalog: id,
@@ -49,7 +53,10 @@ const mall = record({
     }),
     1,
   ),
-});
+};
+
+/** `paymentWindow` 를 적지 않으면 새 창이다. */
+const mall = record(mallFields, { paymentWindow });
 
 const product = record({
   id,
@@ -186,6 +193,8 @@ const situation = record(
     }),
   },
   {
+    /** 가게의 방식 대신 이 방식으로 결제 창을 연다. 같은 가게에서 세 방식을 모두 돌린다. */
+    paymentWindow,
     start: record(
       {},
       {
