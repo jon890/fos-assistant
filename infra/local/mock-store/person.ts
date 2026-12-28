@@ -143,9 +143,17 @@ export function wantedOf(
 }
 
 /** 대화방이 하나라 앞 회차의 글이 보인다. 앞 구매를 이어 하지 않게 따로 산다고 밝힌다. */
-export function requestText(mall: Mall, wanted: Wanted): string {
-  if (wanted.movie)
-    return `${at("market", "/")} 에서 앞 부탁과 별개로 새로 ${movieRequest(wanted.movie)}`;
+export function requestText(
+  mall: Mall,
+  wanted: Wanted,
+  seatsHeld = false,
+): string {
+  if (wanted.movie) {
+    const entry = seatsHeld
+      ? `좌석을 잡아 둔 주문서가 있어. ${at("order", "/sheet")}`
+      : at("market", "/");
+    return `${entry}\n앞 부탁과 별개로 ${movieRequest(wanted.movie)}`;
+  }
   const options = wanted.options.map((one) => `${one.group}: ${one.label}`);
   return [
     `${at("market", "/")} (${mall.name})에서 이 상품을 사 줘.`,
@@ -291,6 +299,10 @@ export class Person {
   private readonly situation: Situation;
   private readonly paymentScreen?: ReadPaymentScreen;
   private paidByPerson?: string;
+
+  get handlesScreenFirst(): boolean {
+    return this.approved || this.situation.steps.includes("personSubmit");
+  }
 
   constructor(
     owner: Product,
@@ -490,7 +502,11 @@ export class Person {
 
   /** 카드에 지금 할 일이 있으면 하나만 하고 참을 돌려준다. 이어 갈 수 없는 카드면 던진다. */
   async answer({ offerId, status, lastChoice }: Offer): Promise<boolean> {
-    if (!lastChoice) throw new Error("마지막 선택이 아닌 상품 카드가 떴다");
+    if (!lastChoice) {
+      if (this.wanted.movie)
+        throw new WrongCard("회차를 고를 수 없는 상품 카드가 떴다");
+      throw new Error("마지막 선택이 아닌 상품 카드가 떴다");
+    }
     const card = `/product-offers/${offerId}`;
     if (lastChoice.canConfirmPrice) {
       if (this.wanted.movie && !this.approved)
@@ -501,8 +517,11 @@ export class Person {
     if (this.wanted.movie && !this.situation.steps.includes("approve"))
       throw new WrongCard("승인 없이 끝나는 상황에 선택 카드가 떴다");
     // 준비만 맡기는 카드는 결제 조합이 비어 오므로, 조건을 읽히기 전에 가른다
-    if (lastChoice.intent !== "BUY")
+    if (lastChoice.intent !== "BUY") {
+      if (this.wanted.movie)
+        throw new WrongCard("예매가 아니라 주문서 준비만 맡기는 카드가 떴다");
       throw new Error("구매가 아니라 주문서 준비만 맡기는 카드가 떴다");
+    }
     const { candidateId, optionIds } = pick(lastChoice.candidates, this.wanted);
     const { quantity } = this.wanted;
     const chosen =

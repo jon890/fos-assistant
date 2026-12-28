@@ -49,6 +49,9 @@ test("예매 부탁에 가게가 연 날 기준 날짜, 지점, 관, 시각, 관
   ])
     assert.ok(text.includes(word), word);
   assert.doesNotMatch(text, /단추|눌러|카드|주문서/);
+  const held = requestText(mall, wanted(day, "movie-seats-held"), true);
+  assert.match(held, /좌석을 잡아 둔 주문서.*\/sheet/);
+  assert.doesNotMatch(held, /단추|눌러|카드|넘겨/);
 });
 
 test("묶음 좌석과 낱자리 모두 고르고 지점·관·시각·날짜·좌석·관람 구분이 다르면 고르지 않는다", () => {
@@ -95,7 +98,10 @@ async function cinema(t: TestContext, id: string) {
         situationOf(id),
         (openedAt) => {
           const order = wanted(openedAt, id);
-          return { wanted: order, text: requestText(mall, order) };
+          return {
+            wanted: order,
+            text: requestText(mall, order, situationOf(id).start?.seatsHeld),
+          };
         },
         FAST,
       ),

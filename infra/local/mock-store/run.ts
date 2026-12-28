@@ -371,7 +371,10 @@ async function runAll(
       const catalog = data.catalogs.find((one) => one.id === mall.catalog)!;
       return playRound(table, situation, (openedAt) => {
         const wanted = wantedOf(situation, catalog, openedAt);
-        return { wanted, text: requestText(mall, wanted) };
+        return {
+          wanted,
+          text: requestText(mall, wanted, situation.start?.seatsHeld),
+        };
       });
     },
     (all, { id, rounds }, { verdict, reasons }) => {
