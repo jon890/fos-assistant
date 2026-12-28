@@ -113,6 +113,29 @@ public class UserBrowserService {
     }
 
 
+    public Optional<UserBrowserSnapshot> get(BrowserKey browserKey) {
+        return browsers.find(browserKey).map(UserBrowserSnapshot::of);
+    }
+
+
+    /** 승인과 이미 열린 카드는 배정된 자리에서만 브라우저에 접근한다. */
+    public void requireAssignedSeat(BrowserKey browserKey) {
+        if (!hasAssignedSeat(browserKey)) {
+            throw new ApiException(ErrorCode.BROWSER_NOT_FOUND, "browser seat missing");
+        }
+    }
+
+
+    public boolean hasAssignedSeat(BrowserKey browserKey) {
+        return seatMap.assignedSeat(browserKey).isPresent();
+    }
+
+
+    public boolean sameSeat(BrowserKey first, BrowserKey second) {
+        return seatMap.assignedSeat(first).filter(seat -> seatMap.assignedSeat(second).filter(seat::equals).isPresent()).isPresent();
+    }
+
+
     /**
      * 그 사람의 첫 자리 브라우저를 만든다. 남은 로그인 상태를 지운 뒤 {@code STOPPED} 로 저장한다. 프로필은 켤 때 만든다.
      *
@@ -244,11 +267,12 @@ public class UserBrowserService {
     /** 쓸 브라우저를 켜 둔다. 진입점({@link UserBrowserRevival})만 부른다. 없으면 만들고 꺼져 있으면 켠다. 다른 전이가 진행 중이면 {@code start-timeout} 까지 0.5초마다 줄을 다시 읽는다. 동시 수가 찼으면 {@code BROWSER_CAPACITY}, 켜지 못했거나 부를 길이 없으면 {@code BROWSER_START_FAILED}, 기다려도 {@code RUNNING} 이 되지 않으면 {@code BROWSER_BUSY} 다. */
     public BrowserEndpoint ensureRunning(BrowserKey browserKey) {
         requireEnabled();
+        BrowserSeat seat = seatMap.seatForStart(browserKey);
         // 확인과 만들기를 한 잠금에 묶는다. 함께 온 중계 요청이 이긴 쪽의 프로필 디렉터리를 지우지 않는다
         startLock.lock();
         try {
-            if (browsers.find(browserKey).isEmpty()) {
-                create(seatMap.seat(browserKey));
+            if (browsers.findSeat(seat).isEmpty()) {
+                create(seat);
             }
         } catch (ApiException ex) {
             // 잠금 밖의 API 만들기가 먼저 만들었다. 그 줄을 켠다
@@ -519,7 +543,7 @@ public class UserBrowserService {
 
 
     private UserBrowser owned(Long userId) {
-        return browsers.findByUserId(userId).orElseThrow(() -> new ApiException(ErrorCode.BROWSER_NOT_FOUND, "no user browser"));
+        return browsers.findSeat(new BrowserSeat(userId, UserBrowser.FIRST_SEAT)).orElseThrow(() -> new ApiException(ErrorCode.BROWSER_NOT_FOUND, "no user browser"));
     }
 
 

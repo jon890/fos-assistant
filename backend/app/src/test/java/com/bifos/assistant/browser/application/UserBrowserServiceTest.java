@@ -226,7 +226,7 @@ class UserBrowserServiceTest {
         assertThat(started.startedAt()).isNotNull();
         assertThat(runtime.containers()).hasSize(1);
         assertThat(runtime.containers().values().iterator().next().running()).isTrue();
-        assertThat(repository.findByUserId(101L).orElseThrow().browserRef().value()).isEqualTo("c1");
+        assertThat(repository.findByUserIdAndSeatNo(101L, 1).orElseThrow().browserRef().value()).isEqualTo("c1");
     }
 
 
@@ -254,8 +254,8 @@ class UserBrowserServiceTest {
 
         assertCode(() -> service.start(102L), ErrorCode.BROWSER_CAPACITY);
 
-        assertThat(repository.findByUserId(101L).orElseThrow().status()).isEqualTo(UserBrowserStatus.RUNNING);
-        assertThat(repository.findByUserId(102L).orElseThrow().status()).isEqualTo(UserBrowserStatus.STOPPED);
+        assertThat(repository.findByUserIdAndSeatNo(101L, 1).orElseThrow().status()).isEqualTo(UserBrowserStatus.RUNNING);
+        assertThat(repository.findByUserIdAndSeatNo(102L, 1).orElseThrow().status()).isEqualTo(UserBrowserStatus.STOPPED);
     }
 
 
@@ -268,7 +268,7 @@ class UserBrowserServiceTest {
 
         assertCode(() -> service.start(101L), ErrorCode.BROWSER_START_FAILED);
 
-        var saved = repository.findByUserId(101L).orElseThrow();
+        var saved = repository.findByUserIdAndSeatNo(101L, 1).orElseThrow();
         assertThat(saved.status()).isEqualTo(UserBrowserStatus.FAILED);
         assertThat(saved.lastError()).isEqualTo(BrowserFailureCode.START_TIMEOUT);
         assertThat(runtime.removed()).containsExactly("c1");
@@ -285,7 +285,7 @@ class UserBrowserServiceTest {
 
         assertCode(() -> service.start(101L), ErrorCode.BROWSER_START_FAILED);
 
-        var saved = repository.findByUserId(101L).orElseThrow();
+        var saved = repository.findByUserIdAndSeatNo(101L, 1).orElseThrow();
         assertThat(saved.status()).isEqualTo(UserBrowserStatus.FAILED);
         assertThat(saved.lastError()).isEqualTo(BrowserFailureCode.START_EXITED);
         assertThat(runtime.removed()).containsExactly("c1");
@@ -321,8 +321,8 @@ class UserBrowserServiceTest {
 
             assertCode(() -> service.start(101L), ErrorCode.BROWSER_CAPACITY);
 
-            assertThat(repository.findByUserId(101L).orElseThrow().status()).as(refused).isEqualTo(UserBrowserStatus.STOPPED);
-            assertThat(repository.findByUserId(101L).orElseThrow().lastError()).as(refused).isNull();
+            assertThat(repository.findByUserIdAndSeatNo(101L, 1).orElseThrow().status()).as(refused).isEqualTo(UserBrowserStatus.STOPPED);
+            assertThat(repository.findByUserIdAndSeatNo(101L, 1).orElseThrow().lastError()).as(refused).isNull();
             assertThat(runtime.containers()).as(refused).isEmpty();
             runtime.fullActions().clear();
         }
@@ -330,7 +330,7 @@ class UserBrowserServiceTest {
 
         service.start(101L);
 
-        assertThat(repository.findByUserId(101L).orElseThrow().status()).isEqualTo(UserBrowserStatus.RUNNING);
+        assertThat(repository.findByUserIdAndSeatNo(101L, 1).orElseThrow().status()).isEqualTo(UserBrowserStatus.RUNNING);
     }
 
 
@@ -343,7 +343,7 @@ class UserBrowserServiceTest {
 
         assertCode(() -> service.start(101L), ErrorCode.BROWSER_START_FAILED);
 
-        assertThat(repository.findByUserId(101L).orElseThrow().lastError()).isEqualTo(BrowserFailureCode.START_FAILED);
+        assertThat(repository.findByUserIdAndSeatNo(101L, 1).orElseThrow().lastError()).isEqualTo(BrowserFailureCode.START_FAILED);
         assertThat(runtime.containers()).isEmpty();
     }
 
@@ -358,7 +358,7 @@ class UserBrowserServiceTest {
 
         assertCode(() -> service.start(101L), ErrorCode.BROWSER_START_FAILED);
 
-        assertThat(repository.findByUserId(101L).orElseThrow().lastError()).isEqualTo(BrowserFailureCode.START_FAILED);
+        assertThat(repository.findByUserIdAndSeatNo(101L, 1).orElseThrow().lastError()).isEqualTo(BrowserFailureCode.START_FAILED);
         assertThat(runtime.containers()).containsOnlyKeys("leftover");
     }
 
@@ -385,7 +385,7 @@ class UserBrowserServiceTest {
         runtime.failingActions().add("start");
 
         assertCode(() -> service.start(101L), ErrorCode.BROWSER_START_FAILED);
-        assertThat(repository.findByUserId(101L).orElseThrow().lastError()).isEqualTo(BrowserFailureCode.START_FAILED);
+        assertThat(repository.findByUserIdAndSeatNo(101L, 1).orElseThrow().lastError()).isEqualTo(BrowserFailureCode.START_FAILED);
         assertThat(runtime.containers()).isEmpty();
 
         runtime.failingActions().clear();
@@ -404,7 +404,7 @@ class UserBrowserServiceTest {
 
         assertThat(stopped.status()).isEqualTo(UserBrowserStatus.STOPPED);
         assertThat(runtime.containers()).isEmpty();
-        assertThat(repository.findByUserId(101L).orElseThrow().browserRef()).isNull();
+        assertThat(repository.findByUserIdAndSeatNo(101L, 1).orElseThrow().browserRef()).isNull();
         assertThat(service.stop(101L).status()).isEqualTo(UserBrowserStatus.STOPPED);
     }
 
@@ -418,7 +418,7 @@ class UserBrowserServiceTest {
         runtime.failingActions().add("stop");
 
         assertCode(() -> service.stop(101L), ErrorCode.BROWSER_STOP_FAILED);
-        assertThat(repository.findByUserId(101L).orElseThrow().lastError()).isEqualTo(BrowserFailureCode.STOP_FAILED);
+        assertThat(repository.findByUserIdAndSeatNo(101L, 1).orElseThrow().lastError()).isEqualTo(BrowserFailureCode.STOP_FAILED);
 
         runtime.failingActions().clear();
         assertThat(service.stop(101L).status()).isEqualTo(UserBrowserStatus.STOPPED);
@@ -440,7 +440,7 @@ class UserBrowserServiceTest {
 
         assertCode(() -> service.start(FAMILY_B), ErrorCode.BROWSER_CAPACITY);
         assertCode(() -> service.start(second), ErrorCode.BROWSER_CAPACITY);
-        assertThat(repository.findByUserId(first).orElseThrow().status()).isEqualTo(UserBrowserStatus.RUNNING);
+        assertThat(repository.findByUserIdAndSeatNo(first, 1).orElseThrow().status()).isEqualTo(UserBrowserStatus.RUNNING);
     }
 
 
@@ -525,7 +525,7 @@ class UserBrowserServiceTest {
 
         service.delete(101L);
 
-        assertThat(repository.findByUserId(101L)).isEmpty();
+        assertThat(repository.findByUserIdAndSeatNo(101L, 1)).isEmpty();
         assertThat(profileDirs).isEmpty();
         assertThat(runtime.containers()).isEmpty();
     }
@@ -539,7 +539,7 @@ class UserBrowserServiceTest {
         service.start(101L);
         runtime.failingActions().add("stop");
         assertCode(() -> service.stop(101L), ErrorCode.BROWSER_STOP_FAILED);
-        assertThat(repository.findByUserId(101L).orElseThrow().browserRef().value()).isEqualTo("c1");
+        assertThat(repository.findByUserIdAndSeatNo(101L, 1).orElseThrow().browserRef().value()).isEqualTo("c1");
         runtime.failingActions().clear();
 
         assertThat(service.start(101L).status()).isEqualTo(UserBrowserStatus.RUNNING);
@@ -562,7 +562,7 @@ class UserBrowserServiceTest {
 
         assertCode(() -> service.start(101L), ErrorCode.BROWSER_STOP_FAILED);
 
-        var saved = repository.findByUserId(101L).orElseThrow();
+        var saved = repository.findByUserIdAndSeatNo(101L, 1).orElseThrow();
         assertThat(saved.status()).isEqualTo(UserBrowserStatus.FAILED);
         assertThat(saved.browserRef().value()).isEqualTo("c1");
         assertThat(runtime.containers()).containsOnlyKeys("c1");
@@ -587,7 +587,7 @@ class UserBrowserServiceTest {
 
         assertCode(() -> service.delete(101L), ErrorCode.BROWSER_BUSY);
 
-        assertThat(repository.findByUserId(101L).orElseThrow().status()).isEqualTo(UserBrowserStatus.STARTING);
+        assertThat(repository.findByUserIdAndSeatNo(101L, 1).orElseThrow().status()).isEqualTo(UserBrowserStatus.STARTING);
         assertThat(profileDirs).containsExactly(UserBrowserService.profileKey(101L));
     }
 
@@ -637,11 +637,11 @@ class UserBrowserServiceTest {
         service.create(101L);
         service.start(101L);
         // DB 는 나노초를 마이크로초로 반올림해 남기므로 메모리의 시각 대신 저장된 값끼리 견준다
-        var stored = repository.findByUserId(101L).orElseThrow().lastActiveAt();
+        var stored = repository.findByUserIdAndSeatNo(101L, 1).orElseThrow().lastActiveAt();
 
         service.touch(BrowserKeys.browser(101L));
 
-        assertThat(repository.findByUserId(101L).orElseThrow().lastActiveAt()).isEqualTo(stored);
+        assertThat(repository.findByUserIdAndSeatNo(101L, 1).orElseThrow().lastActiveAt()).isEqualTo(stored);
     }
 
 
@@ -679,16 +679,16 @@ class UserBrowserServiceTest {
         try {
             injectedClock.set(started.plusSeconds(60));
             injectedService.touch(BrowserKeys.browser(userId));
-            assertThat(repository.findByUserId(userId).orElseThrow().lastActiveAt()).isEqualTo(injectedClock.instant());
+            assertThat(repository.findByUserIdAndSeatNo(userId, 1).orElseThrow().lastActiveAt()).isEqualTo(injectedClock.instant());
 
             jdbc.update("UPDATE user_browser SET last_active_at = ? WHERE user_id = ?", Timestamp.from(started), userId);
             injectedClock.set(started.plusSeconds(61));
             injectedService.touch(BrowserKeys.browser(userId));
-            assertThat(repository.findByUserId(userId).orElseThrow().lastActiveAt()).isEqualTo(started);
+            assertThat(repository.findByUserIdAndSeatNo(userId, 1).orElseThrow().lastActiveAt()).isEqualTo(started);
 
             injectedClock.set(started.plusSeconds(120));
             injectedService.touch(BrowserKeys.browser(userId));
-            assertThat(repository.findByUserId(userId).orElseThrow().lastActiveAt()).isEqualTo(injectedClock.instant());
+            assertThat(repository.findByUserIdAndSeatNo(userId, 1).orElseThrow().lastActiveAt()).isEqualTo(injectedClock.instant());
         } finally {
             injectedActivity.clear(userId);
         }
@@ -711,12 +711,12 @@ class UserBrowserServiceTest {
         clock.set(started.plusSeconds(59));
         service.touch(BrowserKeys.browser(101L));
 
-        assertThat(repository.findByUserId(101L).orElseThrow().lastActiveAt()).isEqualTo(started);
+        assertThat(repository.findByUserIdAndSeatNo(101L, 1).orElseThrow().lastActiveAt()).isEqualTo(started);
         verify(counting, times(1)).find(any());
         clock.set(started.plusSeconds(60));
         service.touch(BrowserKeys.browser(101L));
 
-        assertThat(repository.findByUserId(101L).orElseThrow().lastActiveAt()).isEqualTo(clock.instant());
+        assertThat(repository.findByUserIdAndSeatNo(101L, 1).orElseThrow().lastActiveAt()).isEqualTo(clock.instant());
         verify(counting, times(2)).find(any());
         verify(counting, times(1)).save(any());
     }
@@ -738,7 +738,7 @@ class UserBrowserServiceTest {
         clock.set(started.minusSeconds(120));
         service.touch(BrowserKeys.browser(101L));
 
-        assertThat(repository.findByUserId(101L).orElseThrow().lastActiveAt()).isEqualTo(started);
+        assertThat(repository.findByUserIdAndSeatNo(101L, 1).orElseThrow().lastActiveAt()).isEqualTo(started);
         verify(counting, times(2)).find(any());
         clock.set(started.plusSeconds(59));
         service.touch(BrowserKeys.browser(101L));
@@ -746,7 +746,7 @@ class UserBrowserServiceTest {
         clock.set(started.plusSeconds(60));
         service.touch(BrowserKeys.browser(101L));
 
-        assertThat(repository.findByUserId(101L).orElseThrow().lastActiveAt()).isEqualTo(clock.instant());
+        assertThat(repository.findByUserIdAndSeatNo(101L, 1).orElseThrow().lastActiveAt()).isEqualTo(clock.instant());
         verify(counting, times(3)).find(any());
     }
 
@@ -762,7 +762,7 @@ class UserBrowserServiceTest {
         service.start(101L);
         clock.set(started.plusSeconds(60));
         service.touch(BrowserKeys.browser(101L));
-        assertThat(repository.findByUserId(101L).orElseThrow().lastActiveAt()).isEqualTo(clock.instant());
+        assertThat(repository.findByUserIdAndSeatNo(101L, 1).orElseThrow().lastActiveAt()).isEqualTo(clock.instant());
 
         clock.set(started.plusSeconds(10));
         service.stop(101L);
@@ -770,7 +770,7 @@ class UserBrowserServiceTest {
         clock.set(started.plusSeconds(70));
         service.touch(BrowserKeys.browser(101L));
 
-        var saved = repository.findByUserId(101L).orElseThrow();
+        var saved = repository.findByUserIdAndSeatNo(101L, 1).orElseThrow();
         assertThat(saved.status()).isEqualTo(UserBrowserStatus.RUNNING);
         assertThat(saved.lastActiveAt()).isEqualTo(clock.instant());
     }
@@ -799,9 +799,9 @@ class UserBrowserServiceTest {
 
         service.touch(BrowserKeys.browser(101L));
 
-        assertThat(repository.findByUserId(101L).orElseThrow().lastActiveAt()).isEqualTo(started);
+        assertThat(repository.findByUserIdAndSeatNo(101L, 1).orElseThrow().lastActiveAt()).isEqualTo(started);
         service.touch(BrowserKeys.browser(101L));
-        assertThat(repository.findByUserId(101L).orElseThrow().lastActiveAt()).isEqualTo(clock.instant());
+        assertThat(repository.findByUserIdAndSeatNo(101L, 1).orElseThrow().lastActiveAt()).isEqualTo(clock.instant());
         verify(racing, times(2)).save(any());
     }
 
@@ -812,13 +812,13 @@ class UserBrowserServiceTest {
         UserBrowserRepository counting = mock(UserBrowserRepository.class, delegatesTo(repository));
         UserBrowserService service = service(true, 2, counting);
         service.create(101L);
-        var stored = repository.findByUserId(101L).orElseThrow().lastActiveAt();
+        var stored = repository.findByUserIdAndSeatNo(101L, 1).orElseThrow().lastActiveAt();
 
         service.touch(BrowserKeys.browser(101L));
         service.touch(BrowserKeys.browser(102L));
 
-        assertThat(repository.findByUserId(101L).orElseThrow().lastActiveAt()).isEqualTo(stored);
-        assertThat(repository.findByUserId(102L)).isEmpty();
+        assertThat(repository.findByUserIdAndSeatNo(101L, 1).orElseThrow().lastActiveAt()).isEqualTo(stored);
+        assertThat(repository.findByUserIdAndSeatNo(102L, 1)).isEmpty();
         verify(counting, never()).save(any());
     }
 
@@ -830,7 +830,7 @@ class UserBrowserServiceTest {
 
         BrowserEndpoint endpoint = service.ensureRunning(BrowserKeys.browser(101L));
 
-        var saved = repository.findByUserId(101L).orElseThrow();
+        var saved = repository.findByUserIdAndSeatNo(101L, 1).orElseThrow();
         assertThat(saved.status()).isEqualTo(UserBrowserStatus.RUNNING);
         assertThat(endpoint).isEqualTo(new BrowserEndpoint(saved.id(), saved.browserRef()));
         assertThat(profileDirs).containsExactly(UserBrowserService.profileKey(101L));
@@ -851,7 +851,7 @@ class UserBrowserServiceTest {
         BrowserEndpoint endpoint = service.ensureRunning(BrowserKeys.browser(101L));
 
         assertThat(endpoint).isEqualTo(new BrowserEndpoint(id, new BrowserRef("other-start")));
-        assertThat(repository.findByUserId(101L).orElseThrow().browserRef().value()).isEqualTo("other-start");
+        assertThat(repository.findByUserIdAndSeatNo(101L, 1).orElseThrow().browserRef().value()).isEqualTo("other-start");
         assertThat(runtime.containers()).containsOnlyKeys("other-start");
     }
 
@@ -867,8 +867,8 @@ class UserBrowserServiceTest {
         BrowserEndpoint endpoint = service.ensureRunning(BrowserKeys.browser(101L));
 
         assertThat(endpoint.browser()).isEqualTo(new BrowserRef("c1"));
-        assertThat(repository.findByUserId(101L).orElseThrow().status()).isEqualTo(UserBrowserStatus.RUNNING);
-        assertThat(repository.findByUserId(101L).orElseThrow().browserRef().value()).isEqualTo("c1");
+        assertThat(repository.findByUserIdAndSeatNo(101L, 1).orElseThrow().status()).isEqualTo(UserBrowserStatus.RUNNING);
+        assertThat(repository.findByUserIdAndSeatNo(101L, 1).orElseThrow().browserRef().value()).isEqualTo("c1");
     }
 
 
@@ -883,7 +883,7 @@ class UserBrowserServiceTest {
 
         assertCode(() -> service.ensureRunning(BrowserKeys.browser(101L)), ErrorCode.BROWSER_BUSY);
 
-        assertThat(repository.findByUserId(101L).orElseThrow().status()).isEqualTo(UserBrowserStatus.STARTING);
+        assertThat(repository.findByUserIdAndSeatNo(101L, 1).orElseThrow().status()).isEqualTo(UserBrowserStatus.STARTING);
         assertThat(runtime.containers()).isEmpty();
     }
 
@@ -902,7 +902,7 @@ class UserBrowserServiceTest {
 
         service.start(101L);
 
-        assertThat(repository.findByUserId(101L).orElseThrow().status()).isEqualTo(UserBrowserStatus.RUNNING);
+        assertThat(repository.findByUserIdAndSeatNo(101L, 1).orElseThrow().status()).isEqualTo(UserBrowserStatus.RUNNING);
         assertThat(asked.get()).isEqualTo(2);
 
         link.attached(address -> false);
@@ -910,7 +910,7 @@ class UserBrowserServiceTest {
 
         service.start(102L);
 
-        assertThat(repository.findByUserId(102L).orElseThrow().status()).isEqualTo(UserBrowserStatus.RUNNING);
+        assertThat(repository.findByUserIdAndSeatNo(102L, 1).orElseThrow().status()).isEqualTo(UserBrowserStatus.RUNNING);
     }
 
 
@@ -923,8 +923,8 @@ class UserBrowserServiceTest {
 
         assertCode(() -> service.ensureRunning(BrowserKeys.browser(102L)), ErrorCode.BROWSER_CAPACITY);
 
-        assertThat(repository.findByUserId(101L).orElseThrow().status()).isEqualTo(UserBrowserStatus.RUNNING);
-        assertThat(repository.findByUserId(102L).orElseThrow().status()).isEqualTo(UserBrowserStatus.STOPPED);
+        assertThat(repository.findByUserIdAndSeatNo(101L, 1).orElseThrow().status()).isEqualTo(UserBrowserStatus.RUNNING);
+        assertThat(repository.findByUserIdAndSeatNo(102L, 1).orElseThrow().status()).isEqualTo(UserBrowserStatus.STOPPED);
     }
 
 
@@ -937,7 +937,7 @@ class UserBrowserServiceTest {
 
         assertCode(() -> service.start(101L), ErrorCode.BROWSER_BUSY);
 
-        assertThat(repository.findByUserId(101L).orElseThrow().status()).isEqualTo(UserBrowserStatus.STARTING);
+        assertThat(repository.findByUserIdAndSeatNo(101L, 1).orElseThrow().status()).isEqualTo(UserBrowserStatus.STARTING);
         assertThat(runtime.containers()).isEmpty();
     }
 
@@ -968,7 +968,7 @@ class UserBrowserServiceTest {
 
         BrowserEndpoint endpoint = service.ensureRunning(BrowserKeys.browser(101L));
 
-        var saved = repository.findByUserId(101L).orElseThrow();
+        var saved = repository.findByUserIdAndSeatNo(101L, 1).orElseThrow();
         assertThat(raced).as("다른 요청이 끼어든 시점을 지났는지").isTrue();
         assertThat(endpoint).isEqualTo(new BrowserEndpoint(saved.id(), saved.browserRef()));
         assertThat(saved.browserRef().value()).isEqualTo("other-start");
@@ -1028,7 +1028,7 @@ class UserBrowserServiceTest {
 
         assertThat(raced).as("STARTING 저장이 겹쳤는지").isTrue();
         assertThat(endpoint).isEqualTo(new BrowserEndpoint(id, new BrowserRef("other-start")));
-        assertThat(repository.findByUserId(101L).orElseThrow().browserRef().value()).isEqualTo("other-start");
+        assertThat(repository.findByUserIdAndSeatNo(101L, 1).orElseThrow().browserRef().value()).isEqualTo("other-start");
         assertThat(runtime.containers()).containsOnlyKeys("other-start");
     }
 
@@ -1038,7 +1038,7 @@ class UserBrowserServiceTest {
     void ensureRunningCreatesOnceForConcurrentRequests() throws Exception {
         UserBrowserService service = service(true, 2, repository, fixedClock());
         service.sleeper = pause -> awaitUntil(() -> repository
-            .findByUserId(101L)
+            .findByUserIdAndSeatNo(101L, 1)
             .map(browser -> browser.status() == UserBrowserStatus.RUNNING)
             .orElse(false));
         CountDownLatch release = new CountDownLatch(1);
@@ -1077,7 +1077,7 @@ class UserBrowserServiceTest {
     @DisplayName("기능이 꺼져 있으면 중계가 켜 둘 수 없어 BROWSER_DISABLED 다")
     void ensureRunningRejectsWhenDisabled() {
         assertCode(() -> service(false, 2).ensureRunning(BrowserKeys.browser(101L)), ErrorCode.BROWSER_DISABLED);
-        assertThat(repository.findByUserId(101L)).isEmpty();
+        assertThat(repository.findByUserIdAndSeatNo(101L, 1)).isEmpty();
     }
 
 
@@ -1114,7 +1114,7 @@ class UserBrowserServiceTest {
         browsers.start(101L);
 
         assertThat(trimmed).containsExactly(UserBrowserStatus.STARTING);
-        assertThat(repository.findByUserId(101L).orElseThrow().status()).isEqualTo(UserBrowserStatus.RUNNING);
+        assertThat(repository.findByUserIdAndSeatNo(101L, 1).orElseThrow().status()).isEqualTo(UserBrowserStatus.RUNNING);
     }
 
 
@@ -1128,7 +1128,7 @@ class UserBrowserServiceTest {
 
         service.start(101L);
 
-        UserBrowser row = repository.findByUserId(101L).orElseThrow();
+        UserBrowser row = repository.findByUserIdAndSeatNo(101L, 1).orElseThrow();
         assertThat(link.handed()).containsExactly(row.browserRef().value());
         assertThat(runningWhenHanded).as("열쇠를 넘길 때 컨테이너는 아직 켜지지 않았다").containsExactly(false);
         assertThat(link.trimmed()).containsExactly(row.browserRef().value());
@@ -1146,7 +1146,7 @@ class UserBrowserServiceTest {
 
         assertCode(() -> service.start(101L), ErrorCode.BROWSER_START_FAILED);
 
-        UserBrowser row = repository.findByUserId(101L).orElseThrow();
+        UserBrowser row = repository.findByUserIdAndSeatNo(101L, 1).orElseThrow();
         assertThat(row.status()).isEqualTo(UserBrowserStatus.FAILED);
         assertThat(row.lastError()).isEqualTo(BrowserFailureCode.START_FAILED);
         assertThat(runtime.containers()).isEmpty();
@@ -1166,7 +1166,7 @@ class UserBrowserServiceTest {
 
             assertCode(() -> service.start(101L), ErrorCode.BROWSER_START_FAILED);
 
-            UserBrowser row = repository.findByUserId(101L).orElseThrow();
+            UserBrowser row = repository.findByUserIdAndSeatNo(101L, 1).orElseThrow();
             assertThat(row.status()).as("%s", state).isEqualTo(UserBrowserStatus.FAILED);
             assertThat(row.lastError()).as("%s", state).isEqualTo(BrowserFailureCode.SERVICE_UNREADY);
             assertThat(row.controlledRef()).as("%s", state).isNull();
@@ -1199,13 +1199,13 @@ class UserBrowserServiceTest {
         service.create(102L);
         service.start(101L);
         service.start(102L);
-        assertThat(repository.findByUserId(101L).orElseThrow().keyHanded()).isTrue();
+        assertThat(repository.findByUserIdAndSeatNo(101L, 1).orElseThrow().keyHanded()).isTrue();
 
         Integer cleared = new TransactionTemplate(transactions).execute(status -> repository.clearControlledRefs());
 
         assertThat(cleared).isEqualTo(2);
         for (Long userId : List.of(101L, 102L)) {
-            UserBrowser row = repository.findByUserId(userId).orElseThrow();
+            UserBrowser row = repository.findByUserIdAndSeatNo(userId, 1).orElseThrow();
             assertThat(row.status()).isEqualTo(UserBrowserStatus.RUNNING);
             assertThat(row.browserRef()).isNotNull();
             assertThat(row.controlledRef()).isNull();
