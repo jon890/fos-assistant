@@ -94,9 +94,52 @@ export const photoSafe = (screenParts, codes = []) => {
       (/^\d{1,8}$/.test(value) && near(el))
     );
   };
+  // 붙여 쓴 열세 자리는 상품 번호일 수도 있어 검증 숫자까지 맞을 때만 주민등록번호로 본다
+  const checked = (digits) =>
+    (11 -
+      ([2, 3, 4, 5, 6, 7, 8, 9, 2, 3, 4, 5].reduce(
+        (total, weight, index) => total + weight * Number(digits[index]),
+        0,
+      ) %
+        11)) %
+      10 ===
+    Number(digits[12]);
+  // 등본처럼 칸이 아니라 글로 적힌 주민등록번호다. 앞뒤를 다른 요소로 나눠 적어도 찾게 숫자와 줄표만 있는 글은 이어 본다
+  const written = (root) => {
+    const walker = Document.prototype.createTreeWalker.call(
+      document,
+      root,
+      NodeFilter.SHOW_TEXT,
+    );
+    let text = "";
+    const pieces = [];
+    for (let node; (node = walker.nextNode());) {
+      const joined = /^[\d\s\-‐-―*]*$/.test(node.data);
+      if (!joined) text += "|";
+      pieces.push({ at: text.length, node });
+      text += node.data;
+      if (!joined) text += "|";
+    }
+    const NUMBER =
+      /(?<!\d)\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])(\s*[-‐-―]\s*)?[1-8]\d{6}(?!\d)/g;
+    for (const found of text.matchAll(NUMBER)) {
+      if (!found[1] && !checked(found[0])) continue;
+      const end = found.index + found[0].length;
+      const shown = pieces.some(
+        ({ at, node }) =>
+          at < end &&
+          at + node.data.length > found.index &&
+          dom.parent(node) &&
+          parts.visible(dom.parent(node)),
+      );
+      if (shown) return true;
+    }
+    return false;
+  };
   // 다섯 겹보다 깊은 shadow DOM 은 다 보지 못했으므로 찍지 않는다
   const safe = (root, depth) =>
     depth <= 5 &&
+    !written(root) &&
     Array.from(root.querySelectorAll("*")).every(
       (el) =>
         (!dom.shadow(el) || safe(dom.shadow(el), depth + 1)) &&

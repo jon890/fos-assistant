@@ -102,6 +102,16 @@ test(
           "인증번호 받기 단추 옆의 휴대폰 번호": [
             `<div><input aria-label="휴대폰" value="01012345678"><button>인증번호 받기</button></div>`,
           ],
+          "뒷자리를 가린 등본": [
+            `<table><tr><td>900101-1******</td></tr></table>`,
+          ],
+          "붙여 쓴 상품 번호": [`<p>상품 번호 9001011234567</p>`],
+          "보이지 않는 주민등록번호": [
+            `<p style="display:none">900101-1234567</p>`,
+          ],
+          "따로 적힌 여섯 자리와 일곱 자리": [
+            `<p>접수 900101</p><p>문서 1234567</p>`,
+          ],
           "번호 모양이 아닌 긴 숫자": [
             `<input aria-label="주문 조회" value="${CARD.slice(0, 15)}2">`,
           ],
@@ -142,6 +152,19 @@ test(
             `<div><b>주민등록번호</b><input value="900101"> - <input type="password"></div>`,
           ],
           "이름 없는 칸의 카드 번호": [`<input value="${CARD}">`],
+          "등본의 표에 글로 적힌 주민등록번호": [
+            `<table><tr><td>홍길동</td><td>900101-1234567</td></tr></table>`,
+          ],
+          "앞뒤를 다른 요소로 나눠 적은 주민등록번호": [
+            `<p>주민등록번호 <span>900101</span> <b>-</b> <span>1234567</span></p>`,
+          ],
+          "줄표 없이 붙여 쓴 주민등록번호": [`<p>9001011234568</p>`],
+          "끼워진 화면에 글로 적힌 주민등록번호": [
+            `<iframe srcdoc="<p>900101-1234567</p>" style="width:400px;height:200px"></iframe>`,
+          ],
+          "shadow DOM 안에 글로 적힌 주민등록번호": [
+            `<div><template shadowrootmode="open"><p>900101-1234567</p></template></div>`,
+          ],
           "카드 유효기간": [
             `<input type="month" autocomplete="cc-exp" value="2030-12">`,
           ],
