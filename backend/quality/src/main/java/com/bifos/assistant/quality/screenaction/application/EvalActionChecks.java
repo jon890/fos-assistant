@@ -3,15 +3,18 @@ package com.bifos.assistant.quality.screenaction.application;
 import com.bifos.assistant.mcp.tool.taskknowledge.application.dto.TaskKnowledgeWriteArguments;
 import com.bifos.assistant.mcp.tool.memory.application.McpMemoryRemember;
 import com.bifos.assistant.chat.artifact.domain.VaultFileType;
+import com.bifos.assistant.followup.application.FollowUpService;
 import com.bifos.assistant.memory.domain.MemoryCollection;
 import com.bifos.assistant.memory.domain.MemorySecrets;
 import com.bifos.assistant.memory.taskknowledge.application.TaskKnowledge;
 import com.bifos.assistant.quality.domain.EvalAction;
 import com.bifos.assistant.quality.domain.EvalBundle.EvalQuestion;
 import com.bifos.assistant.quality.domain.EvalBundle.EvalTurn;
+import com.bifos.assistant.quality.domain.EvalFollowUpSetup;
 import com.bifos.assistant.quality.domain.EvalMemorySetup;
 import com.bifos.assistant.quality.domain.EvalTaskKnowledgeSetup;
 import com.bifos.assistant.quality.domain.type.EvalActionType;
+import com.bifos.assistant.quality.expect.domain.SlotNames;
 import com.bifos.assistant.quality.question.domain.InvalidDefinitionException;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -19,6 +22,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
 import org.springframework.stereotype.Component;
 
 /**
@@ -121,6 +125,29 @@ public class EvalActionChecks {
                 throw invalid(name, "setup.memories[" + index + "]", "question " + question.id() + " prepares a memory that the memory tool would refuse or repeats a title");
             }
         }
+        for (int index = 0; index < question.setup().followUps().size(); index++) {
+            if (!followUp(question.setup().followUps().get(index))) {
+                throw invalid(name, "setup.followUps[" + index + "]", "question " + question.id() + " prepares a follow-up with an unusable title or days");
+            }
+        }
+        // 준비가 없으면 자리가 비어 문항이 조용히 건너뛰어진다
+        if (question.setup().followUps().isEmpty() && Stream.concat(question.turns().stream().map(EvalTurn::text),
+            Stream.of(Objects.toString(question.expect()))).anyMatch(EvalActionChecks::usesFollowUpDay)) {
+            throw invalid(name, "setup.followUps", "question " + question.id() + " uses a follow-up day without setup.followUps");
+        }
+    }
+
+
+    /** 닫은 날은 남긴 날보다 앞설 수 없다. */
+    private static boolean followUp(EvalFollowUpSetup item) {
+        return filled(item.title(), FollowUpService.TITLE_MAX) && item.madeDaysAgo() != null && item.closedDaysAgo() != null
+            && item.closedDaysAgo() >= 0 && item.closedDaysAgo() <= item.madeDaysAgo()
+            && !MemorySecrets.present(item.title());
+    }
+
+
+    private static boolean usesFollowUpDay(String text) {
+        return text.contains("{" + SlotNames.FOLLOW_UP_MADE_ON + "}") || text.contains("{" + SlotNames.FOLLOW_UP_CLOSED_ON + "}");
     }
 
 

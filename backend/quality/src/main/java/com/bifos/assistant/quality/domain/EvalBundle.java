@@ -128,9 +128,15 @@ public record EvalBundle(String id, String title, Integer timeoutMinutes, PassRu
      * @param syntheticStore 합성 판매처나 모의 응모 사이트의 이름. 합성 주문이나 합성 쓰기 기대와 함께 적는다
      * @param taskKnowledge 문항 앞에 만들 개인 요령. 만든 것은 문항 끝에 지운다. 없으면 빈 목록이다
      * @param memories 문항 앞에 만들 기억. 만든 것은 문항 끝에 지운다. 없으면 빈 목록이다
+     * @param followUps 문항 앞에 첫 대화에 만들 닫힌 할 일. 만든 것은 문항 끝에 지운다. 없으면 빈 목록이다
      */
     public record EvalSetup(EvalProfileSetup userProfile, List<EvalTaskKnowledgeSetup> taskKnowledge, String syntheticStore,
-        List<EvalMemorySetup> memories) {
+        List<EvalMemorySetup> memories, List<EvalFollowUpSetup> followUps) {
+
+        public EvalSetup(EvalProfileSetup userProfile, List<EvalTaskKnowledgeSetup> taskKnowledge, String syntheticStore, List<EvalMemorySetup> memories) {
+            this(userProfile, taskKnowledge, syntheticStore, memories, null);
+        }
+
 
         public EvalSetup(EvalProfileSetup userProfile, List<EvalTaskKnowledgeSetup> taskKnowledge) {
             this(userProfile, taskKnowledge, null, null);
@@ -143,6 +149,7 @@ public record EvalBundle(String id, String title, Integer timeoutMinutes, PassRu
         public EvalSetup {
             taskKnowledge = taskKnowledge == null ? List.of() : List.copyOf(taskKnowledge);
             memories = memories == null ? List.of() : List.copyOf(memories);
+            followUps = followUps == null ? List.of() : List.copyOf(followUps);
         }
 
 

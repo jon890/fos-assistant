@@ -476,6 +476,7 @@ public class EvalBundles {
         if (site == null && !write || !question.expect().has(write ? ExpectKeys.SYNTHETIC_WRITE : ExpectKeys.SYNTHETIC_ORDER)
             || !question.setup().taskKnowledge().isEmpty()
             || !question.setup().memories().isEmpty()
+            || !question.setup().followUps().isEmpty()
             || question.turns().stream().anyMatch(turn -> turn.card() != null || !turn.actions().isEmpty() || turn.scheduled() || turn.newConversation())) {
             throw invalid(name, "setup.syntheticStore", "question " + question.id() + " has invalid syntheticStore or its expectation");
         }
