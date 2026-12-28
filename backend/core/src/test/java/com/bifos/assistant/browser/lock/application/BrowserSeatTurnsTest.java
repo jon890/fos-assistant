@@ -181,7 +181,7 @@ class BrowserSeatTurnsTest {
 
         when(charge.known(USER)).thenReturn(Optional.of(HumanCharge.NOBODY));
         when(charge.read(USER)).thenReturn(HumanCharge.NOBODY);
-        turns.refresh(USER);
+        finish("turn:1");
         assertThat(turns.usable(USER, "turn:2")).isTrue();
     }
 
