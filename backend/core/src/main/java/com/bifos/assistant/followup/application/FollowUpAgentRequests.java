@@ -167,13 +167,13 @@ public class FollowUpAgentRequests {
 
     /**
      * 끝내 달라고 한 할 일을 번호로 찾는다. 챙기는 줄에서 못 찾았을 때만 받아들이지 않은 제안을 본다. 남의 줄은 없는 것과 같다. {@code ref} 가 번호가 아니면 고르지 않고 챙기는
-     * 줄을 모두 낸다. 어느 것인지는 모델이 그 목록을 보고 정한다.
+     * 줄과 받아들이지 않은 제안을 모두 낸다. 어느 것인지는 모델이 그 목록을 보고 정한다.
      */
     public FollowUpMatch locate(CurrentUser user, String ref) {
         Optional<UUID> id = uuid(ref.strip());
         if (id.isEmpty()) {
-            List<FollowUpSnapshot> open = openOf(user);
-            return new FollowUpMatch(open.isEmpty() ? FollowUpMatch.Status.NOT_FOUND : FollowUpMatch.Status.ID_REQUIRED, open);
+            List<FollowUpSnapshot> rows = service.list(user);
+            return new FollowUpMatch(rows.isEmpty() ? FollowUpMatch.Status.NOT_FOUND : FollowUpMatch.Status.ID_REQUIRED, rows);
         }
         return service.list(user).stream().filter(row -> row.publicId().equals(id.get())).findFirst()
             .map(row -> new FollowUpMatch(row.status() == FollowUpStatus.OPEN ? FollowUpMatch.Status.ONE : FollowUpMatch.Status.NOT_ACCEPTED, List.of(row)))

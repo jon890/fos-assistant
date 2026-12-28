@@ -5,7 +5,7 @@ import java.util.List;
 /**
  * 에이전트가 할 일 하나를 끝내려 한 결과다(서비스 개념 스펙 REQ12).
  *
- * @param matches {@code DONE} 이면 끝낸 줄 하나, {@code ID_REQUIRED} 면 고를 챙기는 줄, 그 밖에는 비어 있다
+ * @param matches {@code DONE} 이면 끝낸 줄 하나, {@code ID_REQUIRED} 면 고를 챙기는 줄과 제안, 그 밖에는 비어 있다
  */
 public record FollowUpFinish(Status status, List<FollowUpSnapshot> matches) {
 

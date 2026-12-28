@@ -9,6 +9,7 @@ import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.shared.util.ToolFailureText;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
+import java.util.Locale;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -22,13 +23,24 @@ public class FollowUpReplies {
 
 
     public FollowUpItem item(FollowUpSnapshot row) {
+        return item(row, null);
+    }
+
+
+    /** 고를 목록의 한 줄이다. 챙기는 할 일과 받아들이지 않은 제안이 함께 있어 상태를 붙인다. */
+    private FollowUpItem candidate(FollowUpSnapshot row) {
+        return item(row, row.status().name().toLowerCase(Locale.ROOT));
+    }
+
+
+    private FollowUpItem item(FollowUpSnapshot row, String state) {
         String dueAt = row.dueAt() == null ? null : DUE.format(row.dueAt().atZone(serviceTime.zone())) + " (" + serviceTime.name() + ")";
-        return new FollowUpItem(row.publicId().toString(), row.title(), dueAt, row.waiting(), row.startText());
+        return new FollowUpItem(row.publicId().toString(), row.title(), dueAt, row.waiting(), row.startText(), state);
     }
 
 
     public McpToolResult failed(FollowUpReplyStatus status, String message, List<FollowUpSnapshot> candidates) {
-        FollowUpFailure body = new FollowUpFailure(status, message, candidates.stream().map(this::item).toList());
+        FollowUpFailure body = new FollowUpFailure(status, message, candidates.stream().map(this::candidate).toList());
         // 후보의 제목은 모델이 쓴 글일 수 있어 바깥 글로 감싼다
         return candidates.isEmpty() ? McpToolResult.failed(body, nextFor(status)) : McpToolResult.externalFailed(body, nextFor(status));
     }

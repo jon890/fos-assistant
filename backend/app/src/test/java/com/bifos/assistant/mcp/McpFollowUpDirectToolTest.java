@@ -511,6 +511,25 @@ class McpFollowUpDirectToolTest {
 
 
     @Test
+    @DisplayName("번호가 아니면 받아들이지 않은 제안도 상태와 함께 목록에 주고, 그 제안을 고르면 끝내지 않고 먼저 받아들여 달라고 알린다")
+    void listsProposalsWithState() throws Exception {
+        askedByHuman();
+        call(PROPOSE, requested(OTHER_TITLE));
+        FollowUp proposal = followUps.save(FollowUp.proposed(dad.id(), null, null, TITLE, FollowUpService.titleKey(TITLE), null, false, Instant.now()));
+
+        JsonNode listed = call(DONE, json.createObjectNode().put("follow_up", TITLE));
+
+        assertThat(isError(listed)).isTrue();
+        assertThat(text(listed)).contains("id_required", OTHER_TITLE, "\"state\":\"open\"", proposal.publicId().toString(), "\"state\":\"proposed\"");
+
+        JsonNode chosen = call(DONE, json.createObjectNode().put("follow_up", proposal.publicId().toString()));
+
+        assertThat(text(chosen)).contains("not_accepted", "받아들여 달라고");
+        assertThat(rows()).extracting(FollowUp::status).containsExactly(FollowUpStatus.OPEN, FollowUpStatus.PROPOSED);
+    }
+
+
+    @Test
     @DisplayName("작업 보드 구역의 key 로 부르면 잘린 제목 대신 그 번호의 할 일을 끝낸다")
     void finishesByWorkTreeKey() throws Exception {
         askedByHuman();

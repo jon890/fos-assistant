@@ -202,7 +202,7 @@ public class McpFollowUpDoneTool implements McpTool<FollowUpDoneArguments> {
 
     private McpToolResult idRequired(List<FollowUpSnapshot> candidates) {
         return replies.failed(FollowUpReplyStatus.ID_REQUIRED,
-            "follow_up 이 할 일의 번호가 아니라 바꾸지 않았다. candidates 에서 사용자가 말한 할 일을 보고 골라 그 id 로 다시 부른다. 맞는 것이 둘 이상이거나 확실하지 않으면 어느 것인지 사용자에게 되묻는다.",
+            "follow_up 이 할 일의 번호가 아니라 바꾸지 않았다. candidates 에서 사용자가 말한 할 일을 보고 골라 그 id 로 다시 부른다. state 가 proposed 인 줄은 아직 받아들이지 않은 제안이고, 사용자가 말한 것이 그 제안이면 다른 할 일 대신 그 id 를 준다. 맞는 것이 둘 이상이거나 확실하지 않으면 어느 것인지 사용자에게 되묻는다.",
             candidates);
     }
 
