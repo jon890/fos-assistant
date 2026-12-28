@@ -6,6 +6,7 @@ import {
   useEffectEvent,
   useRef,
   useState,
+  type SetStateAction,
 } from "react";
 import { getModelTiers, type ModelTiers } from "@/lib/model-tiers";
 import { serverNow } from "@/lib/server-clock";
@@ -143,5 +144,15 @@ export function useModelTiers({ agentCode, conversationId, running }: Context) {
     return () => document.removeEventListener("visibilitychange", visible);
   }, [refreshQuota]);
 
-  return { data, setData, refreshQuota };
+  // 선택을 저장하면 사용자 기본 범주가 바뀌어 다 쓴 뒤 이어 갈 범주가 달라질 수 있다. 다 썼을 때만 다시 읽는다.
+  const exhausted = quota?.status === "EXHAUSTED";
+  const applySaved = useCallback(
+    (update: SetStateAction<ModelTiers | null>) => {
+      setData(update);
+      if (exhausted) void refreshQuota();
+    },
+    [exhausted, refreshQuota],
+  );
+
+  return { data, applySaved, refreshQuota };
 }

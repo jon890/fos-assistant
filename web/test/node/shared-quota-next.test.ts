@@ -2,10 +2,12 @@ import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
 import { createElement, type ComponentType, type ReactNode } from "react";
 import {
+  act,
   answerRequests,
   loadMounted,
   mount,
   setVisible,
+  settle,
   type Screen,
 } from "./mounted-screen.ts";
 
@@ -35,7 +37,10 @@ const { useModelTierChoice, ModelTierPopover } = loadMounted<{
   ModelTierPopover: ComponentType<Record<string, unknown>>;
 }>("src/components/chat/model-picker.tsx", STUBS);
 const { useModelTiers } = loadMounted<{
-  useModelTiers(context: object): { data: object | null };
+  useModelTiers(context: object): {
+    data: object | null;
+    applySaved(update: (current: unknown) => unknown): void;
+  };
 }>("src/components/chat/use-model-tiers.ts", STUBS);
 const { AiSubscriptionSettings } = loadMounted<{
   AiSubscriptionSettings: ComponentType;
@@ -222,6 +227,58 @@ test("다른 탭에서 구독을 연결하고 돌아오면 다시 읽어 그 구
   await setVisible(true);
 
   assert.equal(screen.text, `${EXHAUSTED} ${SWITCH_LINE}`);
+});
+
+test("연결하고 돌아왔는데도 멈춤이면 넣을 구독이 없어진 안내를 거둔다", async (t) => {
+  let linked = false;
+  answerRequests(t, () => [
+    subscription({ offered: true, state: linked ? "ACTIVE" : null }, 0),
+  ]);
+  const screen = await mount(
+    t,
+    createElement(SharedQuotaNotice, { data: tiersData(quota(STOP)) }),
+  );
+  assert.ok(screen.text.includes(STOP_LINE), screen.text);
+
+  linked = true;
+  await setVisible(false);
+  await setVisible(true);
+
+  assert.equal(screen.text, EXHAUSTED);
+});
+
+test("다 쓴 상태에서 선택을 저장하면 이어 갈 범주를 다시 읽고, 남아 있으면 읽지 않는다", async (t) => {
+  let status = "EXHAUSTED";
+  const other = category("other-sub", "다른");
+  let next = "personal-sub";
+  const asked = answerRequests(t, () =>
+    tiersData(quota({ action: "SWITCH", category: next }, status), {
+      categories: [SHARED, PERSONAL, other],
+    }),
+  );
+  let save: () => void = () => {};
+  function Composer() {
+    const { data, applySaved } = useModelTiers({
+      agentCode: "browser",
+      conversationId: null,
+      running: false,
+    });
+    save = () => applySaved((current) => current);
+    return createElement(SharedQuotaNotice, { data });
+  }
+  const screen = await mount(t, createElement(Composer));
+
+  next = "other-sub";
+  status = "LOW";
+  await act(() => save());
+  await settle();
+  assert.equal(asked.length, 2);
+
+  // 남음으로 바뀐 뒤의 저장은 다시 읽지 않는다.
+  await act(() => save());
+  await settle();
+  assert.equal(asked.length, 2);
+  assert.ok(screen.text.includes("20% 남았어요"), screen.text);
 });
 
 /** 「AI 구독」 화면의 공용 한도 안내다. 없으면 null 이다. */

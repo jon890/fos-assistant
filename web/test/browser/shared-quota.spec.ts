@@ -667,7 +667,8 @@ test("다 쓴 뒤 이어 가는지 멈추는지의 문장과 링크가 좁은 �
       "지금 쓰려면 내 AI 구독을 연결해 주세요.",
     );
     await expect(link).toHaveAttribute("href", "/settings/ai-subscription");
-    await expectWhole(link);
+    // 링크는 글줄 안의 요소라 자기 폭이 없다. 화면 안에 온전한지만 보고, 잘림은 문단으로 본다.
+    await expect(link).toBeInViewport({ ratio: 1 });
     await expectWhole(notice(page));
     await openModelList(page);
     const shown = page.getByTestId("shared-quota");

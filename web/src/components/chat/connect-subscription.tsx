@@ -24,23 +24,31 @@ export function ConnectSubscription({
   const [open, setOpen] = useState(false);
   useEffect(() => {
     let cancelled = false;
-    fetchAiSubscriptions()
-      .then((response) =>
-        response.ok ? (response.json() as Promise<AiSubscription[]>) : [],
-      )
-      .then((rows) => {
-        if (!cancelled)
-          setOpen(
-            rows.some(
-              (row) => row.offered && row.credential?.state !== "ACTIVE",
-            ),
-          );
-      })
-      .catch(() => {
-        // 읽지 못하면 다시 채워지는 때만 알린다.
-      });
+    const read = () =>
+      fetchAiSubscriptions()
+        .then((response) =>
+          response.ok ? (response.json() as Promise<AiSubscription[]>) : [],
+        )
+        .then((rows) => {
+          if (!cancelled)
+            setOpen(
+              rows.some(
+                (row) => row.offered && row.credential?.state !== "ACTIVE",
+              ),
+            );
+        })
+        .catch(() => {
+          // 읽지 못하면 다시 채워지는 때만 알린다.
+        });
+    // 링크는 새 탭으로 연다. 거기서 연결하고 돌아오면 다시 읽어, 넣을 구독이 없어진 안내를 거둔다.
+    const visible = () => {
+      if (document.visibilityState === "visible") void read();
+    };
+    void read();
+    document.addEventListener("visibilitychange", visible);
     return () => {
       cancelled = true;
+      document.removeEventListener("visibilitychange", visible);
     };
   }, []);
   if (!open) return null;
