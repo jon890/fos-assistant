@@ -93,7 +93,7 @@ PR2 전의 코드는 한 실행이 영역 하나라는 가정을 여러 곳에 �
 | 출처 판정(`MemoryOrganizeProposals.lockedSourcesAmong`, `MemoryCaptureLimit.organizeGate`) | `replaces` 가운데 그 collection 의 남은 제안과 옛 문서 | 집합 안 어느 영역의 남은 제안과 옛 문서든 출처다. 집합 밖 번호는 지금처럼 출처가 아니다 |
 | 하루 상한 | 사용자 하루 10개 | 그대로다. 셈은 이미 사용자 단위다 |
 | 러너의 고르기(`MemoryOrganizeRunner.needed`) | 사용자의 collection 목록에서 열 것 하나 | 사용자마다 한 실행이다. 집합의 영역 가운데 하나라도 지금 조건(남은 제안, 쓰는 중 주제 문서, 마지막 성공 뒤 바뀜)에 맞으면 연다 |
-| 하루 셈(`openToday`) | 영역이 같은 그날 줄 | 그 사용자의 그날 하루 정리 줄로 센다. 성공 하나면 그날 닫고 실패 세 번이면 그날 닫는다 |
+| 하루 셈(`openToday`) | 영역이 같은 그날 줄 | 그 사용자의 그날 하루 정리 줄로 센다. 성공 하나면 그날 닫고 실패 세 번이면 그날 닫는다. 상한과 모델 한도로 끝난 실행은 [기억 저장 기준 설계](../memory-capture-rules/design.md) 의 "끝내지 못한 정리 이어 가기" 를 따른다 |
 | 마지막 성공(`needsOrganizing` 의 바뀜 판정) | 그 collection 의 마지막 성공 | 그 사용자의 마지막 성공이다. 없으면 연다 |
 | 코드 단계(`clean`) | 그 collection 하나 | 집합의 영역마다 지금 단계를 돈다(비밀값 치우기, 거절 줄과 옛 대체 줄 지우기) |
 | 마무리(`deleteProposals`) | 성공한 줄의 collection 의 남은 제안 지우기 | 그 실행을 열 때 남긴 영역 집합(아래 `target_collections`)의 영역마다 지운다. 그 실행이 시작한 시각 전에 생긴 제안만 지운다. 마무리가 다음 차례에 되풀이돼도 같은 집합을 읽어 결과가 같다 |
