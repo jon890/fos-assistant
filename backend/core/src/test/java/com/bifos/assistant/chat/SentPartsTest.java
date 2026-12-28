@@ -44,7 +44,7 @@ class SentPartsTest {
         assertThat(SentParts.decode(button.encode()).parts()).singleElement()
             .satisfies(part -> assertThat(part.button()).isTrue());
         assertThat(button.encode()).doesNotContain("card");
-        SentParts continued = SentParts.of(TextSource.CARD, 7L, "로그인을 마쳤어요.", at);
+        SentParts continued = new SentParts(List.of(new SentParts.Part(0L, 10, at, null, null, null, true, null, 7L, null)));
         assertThat(SentParts.decode(continued.encode())).isEqualTo(continued);
         assertThat(JsonMapper.builder().build().writeValueAsString(continued.parts())).as("화면에는 실행 번호를 보내지 않는다")
             .contains("card").doesNotContain("originExecutionId");

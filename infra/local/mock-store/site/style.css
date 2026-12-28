@@ -63,3 +63,17 @@ input[name="quantity"] {
 [role="alert"] {
   color: #a11;
 }
+/* 주문서 위에 끼운 결제 창이다 */
+.layer {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: rgb(0 0 0 / 50%);
+}
+.layer iframe {
+  width: min(420px, 100vw - 24px);
+  height: min(640px, 100vh - 24px);
+  border: 0;
+  background: #fff;
+}

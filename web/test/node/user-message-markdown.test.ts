@@ -291,6 +291,89 @@ test("인용이나 목록 기호가 수천 번 겹친 줄도 화면을 깨뜨리
   }
 });
 
+test("인용과 목록 안의 `****` 같은 구분선 모양은 글자로 보이고 `---` 만 선이다", () => {
+  assert.equal(draw("> ****"), "<blockquote><p>****</p></blockquote>");
+  assert.equal(draw("- ****"), "<ul><li>****</li></ul>");
+  assert.equal(draw("> * * *"), "<blockquote><p>* * *</p></blockquote>");
+  assert.equal(draw("- ___"), "<ul><li>___</li></ul>");
+  assert.equal(draw("> ---"), "<blockquote><hr/></blockquote>");
+});
+
+test("`>` 만 있는 줄은 빈 인용 상자가 되지 않고 글자로 보인다", () => {
+  assert.equal(draw(">"), "<p>&gt;</p>");
+  assert.equal(draw("> >"), "<p>&gt; &gt;</p>");
+  assert.equal(draw(">\n>"), "<p>&gt;\n&gt;</p>");
+  assert.equal(draw("- >"), "<ul><li>&gt;</li></ul>");
+  assert.equal(draw("앞\n>\n뒤"), "<p>앞</p><p>&gt;</p><p>뒤</p>");
+});
+
+test("그림을 감싼 링크는 바깥 링크 하나만 남는다", () => {
+  const image = "![그림](https://example.com/i.png)";
+  assert.equal(
+    draw(`[${image}](https://example.com/b)`),
+    '<p><a href="https://example.com/b">그림</a></p>',
+  );
+  assert.equal(
+    draw(`[**${image}**](https://example.com/b)`),
+    '<p><a href="https://example.com/b"><strong>그림</strong></a></p>',
+  );
+});
+
+test("`<` 로 시작한 글의 대괄호 안 주소에 없던 꺾쇠가 붙지 않는다", () => {
+  const text = "<공지> [https://example.com/a]";
+  assert.equal(read(text), text);
+  assert.match(draw(text), /\[<a href="https:\/\/example\.com\/a">/);
+});
+
+test("글자로 둔 울타리 줄은 바로 위의 목록, 인용, 표 안으로 들어가지 않는다", () => {
+  for (const above of [
+    "- 우유",
+    "1. 우유",
+    "> 받은 말",
+    "| 가 |\n| --- |\n| 1 |",
+  ])
+    assert.match(
+      draw(`${above}\n~~~ 신난다`),
+      /<\/(?:ul|ol|blockquote|div)><p>~~~ 신난다<\/p>$/,
+    );
+  assert.match(draw("- 우유\n```"), /<\/ul><p>```<\/p>$/);
+});
+
+test("인용과 목록 안의 제목에 쓴 `#` 이 사라지지 않는다", () => {
+  assert.equal(draw("> # 제목 #"), "<blockquote><h1>제목 #</h1></blockquote>");
+  assert.equal(draw("- # 제목 ##"), "<ul><li><h1>제목 ##</h1></li></ul>");
+  assert.equal(draw("> #"), "<blockquote><p>#</p></blockquote>");
+  assert.equal(draw("- ## ##"), "<ul><li>## ##</li></ul>");
+  assert.equal(draw("> # C#"), "<blockquote><h1>C#</h1></blockquote>");
+});
+
+test("번호 목록에서 닫지 않은 울타리는 뒤의 글까지 코드로 만들지 않는다", () => {
+  for (const [indent, after] of [
+    ["  ", "다음 글"],
+    ["   ", "다음 글"],
+    ["  ", "\n다음 글"],
+  ]) {
+    const html = draw(`1. 가\n${indent}\`\`\`\n${indent}코드\n${after}`);
+    assert.match(html, /<pre><code>코드<\/code><\/pre>/);
+    assert.match(html, /<p>다음 글<\/p>$/);
+  }
+  assert.match(
+    draw("1. ```\n   코드\n2. 다음 항목"),
+    /<code>코드<\/code>.*<span>2\. <\/span><div>다음 항목<\/div>/s,
+  );
+});
+
+test("목록의 닫지 않은 울타리에 넣는 닫는 줄이 새 코드를 열지 않는다", () => {
+  for (const text of [
+    "- 가\n\t```\n\t코드\n다음 글",
+    "글\n3. ```\n   코드\n다음 글",
+    "- 가\n\u3000```\n\u3000코드\n다음 글",
+  ]) {
+    assert.match(draw(text), /다음 글/);
+    assert.doesNotMatch(draw(text), /<code>[^<]*다음 글/);
+  }
+});
+
 test("보내는 중인 말풍선도 같은 모양이다", () => {
   const html = renderToStaticMarkup(
     createElement(OutgoingMessageView, {

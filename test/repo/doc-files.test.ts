@@ -112,6 +112,8 @@ const OUTSIDE_DOCS = [
   /^\.claude\/docs-audit-overlay\.md$/,
   // Claude 를 부르는 workflow 가 그대로 넘기는 지시문이다.
   /^\.github\/prompts\/[a-z0-9-]+\.md$/,
+  // GitHub 이 이슈와 PR 을 쓸 때 보여 주는 양식이다.
+  /^\.github\/(?:ISSUE_TEMPLATE\/[a-z0-9-]+|pull_request_template)\.md$/,
   // 비서 도구의 설명이다. 도구 등록부가 도구 이름으로 읽고, 테스트의 견본 도구도 같은 자리를 쓴다(ADR-20261225 / mcp-tool-registry).
   /^backend\/core\/src\/(?:main|test)\/resources\/mcp\/tools\/[a-z][a-z0-9_]*\.md$/,
 ];
