@@ -98,16 +98,22 @@ function radioId(radio: Toggle, all: Toggle[]) {
     : undefined;
 }
 
-async function toggles(page: LoginPage): Promise<Toggle[]> {
+async function readToggles(
+  page: LoginPage,
+  app: string | undefined,
+): Promise<{ toggles: Toggle[]; chosen: boolean }> {
   const read = await invoke(
     page.session,
     page.target.context,
     loginScreenSource,
-    { op: "toggles", app: page.request.app?.identity },
+    { op: "toggles", app },
   );
   check(read?.ok);
-  return read.toggles;
+  return read;
 }
+
+const toggles = async (page: LoginPage) =>
+  (await readToggles(page, page.request.app?.identity)).toggles;
 
 /**
  * 비서가 고르지 않은 동의가 켜졌으면 다시 끈다. 앱이나 필수 칸, "전체 동의" 를 누르거나 값을 넣으면 선택 동의까지 켜는 사이트가 있다.
@@ -309,10 +315,10 @@ async function refresh(page: LoginPage, rebind = false) {
   }
 }
 
-// 여는 항목과 앱을 누른 뒤 새로 그려진 요소를 서명으로 다시 고른다. 첫 입력부터는 문서와 노드까지 고정한다.
+// 앱을 누른 뒤 새로 그려진 요소를 서명으로 다시 고른다. 첫 입력부터는 문서와 노드까지 고정한다.
 async function prepareAuth(page: LoginPage, at: Progress) {
   const r = page.request;
-  const app = r.app!;
+  const { app } = r;
   await page.verify();
   const resolve = (p: Picked) => {
     const matches = page.target.screen.elements.filter(
@@ -324,6 +330,8 @@ async function prepareAuth(page: LoginPage, at: Progress) {
   const select = async (p: Picked) => {
     const el = page.find(p);
     check(pressable(el));
+    // 고른 앱을 한 번 더 누르면 풀리는 사이트가 있어, 이미 골라져 있으면 누르지 않는다
+    if ((await readToggles(page, el.identity)).chosen) return;
     await page.click(el);
   };
   const waitFor = async (find: () => unknown) => {
@@ -344,24 +352,15 @@ async function prepareAuth(page: LoginPage, at: Progress) {
       }
     }
   };
-  if (
-    r.entry &&
-    !page.target.screen.elements.some((el) => el.signature === app.signature)
-  ) {
-    at.target = "entry";
-    await select(r.entry);
-    at.step = "find";
-    at.target = "app";
-    await waitFor(() => Object.assign(app, resolve(app)));
-  }
   // 앱을 누르면 선택 동의까지 켜는 사이트가 있어 누르기 전의 켜짐을 읽어 둔다
   const before = await toggles(page);
   at.step = "press";
   at.target = "app";
-  await select(app);
-  const { signature } = app;
+  // 비서가 앱을 먼저 골라 선택지가 없는 화면이면 칸과 단추만 찾는다
+  if (app) await select(app);
+  const signature = app?.signature ?? "";
   const targets: [string, Picked][] = [
-    ["app", app],
+    ...(app ? [["app", app] as [string, Picked]] : []),
     ...r.fields.map((f): [string, Picked] => [f.kind, f]),
     ["submit", r.submit!],
     ...(r.consent ? [["consent", r.consent] as [string, Picked]] : []),
@@ -371,7 +370,7 @@ async function prepareAuth(page: LoginPage, at: Progress) {
     at.step = "find";
     for (const [target, p] of targets) {
       at.target = target;
-      if (p === app) {
+      if (app && p === app) {
         if (adoptApp(page, app)) continue;
         // 노드가 새로 그려졌으면 누르기 전의 서명으로 찾는다
         app.signature = signature;
@@ -438,7 +437,7 @@ export async function clearDocument(
 export async function fill(
   page: LoginPage,
   values: LoginBytes,
-  filling: (loaders: string[]) => void = () => {},
+  filling: () => void = () => {},
   /** 제출을 누르기 바로 전에 부른다. 비서가 넣기만 하면 다 넣은 뒤에 부른다. 던지면 누르지 않고 넣은 값을 비운다. */
   submitting: () => void | Promise<void> = () => {},
 ) {
@@ -466,7 +465,7 @@ async function fillSteps(
   page: LoginPage,
   values: LoginBytes,
   at: Progress,
-  filling: (loaders: string[]) => void,
+  filling: () => void,
   submitting: () => void | Promise<void>,
 ) {
   const r = page.request;
@@ -522,14 +521,16 @@ async function fillSteps(
   await refresh(page, true);
   const { context, document } = page.target;
   const written: string[] = [];
-  // 값이 든 문서가 사라졌는지 나중에 확인할 수 있게 넣기 전에 적는다
-  filling(page.documents.map((doc) => doc.loader));
-  // 표시는 남은 로그인 창을 찾아 닫는 데 쓴다. 결제 창은 사람이 이어 쓰므로 표시하지 않는다
-  // 대신 비서가 넣은 값을 다시 읽거나 찍지 못하게 하는 표시를 남긴다. 값을 넣다 실패해도 지우지 않는다
+  filling();
+  // 로그인 창에는 남은 창을 찾아 닫을 표시를 둔다. 본인 정보를 넣은 창은 비서가 이어 쓰므로
+  // 비서가 넣은 값을 다시 읽거나 찍지 못하게 하는 표시를 남긴다. 값을 넣다 실패해도 지우지 않는다
+  // 비서가 작업 탭에 넣는 저장한 값은 표시 대신 글에서 가린다(filled-values.ts)
   if (!r.assistant)
-    await invoke(page.session, page.top.context, loginScreenSource, {
-      op: r.purpose === "payment" ? "markIdentity" : "mark",
-    });
+    for (const at of new Set([page.top.context, context]))
+      await invoke(page.session, at, loginScreenSource, {
+        op: auth ? "markIdentity" : "mark",
+        simpleAuth: r.purpose === "auth",
+      });
   let submitted = false;
   // 인증 요청은 두 번 가면 안 된다. 누르기 시작한 뒤에는 실패해도 누르지 않은 것으로 답하지 않는다
   let pressed = false;
@@ -551,7 +552,7 @@ async function fillSteps(
         check(
           (
             await page.command(el, "focus", {
-              unmarked: r.purpose === "payment" || r.assistant,
+              unmarked: auth || r.assistant,
             })
           ).focused,
         );
