@@ -15,7 +15,7 @@ export function UserMessageText({ text }: { text: string }) {
       <p data-testid="suggestion-start-evidence" className="truncate text-xs">
         {start.evidence}
       </p>
-      <hr className="my-2 border-primary-foreground/40" />
+      <hr className="my-2 border-primary-foreground" />
       <p
         data-testid="suggestion-start-goal"
         className="font-semibold break-words whitespace-pre-wrap"
