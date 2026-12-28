@@ -13,6 +13,7 @@ import com.bifos.assistant.mcp.application.dto.McpCallContext;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.registry.application.dto.McpToolResult;
 import com.bifos.assistant.mcp.registry.domain.McpArgumentsRejected;
+import com.bifos.assistant.mcp.tool.followup.application.FollowUpRights;
 import com.bifos.assistant.mcp.tool.userprofile.application.service.McpUserProfileReadTool;
 import com.bifos.assistant.mcp.tool.userprofile.application.service.McpUserProfileUpdateTool;
 import com.bifos.assistant.mcp.tool.userprofile.application.support.UserProfileReplies;
@@ -29,6 +30,7 @@ import com.bifos.assistant.memory.userprofile.domain.UserProfileField;
 import com.bifos.assistant.memory.userprofile.domain.UserProfileProgress;
 import com.bifos.assistant.memory.userprofile.infra.UserProfileCodec;
 import com.bifos.assistant.memory.userprofile.infra.repository.UserProfileRepository;
+import com.bifos.assistant.proactive.check.application.ProactiveCheckGuard;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
@@ -65,6 +67,7 @@ class McpUserProfileToolTest {
     AppUserRepository users;
 
     private final TurnQuestions questions = mock(TurnQuestions.class);
+    private final FollowUpRights rights = new FollowUpRights(questions, null, null, null, mock(ProactiveCheckGuard.class), null);
     private McpUserProfileReadTool readTool;
     private McpUserProfileUpdateTool updateTool;
     private CurrentUser user;
@@ -77,7 +80,7 @@ class McpUserProfileToolTest {
         user = new CurrentUser(saved.id(), email, "사용자", 1L, UserRole.MEMBER);
         var replies = new UserProfileReplies();
         readTool = new McpUserProfileReadTool(profiles, replies);
-        updateTool = new McpUserProfileUpdateTool(profiles, questions, replies);
+        updateTool = new McpUserProfileUpdateTool(profiles, questions, rights, replies);
     }
 
 
@@ -100,12 +103,23 @@ class McpUserProfileToolTest {
     void unattendedRunsRefused() {
         activate();
         AgentExecution delegated = execution(5L, 77L);
-        McpCaller child = new McpCaller(user, delegated, mock(McpCallContext.class));
-        McpCaller scheduled = new McpCaller(user, execution(null, 77L), mock(McpCallContext.class));
+        McpCaller child = new McpCaller(user, delegated, mock(McpCallContext.class), false);
+        McpCaller scheduled = new McpCaller(user, execution(null, 77L), mock(McpCallContext.class), false);
         when(questions.saidByUser(EXECUTION, user.id())).thenReturn(Optional.empty());
 
         assertThat(updateTool.call(child, args("{\"name\":\"지수\",\"user_said\":\"지수라고 불러\"}")).error()).isEqualTo(true);
         assertThat(text(updateTool.call(scheduled, args("{\"name\":\"지수\",\"user_said\":\"지수라고 불러\"}")))).contains("사람이 직접 말한 대화에서만");
+        assertThat(profiles.read(user.id()).profile().slot(UserProfileField.NAME)).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("사람이 시작하지 않은 일에서 나온 실행이면 사용자의 말이 있어도 바꾸지 않는다")
+    void unattendedOriginRefused() {
+        activate();
+        McpCaller caller = new McpCaller(user, humanTurn("앞으로 지수라고 불러").originExecution(), mock(McpCallContext.class), true);
+
+        assertThat(text(updateTool.call(caller, args("{\"name\":\"지수\",\"user_said\":\"지수라고 불러\"}")))).contains("사람이 직접 말한 대화에서만");
         assertThat(profiles.read(user.id()).profile().slot(UserProfileField.NAME)).isEmpty();
     }
 
@@ -116,7 +130,7 @@ class McpUserProfileToolTest {
         activate();
         when(questions.questionOf(EXECUTION, user.id())).thenReturn(Optional.of("앞으로 지수라고 불러"));
         when(questions.saidByUser(EXECUTION, user.id())).thenReturn(Optional.empty());
-        McpCaller caller = new McpCaller(user, execution(null, 77L), mock(McpCallContext.class));
+        McpCaller caller = new McpCaller(user, execution(null, 77L), mock(McpCallContext.class), false);
 
         assertThat(text(updateTool.call(caller, args("{\"name\":\"지수\",\"user_said\":\"지수라고 불러\"}")))).contains("사람이 직접 말한 대화에서만");
         assertThat(profiles.read(user.id()).profile().slot(UserProfileField.NAME)).isEmpty();
@@ -248,7 +262,7 @@ class McpUserProfileToolTest {
             Map<UserProfileField, Object> changes = ((Function<UserProfile, Map<UserProfileField, Object>>)invocation.getArgument(1)).apply(fresh);
             return new UserProfileSnapshot(true, fresh.with(UserProfileField.TONE, Slot.confirmed(changes.get(UserProfileField.TONE))), UserProfileProgress.empty());
         });
-        McpUserProfileUpdateTool tool = new McpUserProfileUpdateTool(mocked, questions, new UserProfileReplies());
+        McpUserProfileUpdateTool tool = new McpUserProfileUpdateTool(mocked, questions, rights, new UserProfileReplies());
 
         McpToolResult result = tool.call(humanTurn("앞으로 짧게 답해"), args("{\"tone\":{\"length\":\"SHORT\"},\"user_said\":\"짧게 답해\"}"));
 
@@ -261,7 +275,7 @@ class McpUserProfileToolTest {
         when(questions.saidByUser(EXECUTION, user.id())).thenReturn(Optional.of(question));
         when(questions.typedInQuestion(eq(EXECUTION), eq(user.id()), any()))
             .thenAnswer(call -> call.getArgument(2) != null && question.contains(call.<String>getArgument(2)));
-        return new McpCaller(user, origin, mock(McpCallContext.class));
+        return new McpCaller(user, origin, mock(McpCallContext.class), false);
     }
 
 
@@ -269,6 +283,7 @@ class McpUserProfileToolTest {
         AgentExecution execution = mock(AgentExecution.class);
         when(execution.id()).thenReturn(EXECUTION);
         when(execution.parentExecutionId()).thenReturn(parentId);
+        when(execution.subtaskId()).thenReturn(null);
         when(execution.conversationId()).thenReturn(conversationId);
         return execution;
     }

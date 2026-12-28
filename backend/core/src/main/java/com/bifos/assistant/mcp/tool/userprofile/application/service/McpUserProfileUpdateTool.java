@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.tool.userprofile.application.service;
 
+import com.bifos.assistant.mcp.tool.followup.application.FollowUpRights;
 import com.bifos.assistant.mcp.tool.userprofile.application.support.UserProfileReplies;
 import com.bifos.assistant.shared.domain.type.McpToolName;
 import com.bifos.assistant.mcp.registry.application.dto.McpToolResult;
@@ -15,7 +16,6 @@ import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.shared.util.ExternalData;
 import com.bifos.assistant.shared.util.ToolFailureText;
-import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import java.util.Map;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
@@ -41,6 +41,7 @@ public class McpUserProfileUpdateTool implements McpTool<UserProfileUpdateArgume
 
     private final UserProfileService profiles;
     private final TurnQuestions turnQuestions;
+    private final FollowUpRights rights;
     private final UserProfileReplies replies;
 
 
@@ -78,7 +79,7 @@ public class McpUserProfileUpdateTool implements McpTool<UserProfileUpdateArgume
             if (snapshot.isEmpty()) {
                 return McpToolResult.failed(ToolFailureText.askUser(UserProfileReplies.NOT_READY));
             }
-            if (!fromPerson(caller)) {
+            if (!rights.fromPerson(caller)) {
                 return McpToolResult.failed(ToolFailureText.askUser(NOT_HUMAN));
             }
             // 일부 키만 준 칸은 잠근 뒤 다시 읽은 지금 프로필과 합친다. 동시에 바꾼 다른 칸이나 기념일을 옛 값으로 덮지 않는다(rule-68)
@@ -110,14 +111,5 @@ public class McpUserProfileUpdateTool implements McpTool<UserProfileUpdateArgume
             log.warn("user profile update failed executionId={} kind={}", caller.originExecution().id(), ex.getClass().getSimpleName());
             return replies.reread(caller, "프로필 변경 결과를 확인하지 못했다.");
         }
-    }
-
-
-    /** 사람이 보낸 turn 의 루트인가. 맡긴 실행, 대화 밖 실행, 질문 없는 turn, 비서가 쓴 제안의 시작 글뿐인 turn 은 거짓이다({@code McpCaptureJudge} 의 기준). */
-    private boolean fromPerson(McpCaller caller) {
-        AgentExecution origin = caller.originExecution();
-        return origin.parentExecutionId() == null
-            && origin.conversationId() != null
-            && turnQuestions.saidByUser(origin.id(), caller.user().id()).isPresent();
     }
 }

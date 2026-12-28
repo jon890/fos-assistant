@@ -7,6 +7,7 @@ import com.bifos.assistant.chat.turn.application.TurnQuestions;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.domain.McpToolRule;
 import com.bifos.assistant.mcp.registry.application.dto.McpToolResult;
+import com.bifos.assistant.mcp.tool.followup.application.FollowUpRights;
 import com.bifos.assistant.mcp.tool.memory.application.dto.MemoryForgetArguments;
 import org.jspecify.annotations.Nullable;
 import com.bifos.assistant.memory.application.MemoryForgetting;
@@ -45,6 +46,7 @@ public class McpMemoryForgetTool implements McpTool<MemoryForgetArguments> {
     private final MemoryForgetting forgetting;
     private final McpCaptureJudge judge;
     private final TurnQuestions turnQuestions;
+    private final FollowUpRights rights;
 
 
     @Override
@@ -76,7 +78,7 @@ public class McpMemoryForgetTool implements McpTool<MemoryForgetArguments> {
     public McpToolResult call(McpCaller caller, MemoryForgetArguments arguments) {
         try {
             AgentExecution origin = caller.originExecution();
-            if (!fromPerson(caller, origin)) {
+            if (!rights.fromPerson(caller)) {
                 return McpToolResult.failed(ToolFailureText.askUser(NOT_HUMAN));
             }
             if (!turnQuestions.typedInQuestion(origin.id(), caller.user().id(), arguments.userSaid())) {
@@ -108,14 +110,6 @@ public class McpMemoryForgetTool implements McpTool<MemoryForgetArguments> {
             log.warn("memory forget tool failed executionId={} kind={}", caller.executionId(), ex.getClass().getSimpleName());
             return McpToolResult.failed(ToolFailureText.alternative(UNAVAILABLE, "다른 방법이 없으니 /memory 화면에서 지우라고 안내하고 잠시 뒤 다시 해 달라고 알린다"));
         }
-    }
-
-
-    /** 사람이 보낸 turn 의 루트인가. 맡긴 실행, 대화 밖 실행, 예약 작업과 결과 전달 turn, 비서가 쓴 제안의 시작 글뿐인 turn 은 거짓이다. */
-    private boolean fromPerson(McpCaller caller, AgentExecution origin) {
-        return origin.parentExecutionId() == null
-            && origin.conversationId() != null
-            && turnQuestions.saidByUser(origin.id(), caller.user().id()).isPresent();
     }
 
 

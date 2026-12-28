@@ -229,7 +229,7 @@ class McpMemoryForgetToolTest {
 
 
     @Test
-    @DisplayName("사람의 질문이 없는 루트, 예약 작업처럼 서버가 남긴 글로 시작한 실행, 맡긴 실행은 지우라는 말을 옮겨도 지우지 않는다")
+    @DisplayName("사람의 질문이 없는 루트, 예약 작업처럼 서버가 남긴 글로 시작한 실행, 사람이 시작하지 않은 일에서 나온 실행, 맡긴 실행은 지우라는 말을 옮겨도 지우지 않는다")
     void refusesWithoutPerson() throws Exception {
         Memory memory = memories.create(current(dad), MemoryScope.USER, "회사 이야기", "본문", false);
         String said = "회사 이야기 기억에서 지워 줘";
@@ -243,6 +243,9 @@ class McpMemoryForgetToolTest {
         assertThat(isError(call(memory.id(), said))).isTrue();
 
         asked(dad, said);
+        jdbc.update("UPDATE agent_execution SET from_unattended_work = TRUE WHERE id = ?", run.id());
+        assertThat(text(call(memory.id(), said))).contains(NOT_HUMAN);
+        jdbc.update("UPDATE agent_execution SET from_unattended_work = FALSE WHERE id = ?", run.id());
         AgentExecution parent = McpCallSigner.running(executions, agents, dad.id(), conversation.id(), PROFILE, McpCallSigner.newRoot());
         jdbc.update("UPDATE agent_execution SET parent_execution_id = ? WHERE id = ?", parent.id(), run.id());
         assertThat(text(call(memory.id(), said))).contains(NOT_HUMAN);
