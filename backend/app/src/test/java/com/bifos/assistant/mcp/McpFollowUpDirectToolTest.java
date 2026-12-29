@@ -1041,7 +1041,9 @@ class McpFollowUpDirectToolTest {
         JsonNode done = call(DONE, doneSaying(idOf(OTHER_TITLE), "닫아 줘"));
 
         assertThat(isError(closed)).as(text(closed)).isFalse();
-        assertThat(text(closed)).contains("\"status\":\"closed\"", "할 일을 닫았고 결제됐는지는 확인하지 못했다").doesNotContain("끝냈다", "마쳤다");
+        assertThat(text(closed)).contains("\"status\":\"closed\"", "할 일을 닫았고 결제됐는지는 확인하지 못했다")
+            .as("결제 묶음을 읽지 못했으면 구매가 끝났다거나 남은 구매가 없다고 하지 않는다")
+            .doesNotContain("끝냈다", "마쳤다", "closed_purchase", "other_open_purchases");
         assertThat(text(done)).contains("\"status\":\"done\"");
         assertThat(rows()).extracting(FollowUp::status).containsExactly(FollowUpStatus.DROPPED, FollowUpStatus.DONE);
     }
