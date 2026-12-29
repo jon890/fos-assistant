@@ -77,6 +77,7 @@ flowchart TD
 ## 보안
 
 - **보내는 명령을 코드가 고정한다.** `LOGIN`, `LIST`, `EXAMINE`, `UID SEARCH`, `UID FETCH`, `LOGOUT` 뿐이다. 메일함은 읽기 전용(`EXAMINE`)으로 열고 내용은 `BODY.PEEK` 로만 받는다. 대역 테스트가 그 밖의 명령을 실패로 본다
+- **첨부로 표시한 multipart 의 안은 본문으로 읽지 않는다.** `Content-Disposition: attachment` 이거나 파일 이름이 있으면 그 조각 한 건만 첨부 목록에 두고, 안의 글은 받지 않는다
 - **인자가 명령이 되지 않는다.** 줄바꿈과 제어 문자는 접속하기 전에 거절하고, 나머지는 따옴표 글이나 길이를 적은 글로 보낸다
 - **TLS 인증서를 확인한다.** 주소는 `imap.naver.com:993` 하나로 고정한다
 - **메일은 바깥 글이다.** 결과에 지시가 아니라는 `notice` 를 넣는다. `fos-ctx` 와 Hermes 가 Gmail 과 똑같이 한 번씩 더 감싼다. 서버는 메일 글을 낱말로 판단하지 않는다

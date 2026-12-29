@@ -184,6 +184,39 @@ test("메일 한 통의 본문과 첨부 이름을 읽고 첨부 내용과 읽�
   );
 });
 
+test("multipart 첨부 안의 글은 본문으로 받지 않고 첨부 목록에만 그 첨부를 남긴다", async () => {
+  const attached = `(${textPart("PLAIN", { size: 41 })}${textPart("HTML", { size: 42 })} "MIXED" ("BOUNDARY" "c") ("ATTACHMENT" ("FILENAME" "memo.txt")) NIL NIL)`;
+  const structure = `(${textPart("PLAIN", { size: 18 })}${attached} "MIXED" ("BOUNDARY" "a") NIL NIL)`;
+  await withNaverMail(
+    {
+      mails: [
+        mail(6, {
+          structure,
+          parts: {
+            "1": base64("체크인 시간은 15시입니다."),
+            "2.1": base64("첨부 안에만 있는 계좌 안내"),
+            "2.2": base64("<p>첨부 안의 HTML 계좌</p>"),
+          },
+        }),
+      ],
+    },
+    async ({ call, fake }) => {
+      const { value } = await call("read_naver_mail", { message_id: id(6) });
+      expect(value.body).toBe("체크인 시간은 15시입니다.");
+      expect(value.body).not.toContain("계좌");
+      expect(value.attachments).toEqual([
+        {
+          filename: "memo.txt",
+          mime_type: "multipart/mixed",
+          encoded_size: 83,
+        },
+      ]);
+      expect(fake.commands.join()).not.toContain("PEEK[2");
+      expect(fake.forbidden).toEqual([]);
+    },
+  );
+});
+
 test("EUC-KR 로 쓴 옛 한글 메일의 제목과 본문을 읽는다", async () => {
   // "예약" 의 EUC-KR 바이트다.
   const word = Buffer.from([0xbf, 0xb9, 0xbe, 0xe0]);

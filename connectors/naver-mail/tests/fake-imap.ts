@@ -175,6 +175,11 @@ type ToolValue = {
   body: string;
   next_body_start: number | null;
   body_cut: boolean;
+  attachments?: Array<{
+    filename: string;
+    mime_type: string;
+    encoded_size: number;
+  }>;
   notice: string;
   error: { code: string; reason?: string; retry_after_seconds?: number };
   handoff: { code: string };
