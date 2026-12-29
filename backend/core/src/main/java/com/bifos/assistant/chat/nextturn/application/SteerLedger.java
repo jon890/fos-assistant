@@ -150,48 +150,51 @@ public class SteerLedger implements TurnSteerLedger {
      */
     public Optional<SteerState> recordUnsent(
         Conversation conversation, Long pendingId, String text, Long userId, Long rootExecutionId, Function<PendingMessages, SteerState> decide) {
-        return saveUnsent(conversation, pendingId, text, userId, rootExecutionId, decide).map(ChatMessage::steerState);
+        return showUnsent(conversation, transactions.execute(status -> storeUnsent(conversation, pendingId, text, userId, rootExecutionId, decide)));
     }
 
 
     /**
-     * 답은 두고 맡긴 일 하나만 그만둔 글을 「멈췄어요」 행으로 남기고, 그 글이 답을 멈춘 글이 아니라고 그때 돌던 실행에 적는다. 적지 못해도 행은 남는다.
+     * 답은 두고 맡긴 일 하나만 그만둔 글을 「멈췄어요」 행으로 남기고, 그 글이 답을 멈춘 글이 아니라고 그때 돌던 실행에 적는다. 행과 기록은 한
+     * 트랜잭션이라, 적지 못하면 행도 남기지 않고 예외를 올린다. 그러면 부르는 쪽이 글을 비서에게 보낸다.
      *
      * @param current 대기 줄의 그 글이 판단한 그대로인가. 아니면 남기지 않는다
      */
     Optional<SteerState> recordWorkStopped(Conversation conversation, PendingMessage item, Long userId, Predicate<PendingMessages> current) {
-        Optional<ChatMessage> saved = saveUnsent(conversation, item.id(), item.content(), userId, item.judgedExecutionId(),
-            queue -> current.test(queue) ? SteerState.STOPPED : null);
-        saved.ifPresent(message -> {
-            try {
-                questions.stoppedWork(item.judgedExecutionId(), message.id());
-            } catch (RuntimeException ex) {
-                log.warn("맡긴 일만 그만둔 글이라고 적지 못했다 executionId={} kind={}", item.judgedExecutionId(), ex.getClass().getSimpleName());
+        Long root = item.judgedExecutionId();
+        return showUnsent(conversation, transactions.execute(status -> {
+            // 끊긴 실행을 정리하는 쪽이 실행 줄 다음에 대화 줄을 잠근다. 서로 기다리지 않게 같은 순서로 잠근다
+            executions.lockById(root);
+            ChatMessage saved = storeUnsent(conversation, item.id(), item.content(), userId, root, queue -> current.test(queue) ? SteerState.STOPPED : null);
+            if (saved != null) {
+                questions.stoppedWork(root, saved.id());
             }
-        });
-        return saved.map(ChatMessage::steerState);
+            return saved;
+        }));
     }
 
 
-    private Optional<ChatMessage> saveUnsent(
+    /** 트랜잭션 안에서 부른다. 남기지 않기로 했으면 null 이다. */
+    private ChatMessage storeUnsent(
         Conversation conversation, Long pendingId, String text, Long userId, Long rootExecutionId, Function<PendingMessages, SteerState> decide) {
-        ChatMessage saved = transactions.execute(status -> {
-            SteerState[] state = {null};
-            pendingMessages.change(conversation.id(), queue -> {
-                state[0] = decide.apply(queue);
-                return state[0] == null ? queue : queue.without(List.of(pendingId));
-            });
-            if (state[0] == null) {
-                return null;
-            }
-            return messages.save(ChatMessage.fromSteer(conversation.id(), userId, text, rootExecutionId, state[0], null, clock.instant()));
+        SteerState[] state = {null};
+        pendingMessages.change(conversation.id(), queue -> {
+            state[0] = decide.apply(queue);
+            return state[0] == null ? queue : queue.without(List.of(pendingId));
         });
+        return state[0] == null ? null
+            : messages.save(ChatMessage.fromSteer(conversation.id(), userId, text, rootExecutionId, state[0], null, clock.instant()));
+    }
+
+
+    /** 저장을 마친 뒤 화면에 알린다. */
+    private Optional<SteerState> showUnsent(Conversation conversation, ChatMessage saved) {
         if (saved == null) {
             return Optional.empty();
         }
         publishSteer(conversation, saved);
         hub.publish(conversation.id(), ChatEvent.pending(conversation.publicId()));
-        return Optional.of(saved);
+        return Optional.of(saved.steerState());
     }
 
 
