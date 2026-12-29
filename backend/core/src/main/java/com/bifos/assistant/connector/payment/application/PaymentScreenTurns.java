@@ -5,6 +5,7 @@ import com.bifos.assistant.browser.application.port.BrowserScreenWatch;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
 import com.bifos.assistant.connector.handoff.application.port.PaymentCardTurns;
+import com.bifos.assistant.connector.payment.application.support.PaymentLeftScreens;
 import com.bifos.assistant.connector.payment.domain.PaymentPhase;
 import com.bifos.assistant.connector.payment.infra.PaymentFlowCodec;
 import com.bifos.assistant.shared.concurrent.BackgroundTasks;
@@ -29,16 +30,18 @@ public class PaymentScreenTurns implements PaymentCardTurns, BrowserScreenWatch 
     private final PaymentFlows flows;
     private final PaymentContinuations continuations;
     private final BackgroundTasks tasks;
+    private final PaymentLeftScreens left;
 
 
     public PaymentScreenTurns(BrowserScreens screens, ConnectorActionRepository actions, PaymentFlowCodec codec, PaymentFlows flows,
-        PaymentContinuations continuations, BackgroundTasks tasks) {
+        PaymentContinuations continuations, BackgroundTasks tasks, PaymentLeftScreens left) {
         this.screens = screens;
         this.actions = actions;
         this.codec = codec;
         this.flows = flows;
         this.continuations = continuations;
         this.tasks = tasks;
+        this.left = left;
         screens.watch(this);
     }
 
@@ -53,6 +56,7 @@ public class PaymentScreenTurns implements PaymentCardTurns, BrowserScreenWatch 
     /** 사람이 그 결제 화면에서 결제할 수 있으므로 비서가 하던 확인을 처음부터 다시 하게 한다. 닫힘보다 늦지 않게 화면을 여는 스레드에서 끝낸다. */
     @Override
     public void opened(Long userId, UUID card) {
+        actions.findByPublicId(card).ifPresent(row -> left.viewed(row.id()));
         flows.screenOpened(card);
     }
 

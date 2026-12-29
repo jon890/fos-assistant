@@ -131,6 +131,18 @@ public interface SubtaskExecutionRepository extends Repository<AgentExecution, L
     long countStartedInSessionSince(@Param("subtaskId") Long subtaskId, @Param("sessionId") String sessionId, @Param("since") Instant since);
 
 
+    /** 그 하위 작업 자신의 실행 가운데 {@code since} 뒤에 시작해 성공으로 끝난 수다. 브라우저 차례에 막혀 화면을 만지지 못한 실행은 세지 않는다. */
+    @Query("""
+        select count(e) from AgentExecution e join DelegatedSubtask s on s.id = e.subtaskId
+        left join AgentExecution p on p.id = e.parentExecutionId
+        where e.subtaskId = :subtaskId and e.status = ExecutionStatus.SUCCEEDED and e.startedAt > :since and e.ask.browserWaitAt is null
+          and (p.subtaskId is null or p.subtaskId <> :subtaskId)
+          and (e.parentExecutionId is not null or s.originExecutionId is not null or s.questionMessageId is not null
+               or e.hermesSessionId = s.correlationSessionId)
+        """)
+    long countSucceededOwnSince(@Param("subtaskId") Long subtaskId, @Param("since") Instant since);
+
+
     /** 그 실행이 브라우저 차례에 막힌 채 끝났으면 1 이다. */
     @Query(value = "select count(*) from agent_execution where id = :id and browser_wait_at is not null", nativeQuery = true)
     long countBrowserWait(@Param("id") Long executionId);

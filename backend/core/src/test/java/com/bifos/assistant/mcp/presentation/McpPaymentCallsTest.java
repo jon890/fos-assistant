@@ -1,5 +1,7 @@
 package com.bifos.assistant.mcp.presentation;
 
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import com.bifos.assistant.mcp.registry.application.dto.McpToolResult;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
 import static org.mockito.ArgumentMatchers.any;
@@ -241,6 +243,42 @@ class McpPaymentCallsTest {
         assertThat(McpPaymentCalls.orderOf(missing).orElseThrow().orElseThrow().options()).isNull();
         assertThat(McpPaymentCalls.orderOf(missing.deepCopy().putNull("options")).orElseThrow().orElseThrow().options()).isNull();
         assertThat(McpPaymentCalls.orderOf(empty).orElseThrow().orElseThrow().options()).isEmpty();
+    }
+
+
+    @ParameterizedTest
+    @CsvSource({"SAME_PAYMENT,true", "OTHER_ORDER,false"})
+    @DisplayName("내역의 주문이 방금 결제한 것인지 물은 데에 사용자가 답하면 내역 보고가 아니라 답으로 넘긴다")
+    void passesUserAnswer(String answer, boolean samePayment) {
+        var tools = mock(McpPaymentTools.class);
+        var json = JsonMapper.builder().build();
+        var request = json.createObjectNode().put("readable", true).put("userAnswer", answer);
+        request.putArray("orders");
+
+        when(tools.answered(null, samePayment)).thenReturn(McpToolResult.text("답을 받았다"));
+
+        var reply = new McpPaymentCalls(tools, SEOUL).report(null, request);
+
+        verify(tools).answered(null, samePayment);
+        assertThat(json.valueToTree(reply).at("/content/0/text").asString()).isEqualTo("답을 받았다");
+        assertThat(json.valueToTree(reply).at("/isError").booleanValue()).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("사용자의 답에 모르는 값을 넣거나 주문 줄을 함께 보내면 받지 않는다")
+    void refusesMixedUserAnswer() {
+        var tools = mock(McpPaymentTools.class);
+        var json = JsonMapper.builder().build();
+        var unknown = json.createObjectNode().put("readable", true).put("userAnswer", "MAYBE");
+        unknown.putArray("orders");
+        var mixed = json.createObjectNode().put("readable", true).put("userAnswer", "OTHER_ORDER");
+        mixed.putArray("orders").addObject().put("source", "ORDERS");
+
+        assertThatThrownBy(() -> new McpPaymentCalls(tools, SEOUL).report(null, unknown)).isInstanceOf(McpArgumentsRejected.class);
+        assertThatThrownBy(() -> new McpPaymentCalls(tools, SEOUL).report(null, mixed)).isInstanceOf(McpArgumentsRejected.class);
+
+        verifyNoInteractions(tools);
     }
 
 

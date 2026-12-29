@@ -146,6 +146,22 @@ public class BrowserTabControl {
     }
 
 
+    /**
+     * 그 범위의 비서가 떠난 결제 화면이라 카드가 지키는 중에도 조작을 받는 탭인가. {@link #list} 에는 나오지 않으므로, 목록에 없으면 조작도 막힌다고 보는 쪽이 함께
+     * 묻는다. 판정하지 못하면 예외를 낸다.
+     */
+    public boolean actable(BrowserKey browserKey, BrowserTabScope scope, String tabId) {
+        Optional<RunningBrowser> running = running(browserKey).filter(found -> found.browser().screenSince() != null);
+        if (running.isEmpty()) {
+            return false;
+        }
+        List<BrowserWindow> pages = targets.windows(running.get().target());
+        return pages.stream().anyMatch(page -> page.id().equals(tabId) && !nonPublicAddress(page.url()))
+            && !busyTabs(browserKey, running.get(), pages).contains(tabId)
+            && !keptTabs.keptTabs(browserKey.userId(), running.get().browser().screenSince(), scope.forActs()).contains(tabId);
+    }
+
+
     /** 켜져 있는 브라우저의 모든 창이다. 비서에게 줄 목록은 {@link #list} 다. 꺼져 있으면 빈 값이고, 서비스에 닿지 못하면 예외다. */
     public Optional<BrowserWindows> windows(BrowserKey browserKey) {
         return running(browserKey).map(running -> new BrowserWindows(Sha256.hex(running.browser().browserRef().value()), targets.windows(running.target())));

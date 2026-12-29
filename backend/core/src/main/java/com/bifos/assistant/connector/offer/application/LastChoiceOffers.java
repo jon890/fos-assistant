@@ -859,6 +859,14 @@ public class LastChoiceOffers implements PurchaseCandidates {
     }
 
 
+    /** 그 하위 작업의 가장 새 후보 카드가 취소로 끝났는가. */
+    @Transactional(readOnly = true)
+    public boolean cancelled(Long subtaskId) {
+        var rows = subtaskId == null ? List.<ProductOffer>of() : offers.findOfSubtask(subtaskId);
+        return !rows.isEmpty() && rows.getLast().lastChoice() && rows.getLast().status() == OfferStatus.CANCELLED;
+    }
+
+
     /** 결제를 보낸 카드에서 사람이 승인한 상품 이름과 회차다. 결제 넘기기 카드에 보인다. 예매가 아니거나 봉인을 풀지 못하면 비어 있다. */
     @Transactional(readOnly = true)
     public Optional<String> approvedShowtime(Long userId, UUID offerId) {

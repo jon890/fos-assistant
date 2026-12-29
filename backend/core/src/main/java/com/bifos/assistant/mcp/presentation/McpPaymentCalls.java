@@ -34,7 +34,7 @@ public class McpPaymentCalls {
 
     private static final Set<String> HANDOFF_FIELDS = Set.of("type", "tab", "message", "reason", "stage", "order");
     private static final Set<String> ORDER_FIELDS = Set.of("siteName", "product", "options", "quantity", "amountKrw", "differentOrder");
-    private static final Set<String> REPORT_FIELDS = Set.of("lookupId", "readable", "orders", "ordersReadable", "paymentsReadable", "emptyHistories");
+    private static final Set<String> REPORT_FIELDS = Set.of("lookupId", "readable", "orders", "ordersReadable", "paymentsReadable", "emptyHistories", "userAnswer");
     private static final Set<String> EMPTY_FIELDS = Set.of("source", "seenText", "viewedRange", "site");
     private static final Set<String> LINE_FIELDS = Set.of("product", "amountKrw", "quantity", "orderedAt", "orderedOn", "source", "status", "orderKey", "options", "amountKind", "timeZoneShown", "site");
     private static final Set<String> STAGES = Set.of("ORDER_SHEET", "VERIFY");
@@ -118,6 +118,14 @@ public class McpPaymentCalls {
         if (!REPORT_FIELDS.containsAll(arguments.propertyNames()) || readable == null || !readable.isBoolean() || orders == null
             || !orders.isArray() || orders.size() > McpPaymentTools.ORDERS_MAX) {
             throw new McpArgumentsRejected();
+        }
+        JsonNode answer = arguments.get("userAnswer");
+        if (answer != null && !answer.isNull()) {
+            String told = answer.asString("");
+            if (!Set.of(McpPaymentTools.SAME_PAYMENT, McpPaymentTools.OTHER_ORDER).contains(told) || !orders.isEmpty()) {
+                throw new McpArgumentsRejected();
+            }
+            return McpToolService.result(tools.answered(caller, McpPaymentTools.SAME_PAYMENT.equals(told)));
         }
         Optional<UUID> lookupId = Optional.empty();
         JsonNode raw = arguments.get("lookupId");

@@ -1,9 +1,14 @@
 package com.bifos.assistant.connector.payment.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.browser.login.application.dto.LoginJudgeAnswer;
 import com.bifos.assistant.browser.login.application.dto.LoginJudgeRun;
+import com.bifos.assistant.browser.login.application.port.LoginJudgeRuns;
 import com.bifos.assistant.connector.payment.application.dto.PaymentOrderVerdict;
+import com.bifos.assistant.connector.payment.application.support.OriginStops;
 import com.bifos.assistant.connector.payment.domain.PaymentApproval;
 import com.bifos.assistant.connector.payment.domain.PaymentFlow;
 import com.bifos.assistant.connector.payment.domain.PaymentOrderMatch;
@@ -22,6 +27,8 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -38,12 +45,15 @@ class PaymentOrderJudgeTest {
     private static final Line LINE = new Line("삼다수 2L 12개", 11_900L, 1, SINCE.plusSeconds(60), null, Source.ORDERS, "주문접수");
     private static final Map<String, Object> EXPECTED = PaymentOrderMatch.expected(AUTH, List.of(APPROVED), PaymentSites.NONE, List.of(), ZONE);
 
+    /** 멈췄다고 하지 않는다. 멈춤은 그 테스트에서 따로 정한다. */
+    private static final OriginStops STOPS = mock(OriginStops.class);
+
 
     private static PaymentOrderVerdict judge(String answer, AtomicReference<LoginJudgeRun> seen) {
         return new PaymentOrderJudge(run -> {
             seen.set(run);
             return Optional.ofNullable(answer);
-        }).judge(1L, 2L, EXPECTED, new PaymentOrderReport(true, List.of(LINE)), ZONE);
+        }, STOPS).judge(1L, 2L, EXPECTED, new PaymentOrderReport(true, List.of(LINE)), ZONE);
     }
 
 
@@ -117,6 +127,19 @@ class PaymentOrderJudgeTest {
             "\"lines\":[]");
         assertThat(input.indexOf("</external-data>")).isEqualTo(input.lastIndexOf("</external-data>"));
         assertThat(PaymentOrderJudge.INSTRUCTIONS).contains("이번 결제가 들어갔다면 보였을 화면을 끝까지 본 것이 분명할 때만 비었다고 본다", "비었다고 볼 수 없는 내역이 있으면 `NONE` 이 아니라 `UNSURE` 다");
+    }
+
+
+    @Test
+    @DisplayName("사용자가 다른 주문이라고 답해 줄을 모두 뺀 내역은 뺀 줄의 수를 보내, 아무것도 읽지 못한 내역과 다른 입력이 된다")
+    void tellsAnsweredLinesApartFromUnread() {
+        String answered = PaymentOrderJudge.input(Map.of(), new PaymentOrderReport(true, List.of(), null, null, List.of(), Set.of(), 2), ZONE).orElseThrow();
+        String unread = PaymentOrderJudge.input(Map.of(), new PaymentOrderReport(false, List.of()).ordersOnly(), ZONE).orElseThrow();
+
+        assertThat(answered).contains("\"asked\":[]", "\"otherOrders\":2", "\"lines\":[]");
+        assertThat(unread).contains("\"asked\":[\"ORDERS\"]", "\"lines\":[]").doesNotContain("otherOrders");
+        assertThat(PaymentOrderJudge.INSTRUCTIONS).contains("`otherOrders` 는", "그래서 남은 줄이 없으면 내역을 읽지 못한 것이 아니다",
+            "`otherOrders` 가 있고 `lines` 와 `asked` 가 모두 비었으면", "`lines` 에 줄이 남았으면 `otherOrders` 를 까닭으로 쓰지 않고 남은 줄로 정한다");
     }
 
 
@@ -213,8 +236,84 @@ class PaymentOrderJudgeTest {
         }
         var thrown = new PaymentOrderJudge(run -> {
             throw new IllegalStateException("boom");
-        }).judge(1L, 2L, EXPECTED, new PaymentOrderReport(true, List.of(LINE)), ZONE);
+        }, STOPS).judge(1L, 2L, EXPECTED, new PaymentOrderReport(true, List.of(LINE)), ZONE);
         assertThat(thrown.result()).isEqualTo(Result.AMBIGUOUS);
+    }
+
+
+    /** 차례대로 답하고 물은 횟수를 센다. */
+    private static PaymentOrderVerdict judgeInTurn(AtomicInteger asked, LoginJudgeAnswer... answers) {
+        return judgeInTurn(asked, STOPS, answers);
+    }
+
+
+    private static PaymentOrderVerdict judgeInTurn(AtomicInteger asked, OriginStops stops, LoginJudgeAnswer... answers) {
+        return new PaymentOrderJudge(new LoginJudgeRuns() {
+            @Override
+            public Optional<String> run(LoginJudgeRun run) {
+                throw new AssertionError("답을 받지 못한 까닭을 알 수 없는 길로 물었다");
+            }
+
+
+            @Override
+            public LoginJudgeAnswer ask(LoginJudgeRun run) {
+                return answers[asked.getAndIncrement()];
+            }
+        }, stops).judge(1L, 2L, EXPECTED, new PaymentOrderReport(true, List.of(LINE)), ZONE);
+    }
+
+
+    @Test
+    @DisplayName("첫 판정이 답을 주지 못하면 한 번 더 묻고 두 번째 답을 쓴다")
+    void asksAgainWhenUnanswered() {
+        var asked = new AtomicInteger();
+
+        var verdict = judgeInTurn(asked, LoginJudgeAnswer.UNANSWERED, LoginJudgeAnswer.of("{\"verdict\":\"FOUND\",\"matchedLine\":1,\"matchedOrder\":1}"));
+
+        assertThat(verdict.result()).isEqualTo(Result.FOUND);
+        assertThat(asked).hasValue(2);
+    }
+
+
+    @Test
+    @DisplayName("두 번 모두 답을 받지 못하면 더 묻지 않고 애매다")
+    void stopsAfterSecondUnanswered() {
+        var asked = new AtomicInteger();
+
+        var verdict = judgeInTurn(asked, LoginJudgeAnswer.UNANSWERED, LoginJudgeAnswer.UNANSWERED);
+
+        assertThat(verdict.result()).isEqualTo(Result.AMBIGUOUS);
+        assertThat(asked).hasValue(2);
+    }
+
+
+    @Test
+    @DisplayName("답을 받지 못한 사이 사람이 일을 멈췄으면 다시 묻지 않고 애매다")
+    void doesNotAskAgainAfterStop() {
+        var stopped = mock(OriginStops.class);
+        when(stopped.stopped(2L)).thenReturn(true);
+        var asked = new AtomicInteger();
+
+        var verdict = judgeInTurn(asked, stopped, LoginJudgeAnswer.UNANSWERED);
+
+        assertThat(verdict.result()).isEqualTo(Result.AMBIGUOUS);
+        assertThat(verdict.unanswered()).as("적기 전에 멈췄는지 다시 보게 한다").isTrue();
+        assertThat(asked).hasValue(1);
+    }
+
+
+    @Test
+    @DisplayName("애매하다는 답, 모양이 틀린 답, 묻지 못한 판정은 다시 묻지 않는다")
+    void answeredIsAskedOnce() {
+        for (LoginJudgeAnswer answer : List.of(LoginJudgeAnswer.of("{\"verdict\":\"UNSURE\",\"reason\":\"날짜만 보인다\"}"), LoginJudgeAnswer.of("있음"),
+            LoginJudgeAnswer.NONE)) {
+            var asked = new AtomicInteger();
+
+            var verdict = judgeInTurn(asked, answer);
+            assertThat(verdict.result()).as(answer.text()).isEqualTo(Result.AMBIGUOUS);
+            assertThat(verdict.unanswered()).as("멈춘 판정처럼 답이 없으면 적기 전에 멈췄는지 본다").isEqualTo(answer.text() == null);
+            assertThat(asked).as(answer.text()).hasValue(1);
+        }
     }
 
 
@@ -256,7 +355,7 @@ class PaymentOrderJudgeTest {
         var verdict = new PaymentOrderJudge(run -> {
             called.set(run);
             return Optional.of("{\"verdict\":\"NONE\"}");
-        }).judge(1L, 2L, EXPECTED, new PaymentOrderReport(true, lines), ZONE);
+        }, STOPS).judge(1L, 2L, EXPECTED, new PaymentOrderReport(true, lines), ZONE);
 
         assertThat(verdict.result()).isEqualTo(Result.AMBIGUOUS);
         assertThat(called.get()).as("판정을 부르지 않는다").isNull();
