@@ -4,7 +4,7 @@ import { useState, type ReactNode } from "react";
 import { Button } from "@fos/shared/components/ui/button.tsx";
 import { Notice } from "@fos/shared/components/ui/notice.tsx";
 import { formatWhen } from "@fos/shared/lib/format.ts";
-import { readInstructionResult } from "./shared-instruction-editor.tsx";
+import { readInstructionResult } from "../../lib/instructions-api.ts";
 import {
   cacheLabel,
   refreshServerValues,

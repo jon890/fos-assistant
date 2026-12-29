@@ -230,7 +230,7 @@ public class ControlPlaneApprovals {
     public ConnectorActionView approve(CurrentUser user, UUID actionId) {
         // 화면 조작 카드는 브라우저 차례 줄에 선다. 사람이 쥐었으면 줄에 서지 않고 지금의 사람이 쥔 결과로 끝낸다
         // (docs/features/browser/browser-lock/design.md 의 「승인한 실행의 줄 서기」)
-        if (usesBrowser(user, actionId) && !approvalBrowser.held(user.id())) {
+        if (usesBrowser(user, actionId) && !approvalBrowser.held(user.id(), actionId)) {
             return approvalBrowser.approveInTurn(user, actionId, () -> approveNow(user, actionId));
         }
         return approveNow(user, actionId);
@@ -284,7 +284,7 @@ public class ControlPlaneApprovals {
             return new Begun(ConnectorActionDetails.view(saved, Optional.empty()), null, null, null);
         }
         action.beginExecution(now);
-        if (ControlPlaneActions.BROWSER_PAGE_ACT.equals(action.toolName()) && approvalBrowser.screenPassedSince(user.id(), action.createdAt())) {
+        if (ControlPlaneActions.BROWSER_PAGE_ACT.equals(action.toolName()) && approvalBrowser.screenPassedSince(action, action.createdAt())) {
             var stale = ControlPlaneActionOutcome.failed("그사이 다른 작업이 브라우저 화면을 썼어요. 지금 화면을 읽고 다시 준비해 주세요.", "screen_passed");
             return new Begun(record(action, stale, now), null, null, null);
         }

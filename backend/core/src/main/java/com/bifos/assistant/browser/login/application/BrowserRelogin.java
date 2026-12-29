@@ -124,7 +124,7 @@ public class BrowserRelogin {
      */
     public Relogin attemptAtLoginUrl(BrowserKey browserKey, String tab, Long originExecutionId) {
         try {
-            return attemptChecked(browserKey, tab, originExecutionId, true, true, false, true);
+            return attemptChecked(browserKey, tab, originExecutionId, true, true, true);
         } catch (RuntimeException ex) {
             log.warn("relogin failed before trying cause={}", FailureCause.trace(ex));
             return Relogin.skipped("");
@@ -151,7 +151,7 @@ public class BrowserRelogin {
      */
     public Relogin attempt(BrowserKey browserKey, String tab, Long originExecutionId, boolean inRun) {
         try {
-            return attemptChecked(browserKey, tab, originExecutionId, inRun, false, false, false);
+            return attemptChecked(browserKey, tab, originExecutionId, inRun, false, false);
         } catch (RuntimeException ex) {
             log.warn("relogin failed before trying cause={}", FailureCause.trace(ex));
             return Relogin.skipped("");
@@ -162,7 +162,7 @@ public class BrowserRelogin {
     /** 비서가 현재 화면에서 로그인이 필요하다고 확인한 뒤 저장 로그인을 시도한다. */
     public Relogin attemptRequested(BrowserKey browserKey, String tab, Long originExecutionId) {
         try {
-            return attemptChecked(browserKey, tab, originExecutionId, true, false, false, true);
+            return attemptChecked(browserKey, tab, originExecutionId, true, false, true);
         } catch (RuntimeException ex) {
             log.warn("relogin failed before trying cause={}", FailureCause.trace(ex));
             return Relogin.skipped("");
@@ -170,22 +170,7 @@ public class BrowserRelogin {
     }
 
 
-    /**
-     * 사람이 기다리지 않는 실행(아침 브리핑)이 그 탭의 로그인을 다시 한다(docs/features/proactive/briefing-personalization/design.md 의 「로그인 줄과 이어
-     * 하기」). {@link #attempt} 와 같되, 그 사이트 줄의 가장 최근 다시 로그인이 사람이 할 단계(인증번호, 앱 승인)에서 멈췄으면 해 보지 않는다. 받을 사람이 없는
-     * 인증 요청을 날마다 보내지 않으려는 것이다. 비서가 로그인이 필요하다고 본 뒤에만 부르므로 그 맥락으로 판단한다. 던지지 않는다.
-     */
-    public Relogin attemptUnattended(BrowserKey browserKey, String tab, Long originExecutionId) {
-        try {
-            return attemptChecked(browserKey, tab, originExecutionId, true, false, true, true);
-        } catch (RuntimeException ex) {
-            log.warn("relogin failed before trying cause={}", FailureCause.trace(ex));
-            return Relogin.skipped("");
-        }
-    }
-
-
-    private Relogin attemptChecked(BrowserKey browserKey, String tab, Long originExecutionId, boolean inRun, boolean atLoginUrl, boolean unattended,
+    private Relogin attemptChecked(BrowserKey browserKey, String tab, Long originExecutionId, boolean inRun, boolean atLoginUrl,
         boolean loginRequested) {
         // 넘기기 카드의 사람 차지는 보지 않는다. 다시 로그인은 차례를 쥔 일만 부르고, 그동안 열린 카드는 그 일이 띄운 로그인
         // 카드뿐이다(승인한 주문서 채우기가 로그인 카드를 적은 뒤 저장 로그인으로 다시 해 본다). 다른 일의 카드가 열려 있으면 차례 줄이 차례를 주지 않는다
@@ -193,8 +178,8 @@ public class BrowserRelogin {
             return Relogin.skipped("");
         }
         // 시작한 뒤 사람이 카드의 원격 화면을 열면 그 브라우저에 더 넣거나 누르지 않는다. 시작하기 전에 연 화면은 차례 줄이 이미 보았다
-        long opens = owners.screenOpens(browserKey.userId());
-        BooleanSupplier taken = () -> owners.screenOpens(browserKey.userId()) != opens;
+        long opens = owners.screenOpens(browserKey);
+        BooleanSupplier taken = () -> owners.screenOpens(browserKey) != opens;
         Optional<LoginForm> read = driver.inspect(browserKey, tab);
         if (read.isEmpty()) {
             return Relogin.skipped("");
@@ -217,8 +202,7 @@ public class BrowserRelogin {
         Relogin result = Relogin.skipped(site);
         try {
             // 자리를 잡기 전에 읽은 줄은 그사이 다른 실행의 시도로 바뀌었을 수 있다. 자리를 잡은 뒤 다시 읽어 상한과 상태를 판정한다(rule-68)
-            result = unattended && savedLogins.lastNeededHuman(browserKey.userId(), site) ? Relogin.skipped(site)
-                : seated(browserKey, tab, originExecutionId, inRun, form, site, atLoginUrl, loginRequested, taken);
+            result = seated(browserKey, tab, originExecutionId, inRun, form, site, atLoginUrl, loginRequested, taken);
             return result;
         } finally {
             mine.complete(result);
@@ -530,8 +514,8 @@ public class BrowserRelogin {
 
 
     /** 사람이 카드에서 원격 화면을 연 횟수다. 다시 로그인을 부르기 전의 값과 다르면 그사이 사람이 화면을 열었다. */
-    public long screenOpens(Long userId) {
-        return owners.screenOpens(userId);
+    public long screenOpens(BrowserKey browserKey) {
+        return owners.screenOpens(browserKey);
     }
 
 

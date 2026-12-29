@@ -562,39 +562,104 @@ class McpBrowserLoginNeededToolTest {
     }
 
 
-    @Test
-    @DisplayName("브리핑 루트는 사람에게 카드를 띄우지 않는 길이라 account 를 무시하고 지금처럼 로그인 주소만 연다")
-    void briefingIgnoresAccount() {
-        BrowserScopeRoot root = mock(BrowserScopeRoot.class);
-        when(root.briefing()).thenReturn(true);
-        BriefingBrowserScope scope = mock(BriefingBrowserScope.class);
+    /** [이어 하기] 읽기 turn 의 루트다. 사람이 연 실행이고 브리핑이 아니다. */
+    private McpBrowserLoginNeededTool resumed(BriefingBrowserScope scope, BrowserScopeRoot root) {
+        caller = new McpCaller(OWNER, origin, mock(McpCallContext.class), false);
+        when(access.turn(caller)).thenReturn(Optional.empty());
+        when(pageTools.open(eq(caller), anyString())).thenReturn(McpToolService.success("{\"status\":\"ok\"}"));
         when(scope.access(any())).thenReturn(new BrowserScopeAccess(null, root));
-        McpBrowserLoginNeededTool briefing = new McpBrowserLoginNeededTool(control, access, tabs, pages, requests, toolSites, pageTools, scope, RESOURCES, new BrowserWorkPages(), new BrowserShownCodes(tabs, ownedSites, mock(BrowserPurchaseGrant.class)));
-        BrowserKey browserKey = caller.browserKey();
-        when(pages.screenForLoginRequest(browserKey, 31L, 30L, "T1", true)).thenReturn(new LoginScreenCheck(ScreenVerdict.LOGIN, LOGIN_URL, true, "example-shop.com"));
-
-        briefing.notify(caller, null, LOGIN_URL, ORDERS);
-
-        verify(pageTools).open(caller, LOGIN_URL);
-        verify(pageTools, never()).openAccount(caller, ORDERS);
+        when(scope.beforeScreen(any(), any())).thenReturn(Optional.empty());
+        when(scope.onPage(any(), any(), any(), any())).thenReturn(Optional.empty());
+        return new McpBrowserLoginNeededTool(control, access, tabs, pages, requests, toolSites, pageTools, scope, RESOURCES, new BrowserWorkPages(), new BrowserShownCodes(tabs, ownedSites, mock(BrowserPurchaseGrant.class)));
     }
 
 
     @Test
-    @DisplayName("브리핑이 연 화면이 사이트의 오류 페이지면 저장한 로그인을 시도하지 않고, 그 서비스를 로그인 필요로 기록하지 않는다")
-    void briefingErrorPageIsNotLoginRequired() {
-        BrowserScopeRoot root = mock(BrowserScopeRoot.class);
-        when(root.briefing()).thenReturn(true);
+    @DisplayName("브리핑의 [이어 하기] 는 사람이 연 실행이어도 로그인 주소를 받아 저장한 로그인부터 확인한다. 값 넣기를 받지 않는 실행이라 막으면 로그인하지 못한다")
+    void resumedBriefingUsesLoginAddress() {
+        String login = "https://www.linkedin.com/login";
+        var resumed = resumed(mock(BriefingBrowserScope.class), mock(BrowserScopeRoot.class));
+        when(requests.requestLoginAt(OWNER, 31L, "T1", "linkedin.com", null, false)).thenReturn(LoginCardResult.of(BrowserLoginRequests.RELOGGED));
+
+        assertThat(text(resumed.notify(caller, null, login))).contains("relogged").doesNotContain("read_login_page");
+        verify(pageTools).open(caller, login);
+    }
+
+
+    @Test
+    @DisplayName("브리핑의 [이어 하기] 가 주소 없이 불러도 이번에 연 화면인지와 맡은 사이트의 화면인지를 먼저 보고, 아니면 카드를 띄우지 않는다")
+    void resumedBriefingChecksScopeWithoutAddress() {
         BriefingBrowserScope scope = mock(BriefingBrowserScope.class);
-        when(scope.access(any())).thenReturn(new BrowserScopeAccess(null, root));
-        McpBrowserLoginNeededTool briefing = new McpBrowserLoginNeededTool(control, access, tabs, pages, requests, toolSites, pageTools, scope, RESOURCES, new BrowserWorkPages(), new BrowserShownCodes(tabs, ownedSites, mock(BrowserPurchaseGrant.class)));
-        when(pages.screenForLoginRequest(caller.browserKey(), 31L, 30L, "T1", true))
-            .thenReturn(new LoginScreenCheck(ScreenVerdict.PAGE_ERROR, LOGIN_URL, true, "example-shop.com"));
+        BrowserScopeRoot root = mock(BrowserScopeRoot.class);
+        var resumed = resumed(scope, root);
+        when(scope.beforeScreen(root, caller.browserKey())).thenReturn(Optional.of(McpToolService.success("{\"status\":\"not_opened_here\"}")), Optional.empty());
+        when(scope.onPage(root, caller, "T1", "www.linkedin.com")).thenReturn(Optional.of(McpToolService.success("{\"status\":\"outside_service\"}")));
 
-        assertThat(text(briefing.notify(caller, null, LOGIN_URL))).contains("page_error");
+        assertThat(text(resumed.notify(caller, null, null))).contains("not_opened_here");
+        assertThat(text(resumed.notify(caller, null, null))).contains("outside_service");
+        verify(requests, never()).requestAssistantLogin(any(), anyLong(), anyString(), any());
+        verify(requests, never()).requestLogin(any(), anyLong(), anyString(), any(), anyBoolean(), anyBoolean(), anyBoolean());
+    }
 
-        verify(requests, never()).reloginOnly(any(), anyLong(), anyString());
+
+    @Test
+    @DisplayName("보통 대화에서 로그인 주소를 주면 화면을 열지 않고, 사용자에게 알리고 멈추는 대신 화면을 읽어 저장한 값을 먼저 넣으라고 안내한다")
+    void conversationAddressPointsToSavedValues() {
+        caller = new McpCaller(OWNER, origin, mock(McpCallContext.class), false);
+        when(access.turn(caller)).thenReturn(Optional.empty());
+
+        assertThat(text(tool.notify(caller, null, "https://www.linkedin.com/login")))
+            .containsSubsequence("read_login_page", "browser_page_open", "browser_page_read", "browser_secret_fill", "url 없이 browser_login_needed")
+            .doesNotContain("바로 알린다");
+        verify(pageTools, never()).open(any(), anyString());
+    }
+
+
+    @Test
+    @DisplayName("브리핑이 로그인하지 못했다고 알리면 화면을 다시 판단하지 않고 그 서비스를 로그인 필요로 적고, 넣은 값으로 끝내지 못한 사이트를 기억하게 한다")
+    void briefingLeavesLoginForPerson() {
+        BrowserScopeRoot root = mock(BrowserScopeRoot.class);
+        BriefingBrowserScope scope = mock(BriefingBrowserScope.class);
+        var briefing = briefing(scope, root);
+
+        assertThat(text(briefing.notify(caller, null, null))).contains("\"status\":\"login_required\"", "\"card\":false", "linkedin.com");
+
+        verify(scope).loginRequired(root);
+        verify(pageTools).requestedLoginPerson(caller, "linkedin.com");
+        verifyNoInteractions(pages);
+        verifyNoCard();
+    }
+
+
+    @Test
+    @DisplayName("브리핑이 로그인 주소를 주면 열지 않고 화면을 읽어 저장한 값부터 넣으라고 안내하고, 이번에 열지 않은 화면은 로그인 필요로 적지 않는다")
+    void briefingTakesNoAddressAndOnlyItsScreen() {
+        BrowserScopeRoot root = mock(BrowserScopeRoot.class);
+        BriefingBrowserScope scope = mock(BriefingBrowserScope.class);
+        var briefing = briefing(scope, root);
+
+        assertThat(text(briefing.notify(caller, null, LOGIN_URL))).contains("read_login_page", "browser_secret_fill");
+        when(scope.beforeScreen(root, caller.browserKey())).thenReturn(Optional.of(McpToolService.success("{\"status\":\"not_opened_here\"}")));
+        assertThat(text(briefing.notify(caller, null, null))).contains("not_opened_here");
+
         verify(scope, never()).loginRequired(any());
+        verifyNoCard();
+    }
+
+
+    private McpBrowserLoginNeededTool briefing(BriefingBrowserScope scope, BrowserScopeRoot root) {
+        when(root.briefing()).thenReturn(true);
+        when(scope.access(any())).thenReturn(new BrowserScopeAccess(null, root));
+        when(scope.beforeScreen(any(), any())).thenReturn(Optional.empty());
+        return new McpBrowserLoginNeededTool(control, access, tabs, pages, requests, toolSites, pageTools, scope, RESOURCES, new BrowserWorkPages(), new BrowserShownCodes(tabs, ownedSites, mock(BrowserPurchaseGrant.class)));
+    }
+
+
+    private void verifyNoCard() {
+        verify(requests, never()).requestAssistantLogin(any(), anyLong(), anyString(), any());
+        verify(requests, never()).requestLogin(any(), anyLong(), anyString(), any(), anyBoolean(), anyBoolean(), anyBoolean());
+        verify(requests, never()).requestLoginAt(any(), anyLong(), anyString(), anyString(), any(), anyBoolean());
+        verify(pageTools, never()).open(any(), anyString());
     }
 
 

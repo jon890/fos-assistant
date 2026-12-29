@@ -146,10 +146,13 @@ components:
         button:
           type: boolean
           description: 제안의 「시작하기」 나 승인 카드의 「다시 시도」 처럼 단추가 대신 넣은 글이다. 화면은 다른 글처럼 그린다. 대기 줄을 거치지 않았으면 pendingId 는 0 이다
+        cardAnswer:
+          type: boolean
+          description: 화면이 질문 카드의 답으로 보낸 글이다. 열린 카드의 답으로 확인하지 못했어도 있다. 스킬 커맨드는 이 글이 메시지의 맨 앞일 때 첫 글자의 `/이름` 만 적용한다. 대기 줄을 거치지 않았으면 pendingId 는 0 이다
     ResumeRef:
       type: object
       nullable: true
-      description: '[이어 하기] 로 보낸 글이 어디서 왔는지다. 아침 브리핑 답의 항목이면 messageId 와 itemId 가, 맡길 일 탭의 하다 만 일이면 catalog 가, 할 일의 "지금 하기" 로 보낸 글이면 followUp 이 찬다. 빈 칸은 보내지 않는다. 그런 단추로 보낸 글이 아니면 null 이다'
+      description: '[이어 하기] 로 보낸 글이 어디서 왔는지다. 아침 브리핑 답의 항목이면 messageId 와 itemId 가, 맡길 일 탭의 하다 만 일이면 catalog 가, 할 일의 "지금 하기" 나 "다르게 하기" 로 보낸 글이면 followUp 이 찬다. 빈 칸은 보내지 않는다. 그런 단추로 보낸 글이 아니면 null 이다'
       properties:
         messageId:
           type: integer
@@ -160,7 +163,7 @@ components:
           $ref: '#/components/schemas/ResumeCatalog'
         followUp:
           type: string
-          description: 할 일의 "지금 하기" 로 보낸 글이면 그 할 일의 id 다
+          description: 할 일의 "지금 하기" 나 "다르게 하기" 로 보낸 글이면 그 할 일의 id 다. "다르게 하기" 는 할 일의 글과 사용자가 적은 글을 두 조각으로 보내고 둘 다 같은 id 를 갖는다
     ResumeCatalog:
       type: object
       required: [lead, stops]

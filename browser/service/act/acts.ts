@@ -177,7 +177,13 @@ export interface ElementCommand {
   aim?: boolean;
   url?: string;
   /** 단계 직전에 본 문서와 켜짐 상태, 종류와 이름이 같은 요소의 수다. 요소를 다시 집을 때마다 그대로인지 본다. */
-  seen: { document: string; url?: string; state: TargetState; same: number };
+  seen: {
+    document: string;
+    url?: string;
+    state: TargetState;
+    expanded?: boolean;
+    same: number;
+  };
 }
 
 /** 화면을 다루는 손이다. 실제는 Playwright 이고 단위 테스트는 대역을 쓴다. */
@@ -211,6 +217,8 @@ export interface ActDriver {
   framed?(
     command: ElementCommand,
   ): { command: ElementCommand; frameId: string } | undefined;
+  /** 요소가 든 끼워진 화면의 번호다. 합쳐 읽은 요소도 찾는다. 최상위 화면의 요소면 없다. */
+  frameId?(command: ElementCommand): string | undefined;
 }
 
 function validEffect(step: ActStep, actual: unknown) {
@@ -574,7 +582,12 @@ export async function runAct(
         driver,
         step,
         row,
-        { document: request.document, state: row.state, same },
+        {
+          document: request.document,
+          state: row.state,
+          expanded: row.expanded,
+          same,
+        },
         rules,
         timeout,
         payment ? { url, human: row.human } : undefined,
@@ -644,6 +657,7 @@ function mismatch(rows: ScreenRow[], steps: ActStep[]): string {
     return "kind,label";
   if (row.human !== step.target.human || row.state !== step.target.state)
     return "human_only,state";
+  if (row.expanded !== step.target.expanded) return "expanded";
   return "same_name_rows";
 }
 
@@ -684,6 +698,7 @@ export function untilExpired(
     goto: guard(driver.goto),
     upload: guard(driver.upload),
     framed: driver.framed,
+    frameId: driver.frameId,
   };
 }
 
@@ -715,7 +730,7 @@ export function playwrightDriver(
   let find = "";
   // 앞 단계가 페이지를 옮기면 격리된 공간이 사라지므로 부를 때마다 새로 만든다
   async function evaluate(expression: string, inner?: InnerFrame) {
-    if (inner) return evaluateIn(session, inner.id, expression);
+    if (inner) return evaluateIn(inner.session, inner.id, expression);
     const { frameTree } = await session.send("Page.getFrameTree");
     const { executionContextId } = await session.send(
       "Page.createIsolatedWorld",
@@ -889,7 +904,7 @@ export function playwrightDriver(
         return value;
       }
       const { frameTree } = await session.send("Page.getFrameTree");
-      frames = await mergeFrames(session, frameTree, value, merging);
+      frames = await mergeFrames(page, session, frameTree, value, merging);
       find = typeof value.find === "string" ? value.find : "";
       return value;
     },
@@ -918,6 +933,7 @@ export function playwrightDriver(
         ? { command: place.command, frameId: place.inner.id }
         : undefined;
     },
+    frameId: (command) => placed(command)?.inner?.id,
     goto: async (url, timeout) =>
       void (await page.goto(url, { waitUntil: "commit", timeout, signal })),
     upload: async (command, files, press, timeout) => {

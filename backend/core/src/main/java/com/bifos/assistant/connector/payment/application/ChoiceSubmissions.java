@@ -222,7 +222,7 @@ public class ChoiceSubmissions implements PurchaseSubmissions, HandedSheets {
     @Override
     @Transactional(readOnly = true)
     public Optional<String> maybeOrdered(AgentExecution caller) {
-        return offers.maybeOrdered(caller.subtaskId()) ? Optional.of(OrderChecks.MAYBE_ORDERED_NEXT) : Optional.empty();
+        return offers.maybeOrdered(caller.subtaskId()).map(OrderChecks::askNext);
     }
 
 
@@ -252,6 +252,15 @@ public class ChoiceSubmissions implements PurchaseSubmissions, HandedSheets {
     @Transactional(readOnly = true)
     public Optional<String> confirmedSheets(AgentExecution caller) {
         return flows.confirmedSheets(caller);
+    }
+
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<String> boughtPayments(AgentExecution caller) {
+        // 같은 하위 작업에서 확인한 결제는 같은 주문을 다시 넘기지 말라는 안내({@link #confirmedSheets})가 이미 알린다
+        return PaymentHandoffService.boughtNames(flows.boughtPayments(caller).stream()
+            .filter(flow -> caller.subtaskId() == null || !caller.subtaskId().equals(flow.scope().subtaskId())).toList());
     }
 
 

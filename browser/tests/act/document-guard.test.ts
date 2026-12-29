@@ -13,6 +13,12 @@ import {
   fetchGuard,
 } from "../../service/act/document-guard.ts";
 import type { CdpHttp } from "../../service/server/operations.ts";
+import type { ApartFrames } from "../../service/act/apart-frames.ts";
+import {
+  FollowedFrames,
+  type Judge,
+  KeptFrames,
+} from "../../service/act/followed-frames.ts";
 import { BrowserWindows } from "../../service/server/windows.ts";
 
 const SITE = "gov.example.org";
@@ -452,4 +458,92 @@ test("사건을 놓친 새 창은 감시를 끌 때 목록에서 찾아 닫고, 
   };
   await assert.rejects(windows.closeOpened("A"));
   assert.equal(targets.listenerCount("Target.targetCreated"), 1);
+});
+
+/** 화면 KEPT 가 아직 뜨는 중인 채로 누르기의 장치를 끈다. */
+async function stoppedWhileLoading(judge: Judge) {
+  const fake = fakeSession();
+  const guard = await fetchGuard(fake.session, noWindows, (request) =>
+    judge(request, false),
+  );
+  const kept = new KeptFrames();
+  const followed = new FollowedFrames("TOP", judge, false, false);
+  let cover!: (own: CDPSession) => Promise<void>;
+  await guard.cover({
+    kept,
+    sessions: [],
+    watch: async (each: typeof cover) => void (cover = each),
+    rest: () => {},
+    keep: () => kept.take(followed),
+  } as unknown as ApartFrames);
+  followed.event("Page.frameStartedLoading", { frameId: "KEPT" });
+  await guard.stop();
+  assert.equal(kept.active, true);
+  let id = 0;
+  /** 그 화면이 보내는 전송이 나가는가. */
+  const goes = (frameId: string, path: string, more: object = {}) => {
+    const requestId = `r${++id}`;
+    fake.paused({
+      requestId,
+      frameId,
+      request: { url: `https://shop.example.com${path}`, method: "POST" },
+      ...more,
+    });
+    return fake.sent.at(-1) === `Fetch.continueRequest ${requestId}`;
+  };
+  return { kept, goes, last: () => `r${id}`, cover };
+}
+
+test("장치를 끈 뒤에도 끝나지 않은 화면이 있으면 결제 주소로 보내는 전송은 어느 화면으로 가든 막고 일반 전송은 보낸다", async () => {
+  const judge: Judge = ({ url, method }, sending) =>
+    !url.includes("/owned") &&
+    (method !== "POST" || (sending && !url.includes("/payment")));
+  const { kept, goes, last } = await stoppedWhileLoading(judge);
+  // 끈 직후다. 끄기 전에 시작했을 수 있어 사이트의 판정도 그대로 받는다
+  for (const frame of ["TOP", "SIDE"]) {
+    assert.equal(goes(frame, "/save"), true, frame);
+    assert.equal(goes(frame, "/payment/approve"), false, frame);
+    assert.equal(goes(frame, "/owned"), false, frame);
+  }
+  assert.equal(goes("KEPT", "/save"), false);
+  // 다음 조작이 시작했다
+  kept.renew();
+  for (const frame of ["TOP", "SIDE"]) {
+    assert.equal(goes(frame, "/save"), true, frame);
+    const redirectedRequestId = last();
+    assert.equal(goes(frame, "/payment/approve"), false, frame);
+    assert.equal(goes(frame, "/owned"), true, frame);
+    // 일반 주소로 보낸 것이 결제 주소로 넘어가도 막는다
+    assert.equal(
+      goes(frame, "/payment/approve", { redirectedRequestId }),
+      false,
+    );
+    const request = {
+      url: "https://shop.example.com/payment",
+      method: "GET",
+    };
+    assert.equal(goes(frame, "", { request }), true, "여는 것은 막지 않는다");
+  }
+  // 승인받은 단추가 보내는 것은 어느 화면으로 가든 나가고, 지켜보던 화면은 그대로다
+  kept.approve();
+  assert.equal(goes("TOP", "/payment/approve"), true);
+  assert.equal(goes("SIDE", "/payment/approve"), true);
+  assert.equal(goes("KEPT", "/payment/approve"), false);
+  // 사람이 다루면 모두 놓아준다
+  kept.release();
+  assert.equal(kept.active, false);
+  assert.equal(goes("TOP", "/payment/approve"), true);
+});
+
+test("장치를 끈 뒤에 뜬 화면은 처음부터 끈 뒤의 규칙으로 본다", async () => {
+  const judge: Judge = ({ url }) => !url.includes("/owned");
+  const { cover } = await stoppedWhileLoading(judge);
+  const { session, sent, paused } = fakeSession();
+  await cover(session);
+  const request = { url: "https://shop.example.com/owned", method: "POST" };
+  paused({ requestId: "1", frameId: "NEW", request });
+  assert.equal(sent.at(-1), "Fetch.continueRequest 1");
+  const paying = { ...request, url: "https://shop.example.com/payment" };
+  paused({ requestId: "2", frameId: "NEW", request: paying });
+  assert.equal(sent.at(-1), "Fetch.failRequest 2");
 });

@@ -2,6 +2,25 @@ package com.bifos.assistant.quality.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.bifos.assistant.quality.application.dto.DeployCheckItems;
+import com.bifos.assistant.chat.conversation.domain.EvaluationSession.MadeThing;
+import com.bifos.assistant.agent.domain.type.CostMode;
+import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
+import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import com.bifos.assistant.task.domain.type.MissedPolicy;
+import com.bifos.assistant.task.domain.type.TriggerType;
+import com.bifos.assistant.task.domain.type.NotifyPolicy;
+import com.bifos.assistant.task.domain.type.ConversationMode;
+import com.bifos.assistant.task.domain.TaskRun;
+import com.bifos.assistant.task.domain.Task;
+import com.bifos.assistant.chat.conversation.domain.Conversation;
+import com.bifos.assistant.user.domain.AppUser;
+import com.bifos.assistant.task.infra.repository.TaskRunRepository;
+import com.bifos.assistant.task.infra.repository.TaskRepository;
+import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
+import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
+import com.bifos.assistant.user.infra.AppUserRepository;
+import com.bifos.assistant.chat.conversation.application.service.EvaluationSessions;
 import com.bifos.assistant.memory.application.MemoryService;
 import com.bifos.assistant.memory.domain.entity.Memory;
 import com.bifos.assistant.memory.domain.entity.MemoryCapture;
@@ -11,22 +30,19 @@ import com.bifos.assistant.memory.domain.type.MemoryStatus;
 import com.bifos.assistant.memory.infra.repository.MemoryCaptureRepository;
 import com.bifos.assistant.memory.infra.repository.MemoryRepository;
 import com.bifos.assistant.memory.infra.repository.MemoryRevisionRepository;
-import com.bifos.assistant.quality.domain.EvalResult;
-import com.bifos.assistant.quality.domain.QualityRun;
-import com.bifos.assistant.quality.domain.type.QualityRunStatus;
-import com.bifos.assistant.quality.domain.type.QualityRunTrigger;
-import com.bifos.assistant.quality.store.infra.repository.EvalRunStore;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
+import java.util.UUID;
 import java.time.Instant;
 import java.util.List;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 
-/** 배포 뒤 확인의 정리가 대화 단위로 기억을 되돌리고, 하루 정리가 평가 줄을 건드리지 않는지 본다. */
+/** 배포 뒤 확인의 정리가 대화 단위로 기억을 되돌리고, 기본 대화방을 함께 쓰는 다른 실행의 기억은 남기는지 본다. */
 @BackendIntegrationTest
 class DeployCheckCleanerTest {
 
@@ -50,7 +66,25 @@ class DeployCheckCleanerTest {
     MemoryCaptureRepository captures;
 
     @Autowired
-    EvalRunStore runs;
+    EvaluationSessions sessions;
+
+    @Autowired
+    AppUserRepository users;
+
+    @Autowired
+    ConversationRepository conversations;
+
+    @Autowired
+    AgentExecutionRepository executions;
+
+    @Autowired
+    TaskRepository tasks;
+
+    @Autowired
+    TaskRunRepository taskRuns;
+
+    @Autowired
+    TransactionTemplate transactions;
 
 
     @BeforeEach
@@ -136,16 +170,58 @@ class DeployCheckCleanerTest {
 
 
     @Test
-    @DisplayName("하루 정리는 보관 기간이 지난 실패한 평가 줄을 배포 뒤 확인으로 읽지 않는다")
-    void sweepIgnoresEvalRows() {
-        QualityRun eval = QualityRun.startEval(1L, QualityRunTrigger.ADMIN, 1, EvalResult.started("MEDIUM", List.of("service-concepts")),
-            Instant.parse("2026-01-01T00:00:00Z"));
-        eval.finish(QualityRunStatus.FAILED, Instant.parse("2026-01-01T00:10:00Z"));
-        Long id = runs.save(eval).id();
+    @DisplayName("기본 대화방을 함께 쓰는 확인의 발화가 남긴 기억은 그 확인이 비울 때까지 되돌리지 않는다")
+    void leavesMemoriesOfAnotherOwnersFire() {
+        AppUser saved = users.save(AppUser.of("evaluation-" + UUID.randomUUID() + "@quality.invalid", "평가 사용자", 1L, UserRole.MEMBER));
+        transactions.executeWithoutResult(status -> users.markEvaluation(saved.id(), Instant.now()));
+        CurrentUser evaluation = EvaluationUserService.asCurrentUser(saved);
+        Long room = conversations.save(Conversation.startedForRoom(evaluation.id(), "대화", 1L, Instant.now())).id();
+        UUID check = UUID.randomUUID();
+        UUID scenario = UUID.randomUUID();
+        Task fired = transactions.execute(status -> {
+            Task task = Task.create(evaluation.id(), 1L, "확인", DeployCheckItems.TASK_INSTRUCTION, ConversationMode.SINGLE, NotifyPolicy.NEVER);
+            task.reschedule(TriggerType.CRON, "0 7 * * *", null, null);
+            task.changeMissedPolicy(MissedPolicy.SKIP);
+            return tasks.saveAndFlush(task);
+        });
+        Long firedExecution = execution(evaluation, room);
+        Long scenarioExecution = execution(evaluation, room);
+        TaskRun run = TaskRun.queued(fired.id(), evaluation.id(), Instant.now(), Instant.now());
+        run.start(Instant.now());
+        run.succeedQuietly(firedExecution, Instant.now());
+        taskRuns.save(run);
+        sessions.hold(room, check, Instant.now(), null);
+        sessions.made(room, check, new MadeThing(DeployCheckCleaner.FIRED_TASK, fired.publicId().toString()));
+        sessions.hold(room, scenario, Instant.now(), null);
+        Memory ofFire = memoryService.create(evaluation, MemoryScope.USER, "발화의 기억", "발화가 남긴 것", false);
+        Memory ofScenario = memoryService.create(evaluation, MemoryScope.USER, "시나리오의 기억", "시나리오가 남긴 것", false);
+        captures.save(MemoryCapture.of(ofFire.id(), evaluation.id(), room, firedExecution, MemoryCaptureKind.CREATED, ofFire.revision(), null, false));
+        captures.save(MemoryCapture.of(ofScenario.id(), evaluation.id(), room, scenarioExecution, MemoryCaptureKind.CREATED, ofScenario.revision(), null, false));
 
-        cleaner.sweepExpired();
+        assertThat(cleaner.forgetCaptured(evaluation, room)).isTrue();
 
-        assertThat(runs.findById(id).orElseThrow().evalResult().bundles()).hasSize(1);
+        assertThat(memories.findById(ofFire.id())).as("확인의 발화가 남긴 기억").isPresent();
+        assertThat(memories.findById(ofScenario.id())).as("시나리오가 남긴 기억").isEmpty();
+
+        assertThat(cleaner.cleanFired(evaluation, room, List.of(fired.publicId()))).isTrue();
+
+        assertThat(memories.findById(ofFire.id())).isEmpty();
+        assertThat(tasks.findById(fired.id()).orElseThrow().archived()).isTrue();
+        assertThat(cleaner.cleanFired(evaluation, room, List.of(fired.publicId()))).as("두 번 비워도 같다").isTrue();
+    }
+
+
+    private Long execution(CurrentUser owner, Long conversationId) {
+        return executions.saveAndFlush(AgentExecution.builder()
+            .userId(owner.id())
+            .agentId(1L)
+            .conversationId(conversationId)
+            .profileName("evaluation")
+            .hermesSessionId("check-" + UUID.randomUUID())
+            .costMode(CostMode.SUBSCRIPTION)
+            .status(ExecutionStatus.SUCCEEDED)
+            .startedAt(Instant.now())
+            .build()).id();
     }
 
 

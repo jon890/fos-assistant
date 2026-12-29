@@ -172,8 +172,10 @@ public class BrowserPageActs {
             return new PageActResult(PageActStatus.BROWSER_STOPPED, 0);
         }
         RunningBrowser browser = running.get();
+        // 구매 허락이나 주소 대조가 걸린 조작은 비서가 떠난 결제 화면의 탭도 지금처럼 지킨다
+        BrowserTabScope scope = purchaseScope == null && expectedUrl == null && approved.authority() == Authority.TOOL ? view.caller() : purchaseScope;
         try (BrowserUsageHandle ignored = usage.open(browser.browser().id())) {
-            ScreenRead seen = view.seen() != null ? view.seen() : tabs.read(browserKey, purchaseScope, view.ownedSites());
+            ScreenRead seen = view.seen() != null ? view.seen() : tabs.read(browserKey, scope, view.ownedSites());
             String tabId = seen.tabId();
             if (seen.connectorId() != null || seen.read().status() != PageReadStatus.OK) {
                 return new PageActResult(switch (seen.read().status()) {
@@ -193,7 +195,7 @@ public class BrowserPageActs {
             }
             // 판정 목록은 창을 쥐기 전에 만든다. 쥔 뒤에는 이 조작의 창도 보호 대상에 들어간다
             // 결제 확정은 결과의 글을 비서에게 전하지 않으므로 알림창을 닫지 않고 사람이 보게 남긴다
-            Optional<BrowserScreenLink.Rules> rules = tabs.rules(browserKey, browser, purchaseScope, view.ownedSites())
+            Optional<BrowserScreenLink.Rules> rules = tabs.rules(browserKey, browser, scope, view.ownedSites())
                 .map(each -> approved.authority() == Authority.PAYMENT_CONFIRM ? each : each.closingAlerts());
             if (rules.isEmpty() || BrowserScreenReplies.inUse(rules.get(), tabId)) {
                 return new PageActResult(PageActStatus.UNKNOWN_TAB, 0, tabId);
@@ -251,9 +253,11 @@ public class BrowserPageActs {
         }
         if (sending.size() < steps.size()) {
             // 사람만 할 요소나 허락 밖의 단계, 한 요청에 담기지 않는 단계 앞까지만 보냈다. 한 것까지 알리고 남은 단계를 멈춘다
-            return new PageActResult(PageActStatus.STOPPED, result.done(), tabId, result.openedTabId()).with(result.dialogs());
+            return new PageActResult(PageActStatus.STOPPED, result.done(), tabId, result.openedTabId()).with(result.dialogs())
+                .loading(result.loading());
         }
-        return approved.stop() ? new PageActResult(PageActStatus.HANDED_OFF, result.done(), tabId).with(result.dialogs()) : result;
+        return approved.stop() ? new PageActResult(PageActStatus.HANDED_OFF, result.done(), tabId).with(result.dialogs()).loading(result.loading())
+            : result;
     }
 
 
@@ -491,7 +495,7 @@ public class BrowserPageActs {
                     yield new PageActResult(BrowserScreenReplies.notStarted(done) ? PageActStatus.TAKEN_BEFORE : PageActStatus.TAKEN_OVER, count, tabId);
                 }
                 if (acted.stopped() == null) {
-                    yield new PageActResult(PageActStatus.DONE, count, tabId, acted.openedTabId(), BrowserScreenLink.PageDialogs.NONE, null, null, acted.moved());
+                    yield new PageActResult(PageActStatus.DONE, count, tabId, acted.openedTabId(), BrowserScreenLink.PageDialogs.NONE, null, null, acted.moved(), acted.loading());
                 }
                 if (acted.refused() != null) {
                     log.info("browser file upload refused reason={}", acted.refused());
@@ -509,7 +513,7 @@ public class BrowserPageActs {
                     : count == 0 ? PageActStatus.SCREEN_CHANGED : PageActStatus.STOPPED, count, tabId, acted.openedTabId());
             }
         };
-        return result.with(BrowserScreenReplies.dialogs(sent));
+        return result.with(BrowserScreenReplies.dialogs(sent)).loading(BrowserScreenReplies.loading(sent));
     }
 
 
@@ -595,7 +599,7 @@ public class BrowserPageActs {
         }
         RunningBrowser browser = running.get();
         try (BrowserUsageHandle ignored = usage.open(browser.browser().id())) {
-            ScreenRead seen = view.seen() != null ? view.seen() : tabs.read(browserKey, null, view.ownedSites());
+            ScreenRead seen = view.seen() != null ? view.seen() : tabs.read(browserKey, view.caller(), view.ownedSites());
             PageRead read = seen.read();
             if (seen.connectorId() != null) {
                 return new PageClick(PageClick.Status.OWNED_SITE, "");
@@ -656,7 +660,7 @@ public class BrowserPageActs {
             } else {
                 step = new ActStep(BrowserScreenLink.CLICK, read.clickTarget(target.get()), null, null, null, true, false);
             }
-            Optional<BrowserScreenLink.Rules> rules = tabs.rules(browserKey, browser, null, view.ownedSites()).map(BrowserScreenLink.Rules::closingAlerts);
+            Optional<BrowserScreenLink.Rules> rules = tabs.rules(browserKey, browser, view.caller(), view.ownedSites()).map(BrowserScreenLink.Rules::closingAlerts);
             if (rules.isEmpty() || BrowserScreenReplies.inUse(rules.get(), seen.tabId())) {
                 return new PageClick(PageClick.Status.UNKNOWN_TAB, site);
             }
@@ -677,7 +681,7 @@ public class BrowserPageActs {
             BrowserScreenLink.PageDialogs dialogs = BrowserScreenReplies.dialogs(sent);
             return new PageClick(status, site, dialogs, dialogs.open() != null
                 && sent.reply() instanceof BrowserScreenLink.Done<Acted> done && !done.value().steps().isEmpty(),
-                status == PageClick.Status.COVERED ? BrowserScreenReplies.cover(sent) : null);
+                status == PageClick.Status.COVERED ? BrowserScreenReplies.cover(sent) : null, BrowserScreenReplies.loading(sent));
         }
     }
 

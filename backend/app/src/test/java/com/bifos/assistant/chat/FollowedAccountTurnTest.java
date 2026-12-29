@@ -36,10 +36,9 @@ import com.bifos.assistant.subscription.domain.ProviderCredential;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.TrackingBackgroundTasks;
 import com.bifos.assistant.user.domain.AppUser;
-import com.bifos.assistant.user.domain.GroupSetting;
-import com.bifos.assistant.user.domain.GroupSettingId;
+import com.bifos.assistant.user.domain.entity.InstallationSetting;
 import com.bifos.assistant.user.infra.AppUserRepository;
-import com.bifos.assistant.user.infra.repository.GroupSettingRepository;
+import com.bifos.assistant.user.infra.repository.InstallationSettingRepository;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -80,6 +79,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.jdbc.core.JdbcTemplate;
 import com.bifos.assistant.chat.conversation.domain.PendingMessages;
+import com.bifos.assistant.chat.reply.application.dto.AskAnswerMark;
 /**
  * 이미 시작한 일을 잇는 turn 이 원래 실행의 AI 계정으로 도는지 본다(docs/features/admin/usage-daily-quota/design.md 의 "이어 하기" 표).
  *
@@ -125,7 +125,7 @@ class FollowedAccountTurnTest {
     ModelSettingStore settingStore;
 
     @Autowired
-    GroupSettingRepository groupSettings;
+    InstallationSettingRepository installationSettings;
 
     @Autowired
     ProviderCredentialStore credentialStore;
@@ -210,13 +210,12 @@ class FollowedAccountTurnTest {
         when(modelClient.readCatalog(anyString(), anyString(), anyBoolean())).thenReturn(catalog);
         List<ModelSetting.Stop> tiers = new ArrayList<>(ModelSetting.emptyTiers());
         tiers.set(ModelTier.MEDIUM.ordinal(), new ModelSetting.Stop(ModelTier.MEDIUM, null, MODEL, "low"));
-        settingStore.update(GROUP_ID,
-            current -> current.withPersonal(CATEGORY, new ModelSetting.PersonalCategory(true, tiers)));
+        settingStore.update(current -> current.withPersonal(CATEGORY, new ModelSetting.PersonalCategory(true, tiers)));
         credentialStore.put(member.id(),
             ProviderCredential.saved(CATEGORY, 1L, "sealed", "sk-a", Instant.now(clock), "r1"));
         List<ModelSetting.Stop> shared = new ArrayList<>(ModelSetting.emptyTiers());
         shared.set(ModelTier.MEDIUM.ordinal(), new ModelSetting.Stop(ModelTier.MEDIUM, SHARED_PROVIDER, SHARED_MODEL, "low"));
-        settingStore.update(GROUP_ID, current -> current.withTiers(shared, ModelTier.MEDIUM));
+        settingStore.update(current -> current.withTiers(shared, ModelTier.MEDIUM));
         conversation = conversations.save(Conversation.startedForRoom(member.id(), "", agent.id(), clock.instant()));
     }
 
@@ -225,7 +224,7 @@ class FollowedAccountTurnTest {
     void tearDown() throws InterruptedException {
         backgroundTasks.awaitIdle(Duration.ofSeconds(20));
         testResults.reset();
-        transactions.executeWithoutResult(status -> groupSettings.deleteById(new GroupSettingId(GROUP_ID, GroupSetting.MODEL)));
+        transactions.executeWithoutResult(status -> installationSettings.deleteById(InstallationSetting.MODEL));
     }
 
 
@@ -311,7 +310,7 @@ class FollowedAccountTurnTest {
         ChatMessage card = messages.save(ChatMessage.fromAssistant(conversation.id(), CARD, asked.id(), clock.instant()));
         chooseOther(Account.PERSONAL);
         pendingStore.change(conversation.id(), queue -> queue.withHeld(true));
-        pending.enqueue(member, conversation.id(), "가게: 시장", false, null, PlanEdit.NONE, TextSource.PERSON, card.id());
+        pending.enqueue(member, conversation.id(), "가게: 시장", false, null, PlanEdit.NONE, TextSource.PERSON, AskAnswerMark.of(true, card.id()));
         assertThat(pendingStore.read(conversation.id()).items()).singleElement().satisfies(item -> {
             assertThat(item.followed().executionId()).isEqualTo(asked.id());
             assertThat(item.replyMessageId()).isEqualTo(card.id());
@@ -324,7 +323,7 @@ class FollowedAccountTurnTest {
         backgroundTasks.awaitIdle(Duration.ofSeconds(20));
 
         pendingStore.change(conversation.id(), queue -> queue.withHeld(true));
-        pending.enqueue(member, conversation.id(), "가게: 마트", false, card.id(), PlanEdit.NONE, TextSource.PERSON, card.id());
+        pending.enqueue(member, conversation.id(), "가게: 마트", false, card.id(), PlanEdit.NONE, TextSource.PERSON, AskAnswerMark.of(true, card.id()));
 
         assertThat(providers()).containsExactly(PROVIDER);
         assertThat(pendingStore.read(conversation.id()).items()).singleElement()
@@ -428,7 +427,7 @@ class FollowedAccountTurnTest {
     private void answer(ChatMessage card, String text) {
         List<ChatEvent> events = new ArrayList<>();
         chat.stream(member, conversation.id(), text, null, List.of(), null, null, PlanEdit.NONE, TextSource.PERSON,
-            card == null ? null : card.id(), events::add);
+            card == null ? AskAnswerMark.NONE : AskAnswerMark.of(true, card.id()), events::add);
         assertThat(events).extracting(ChatEvent::type).contains("done");
     }
 

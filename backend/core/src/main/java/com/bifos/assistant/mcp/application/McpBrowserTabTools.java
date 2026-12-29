@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.application;
 
+import com.bifos.assistant.mcp.browser.application.dto.TakeoverVerdict;
 import com.bifos.assistant.mcp.payment.application.port.PaymentHandoffs;
 import com.bifos.assistant.mcp.application.dto.ScreenTarget;
 import com.bifos.assistant.browser.application.dto.PageOpened;
@@ -29,6 +30,7 @@ import com.bifos.assistant.browser.application.dto.PageReadStatus;
 import com.bifos.assistant.browser.application.dto.PageStep;
 import com.bifos.assistant.browser.domain.BrowserFileLink.UploadFile;
 import com.bifos.assistant.browser.application.dto.ScreenRead;
+import com.bifos.assistant.browser.application.dto.UnreadFrames;
 import com.bifos.assistant.browser.domain.OwnedSite;
 import com.bifos.assistant.browser.domain.WebHosts;
 import com.bifos.assistant.browser.domain.ScreenFailure;
@@ -43,10 +45,15 @@ import com.bifos.assistant.mcp.browser.application.BriefingBrowserScope;
 import com.bifos.assistant.mcp.browser.application.dto.BrowserScopeAccess;
 import com.bifos.assistant.mcp.browser.application.dto.BrowserScopeRoot;
 import com.bifos.assistant.mcp.browser.application.service.BlockedPurchaseScreens;
+import com.bifos.assistant.mcp.browser.application.service.McpLoginResults;
+import com.bifos.assistant.mcp.browser.application.dto.SecretFillScreen;
+import com.bifos.assistant.mcp.browser.domain.LoginResult;
+import com.bifos.assistant.browser.login.domain.type.ValueFillStatus;
 import com.bifos.assistant.mcp.browser.application.BrowserOwnedSites;
 import com.bifos.assistant.browser.login.domain.LoginSites;
 import com.bifos.assistant.mcp.browser.application.BrowserPurchaseGrant;
 import com.bifos.assistant.mcp.browser.application.dto.BrowserStart;
+import com.bifos.assistant.mcp.browser.application.dto.HandedButton;
 import com.bifos.assistant.mcp.browser.application.dto.PurchaseActOutcome;
 import com.bifos.assistant.mcp.application.dto.PaymentTabResult;
 import com.bifos.assistant.mcp.browser.application.BrowserToolAccess;
@@ -118,7 +125,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
     /** 읽을 때 찾을 요소 이름의 글자 수 상한이다. 화면의 요소 이름 상한과 같다. */
     public static final int MAX_FIND = 80;
     /** 누르면 생길 일({@link MoneyPress#effect()})의 글자 수 상한이다. */
-    public static final int MAX_EFFECT = 200;
+    public static final int MAX_EFFECT = MoneyPress.MAX_EFFECT;
     /** 범위가 있는 루트가 브라우저를 켤 자리를 기다리며 다시 켜 보는 간격이다. */
     private static final Duration CAPACITY_RETRY = Duration.ofSeconds(2);
     /** 로그인은 끝났는데 탭이 작업 주소로 돌아가지 못했을 때 읽기 결과에 넣는 글이다. 브라우저 이미지의 문구와 따로 배포되므로 여기 둔다. */
@@ -156,6 +163,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
     private final MoneyPressGate moneyGate;
     private final McpBrowserDialogAnswers dialogAnswers;
     private final BlockedPurchaseScreens blockedScreens;
+    private final McpLoginResults loginResults;
 
 
     /**
@@ -302,7 +310,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
         }
         if (requests.handedOff(caller.user(), tab.get())) {
             // 이미 넘긴 탭이다. 사람이 쥐어 차례나 읽기가 막혀도 새 카드 없이 그 카드를 가리킨다
-            return new ScreenTarget(tab.get(), null);
+            return ScreenTarget.unread(tab.get());
         }
         return checkScreen(caller, tab.get(), identity);
     }
@@ -323,14 +331,14 @@ public class McpBrowserTabTools implements BrowserClickReplies {
                 }
                 ScreenRead screen = handoffRead(caller, tab);
                 if (screen == null) {
-                    return target(tab, checkDialog(caller, tab));
+                    return unreadTarget(tab, checkDialog(caller, tab));
                 }
                 if (screen.read().paymentScreen()) {
                     return ScreenTarget.refused(ScreenTarget.Refusal.PAYMENT_SCREEN);
                 }
                 // 본인 인증 화면이라는 것은 비서의 답이고, 그것이 결제 인증인지는 그 실행이 보낸 결제가 결과를 기다리는지로 정한다
                 return identity && purchase.awaitsVerification(caller) ? ScreenTarget.refused(ScreenTarget.Refusal.PAYMENT_AUTH)
-                    : new ScreenTarget(tab, null, null, moneyGate.blockedPage(caller, screen));
+                    : new ScreenTarget(tab, null, null, moneyGate.blockedPage(caller, screen), false);
             });
         } catch (RuntimeException ex) {
             log.debug("넘길 화면을 읽지 못했다 kind={}", ex.getClass().getSimpleName());
@@ -339,8 +347,9 @@ public class McpBrowserTabTools implements BrowserClickReplies {
     }
 
 
-    private static ScreenTarget target(String tab, ScreenTarget.Refusal refusal) {
-        return refusal == null ? new ScreenTarget(tab, null) : ScreenTarget.refused(refusal);
+    /** 화면을 읽지 못한 길의 결과다. 넘길 수 있으면 읽지 못했다고 표시한다. */
+    private static ScreenTarget unreadTarget(String tab, ScreenTarget.Refusal refusal) {
+        return refusal == null ? ScreenTarget.unread(tab) : ScreenTarget.refused(refusal);
     }
 
 
@@ -449,7 +458,13 @@ public class McpBrowserTabTools implements BrowserClickReplies {
         if (!notices.isEmpty()) {
             body.put("page_text_notice", String.join(" ", notices));
         }
+        if (!screen.unreadFrames().isEmpty()) {
+            body.put("unread_frames", screen.unreadFrames());
+            body.put("unread_frames_notice", unreadNotice(screen.unreadFrames()));
+        }
         purchase.remember(caller, screen);
+        loginResults.viewed(caller, screen, tab -> closed(caller, tab, screen.tabId()));
+        loginResults.hint(caller, screen.documentUrl(), root != null && root.briefing()).ifPresent(hint -> body.put("login", hint));
         boolean canUsePurchase = root == null && !access.writeBlocked(caller) && actPlan.paymentHeld(caller).isEmpty();
         boolean available = canUsePurchase && purchase.available(caller, screen);
         if (canUsePurchase && purchase.awaitsVerification(caller)) {
@@ -472,11 +487,128 @@ public class McpBrowserTabTools implements BrowserClickReplies {
         boolean received = readNotices.received(caller);
         body.put("notice", resources.text(received ? BrowserToolText.NOTICE_PAGE_AGAIN : BrowserToolText.NOTICE_PAGE));
         String result = fitted(body, links, screen);
+        boolean fits = ToolResultSize.overLimit(result) <= 0;
+        loginBoundary.rememberGenderChoices(caller, screen, links, fits);
         // 상한보다 긴 결과는 Hermes 가 미리보기로 바꿔 끝의 안내문이 모델에 닿지 않을 수 있다
-        if (!received && ToolResultSize.overLimit(result) <= 0) {
+        if (!received && fits) {
             readNotices.gave(caller);
         }
         return McpToolService.success(result);
+    }
+
+
+    /** 평소 화면 읽기와 같은 경계에서 현재 문서와 고른 요소를 확인한 뒤 값을 넣는다. */
+    public SecretFillScreen fillSecret(McpCaller caller, List<String> refs, List<PageStep> presses, MoneyPress money,
+        Function<ScreenRead, ValueFillStatus> fill) {
+        AtomicReference<ValueFillStatus> filled = new AtomicReference<>();
+        AtomicReference<String> opener = new AtomicReference<>();
+        // 브리핑 루트는 보기만 해서 화면 조작을 받지 않는다. 로그인에 필요한 값 넣기만 누르기처럼 이번에 연 화면에서 받는다
+        String rule = briefing(caller) ? CLICK : ACT;
+        Map<String, Object> result = runTool(caller, rule, () -> scoped(caller, true, root -> moneyGate.secretRefusal(caller, presses, money)
+            .orElseGet(() -> onScreen(caller, resources.text(BrowserToolText.DONE_NOT_DONE), () -> {
+                Map<String, Object> failure = new LinkedHashMap<>();
+                ScreenRead screen = readPage(caller, null, failure, false, root, Asked.NONE);
+                if (screen == null) {
+                    return failure;
+                }
+                ValueFillStatus status = fillRefusal(caller, refs, screen);
+                if (status == null) {
+                    var checked = moneyGate.check(new MoneyPressAsk(caller, screen, presses, false, money),
+                        unread -> readPage(caller, screen.tabId(), unread, false, root, Asked.NONE));
+                    if (checked.refusal() != null) {
+                        return checked.refusal();
+                    }
+                    // 간편 로그인 창은 값을 내자마자 닫힐 수 있어 연 탭을 먼저 알아 둔다
+                    opener.set(root == null ? null : openerOf(caller, screen.tabId()));
+                    status = fill.apply(checked.screen());
+                }
+                filled.set(status);
+                if (status == ValueFillStatus.SUBMITTED || status == ValueFillStatus.SUBMITTED_UNKNOWN) {
+                    loginResults.filled(caller, screen, opener.get());
+                }
+                Map<String, Object> after = readPage(caller, null, root, Asked.NONE);
+                if (status == ValueFillStatus.FILLED && root != null) {
+                    // 브리핑이 단추를 직접 눌러 들어갈 수 있다. 방금 읽은 화면은 아직 내기 전이라 결과로 받지 않는다
+                    loginResults.filled(caller, screen, opener.get());
+                }
+                return after;
+            }))));
+        return new SecretFillScreen(filled.get(), BrowserToolAccess.typed(loginBoundary.withoutIdentity(caller, result)));
+    }
+
+
+    /** 그 창을 연 탭이다. 새 창이 아니거나 확인하지 못하면 null 이다. */
+    private String openerOf(McpCaller caller, String tab) {
+        try {
+            return tabs.windows(caller.browserKey()).stream().flatMap(found -> found.windows().stream()).filter(window -> window.id().equals(tab))
+                .map(BrowserWindow::openerTabId).filter(id -> !id.isBlank()).findFirst().orElse(null);
+        } catch (RuntimeException ex) {
+            log.warn("login window opener check failed kind={}", ex.getClass().getSimpleName());
+            return null;
+        }
+    }
+
+
+    /** 지금 화면은 열려 있고 그 탭은 닫혔는가. 확인하지 못하면 거짓이다. */
+    private boolean closed(McpCaller caller, String tab, String now) {
+        try {
+            Set<String> open = tabs.openIds(caller.browserKey());
+            return open.contains(now) && !open.contains(tab);
+        } catch (RuntimeException ex) {
+            log.warn("login window check failed kind={}", ex.getClass().getSimpleName());
+            return false;
+        }
+    }
+
+
+    private ValueFillStatus fillRefusal(McpCaller caller, List<String> refs, ScreenRead screen) {
+        if (requests.handedOff(caller.user(), screen.tabId()) || loginBoundary.heldByCard(caller, screen.tabId()).isPresent()) {
+            return ValueFillStatus.HUMAN_HELD;
+        }
+        if (screen.read().paymentScreen() || purchase.awaitsVerification(caller)
+            || purchase.purchaseRelated(caller, screen.tabId(), screen.documentUrl())) {
+            return ValueFillStatus.NOT_ALLOWED_PAGE;
+        }
+        return purchase.stale(caller, screen, refs) ? ValueFillStatus.PAGE_CHANGED : null;
+    }
+
+
+    /** 아침 브리핑의 루트 실행인가. 사용자가 없을 때 저장한 로그인 값을 넣을 수 있는 유일한 실행이다. */
+    public boolean briefing(McpCaller caller) {
+        BrowserScopeRoot root = briefingScope.access(caller).root();
+        return root != null && root.briefing();
+    }
+
+
+    public void reportLogin(McpCaller caller, LoginResult result) {
+        loginResults.report(caller, result);
+    }
+
+
+    public void requestedLoginPerson(McpCaller caller, String site) {
+        loginResults.requestedPerson(caller, site);
+    }
+
+
+    /** 주문을 준비하거나 결과를 확인 중인 화면의 로그인은 기존 구매 경로에서 다룬다. */
+    public boolean purchaseLogin(McpCaller caller) {
+        return tabs.current(caller.browserKey()).filter(page -> purchase.purchaseRelated(caller, page.id(), page.url())).isPresent();
+    }
+
+
+    /** 읽지 못한 끼워진 화면의 까닭마다 다음 할 일을 알린다. 빠진 내용을 화면에 없는 것으로 답하지 않게 한다. */
+    private String unreadNotice(List<UnreadFrames> unread) {
+        List<String> notices = new ArrayList<>(List.of(resources.text(BrowserToolText.UNREAD_FRAMES)));
+        for (UnreadFrames each : unread) {
+            notices.add(each.reason().code() + ": " + resources.text(switch (each.reason()) {
+                case PROTECTED -> BrowserToolText.UNREAD_FRAMES_PROTECTED;
+                case OTHER_SITE -> BrowserToolText.UNREAD_FRAMES_OTHER_SITE;
+                case LOADING -> BrowserToolText.UNREAD_FRAMES_LOADING;
+                case LIMIT -> BrowserToolText.UNREAD_FRAMES_LIMIT;
+                case UNSUPPORTED -> BrowserToolText.UNREAD_FRAMES_UNSUPPORTED;
+            }));
+        }
+        return String.join(" ", notices);
     }
 
 
@@ -546,42 +678,42 @@ public class McpBrowserTabTools implements BrowserClickReplies {
 
 
     /**
-     * @param paymentHandoff 모델이 마지막 단추를 누르는 순간 돈이 나가는 단추로 판단해 넘겼다. 넘긴 카드를 결제 묶음으로 만든다
+     * @param handed 누르지 않고 사람에게 넘길 마지막 단추. 넘기지 않으면 null
      * @param sheet 결제로 넘길 때 비서가 화면에서 읽은 주문서 요약. 없으면 null
      * @param money 비서가 낸 누르기의 결과. 누르기나 고르기가 있는데 없으면 거절한다
      */
-    public Map<String, Object> act(McpCaller caller, List<PageStep> steps, boolean handoff, boolean paymentHandoff, PaymentHandoffs.Order sheet,
+    public Map<String, Object> act(McpCaller caller, List<PageStep> steps, HandedButton handed, PaymentHandoffs.Order sheet,
         MoneyPress money) {
-        return runTool(caller, ACT, () -> onScreen(caller, () -> actPage(caller, null, steps, handoff, paymentHandoff, false, null, sheet, money)));
+        return runTool(caller, ACT, () -> onScreen(caller, () -> actPage(caller, null, steps, handed, false, null, sheet, money)));
     }
 
 
     /** 파일 칸이나 파일을 고르는 단추에 파일을 넣는다. 화면 조작과 같은 판정을 지난다. 파일이 요청자의 것인지는 부르는 쪽이 확인한다. */
     public McpToolResult upload(McpCaller caller, String ref, List<UploadFile> files) {
         return BrowserToolAccess.typed(runTool(caller, ACT, () -> onScreen(caller,
-            () -> actPage(caller, null, List.of(PageStep.upload(ref, files)), false, false, false, null, null, OPENS_CHOOSER))));
+            () -> actPage(caller, null, List.of(PageStep.upload(ref, files)), null, false, null, null, OPENS_CHOOSER))));
     }
 
 
     /** 주문 준비라고 명시한 요청이다. 인자는 권한을 만들지 않으며 서버가 실행과 탭을 대조한다. */
     public Map<String, Object> purchase(McpCaller caller, List<PageStep> steps, MoneyPress money) {
-        return runTool(caller, ACT, () -> onScreen(caller, () -> actPage(caller, null, steps, false, false, true, null, null, money)));
+        return runTool(caller, ACT, () -> onScreen(caller, () -> actPage(caller, null, steps, null, true, null, null, money)));
     }
 
 
     public Map<String, Object> submit(McpCaller caller, List<PageStep> steps, Order order, MoneyPress money) {
-        return runTool(caller, ACT, () -> onScreen(caller, () -> actPage(caller, null, steps, false, false, true, order, null, money)));
+        return runTool(caller, ACT, () -> onScreen(caller, () -> actPage(caller, null, steps, null, true, order, null, money)));
     }
 
 
     /** 한 탭에서 조작을 하고, 마지막 단계가 사람 몫이면 그 앞에서 멈춘다. */
     public Map<String, Object> act(McpCaller caller, String tabId, List<PageStep> steps, MoneyPress money) {
-        return act(caller, tabId, steps, false, money);
+        return act(caller, tabId, steps, null, money);
     }
 
 
-    public Map<String, Object> act(McpCaller caller, String tabId, List<PageStep> steps, boolean handoff, MoneyPress money) {
-        return runTool(caller, ACT, () -> ready(caller).orElseGet(() -> actPage(caller, tabId, steps, handoff, false, false, null, null, money)));
+    public Map<String, Object> act(McpCaller caller, String tabId, List<PageStep> steps, HandedButton handed, MoneyPress money) {
+        return runTool(caller, ACT, () -> ready(caller).orElseGet(() -> actPage(caller, tabId, steps, handed, false, null, null, money)));
     }
 
 
@@ -620,15 +752,20 @@ public class McpBrowserTabTools implements BrowserClickReplies {
     }
 
 
-    private Map<String, Object> actPage(McpCaller caller, String expectedTab, List<PageStep> requested, boolean handoff, boolean paymentHandoff,
+    private Map<String, Object> actPage(McpCaller caller, String expectedTab, List<PageStep> requested, HandedButton handed,
         boolean delegated, Order order, PaymentHandoffs.Order sheet, MoneyPress money) {
-        return actPage(caller, expectedTab, requested, handoff, paymentHandoff, delegated, order, sheet, money, false);
+        return actPage(caller, expectedTab, requested, handed, delegated, order, sheet, money, false);
     }
 
 
-    /** @param addressOnly 구매 링크 하나를 누르지 않고 주소로만 여는가 */
-    private Map<String, Object> actPage(McpCaller caller, String expectedTab, List<PageStep> requested, boolean handoff, boolean paymentHandoff,
+    /**
+     * @param handed 누르지 않고 사람에게 넘길 마지막 단추. 넘기지 않으면 null
+     * @param addressOnly 구매 링크 하나를 누르지 않고 주소로만 여는가
+     */
+    private Map<String, Object> actPage(McpCaller caller, String expectedTab, List<PageStep> requested, HandedButton handed,
         boolean delegated, Order order, PaymentHandoffs.Order sheet, MoneyPress money, boolean addressOnly) {
+        boolean handoff = handed != null;
+        boolean paymentHandoff = handoff && handed.payment();
         Optional<Map<String, Object>> unpressable = moneyGate.refusal(caller, requested, handoff, order, money);
         if (unpressable.isPresent()) {
             return unpressable.get();
@@ -726,7 +863,9 @@ public class McpBrowserTabTools implements BrowserClickReplies {
                 return purchase.checkingOrders(caller).map(checking -> actPlan.purchaseResult(requests, caller, tabId, checking)).orElse(checked.refusal());
             }
             // 방금 읽은 결과를 조작에 넘겨 다시 읽지 않게 한다. 구매 단추를 판단했으면 그 뒤에 다시 읽은 화면이다
-            PageActScreen view = PageActScreen.seen(checked.screen(), sites.get());
+            PageActScreen seen = PageActScreen.seen(checked.screen(), sites.get());
+            // 비서가 떠난 만료된 결제 화면의 탭에서도 구매 단추는 탭 보호에 막히게 둔다
+            PageActScreen view = MoneyPressGate.buys(steps, handoff, money) ? seen : seen.by(caller.browserTabScope());
             // 승인한 주문서 채우기가 비서를 기다리는 탭이면 구매 탭 허락으로 카드 없이 한다(purchase-flow 설계 「PR1 구매 탭 허락」)
             var actLog = actLog(caller);
             if (order != null) {
@@ -774,7 +913,8 @@ public class McpBrowserTabTools implements BrowserClickReplies {
             var request = McpBrowserActPlan.request(checked.screen().read(), tabId, steps, handoff, paymentStop, sheet);
             // 비서가 넘기려 했든 서버가 사람 몫의 단추에서 멈추든 같다. 앞 단계를 하기 전에 본다. 하고 나서 거절하면 조작만 남고, 조작이 성공해 막은 기록이 지워진다
             if (request.stopLabel() != null && !read.paymentScreen()) {
-                var kept = moneyGate.checkHandoff(caller, checked.screen());
+                // 서버가 스스로 멈춘 단추는 누르려던 것이라, 누르기의 결과에 구매 단추인지가 있다
+                var kept = moneyGate.checkHandoff(caller, checked.screen(), handoff ? handed.purchase() : money == null ? null : money.purchaseButton());
                 if (kept.refusal() != null) {
                     return kept.refusal();
                 }
@@ -849,7 +989,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
 
 
     /** 구매 단추를 막은 화면을 사용자가 직접 하겠다고 했는가. 넘기는 까닭이 그것일 때만 묻는다. */
-    public boolean userSpokeSinceBlock(McpCaller caller, String tabId) {
+    public TakeoverVerdict userSpokeSinceBlock(McpCaller caller, String tabId) {
         return moneyGate.userSpokeSinceBlock(caller, tabId);
     }
 
@@ -887,7 +1027,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
         }
         // 누르기의 결과를 적지 못하는 도구로 왔으면 결과를 적어 묶음 조작으로 보내게 한다
         return moneyGate.refusal(caller, steps, false, null, money)
-            .orElseGet(() -> actPage(caller, null, steps, false, false, true, null, null, money));
+            .orElseGet(() -> actPage(caller, null, steps, null, true, null, null, money));
     }
 
 
@@ -1069,7 +1209,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
     /** 비서가 구매를 시작하는 링크라고 적은 누르기다. 화면 조작 도구와 같은 확인을 모두 지난 뒤 링크를 주소로만 연다. */
     public Map<String, Object> purchaseClick(McpCaller caller, String ref) {
         return runTool(caller, CLICK, () -> refuseWrite(caller).orElseGet(() -> onScreen(caller,
-            () -> actPage(caller, null, List.of(PageStep.click(ref)), false, false, false, null, null, OPENS_LINK, true))));
+            () -> actPage(caller, null, List.of(PageStep.click(ref)), null, false, null, null, OPENS_LINK, true))));
     }
 
 
@@ -1171,6 +1311,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
             var opened = page.map(PageOpened::tab);
             // 비서가 열려던 주소를 작업 주소로 기억한다. 로그인 화면으로 넘어가도 로그인이 끝나면 이 주소로 돌아간다
             workPages.visit(caller.browserKey(), opened.get().id(), url.strip());
+            loginResults.opened(caller, url.strip());
             PageDialog shown = page.get().dialogs().open();
             // 도착한 화면이 스스로 옮겨 간 뒤 창을 띄웠을 수 있다. 그 창이 이번에 연 화면의 것이면 그 문서의 주소를 적는다
             purchase.knows(caller, opened.get().id(), shown != null && shown.arrived() && shown.pageUrl() != null ? shown.pageUrl() : opened.get().url());

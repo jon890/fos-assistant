@@ -3,14 +3,24 @@
 // 로그인 요약(login-page.ts)이 담는 화면과 같은 차례로 앞의 몇 개만 읽는다. 로그인 화면인지 보지 못한 화면의 단추를 비서에게 열지 않는다.
 
 import { filledValues } from "../act/filled-values.ts";
-import type { CDPSession, Protocol } from "playwright-core";
+import { setTimeout as pause } from "node:timers/promises";
+import type { CDPSession, Page, Protocol } from "playwright-core";
+import {
+  type Apart,
+  hostOf,
+  nearby,
+  originOf,
+  sameSite,
+  type Tree,
+  treeIn,
+  wholeTree,
+} from "./frame-tree.ts";
 import { pageExpression } from "./page-read.ts";
 import { sha256Hex } from "../server/protocol.ts";
 import { limits } from "./read-values.ts";
 import { screenParts } from "./screen-parts.ts";
 import { allowSite, type SiteRules } from "../server/sites.ts";
 
-type Tree = Protocol.Page.FrameTree;
 type Point = { x: number; y: number } | null;
 type Row = Record<string, unknown> & {
   ref: string;
@@ -18,8 +28,8 @@ type Row = Record<string, unknown> & {
   pressable?: boolean;
   blocked_by?: string;
 };
-/** 끼워진 화면과 그것을 끼운 문서다. */
-type Link = { id: string; parent: string };
+/** 끼워진 화면과 그것을 끼운 문서다. session 은 끼운 문서의 세션이다. */
+type Link = { id: string; parent: string; session: CDPSession };
 type PageValue = {
   url: string;
   text: string;
@@ -30,12 +40,38 @@ type PageValue = {
   payment_screen?: boolean;
   mergeable?: boolean;
   frames?: FrameFacts[];
+  unread_frames?: UnreadFrames[];
 };
+
+/**
+ * 보이는데 함께 읽지 못한 끼워진 화면을 까닭마다 센 것이다. 비서가 읽고 다음 행동을 정한다.
+ *
+ * - protected: 화면 가운데 하나에 결제, 주문, 이체 신호가 있거나 구매를 맡긴 탭이라 끼워진 화면을 모두 주지 않는다
+ * - other_site: 등록 도메인이 다르다
+ * - loading: 아직 뜨는 중이거나 읽는 사이 바뀌었다
+ * - limit: 함께 읽는 수를 넘었다
+ * - unsupported: 읽지 않는 방식으로 끼웠거나(srcdoc, object, http, 출처를 버린 sandbox), 열지 못했거나, 플러그인이 맡는 사이트다
+ */
+export interface UnreadFrames {
+  reason: (typeof REASONS)[number];
+  count: number;
+  /** 다른 사이트의 화면이면 그 호스트다. 주소의 나머지는 주지 않는다. */
+  sites?: string[];
+}
+const REASONS = [
+  "protected",
+  "other_site",
+  "loading",
+  "limit",
+  "unsupported",
+] as const;
 
 /** 읽은 끼워진 화면 하나다. rows 는 상한으로 자르기 전의 요소라 선택자 엔진이 세는 수와 같다. */
 export interface InnerFrame {
   number: number;
   id: string;
+  /** 그 화면을 다루는 세션이다. 다른 렌더러의 화면이면 최상위 세션과 다르다. */
+  session: CDPSession;
   loader: string;
   url: string;
   document: string;
@@ -72,6 +108,12 @@ const shownUrl = (url: string) => /^data:[^;,]{0,80}/i.exec(url)?.[0] ?? url;
 const MAX_READS = 20;
 /** 함께 읽는 끼워진 화면의 수다. 로그인 요약이 담는 수(LoginReads.MAX_INNER)와 같다. */
 const MAX_FRAMES = 5;
+/** 알릴 화면의 가장 작은 변이다. 단추 하나를 담지 못하는 크기라 광고와 추적용 화면으로 본다. */
+const MIN_SHOWN = 24;
+/** 알릴 다른 사이트의 수다. */
+const MAX_SITES = 5;
+/** 뜨는 중인 같은 사이트의 화면을 기다리는 상한이다. 넘으면 뜨는 중이라고 알린다. */
+const LATE_MS = 1_000;
 const FRAME_REF = /^f([1-9][0-9]{0,5})(e[1-9][0-9]{0,3})$/;
 /** 최상위 문서만 보고 정한 완화다. 끼워진 화면의 요소에는 붙이지 않아 일반 쓰기의 누르기로만 다룬다. */
 const RELAXED = ["free_click", "click_key", "delegatable"];
@@ -89,28 +131,8 @@ export function frameRef(ref: string): { number: number; ref: string } | null {
   return match ? { number: Number(match[1]), ref: match[2] } : null;
 }
 
-export const frameUrl = ({ frame }: Tree) =>
+export const frameUrl = ({ frame }: Protocol.Page.FrameTree) =>
   frame.url + (frame.urlFragment ?? "");
-
-const hostOf = (url: string) => {
-  try {
-    const parsed = new URL(url);
-    return parsed.protocol === "https:" ? parsed.hostname : "";
-  } catch {
-    return "";
-  }
-};
-
-/** 최상위 화면과 등록 도메인이 같은 https 화면인가. 등록 도메인은 Chromium 이 프레임마다 알린 값이다. */
-function sameSite(top: Tree, child: Tree): boolean {
-  const host = hostOf(child.frame.url);
-  return (
-    host !== "" &&
-    (host === hostOf(top.frame.url) ||
-      (!!child.frame.domainAndRegistry &&
-        child.frame.domainAndRegistry === top.frame.domainAndRegistry))
-  );
-}
 
 /**
  * 부모 문서에서 끼워진 화면의 요소 자리가 지금 눌리는지 본다. 보이지 않는 화면이면 null 이다. points 는 그 화면 안의 좌표이고, 화면 안에서
@@ -159,6 +181,30 @@ function ownerNames(this: Element): string[] {
   const short = own.filter((each) => each && each.length <= 80);
   return [...new Set<string>([...short, ...nearTexts(this, named)])];
 }
+
+/**
+ * 읽지 못한 화면이 사람에게 보이는가. 보이면 여는 주소와 굴려야 뜨는 화면인지를 주고, 아니면 null 이다. 어떤 요소로 끼웠든 본다.
+ */
+function shownOwner(
+  this: Element & { src?: unknown; loading?: unknown },
+  [least]: number[],
+): { src: string; lazy: boolean } | null {
+  // @ts-expect-error 이 자리에 공통 판정 함수의 글을 끼워 넣는다
+  const parts = SCREEN_PARTS();
+  if (
+    this.clientWidth < least ||
+    this.clientHeight < least ||
+    !this.checkVisibility({
+      opacityProperty: true,
+      visibilityProperty: true,
+    }) ||
+    parts.near(this, "[aria-hidden=true]") ||
+    !parts.visible(this) ||
+    parts.blockOf(this) === "folded"
+  )
+    return null;
+  return { src: String(this.src ?? ""), lazy: this.loading === "lazy" };
+}
 const parentSource = (
   work: (...args: never[]) => unknown,
 ) => `function (points) {
@@ -167,6 +213,7 @@ const parentSource = (
 }`;
 const outsideSource = parentSource(outside);
 const ownerSource = parentSource(ownerNames);
+const shownSource = parentSource(shownOwner);
 
 /** 그 화면의 격리된 실행 공간에서 식을 돌린다. 답이 없으면 던진다. */
 export async function evaluateIn(
@@ -189,10 +236,9 @@ export async function evaluateIn(
 }
 
 async function onOwner(
-  session: CDPSession,
-  { id: frameId, parent: parentId }: Link,
+  { id: frameId, parent: parentId, session }: Link,
   functionDeclaration: string,
-  points: Point[] = [],
+  points: Point[] | number[] = [],
 ) {
   const { backendNodeId } = await session.send("DOM.getFrameOwner", {
     frameId,
@@ -221,17 +267,24 @@ async function onOwner(
 }
 
 const fromParent = async (
-  session: CDPSession,
   link: Link,
   points: Point[] = [],
-): Promise<ReturnType<typeof outside>> =>
-  onOwner(session, link, outsideSource, points);
+): Promise<ReturnType<typeof outside>> => onOwner(link, outsideSource, points);
+
+const shownIn = async (link: Link): Promise<ReturnType<typeof shownOwner>> =>
+  onOwner(link, shownSource, [MIN_SHOWN]).catch(() => null);
+
+const linkOf = (tree: Tree, parent: Tree): Link => ({
+  id: tree.frame.id,
+  parent: parent.frame.id,
+  session: parent.session,
+});
 
 /** 끼워진 화면의 요소가 바깥 화면들에서도 눌리는 자리인지 본다. 보이지 않는 화면이면 거짓이다. */
-async function placeRows(session: CDPSession, chain: Link[], rows: Row[]) {
+async function placeRows(chain: Link[], rows: Row[]) {
   let points = rows.map((row) => row.at ?? null);
   for (const link of chain) {
-    const seen = await fromParent(session, link, points);
+    const seen = await fromParent(link, points);
     if (!seen) return false;
     seen.forEach(({ blocked }, index) => {
       const row = rows[index];
@@ -253,25 +306,152 @@ function allowed(url: string, rules: SiteRules): boolean {
   }
 }
 
+/** 읽지 않기로 한 화면이다. 보이는지는 알릴 때 본다. */
+type Skipped = {
+  why: UnreadFrames["reason"];
+  url: string;
+  link: Link;
+  /** 그 화면을 다루는 세션이다. 붙지 않은 화면이면 없다. */
+  session?: CDPSession;
+};
+
+/** 주소만 보고 읽지 않는 까닭이다. 읽어도 되면 null 이다. */
+function unreadable(
+  top: Tree,
+  { frame }: Tree,
+  rules: SiteRules,
+): Apart["why"] | null {
+  // 응답을 받기 전의 화면은 주소가 비어 있다
+  if (!frame.url) return "loading";
+  if (sameSite(top, { frame }))
+    return allowed(frame.url, rules) ? null : "unsupported";
+  return hostOf(frame.url) ? "other_site" : "unsupported";
+}
+
 /**
  * 읽을 화면을 문서 차례(깊이 우선)로 고른다. 다른 사이트이거나 보이지 않는 화면, 최상위로 열어도 거절되는 화면(플러그인이 맡는 사이트)은 그
- * 안까지 보지 않는다.
+ * 안까지 보지 않는다. 고르지 않은 화면은 까닭과 함께 skipped 로 준다. 최상위와 같은 렌더러의 화면에 자리를 먼저 주고 남는 자리에 다른 렌더러의
+ * 화면을 넣는다. 로그인 읽기(login-page.ts)도 같은 차례다. lost 는 보이는 같은 사이트의 화면에 붙지 못했거나, 보이는지 확인하지 못했거나, 그 사이 바뀌었다는 뜻이다.
  */
-async function visibleFrames(session: CDPSession, top: Tree, rules: SiteRules) {
+async function visibleFrames(top: Tree, apart: Apart[], rules: SiteRules) {
   const found: { tree: Tree; chain: Link[] }[] = [];
-  const visit = async (parent: Tree, above: Link[]): Promise<void> => {
-    for (const tree of parent.childFrames ?? []) {
-      if (found.length >= MAX_FRAMES) return;
-      if (!sameSite(top, tree) || !allowed(tree.frame.url, rules)) continue;
-      const link = { id: tree.frame.id, parent: parent.frame.id };
-      if (!(await fromParent(session, link))) continue;
-      const chain = [link, ...above];
-      found.push({ tree, chain });
-      await visit(tree, chain);
+  const skipped: Skipped[] = [];
+  const later: (() => Promise<void>)[] = [];
+  let near = true;
+  let lost = false;
+  const take = async (tree: Tree, parent: Tree, above: Link[]) => {
+    const { url, id } = tree.frame;
+    const { session } = tree;
+    const link = linkOf(tree, parent);
+    const why =
+      unreadable(top, tree, rules) ??
+      (found.length >= MAX_FRAMES ? "limit" : null);
+    const seen = why ? false : await fromParent(link);
+    if (seen === null) return;
+    const origin =
+      seen &&
+      originOf(
+        url,
+        await evaluateIn(session, id, "self.origin").catch(() => {}),
+      );
+    if (origin === "moved") {
+      lost = true;
+      skipped.push({ why: "loading", url, link });
+      return;
     }
+    if (origin !== "kept") {
+      skipped.push({ why: why ?? "unsupported", url, link, session });
+      return;
+    }
+    const chain = [link, ...above];
+    found.push({ tree, chain });
+    await visit(tree, chain);
+  };
+  const visit = async (parent: Tree, above: Link[]): Promise<void> => {
+    for (const { id, url, why, parent: at } of apart) {
+      if (at !== parent.frame.id) continue;
+      const link = { ...linkOf(parent, parent), id };
+      skipped.push({ why, url, link });
+      if (why === "loading")
+        lost ||= (await fromParent(link).catch(() => false)) !== null;
+    }
+    for (const tree of parent.childFrames ?? [])
+      if (near && tree.own) later.push(() => take(tree, parent, above));
+      else await take(tree, parent, above);
   };
   await visit(top, []);
-  return found;
+  near = false;
+  for (const next of later) await next();
+  return { found, skipped, lost };
+}
+
+/** 그 화면의 본문이 비었는가. 보여 줄 것이 없으면 읽지 못한 것이 아니다. */
+const EMPTY = `!document.body || (!document.body.innerText.trim() && !document.body.querySelector(":not(script, style, link, meta, template, noscript)"))`;
+
+/** 읽지 못한 화면 가운데 사람에게 보이고 본문이 있는 것만 까닭마다 센다. 다른 사이트의 화면은 안을 보지 않는다. */
+async function unreadFrames(
+  top: Tree,
+  skipped: Skipped[],
+): Promise<UnreadFrames[]> {
+  const seen = await Promise.all(
+    skipped.map(async ({ why, url, link, session }) => {
+      const shown = await shownIn(link);
+      if (!shown) return null;
+      if (
+        session &&
+        why !== "loading" &&
+        why !== "other_site" &&
+        (await evaluateIn(session, link.id, EMPTY).catch(() => false))
+      )
+        return null;
+      // 응답을 기다리는 화면은 열려는 주소로 나눈다. 다른 사이트면 떠도 읽지 못한다
+      if (why !== "loading" || url || nearby(top.frame, shown.src))
+        return { why, site: hostOf(url) };
+      const site = hostOf(shown.src);
+      return { why: site ? "other_site" : "unsupported", site };
+    }),
+  );
+  return REASONS.flatMap((reason) => {
+    const same = seen.filter((each) => each?.why === reason);
+    if (!same.length) return [];
+    if (reason !== "other_site") return [{ reason, count: same.length }];
+    const sites = [...new Set(same.map((each) => each!.site))];
+    return [{ reason, count: same.length, sites: sites.slice(0, MAX_SITES) }];
+  });
+}
+
+/**
+ * 뜨는 중인 같은 사이트의 화면이 보이면 잠시 기다린 뒤의 트리를 준다. 다른 사이트의 화면과 굴려야 뜨는 화면은 기다리지 않는다. 읽기의 앞에서만
+ * 부른다.
+ */
+export async function lateFrames(
+  session: CDPSession,
+  top: Protocol.Page.FrameTree,
+): Promise<Protocol.Page.FrameTree> {
+  const until = performance.now() + LATE_MS;
+  const waited = new Set<string>();
+  const late = async (parent: Tree): Promise<boolean> => {
+    for (const tree of parent.childFrames ?? []) {
+      const { id, url } = tree.frame;
+      if (!url) {
+        const shown = await shownIn(linkOf(tree, parent));
+        if (!shown || shown.lazy || !nearby(top.frame, shown.src)) continue;
+        waited.add(id);
+        return true;
+      }
+      // 기다린 화면은 글이 다 온 뒤에 읽는다
+      const state =
+        waited.has(id) &&
+        (await evaluateIn(session, id, "document.readyState").catch(() => ""));
+      if (state === "loading" || (await late(tree))) return true;
+    }
+    return false;
+  };
+  while ((await late(treeIn(session, top))) && performance.now() < until) {
+    await pause(50);
+    top = (await session.send("Page.getFrameTree")).frameTree;
+  }
+  return top;
 }
 
 /**
@@ -280,7 +460,7 @@ async function visibleFrames(session: CDPSession, top: Tree, rules: SiteRules) {
  */
 export async function readFrames(
   session: CDPSession,
-  top: Tree,
+  top: Protocol.Page.FrameTree,
   urls: string[],
   purchaseAssigned: boolean,
   only?: number[],
@@ -290,7 +470,7 @@ export async function readFrames(
   const read = async (fact: FrameFacts, tree: Tree, chain: Link[]) => {
     const { frame } = tree;
     const number = fact.frame!;
-    const names = (await onOwner(session, chain[0], ownerSource)) as string[];
+    const names = (await onOwner(chain[0], ownerSource)) as string[];
     const command = { op: "read", inner: true, facts: true, purchaseAssigned };
     const {
       mergeable: _,
@@ -302,7 +482,7 @@ export async function readFrames(
       pageExpression(command),
     )) as PageValue;
     if (url !== frameUrl(tree)) return;
-    if (!(await placeRows(session, chain, page.elements))) return;
+    if (!(await placeRows(chain, page.elements))) return;
     const { document, elements: rows } = page;
     for (const row of rows) {
       // 최상위 화면만 보고 정한 완화다. 남기면 번호가 밀린 요소를 찾아 누른다. 구매로 누를 수 있는지의 표시는 조작이 대조하므로 둔다
@@ -312,7 +492,7 @@ export async function readFrames(
     }
     const { id, loaderId: loader } = frame;
     const payment = page.payment_screen === true;
-    inner.push({ number, id, loader, url, document, rows, payment });
+    inner.push({ number, id, session, loader, url, document, rows, payment });
     page.elements = rows
       .slice(0, limits.MAX_FRAME_ELEMENTS)
       .map(({ at: _at, ...row }) => ({ ...row, ref: `f${number}${row.ref}` }));
@@ -324,7 +504,7 @@ export async function readFrames(
       const url = frameUrl(tree);
       const { id, loaderId } = tree.frame;
       const number = frameNumber(id, `${loaderId}\n${url}`);
-      const chain = [{ id, parent: parent.frame.id }, ...above];
+      const chain = [linkOf(tree, parent), ...above];
       const fact: FrameFacts = {
         frame: number,
         url: shownUrl(url),
@@ -337,7 +517,7 @@ export async function readFrames(
       facts.push(fact);
       try {
         const seen =
-          from?.visible === false ? null : await fromParent(session, chain[0]);
+          from?.visible === false ? null : await fromParent(chain[0]);
         // 끼운 화면이 보이는지 모르면 그 안도 모른다. 스스로 숨은 화면은 숨은 것이다
         if (seen === null) fact.visible = false;
         else if (seen && (!from || from.visible)) fact.visible = true;
@@ -349,7 +529,7 @@ export async function readFrames(
       await visit(tree, chain, fact);
     }
   };
-  await visit(top, []);
+  await visit(treeIn(session, top), []);
   const shown = urls.map(shownUrl);
   for (const url of shown) {
     const known = facts.filter((each) => each.url === url).length;
@@ -360,48 +540,95 @@ export async function readFrames(
 }
 
 /**
- * 최상위 화면의 읽기 값에 끼워진 화면의 글과 요소를 더한다. 어느 화면이든 결제, 주문, 이체 신호가 있거나 읽지 못한 화면이 있으면 더하지
- * 않는다. 바깥에 이체 금액이 있고 안쪽에 확인 단추만 있는 화면을 나눠 판정하면 잠글 단추를 놓치기 때문이다. maxText 는 합친 글의 상한이다.
+ * 최상위 화면의 읽기 값에 끼워진 화면의 글과 요소를 더한다. 어느 화면이든 결제, 주문, 이체 신호가 있거나 읽지 못한 같은 사이트의 화면이 있으면
+ * 더하지 않는다. 바깥에 이체 금액이 있고 안쪽에 확인 단추만 있는 화면을 나눠 판정하면 잠글 단추를 놓치기 때문이다. maxText 는 합친 글의 상한이다.
+ * report 가 참이면 읽지 못한 화면을 unread_frames 로 알린다.
  */
 export async function mergeFrames(
+  page: Page,
   session: CDPSession,
-  top: Tree,
+  frameTree: Protocol.Page.FrameTree,
   value: PageValue,
   rules: SiteRules,
   maxText: number = limits.MAX_TEXT,
+  report = false,
 ): Promise<InnerFrame[]> {
   const inner: InnerFrame[] = [];
   const { mergeable } = value;
   delete value.mergeable;
-  if (!mergeable || !top.childFrames?.length) return inner;
+  if (page.frames().length < 2 && !frameTree.childFrames?.length) return inner;
+  if (!mergeable && !report) return inner;
   const reads: { frame: InnerFrame; page: PageValue }[] = [];
+  let top: Tree | undefined;
+  let skipped: Skipped[] = [];
+  let found: Awaited<ReturnType<typeof visibleFrames>>["found"] = [];
+  // 하나라도 막히면 모두 함께 빠진다. 까닭도 모두 같다
+  let blocked: "protected" | "loading" | null = mergeable ? null : "protected";
   try {
-    for (const { tree, chain } of await visibleFrames(session, top, rules)) {
+    const whole = await wholeTree(page, session, frameTree);
+    const seen = await visibleFrames(whole.tree, whole.apart, rules);
+    top = whole.tree;
+    ({ found, skipped } = seen);
+    // 보이는 같은 사이트의 화면 하나를 읽지 못했으면 거기에 결제 금액이나 인증 칸이 있는지 모른다
+    if (seen.lost) blocked ??= "loading";
+    for (const { tree, chain } of blocked ? [] : found) {
       const { id, loaderId } = tree.frame;
-      const page = (await evaluateIn(
-        session,
+      const read = (await evaluateIn(
+        tree.session,
         id,
-        pageExpression({ op: "read", inner: true, maxText }),
-      )) as PageValue;
-      if (!page.mergeable) return [];
-      if (!(await placeRows(session, chain, page.elements))) return [];
+        `Object.assign(${pageExpression({ op: "read", inner: true, maxText })}, { parsing: document.readyState === "loading" })`,
+      )) as PageValue & { parsing: boolean };
+      // 글이 다 오지 않은 화면은 온 데까지 주고 뜨는 중이라고 함께 알린다
+      if (read.parsing)
+        skipped.push({ why: "loading", url: frameUrl(tree), link: chain[0] });
+      if (!read.mergeable) {
+        blocked = "protected";
+        break;
+      }
       const number = frameNumber(id, loaderId);
-      // 번호가 겹치면 어느 화면의 요소인지 알 수 없다
-      if (reads.some(({ frame }) => frame.number === number)) return [];
+      if (
+        // 트리를 본 뒤에 다른 문서로 바뀌었다
+        read.url !== frameUrl(tree) ||
+        !(await placeRows(chain, read.elements)) ||
+        // 번호가 겹치면 어느 화면의 요소인지 알 수 없다
+        reads.some(({ frame }) => frame.number === number)
+      ) {
+        blocked = "loading";
+        break;
+      }
       const frame = {
         number,
         id,
+        session: tree.session,
         loader: loaderId,
         url: frameUrl(tree),
-        document: page.document,
-        rows: page.elements,
+        document: read.document,
+        rows: read.elements,
       };
-      reads.push({ frame, page });
+      reads.push({ frame, page: read });
     }
   } catch {
     // 읽는 사이 화면이 바뀌었다. 최상위 화면만 준다
-    return [];
+    blocked = "loading";
   }
+  if (report) {
+    if (blocked) {
+      const same = new Set(found.map(({ chain }) => chain[0]));
+      skipped = skipped.filter(({ link }) => !same.has(link));
+      for (const { tree, chain } of found)
+        skipped.push({
+          why: blocked,
+          url: tree.frame.url,
+          link: chain[0],
+          session: tree.session,
+        });
+    }
+    const unread = top
+      ? await unreadFrames(top, skipped)
+      : [{ reason: "loading" as const, count: 1 }];
+    if (unread.length) value.unread_frames = unread;
+  }
+  if (blocked) return inner;
   let room = limits.MAX_FRAME_ELEMENTS;
   for (const { frame, page } of reads) {
     inner.push(frame);

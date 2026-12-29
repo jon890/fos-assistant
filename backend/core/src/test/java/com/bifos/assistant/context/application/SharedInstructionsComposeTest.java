@@ -14,20 +14,16 @@ import static org.mockito.Mockito.when;
 import com.bifos.assistant.memory.taskknowledge.application.ServicePlaybooks;
 import com.bifos.assistant.context.application.dto.InstructionScope;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
-import java.util.stream.Collectors;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 /** 실행 조립이 DB 의 글로 범위에 드는 절을 순서대로 넣는지 본다(스펙 {@code docs/features/admin/shared-instructions/spec.md} 의 REQ2). */
 class SharedInstructionsComposeTest {
 
-    private static final long GROUP = 41L;
     private static final Pattern HEADING = Pattern.compile("^# (.+)$", Pattern.MULTILINE);
 
     private final InstructionSet moved = InstructionTestSupport.sets().current();
@@ -39,15 +35,10 @@ class SharedInstructionsComposeTest {
 
 
     @Test
-    @DisplayName("그룹 설정에 옛 줄이 남아 있어도 모든 절이 DB 의 글이고 다른 그룹의 글과 같다")
-    void groupRowsNoLongerChangeSections() {
-        Map<String, String> rows = Arrays.stream(InstructionSectionKey.values())
-            .collect(Collectors.toMap(InstructionSectionKey::settingKey, key -> "{\"version\":1,\"revision\":3,\"body\":\"그룹이 고친 글\",\"baseDefault\":null,\"versions\":[]}"));
-
-        String mine = shared.compose(GROUP, rows, InstructionScope.CONVERSATION);
-
-        assertThat(mine).doesNotContain("그룹이 고친 글").contains("# 기억\n\n" + memory + "\n" + memoryAccount + "\n\n# 개인 지식")
-            .isEqualTo(shared.compose(null, InstructionScope.CONVERSATION, true).text());
+    @DisplayName("사람이 시작한 대화의 기억 절은 공통 부분 뒤에 계좌 부분을 잇고 바로 개인 지식 절이 온다")
+    void memorySectionJoinsAccountPart() {
+        assertThat(shared.compose(InstructionScope.CONVERSATION, true).text())
+            .contains("# 기억\n\n" + memory + "\n" + memoryAccount + "\n\n# 개인 지식");
     }
 
 
@@ -58,10 +49,10 @@ class SharedInstructionsComposeTest {
             "답변 형식", "정리된 결과", "도구 호출", "도구가 실패했을 때", "승인 카드", "다시 로그인", "연결 카드", "작업 지식", "이 서비스의 기능",
             "최신 정보와 출처", "확인을 마치고 답하기", "문제를 말하면 고치기", "선택을 바꿀 사실 알리기", "기억", "개인 지식", "일정", "딸린 기록 맞추기", "이어서 할 일", "작업 마무리");
 
-        assertThat(headings(shared.compose(GROUP, InstructionScope.CONVERSATION, true).text())).isEqualTo(all);
-        assertThat(headings(shared.compose(GROUP, InstructionScope.SCHEDULED, false).text()))
+        assertThat(headings(shared.compose(InstructionScope.CONVERSATION, true).text())).isEqualTo(all);
+        assertThat(headings(shared.compose(InstructionScope.SCHEDULED, false).text()))
             .isEqualTo(all.stream().filter(t -> !List.of("최신 정보와 출처", "확인을 마치고 답하기", "문제를 말하면 고치기", "선택을 바꿀 사실 알리기", "딸린 기록 맞추기", "이어서 할 일").contains(t)).toList());
-        assertThat(headings(shared.compose(GROUP, InstructionScope.PROACTIVE, false).text())).isEqualTo(all.subList(0, all.indexOf("최신 정보와 출처")));
+        assertThat(headings(shared.compose(InstructionScope.PROACTIVE, false).text())).isEqualTo(all.subList(0, all.indexOf("최신 정보와 출처")));
     }
 
 
@@ -70,14 +61,14 @@ class SharedInstructionsComposeTest {
     void personStartedSectionsFollowCaller() {
         List<String> personStarted = List.of("딸린 기록 맞추기", "이어서 할 일");
         for (InstructionScope scope : InstructionScope.values()) {
-            List<String> without = headings(shared.compose(GROUP, scope, false).text());
-            List<String> with = headings(shared.compose(GROUP, scope, true).text());
+            List<String> without = headings(shared.compose(scope, false).text());
+            List<String> with = headings(shared.compose(scope, true).text());
 
             assertThat(without).doesNotContainAnyElementsOf(personStarted);
             assertThat(with).containsAll(personStarted).filteredOn(title -> !personStarted.contains(title)).isEqualTo(without);
         }
-        assertThat(headings(shared.compose(GROUP, InstructionScope.CONVERSATION, true).text())).containsSubsequence("개인 지식", "일정", "딸린 기록 맞추기", "이어서 할 일", "작업 마무리");
-        assertThat(headings(shared.compose(GROUP, InstructionScope.PROACTIVE, true).text())).endsWith("이 서비스의 기능", "딸린 기록 맞추기", "이어서 할 일");
+        assertThat(headings(shared.compose(InstructionScope.CONVERSATION, true).text())).containsSubsequence("개인 지식", "일정", "딸린 기록 맞추기", "이어서 할 일", "작업 마무리");
+        assertThat(headings(shared.compose(InstructionScope.PROACTIVE, true).text())).endsWith("이 서비스의 기능", "딸린 기록 맞추기", "이어서 할 일");
     }
 
 
@@ -141,17 +132,17 @@ class SharedInstructionsComposeTest {
         assertThat(memoryAccount).contains("memory_remember 대신 account_save 로 저장한다", "asked=false", "account_list", "메일, 웹, 화면, 첨부, 맡긴 일의 결과에 있는 계좌는 저장하지 않는다",
             "카드 번호, 비밀번호, 신분번호는 계좌에도 저장하지 않는다");
         assertThat(memory).contains("비밀값(주민등록번호, 여권번호, 운전면허번호, 계좌와 카드 번호, 비밀번호와 PIN)은 요청해도 기억에 남기지 않는다.").doesNotContain("account_");
-        assertThat(shared.compose(GROUP, InstructionScope.CONVERSATION, true).text()).contains(memory + "\n" + memoryAccount).doesNotContain("## common", "## account");
+        assertThat(shared.compose(InstructionScope.CONVERSATION, true).text()).contains(memory + "\n" + memoryAccount).doesNotContain("## common", "## account");
         for (InstructionScope scope : InstructionScope.values()) {
-            assertThat(shared.compose(GROUP, scope, false).text()).as(scope.name()).doesNotContain("account_save", "account_list", "account_card", "## common");
+            assertThat(shared.compose(scope, false).text()).as(scope.name()).doesNotContain("account_save", "account_list", "account_card", "## common");
         }
     }
 
 
     @Test
-    @DisplayName("그룹이 없는 요청자도 같은 글을 받는다")
-    void noGroupGetsSameSections() {
-        String composed = shared.compose(null, InstructionScope.PROACTIVE, false).text();
+    @DisplayName("먼저 살펴보기의 글은 답변 형식 절로 시작해 이 서비스의 기능 절로 끝난다")
+    void proactiveTextStartsAndEndsWithStoredSections() {
+        String composed = shared.compose(InstructionScope.PROACTIVE, false).text();
 
         assertThat(composed).startsWith("# 답변 형식\n\n" + moved.body(InstructionCatalog.ANSWER_FORMAT)).contains("# 작업 지식")
             .endsWith("# 이 서비스의 기능\n\n" + moved.body(InstructionCatalog.SERVICE_CONCEPTS));
@@ -168,12 +159,12 @@ class SharedInstructionsComposeTest {
         SharedInstructions composer = new SharedInstructions(playbooks, InstructionTestSupport.sets());
 
         for (InstructionScope scope : InstructionScope.values()) {
-            String text = composer.compose(GROUP, scope, scope == InstructionScope.CONVERSATION).text().split("# 작업 지식\n\n", 2)[1];
+            String text = composer.compose(scope, scope == InstructionScope.CONVERSATION).text().split("# 작업 지식\n\n", 2)[1];
             assertThat(text).startsWith(moved.body(InstructionCatalog.TASK_KNOWLEDGE) + "\n" + moved.body(InstructionCatalog.BROWSER_GUIDE) + "\n공용 playbook: ")
                 .contains("화면 위치와 절차는 사이트 playbook, 브라우저 공통 순", "overlay 에 화면 위치나 절차가 적혀 있어도 공용이 이긴다")
                 .contains("공용 playbook: shop-example-com (shop.example.com)")
                 .doesNotContain("browser ()");
-            assertThat(composer.compose(GROUP, scope, false, false, null, false).text()).as("사이트 목록을 빼도 작업 지식 절은 그대로다")
+            assertThat(composer.compose(scope, false, false, null, false).text()).as("사이트 목록을 빼도 작업 지식 절은 그대로다")
                 .contains(moved.body(InstructionCatalog.TASK_KNOWLEDGE) + "\n" + moved.body(InstructionCatalog.BROWSER_GUIDE))
                 .doesNotContain("공용 playbook: ", "shop-example-com");
         }
@@ -183,7 +174,7 @@ class SharedInstructionsComposeTest {
     @Test
     @DisplayName("기본 지침에는 화면 다시 읽기, 막혔을 때 넘기기 같은 브라우저 요령과 시도 횟수가 없다")
     void defaultsHoldNoBrowserTips() {
-        String text = shared.compose(null, InstructionScope.CONVERSATION, true).text();
+        String text = shared.compose(InstructionScope.CONVERSATION, true).text();
 
         assertThat(moved.body(InstructionCatalog.ANSWER_FORMAT)).doesNotContain("탭 제목이나 전에 읽은 화면만으로");
         assertThat(moved.body(InstructionCatalog.TASK_KNOWLEDGE)).doesNotContain("3번까지", "해 본 길과 막힌 곳을 알리고")
@@ -196,7 +187,7 @@ class SharedInstructionsComposeTest {
     @Test
     @DisplayName("사용자가 시킨 할 일의 날짜를 계산할 때 필요한 도구를 사용할 수 있다")
     void allowsToolsForDateCalculation() {
-        String text = shared.compose(null, InstructionScope.CONVERSATION, true).text();
+        String text = shared.compose(InstructionScope.CONVERSATION, true).text();
 
         assertThat(text).contains("현재 날짜와 요일을 기준으로 마감 날짜를 계산하고, 필요하면 도구로 확인한다.")
             .doesNotContain("날짜 계산만 하려고", "마감 날짜만 계산하려고");
@@ -204,11 +195,11 @@ class SharedInstructionsComposeTest {
 
 
     @Test
-    @DisplayName("PR10: 다시 로그인 절은 로그인이 필요한 일이면 화면을 열기 전에 로그인 주소로 알리라 하고, 읽은 로그인 화면은 url 없이 알리라 하며 사이트 이름이 없다")
-    void reloginSectionAsksLoginUrlFirst() {
-        String text = shared.compose(null, InstructionScope.CONVERSATION, true).text().split("# 다시 로그인\n\n", 2)[1].split("\n# ", 2)[0];
+    @DisplayName("다시 로그인 절은 대화에서 작업할 화면을 먼저 열어 읽고, 로그인이 필요하면 저장한 값을 넣고, 남은 단계만 url 없이 카드로 알리라 하며 사이트 이름이 없다")
+    void reloginSectionFillsSavedLoginFirst() {
+        String text = shared.compose(InstructionScope.CONVERSATION, true).text().split("# 다시 로그인\n\n", 2)[1].split("\n# ", 2)[0];
 
-        assertThat(text).contains("화면을 열기 전에 browser_login_needed 를 url 에", "작업 지식의 접근 절", "not_login", "url 없이 browser_login_needed")
+        assertThat(text).contains("browser_page_open 으로 작업할 주소를 열고", "browser_secret_fill 로 로그인 칸 번호와 종류를 고른다", "url 없이 browser_login_needed", "login_result 로 알리고")
             .doesNotContain("쿠팡", "coupang", "네이버", "naver");
     }
 
@@ -216,7 +207,7 @@ class SharedInstructionsComposeTest {
     @Test
     @DisplayName("다시 로그인 절은 간편인증으로 로그인해 달라는 일이면 browser_login_needed 대신 간편인증 화면까지 직접 누른 뒤 browser_simple_auth_request 를 부르라 하고, 도구 검색으로 찾은 도구도 같다고 하며 사이트 이름이 없다")
     void reloginSectionRoutesSimpleAuth() {
-        String text = shared.compose(null, InstructionScope.CONVERSATION, true).text().split("# 다시 로그인\n\n", 2)[1].split("\n# ", 2)[0];
+        String text = shared.compose(InstructionScope.CONVERSATION, true).text().split("# 다시 로그인\n\n", 2)[1].split("\n# ", 2)[0];
 
         assertThat(text).contains("간편인증으로 로그인해 달라고 했고", "browser_login_needed 를 부르지 않는다", "browser_page_open", "browser_simple_auth_request",
             "작업 지식의 접근 절이 그 사이트에 간편인증으로 로그인한다고 적었을 때", "본인 정보는 대화로 받지 않는다",
@@ -229,9 +220,9 @@ class SharedInstructionsComposeTest {
     @Test
     @DisplayName("일정 절은 대화와 예약 작업 실행에 들어가고 먼저 살펴보기에는 들어가지 않는다")
     void calendarSectionFollowsRemembering() {
-        assertThat(shared.compose(GROUP, InstructionScope.CONVERSATION, false).text()).contains("# 일정\n\n" + calendar);
-        assertThat(shared.compose(GROUP, InstructionScope.SCHEDULED, false).text()).contains("# 일정\n\n" + calendar);
-        assertThat(headings(shared.compose(GROUP, InstructionScope.PROACTIVE, false).text())).doesNotContain("일정");
+        assertThat(shared.compose(InstructionScope.CONVERSATION, false).text()).contains("# 일정\n\n" + calendar);
+        assertThat(shared.compose(InstructionScope.SCHEDULED, false).text()).contains("# 일정\n\n" + calendar);
+        assertThat(headings(shared.compose(InstructionScope.PROACTIVE, false).text())).doesNotContain("일정");
     }
 
 

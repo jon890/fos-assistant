@@ -223,7 +223,7 @@ class ModelTierServiceTest {
     void savesAllFiveStopsAndGroupDefault() {
         FakeModelSettingStore store = new FakeModelSettingStore();
         GroupModelCatalogService catalog = mock(GroupModelCatalogService.class);
-        when(catalog.catalogFor(10L)).thenReturn(groupCatalog(
+        when(catalog.catalog()).thenReturn(groupCatalog(
             "openai-codex", "example-fast", "example-balanced", "example-deep", "example-pro"));
         ModelTierService service = service(
             store, mock(AppUserRepository.class), mock(ModelOptionsService.class), nothingHidden(), catalog);
@@ -261,8 +261,8 @@ class ModelTierServiceTest {
         FakeModelSettingStore store = new FakeModelSettingStore().tiers(explicitStops());
         GroupModelCatalogService catalog = mock(GroupModelCatalogService.class);
         // 바뀐 칸의 모델만 있는 목록이다. 바뀌지 않은 칸까지 견주면 다시 읽어도 없어 거절된다.
-        when(catalog.catalogFor(10L)).thenReturn(groupCatalog("openai-codex", "example-other"));
-        when(catalog.refreshedCatalogFor(10L)).thenReturn(groupCatalog("openai-codex", "example-other"));
+        when(catalog.catalog()).thenReturn(groupCatalog("openai-codex", "example-other"));
+        when(catalog.refreshedCatalog()).thenReturn(groupCatalog("openai-codex", "example-other"));
         ModelTierService service = service(
             store, mock(AppUserRepository.class), mock(ModelOptionsService.class), nothingHidden(), catalog);
 
@@ -280,8 +280,8 @@ class ModelTierServiceTest {
         assertThat(store.current().stop(ModelTier.MEDIUM).reasoningEffort()).isEqualTo("high");
         assertThat(store.current().stop(ModelTier.HIGH).model()).isEqualTo("example-other");
         assertThat(store.current().stop(ModelTier.EXTRA_HIGH).isEmpty()).isTrue();
-        verify(catalog).catalogFor(10L);
-        verify(catalog, never()).refreshedCatalogFor(any());
+        verify(catalog).catalog();
+        verify(catalog, never()).refreshedCatalog();
     }
 
 
@@ -290,7 +290,7 @@ class ModelTierServiceTest {
     void savesWithoutCatalogWhenNothingChanged() {
         FakeModelSettingStore store = new FakeModelSettingStore().tiers(explicitStops());
         GroupModelCatalogService catalog = mock(GroupModelCatalogService.class);
-        when(catalog.catalogFor(10L)).thenThrow(new ApiException(ErrorCode.HERMES_UNAVAILABLE, "down"));
+        when(catalog.catalog()).thenThrow(new ApiException(ErrorCode.HERMES_UNAVAILABLE, "down"));
         ModelTierService service = service(
             store, mock(AppUserRepository.class), mock(ModelOptionsService.class), nothingHidden(), catalog);
 
@@ -331,8 +331,8 @@ class ModelTierServiceTest {
     void rereadsGroupCatalogBeforeRejecting() {
         FakeModelSettingStore store = new FakeModelSettingStore();
         GroupModelCatalogService catalog = mock(GroupModelCatalogService.class);
-        when(catalog.catalogFor(10L)).thenReturn(groupCatalog("openai-codex", "another-model"));
-        when(catalog.refreshedCatalogFor(10L))
+        when(catalog.catalog()).thenReturn(groupCatalog("openai-codex", "another-model"));
+        when(catalog.refreshedCatalog())
             .thenReturn(groupCatalog("openai-codex", "example-new"))
             .thenReturn(groupCatalog("openai-codex", "another-model"));
         ModelTierService service = service(
@@ -385,7 +385,7 @@ class ModelTierServiceTest {
         FakeModelSettingStore store = new FakeModelSettingStore()
             .tiers(new ModelSetting.Stop(ModelTier.INSTANT, null, "example-fast", "low"));
         GroupModelCatalogService catalog = mock(GroupModelCatalogService.class);
-        when(catalog.catalogFor(10L)).thenReturn(groupCatalog("openai-codex", "example-balanced", "example-deep"));
+        when(catalog.catalog()).thenReturn(groupCatalog("openai-codex", "example-balanced", "example-deep"));
         ModelTierService service = service(
             store, mock(AppUserRepository.class), mock(ModelOptionsService.class), nothingHidden(), catalog);
 
@@ -473,7 +473,7 @@ class ModelTierServiceTest {
 
         when(options.profileDefaultOf(any())).thenReturn(PROFILE_DEFAULT);
 
-        ResolvedModelTier resolved = service.resolveTier(MEMBER, ModelTier.INSTANT, mock(Agent.class));
+        ResolvedModelTier resolved = service.resolveTier(ModelTier.INSTANT, mock(Agent.class));
 
         assertThat(resolved.tier()).isNull();
         assertThat(resolved.choice()).isEqualTo(PROFILE_DEFAULT);
@@ -493,13 +493,13 @@ class ModelTierServiceTest {
         Agent fastAgent = mock(Agent.class);
         Agent balancedAgent = mock(Agent.class);
         Agent deepAgent = mock(Agent.class);
-        when(options.optionsForAgent(10L, fastAgent)).thenReturn(catalog("fast-provider", "example-fast"));
-        when(options.optionsForAgent(10L, balancedAgent)).thenReturn(catalog("balanced-provider", "example-balanced"));
-        when(options.optionsForAgent(10L, deepAgent)).thenReturn(catalog("deep-provider", "example-deep"));
+        when(options.optionsForAgent(fastAgent)).thenReturn(catalog("fast-provider", "example-fast"));
+        when(options.optionsForAgent(balancedAgent)).thenReturn(catalog("balanced-provider", "example-balanced"));
+        when(options.optionsForAgent(deepAgent)).thenReturn(catalog("deep-provider", "example-deep"));
 
-        ResolvedModelTier fast = service.resolveTier(MEMBER, ModelTier.INSTANT, fastAgent);
-        ResolvedModelTier balanced = service.resolveTier(MEMBER, ModelTier.MEDIUM, balancedAgent);
-        ResolvedModelTier deep = service.resolveTier(MEMBER, ModelTier.HIGH, deepAgent);
+        ResolvedModelTier fast = service.resolveTier(ModelTier.INSTANT, fastAgent);
+        ResolvedModelTier balanced = service.resolveTier(ModelTier.MEDIUM, balancedAgent);
+        ResolvedModelTier deep = service.resolveTier(ModelTier.HIGH, deepAgent);
 
         assertThat(fast.choice()).isEqualTo(ModelChoice.of("fast-provider", "example-fast", "low"));
         assertThat(balanced.choice()).isEqualTo(ModelChoice.of("balanced-provider", "example-balanced", "medium"));
@@ -518,14 +518,14 @@ class ModelTierServiceTest {
             nothingHidden(),
             mock(GroupModelCatalogService.class));
         Agent agent = mock(Agent.class);
-        when(options.optionsForAgent(10L, agent)).thenReturn(catalog("fast-provider", "another-model"));
-        when(options.refreshedOptionsForAgent(10L, agent)).thenReturn(catalog("fast-provider", "another-model"));
+        when(options.optionsForAgent(agent)).thenReturn(catalog("fast-provider", "another-model"));
+        when(options.refreshedOptionsForAgent(agent)).thenReturn(catalog("fast-provider", "another-model"));
 
-        assertThatThrownBy(() -> service.resolveTier(MEMBER, ModelTier.INSTANT, agent))
+        assertThatThrownBy(() -> service.resolveTier(ModelTier.INSTANT, agent))
             .isInstanceOf(ApiException.class)
             .extracting(error -> ((ApiException)error).code())
             .isEqualTo(ErrorCode.VALIDATION_FAILED);
-        verify(options).refreshedOptionsForAgent(10L, agent);
+        verify(options).refreshedOptionsForAgent(agent);
     }
 
 
@@ -533,13 +533,13 @@ class ModelTierServiceTest {
     @DisplayName("칸을 고를 때 들고 있던 목록에 모델이 없어도 다시 읽은 목록에 있으면 받는다")
     void acceptsTierWhenRereadCatalogOffersModel() {
         TierFixtures fixtures = tierFixtures();
-        when(fixtures.options().optionsForAgent(10L, fixtures.agent())).thenReturn(substituteCatalog());
-        when(fixtures.options().refreshedOptionsForAgent(10L, fixtures.agent())).thenReturn(fullCatalog());
+        when(fixtures.options().optionsForAgent(fixtures.agent())).thenReturn(substituteCatalog());
+        when(fixtures.options().refreshedOptionsForAgent(fixtures.agent())).thenReturn(fullCatalog());
 
-        ResolvedModelTier deep = fixtures.service().resolveTier(fixtures.user(), ModelTier.HIGH, fixtures.agent());
+        ResolvedModelTier deep = fixtures.service().resolveTier(ModelTier.HIGH, fixtures.agent());
 
         assertThat(deep.choice()).isEqualTo(ModelChoice.of("openai-codex", "example-deep", "high"));
-        verify(fixtures.options()).refreshedOptionsForAgent(10L, fixtures.agent());
+        verify(fixtures.options()).refreshedOptionsForAgent(fixtures.agent());
     }
 
 
@@ -547,8 +547,8 @@ class ModelTierServiceTest {
     @DisplayName("실행할 때 들고 있던 목록이 대체 목록이어도 다시 읽은 목록으로 칸을 해석한다")
     void runResolvesTierWithRereadCatalogAfterSubstituteCatalog() {
         TierFixtures fixtures = tierFixtures();
-        when(fixtures.options().optionsForAgent(10L, fixtures.agent())).thenReturn(substituteCatalog());
-        when(fixtures.options().refreshedOptionsForAgent(10L, fixtures.agent())).thenReturn(fullCatalog());
+        when(fixtures.options().optionsForAgent(fixtures.agent())).thenReturn(substituteCatalog());
+        when(fixtures.options().refreshedOptionsForAgent(fixtures.agent())).thenReturn(fullCatalog());
 
         ResolvedModelTier resolved = fixtures.service().resolve(fixtures.user(), tierConversation(ModelTier.HIGH), fixtures.agent());
 
@@ -561,13 +561,13 @@ class ModelTierServiceTest {
     @DisplayName("실행할 때 다시 읽어도 목록에 없으면 막지 않고 그 모델로 보낸다")
     void runSendsTierModelEvenWhenCatalogStillLacksIt() {
         TierFixtures fixtures = tierFixtures();
-        when(fixtures.options().optionsForAgent(10L, fixtures.agent())).thenReturn(substituteCatalog());
-        when(fixtures.options().refreshedOptionsForAgent(10L, fixtures.agent())).thenReturn(substituteCatalog());
+        when(fixtures.options().optionsForAgent(fixtures.agent())).thenReturn(substituteCatalog());
+        when(fixtures.options().refreshedOptionsForAgent(fixtures.agent())).thenReturn(substituteCatalog());
 
         ResolvedModelTier resolved = fixtures.service().resolve(fixtures.user(), tierConversation(ModelTier.HIGH), fixtures.agent());
 
         assertThat(resolved.choice()).isEqualTo(ModelChoice.of("openai-codex", "example-deep", "high"));
-        verify(fixtures.options()).refreshedOptionsForAgent(10L, fixtures.agent());
+        verify(fixtures.options()).refreshedOptionsForAgent(fixtures.agent());
     }
 
 
@@ -578,7 +578,7 @@ class ModelTierServiceTest {
 
         fixtures.service().resolve(fixtures.user(), tierConversation(ModelTier.HIGH), fixtures.agent());
 
-        verify(fixtures.options(), never()).refreshedOptionsForAgent(any(), any());
+        verify(fixtures.options(), never()).refreshedOptionsForAgent(any());
     }
 
 
@@ -587,15 +587,15 @@ class ModelTierServiceTest {
     void hiddenTierModelIsRejectedWithoutRereadingOnRunAndOnChoice() {
         TierFixtures fixtures = tierFixtures();
         ModelVisibilityService visibility = mock(ModelVisibilityService.class);
-        when(visibility.hiddenFor(any())).thenReturn(HiddenModels.none());
+        when(visibility.hidden()).thenReturn(HiddenModels.none());
         doThrow(new ApiException(ErrorCode.MODEL_HIDDEN, "hidden"))
             .when(visibility)
-            .requireVisible(any(), any());
+            .requireVisible(any());
         ModelTierService service = service(
             fixtures.store(), fixtures.users(), fixtures.options(), visibility, mock(GroupModelCatalogService.class));
-        when(fixtures.options().optionsForAgent(10L, fixtures.agent())).thenReturn(substituteCatalog());
+        when(fixtures.options().optionsForAgent(fixtures.agent())).thenReturn(substituteCatalog());
 
-        assertThatThrownBy(() -> service.resolveTier(fixtures.user(), ModelTier.HIGH, fixtures.agent()))
+        assertThatThrownBy(() -> service.resolveTier(ModelTier.HIGH, fixtures.agent()))
             .isInstanceOf(ApiException.class)
             .extracting(error -> ((ApiException)error).code())
             .isEqualTo(ErrorCode.MODEL_HIDDEN);
@@ -603,7 +603,7 @@ class ModelTierServiceTest {
             .isInstanceOf(ApiException.class)
             .extracting(error -> ((ApiException)error).code())
             .isEqualTo(ErrorCode.MODEL_HIDDEN);
-        verify(fixtures.options(), never()).refreshedOptionsForAgent(any(), any());
+        verify(fixtures.options(), never()).refreshedOptionsForAgent(any());
     }
 
 
@@ -687,10 +687,10 @@ class ModelTierServiceTest {
     void resolvedTierChoiceIsImmutableSnapshot() {
         TierFixtures fixtures = tierFixtures();
 
-        ResolvedModelTier resolved = fixtures.service().resolveTier(fixtures.user(), ModelTier.INSTANT, fixtures.agent());
+        ResolvedModelTier resolved = fixtures.service().resolveTier(ModelTier.INSTANT, fixtures.agent());
         fixtures.store().tiers(new ModelSetting.Stop(ModelTier.INSTANT, "openai-codex", "example-deep", "high"));
 
-        ResolvedModelTier updated = fixtures.service().resolveTier(fixtures.user(), ModelTier.INSTANT, fixtures.agent());
+        ResolvedModelTier updated = fixtures.service().resolveTier(ModelTier.INSTANT, fixtures.agent());
 
         assertThat(resolved.choice()).isEqualTo(ModelChoice.of("openai-codex", "example-fast", "low"));
         assertThat(updated.choice()).isEqualTo(ModelChoice.of("openai-codex", "example-deep", "high"));
@@ -717,7 +717,7 @@ class ModelTierServiceTest {
         TierFixtures fixtures = tierFixtures();
         fixtures.store().tiers(new ModelSetting.Stop(ModelTier.MEDIUM, "openai-codex", "example-balanced", "medium"));
 
-        ResolvedModelTier resolved = fixtures.service().resolveTier(fixtures.user(), ModelTier.HIGH, fixtures.agent());
+        ResolvedModelTier resolved = fixtures.service().resolveTier(ModelTier.HIGH, fixtures.agent());
 
         assertThat(resolved.tier()).isEqualTo(ModelTier.MEDIUM);
         assertThat(resolved.choice()).isEqualTo(ModelChoice.of("openai-codex", "example-balanced", "medium"));
@@ -732,7 +732,7 @@ class ModelTierServiceTest {
             .hidden(hiding("openai-codex", "hidden-model"));
         ModelOptionsService options = mock(ModelOptionsService.class);
         Agent agent = mock(Agent.class);
-        when(options.optionsForAgent(10L, agent)).thenReturn(catalog("openai-codex", "hidden-model"));
+        when(options.optionsForAgent(agent)).thenReturn(catalog("openai-codex", "hidden-model"));
         ModelTierService service = service(
             store,
             mock(AppUserRepository.class),
@@ -757,7 +757,7 @@ class ModelTierServiceTest {
             store, mock(AppUserRepository.class), mock(ModelOptionsService.class), visibility, catalog);
         doThrow(new ApiException(ErrorCode.MODEL_HIDDEN, "hidden"))
             .when(visibility)
-            .requireVisible(10L, ModelChoice.stored("hidden-provider", "example-fast", null));
+            .requireVisible(ModelChoice.stored("hidden-provider", "example-fast", null));
 
         assertThatThrownBy(() -> service.saveGroup(
             ADMIN, fiveTiers(tier(ModelTier.INSTANT, "hidden-provider", "example-fast", "low")), null))
@@ -872,7 +872,7 @@ class ModelTierServiceTest {
         when(fixtures.options().profileDefaultOf(fixtures.agent()))
             .thenReturn(ModelChoice.stored("example-provider", "example-model", null));
 
-        assertThatThrownBy(() -> fixtures.service().resolveTier(fixtures.user(), ModelTier.INSTANT, fixtures.agent()))
+        assertThatThrownBy(() -> fixtures.service().resolveTier(ModelTier.INSTANT, fixtures.agent()))
             .isInstanceOf(ApiException.class)
             .extracting(error -> ((ApiException)error).code())
             .isEqualTo(ErrorCode.MODEL_HIDDEN);
@@ -944,17 +944,17 @@ class ModelTierServiceTest {
         ModelOptionsService options = mock(ModelOptionsService.class);
         Agent agent = mock(Agent.class);
         ModelVisibilityService visibility = mock(ModelVisibilityService.class);
-        when(visibility.hiddenFor(10L)).thenReturn(hiding("openai-codex", "example-fast"));
+        when(visibility.hidden()).thenReturn(hiding("openai-codex", "example-fast"));
         AppUserRepository users = mock(AppUserRepository.class);
         when(users.findById(1L)).thenReturn(Optional.empty());
         ModelTierService service = service(store, users, options, visibility, mock(GroupModelCatalogService.class));
-        when(options.optionsForAgent(10L, agent)).thenReturn(fullCatalog());
+        when(options.optionsForAgent(agent)).thenReturn(fullCatalog());
 
         ResolvedModelTier resolved = service.detachedChoice(MEMBER, agent);
 
         assertThat(resolved.choice().model()).isEqualTo("example-fast");
-        verify(options, never()).refreshedOptionsForAgent(any(), any());
-        assertThatThrownBy(() -> service.requireRunnable(MEMBER, agent, resolved.choice()))
+        verify(options, never()).refreshedOptionsForAgent(any());
+        assertThatThrownBy(() -> service.requireRunnable(agent, resolved.choice()))
             .isInstanceOf(ApiException.class)
             .extracting(error -> ((ApiException)error).code())
             .isEqualTo(ErrorCode.MODEL_HIDDEN);
@@ -969,7 +969,7 @@ class ModelTierServiceTest {
         GroupModelCatalogService catalog) {
         ModelCategoryAvailability availability = mock(ModelCategoryAvailability.class);
         return new ModelTierService(
-            store, users, options, visibility, catalog, availability, new ModelCategoryChoices(availability), Clock.systemUTC(), new SharedModelPolicy(visibility, options, availability, mock(ProfileModelDefaultsClient.class)), new EvaluationModelPins());
+            store, users, options, visibility, catalog, availability, new ModelCategoryChoices(availability), Clock.systemUTC(), new SharedModelPolicy(visibility, options, availability, mock(ProfileModelDefaultsClient.class)), mock(EvaluationModelPins.class));
     }
 
 
@@ -1003,7 +1003,7 @@ class ModelTierServiceTest {
     /** 숨김이 없는 그룹의 대역이다. 실행 직전 판정이 숨김 목록을 먼저 읽는다. */
     private static ModelVisibilityService nothingHidden() {
         ModelVisibilityService visibility = mock(ModelVisibilityService.class);
-        when(visibility.hiddenFor(any())).thenReturn(HiddenModels.none());
+        when(visibility.hidden()).thenReturn(HiddenModels.none());
         return visibility;
     }
 
@@ -1017,7 +1017,7 @@ class ModelTierServiceTest {
     private static HiddenFixtures hiddenFixtures(HiddenModels hidden) {
         ModelOptionsService options = mock(ModelOptionsService.class);
         ModelVisibilityService visibility = mock(ModelVisibilityService.class);
-        when(visibility.hiddenFor(10L)).thenReturn(hidden);
+        when(visibility.hidden()).thenReturn(hidden);
         return new HiddenFixtures(
             service(
                 new FakeModelSettingStore(),
@@ -1041,7 +1041,7 @@ class ModelTierServiceTest {
         AppUserRepository users = mock(AppUserRepository.class);
         ModelOptionsService options = mock(ModelOptionsService.class);
         Agent agent = mock(Agent.class);
-        when(options.optionsForAgent(10L, agent))
+        when(options.optionsForAgent(agent))
             .thenReturn(new ModelOptions(
                 "openai-codex",
                 "example-fast",

@@ -1,97 +1,56 @@
 package com.bifos.assistant.mcp.application;
 
+import com.bifos.assistant.browser.login.config.SavedLoginProperties;
 import com.bifos.assistant.instruction.application.InstructionSets;
 import com.bifos.assistant.instruction.application.InstructionTestSupport;
-import com.bifos.assistant.mcp.tool.delegate.application.service.McpAgentListTool;
-import com.bifos.assistant.mcp.tool.delegate.application.service.McpAgentStatusTool;
-import com.bifos.assistant.mcp.tool.delegate.application.service.McpAgentStopTool;
-import com.bifos.assistant.mcp.tool.delegate.application.service.McpAskAnswerTool;
-import com.bifos.assistant.mcp.tool.delegate.application.service.McpAgentDelegateTool;
-import com.bifos.assistant.mcp.tool.delegate.application.service.McpAgentDelegateStepsTool;
-import com.bifos.assistant.mcp.tool.account.application.service.McpAccountCardTool;
-import com.bifos.assistant.mcp.tool.account.application.service.McpAccountListTool;
-import com.bifos.assistant.mcp.tool.account.application.service.McpAccountSaveTool;
-import com.bifos.assistant.mcp.tool.artifact.application.McpArtifactTool;
-import com.bifos.assistant.mcp.tool.followup.application.service.McpFollowUpDoneTool;
-import com.bifos.assistant.mcp.tool.followup.application.service.McpFollowUpListTool;
-import com.bifos.assistant.mcp.tool.followup.application.service.McpFollowUpProposeTool;
-import com.bifos.assistant.mcp.tool.memory.application.McpMemoryReadTool;
-import com.bifos.assistant.mcp.tool.memory.application.service.McpMemorySearchTool;
-import com.bifos.assistant.mcp.tool.memory.application.McpMemoryRemember;
-import com.bifos.assistant.mcp.tool.knowledge.application.service.McpKnowledgeArchiveTool;
-import com.bifos.assistant.mcp.tool.knowledge.application.service.McpKnowledgeWriteTool;
-import com.bifos.assistant.mcp.tool.memory.application.McpMemoryForgetTool;
-import com.bifos.assistant.mcp.tool.contentdraft.application.service.McpContentDraftImageTool;
-import com.bifos.assistant.mcp.tool.contentdraft.application.service.McpContentDraftPreviewTool;
-import com.bifos.assistant.mcp.tool.contentdraft.application.service.McpContentDraftReadTool;
-import com.bifos.assistant.mcp.tool.contentdraft.application.service.McpContentDraftSaveTool;
-import com.bifos.assistant.mcp.tool.contentdraft.application.service.McpContentDraftWriteTool;
-import com.bifos.assistant.mcp.tool.contentdraft.application.support.ContentDraftCalls;
-import com.bifos.assistant.mcp.tool.mediaobservation.application.service.McpMediaObservationListTool;
-import com.bifos.assistant.mcp.tool.mediaobservation.application.service.McpMediaObservationRecordTool;
-import com.bifos.assistant.mcp.tool.mediaobservation.application.support.MediaObservationCalls;
-import com.bifos.assistant.mcp.server.presentation.McpSdkServer;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Properties;
-import org.springframework.boot.info.BuildProperties;
-import tools.jackson.databind.json.JsonMapper;
-import com.bifos.assistant.mcp.tool.file.application.McpFileSpaceRead;
-import com.bifos.assistant.mcp.tool.file.application.service.McpFileSpaceSendTool;
-import com.bifos.assistant.mcp.tool.file.application.McpFileSpaceSearch;
-import com.bifos.assistant.mcp.tool.file.application.McpFileSpacePut;
-import com.bifos.assistant.mcp.registry.application.McpToolRegistry;
-import org.springframework.beans.factory.support.StaticListableBeanFactory;
-import com.bifos.assistant.mcp.tool.connector.application.McpConnectorListTool;
-import com.bifos.assistant.mcp.tool.memory.application.McpMemoryKindsTool;
-import com.bifos.assistant.browser.login.config.SavedLoginProperties;
-import com.bifos.assistant.mcp.application.port.AnsweredStuckCards;
-import com.bifos.assistant.mcp.application.port.ApprovalResumes;
-import com.bifos.assistant.mcp.tool.ask.application.service.McpAskTool;
-import com.bifos.assistant.mcp.tool.connector.application.port.ConnectorListing;
-import com.bifos.assistant.mcp.tool.connector.application.service.McpConnectionResumeTool;
-import com.bifos.assistant.mcp.tool.suggestion.application.service.McpTaskSuggestionCheckTool;
-import com.bifos.assistant.mcp.tool.task.application.service.McpTaskCreateTool;
-import com.bifos.assistant.mcp.tool.task.application.service.McpTaskDeleteTool;
-import com.bifos.assistant.mcp.tool.task.application.service.McpTaskListTool;
-import com.bifos.assistant.mcp.tool.task.application.service.McpTaskReadTool;
-import com.bifos.assistant.mcp.tool.task.application.service.McpTaskStateTool;
-import com.bifos.assistant.mcp.tool.task.application.service.McpTaskUpdateTool;
-import com.bifos.assistant.mcp.browser.application.BrowserToolAccess;
+import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.browser.application.McpBrowserLoginNeededTool;
-import com.bifos.assistant.mcp.browser.application.McpBrowserRetries;
 import com.bifos.assistant.mcp.browser.application.McpBrowserSimpleAuthRequestTool;
 import com.bifos.assistant.mcp.browser.application.McpBrowserTurnWaitTool;
 import com.bifos.assistant.mcp.browser.application.McpServiceConnectTool;
-import com.bifos.assistant.mcp.tool.browserfile.application.service.McpBrowserFileTool;
-import com.bifos.assistant.mcp.tool.browserfile.application.service.McpBrowserFileUploadTool;
-import com.bifos.assistant.mcp.tool.conversation.application.service.McpConversationReadTool;
-import com.bifos.assistant.mcp.tool.conversation.application.service.McpConversationSearchTool;
-import com.bifos.assistant.mcp.tool.conversation.application.support.PastConversationCalls;
-import com.bifos.assistant.mcp.tool.taskknowledge.application.service.McpTaskKnowledgeReadTool;
-import com.bifos.assistant.mcp.tool.taskknowledge.application.service.McpTaskKnowledgeResultTool;
-import com.bifos.assistant.mcp.tool.taskknowledge.application.service.McpTaskKnowledgeWriteTool;
-import com.bifos.assistant.mcp.tool.userprofile.application.service.McpUserProfileReadTool;
-import com.bifos.assistant.mcp.tool.userprofile.application.service.McpUserProfileUpdateTool;
-import com.bifos.assistant.mcp.tool.userprofile.application.support.UserProfileReplies;
-import com.bifos.assistant.mcp.tool.report.application.McpReportTool;
-import com.bifos.assistant.mcp.tool.worktree.application.service.McpWorkTreeListTool;
-import com.bifos.assistant.mcp.tool.worktree.application.service.McpWorkTreeReadTool;
-import com.bifos.assistant.mcp.tool.worktree.application.support.WorkTreeCalls;
-import com.bifos.assistant.orchestration.delegation.config.DelegationProperties;
-import com.bifos.assistant.shared.config.LiveProperties;
-import com.bifos.assistant.shared.config.ServiceTimeProperties;
-import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.domain.McpToolRule;
+import com.bifos.assistant.mcp.registry.application.McpToolRegistry;
 import com.bifos.assistant.mcp.registry.application.dto.McpToolDefinition;
 import com.bifos.assistant.mcp.registry.application.dto.McpToolResult;
 import com.bifos.assistant.mcp.registry.application.dto.ToolVariant;
 import com.bifos.assistant.mcp.registry.application.port.McpTool;
+import com.bifos.assistant.mcp.server.presentation.McpSdkServer;
+import com.bifos.assistant.mcp.tool.connector.application.port.ConnectorListing;
+import com.bifos.assistant.mcp.tool.contentdraft.application.support.ContentDraftCalls;
+import com.bifos.assistant.mcp.tool.conversation.application.support.PastConversationCalls;
+import com.bifos.assistant.mcp.tool.mediaobservation.application.support.MediaObservationCalls;
+import com.bifos.assistant.mcp.tool.userprofile.application.support.UserProfileReplies;
+import com.bifos.assistant.mcp.tool.worktree.application.support.WorkTreeCalls;
+import com.bifos.assistant.orchestration.delegation.config.DelegationProperties;
+import com.bifos.assistant.shared.config.LiveProperties;
+import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.shared.domain.type.McpToolName;
+import java.lang.reflect.Constructor;
+import java.lang.reflect.Parameter;
+import java.lang.reflect.Type;
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Properties;
 import java.util.Set;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
+import java.util.stream.Stream;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
+import org.springframework.beans.BeanInstantiationException;
+import org.springframework.beans.BeanUtils;
+import org.springframework.beans.factory.config.BeanDefinition;
+import org.springframework.beans.factory.support.StaticListableBeanFactory;
+import org.springframework.boot.info.BuildProperties;
+import org.springframework.context.annotation.ClassPathScanningCandidateComponentProvider;
+import org.springframework.core.ParameterizedTypeReference;
+import org.springframework.core.type.filter.AssignableTypeFilter;
+import org.springframework.stereotype.Component;
+import org.springframework.util.ClassUtils;
+import tools.jackson.databind.json.JsonMapper;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
@@ -100,6 +59,9 @@ import static org.mockito.Mockito.mock;
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class TestToolCatalogs {
     static final DelegationProperties SETTINGS = new DelegationProperties(2, 4, 16, Duration.ofSeconds(30), 1000, Duration.ofSeconds(20), Duration.ZERO);
+    private static final Type DELEGATION_SETTINGS = new ParameterizedTypeReference<LiveProperties<DelegationProperties>>() {
+    }.getType();
+    private static final List<Class<?>> TOOLS = toolClasses();
 
 
     /** 요청을 실제 MCP SDK 로 읽고 답하는 서버다. */
@@ -118,12 +80,10 @@ public final class TestToolCatalogs {
     /** 준 등록부의 도구와 아직 옮기지 않은 도구를 모은 목록이다. */
     public static McpToolCatalog catalog(McpToolRegistry registry) {
         var resources = new McpBrowserTabDefinitions();
-        return new McpToolCatalog(
-            new McpApprovalResumeTool(mock(ApprovalResumes.class), mock(BrowserToolAccess.class), mock(AnsweredStuckCards.class)),
-            new McpServiceConnectTool(null, null, null, null, null, null, null, new McpBrowserRetries(), resources, null), new McpBrowserTurnWaitTool(null, null, null),
-            new McpBrowserLoginNeededTool(null, null, null, null, null, null, null, null, resources, null, null),
-            new McpBrowserSimpleAuthRequestTool(null, null, null, null, new SavedLoginProperties(true, true), null, new ServiceTimeProperties("Asia/Seoul")),
-            registry, resources);
+        Map<Type, Object> given = Map.of(McpBrowserTabDefinitions.class, resources, SavedLoginProperties.class, new SavedLoginProperties(true, true));
+        return new McpToolCatalog(create(McpApprovalResumeTool.class, given), create(McpServiceConnectTool.class, given),
+            create(McpBrowserTurnWaitTool.class, given), create(McpBrowserLoginNeededTool.class, given),
+            create(McpBrowserSimpleAuthRequestTool.class, given), registry, resources);
     }
 
 
@@ -158,21 +118,61 @@ public final class TestToolCatalogs {
     }
 
 
+    /** 서버가 등록하는 도구를 모두 만든다. 도구를 더하거나 생성자를 바꿔도 여기를 고치지 않는다. */
     private static List<Object> tools(LiveProperties<DelegationProperties> properties) {
-        return new ArrayList<>(List.of(new McpConnectorListTool(mock(ConnectorListing.class)), new McpConnectionResumeTool(null), new McpMemoryKindsTool(null, null),
-            new McpMemoryForgetTool(null, null, null, null, null), new McpUserProfileReadTool(null, new UserProfileReplies()), new McpUserProfileUpdateTool(null, null, null, new UserProfileReplies()), new McpAccountListTool(null), new McpAccountSaveTool(null, null, null), new McpAccountCardTool(null, null, null), new McpMemoryRemember(null, null, null, null, null), new McpMemoryReadTool(null, null, null), new McpMemorySearchTool(null, null, null),
-            new McpKnowledgeWriteTool(null, null, null, null, null),
-            new McpKnowledgeArchiveTool(null, null, null),
-            new McpReportTool(null), new McpBrowserFileTool(null, null, null, null), new McpBrowserFileUploadTool(null, null, null, null, null), new McpArtifactTool(null, null), new McpTaskKnowledgeWriteTool(null, null, null, null, null, null, null, null, null, null, null, null), new McpTaskKnowledgeResultTool(null, null, null, null), new McpFollowUpProposeTool(null, null, null, new ServiceTimeProperties("Asia/Seoul")), new McpFollowUpListTool(null, null),
-            new McpFollowUpDoneTool(null, null, null, null, null, null),
-            new McpTaskListTool(null, null), new McpTaskReadTool(null, null), new McpTaskCreateTool(null, null, null, new ServiceTimeProperties("Asia/Seoul")),
-            new McpTaskUpdateTool(null, null, null, null), new McpTaskStateTool(null, null, null), new McpTaskDeleteTool(null, null),
-            new McpConversationSearchTool(null, new PastConversationCalls(null)), new McpConversationReadTool(null, new PastConversationCalls(null)), new McpWorkTreeListTool(null, new WorkTreeCalls()), new McpWorkTreeReadTool(null, new WorkTreeCalls()), new McpTaskSuggestionCheckTool(null, null), new McpFileSpacePut(null, null, null),
-            new McpFileSpaceSearch(null, null, null), new McpFileSpaceRead(null, null, null), new McpFileSpaceSendTool(null, null, null, null), new McpTaskKnowledgeReadTool(null, null, null, null, null, null, null, null),
-            new McpMediaObservationListTool(null, new MediaObservationCalls(null, null)), new McpMediaObservationRecordTool(null, null, new MediaObservationCalls(null, null)), new McpContentDraftWriteTool(null, null, new ContentDraftCalls(null, null)), new McpContentDraftReadTool(null, new ContentDraftCalls(null, null)), new McpContentDraftImageTool(null, new ContentDraftCalls(null, null)),
-            new McpContentDraftPreviewTool(null, null, new ContentDraftCalls(null, null)), new McpContentDraftSaveTool(null, new ContentDraftCalls(null, null)), new McpAgentListTool(null, null), new McpAskAnswerTool(null, null),
-            new McpAskTool(null, null, null),
-            new McpAgentDelegateTool(null, null, null, null, null, properties), new McpAgentDelegateStepsTool(null, null, null, null, null, null, properties), new McpAgentStatusTool(null, null, null, null, null, null, properties), new McpAgentStopTool(null, null, null, null, properties)));
+        Map<Type, Object> given = collaborators(properties);
+        return TOOLS.stream().<Object>map(type -> create(type, given)).collect(Collectors.toCollection(ArrayList::new));
+    }
+
+
+    /**
+     * 등록부의 도구에 비우지 않고 주는 협력 객체를 생성자 인자의 형으로 찾는 표다. 정의를 만들 때 부르는 형이 새로 생기면 여기에 더한다.
+     *
+     * <p>아직 등록부로 옮기지 않은 도구는 이 표를 쓰지 않는다. 그 도구의 협력 객체는 {@link #catalog(McpToolRegistry)} 의 {@code given} 에 더한다.
+     */
+    private static Map<Type, Object> collaborators(LiveProperties<DelegationProperties> properties) {
+        Map<Type, Object> given = new HashMap<>();
+        given.put(DELEGATION_SETTINGS, properties);
+        given.put(ServiceTimeProperties.class, new ServiceTimeProperties("Asia/Seoul"));
+        given.put(ConnectorListing.class, mock(ConnectorListing.class));
+        for (Class<?> type : List.of(UserProfileReplies.class, WorkTreeCalls.class, PastConversationCalls.class, MediaObservationCalls.class,
+            ContentDraftCalls.class)) {
+            given.put(type, create(type, Map.of()));
+        }
+        return given;
+    }
+
+
+    /**
+     * 하나뿐인 생성자로 만든다. {@code given} 에 형이 없는 인자는 비워 둔다.
+     *
+     * @throws IllegalStateException 만들지 못할 때. 클래스와 비워 둔 인자를 말한다
+     */
+    private static <T> T create(Class<T> type, Map<Type, Object> given) {
+        Constructor<?>[] constructors = type.getDeclaredConstructors();
+        if (constructors.length != 1) {
+            throw new IllegalStateException("%s 의 생성자가 %d개라 고르지 못한다".formatted(type.getName(), constructors.length));
+        }
+        Parameter[] parameters = constructors[0].getParameters();
+        Object[] arguments = Stream.of(parameters).map(parameter -> given.get(parameter.getParameterizedType())).toArray();
+        try {
+            return type.cast(BeanUtils.instantiateClass(constructors[0], arguments));
+        } catch (BeanInstantiationException e) {
+            String blank = IntStream.range(0, parameters.length).filter(i -> arguments[i] == null).mapToObj(i -> parameters[i].toString())
+                .collect(Collectors.joining(", "));
+            throw new IllegalStateException("%s 를 만들지 못했다. 필요한 인자의 형을 TestToolCatalogs 의 협력 객체에 더한다. 비워 둔 인자: %s. 까닭: %s"
+                .formatted(type.getName(), blank, e.getCause()), e);
+        }
+    }
+
+
+    /** 서버가 등록부에 넣는 것과 같은 조건으로 찾는다. {@link McpTool} 을 구현했어도 bean 이 아닌 클래스는 비서가 받지 않는다. */
+    private static List<Class<?>> toolClasses() {
+        var scanner = new ClassPathScanningCandidateComponentProvider(false);
+        scanner.addIncludeFilter(new AssignableTypeFilter(McpTool.class));
+        scanner.addExcludeFilter((reader, factory) -> !reader.getAnnotationMetadata().isAnnotated(Component.class.getName()));
+        return scanner.findCandidateComponents("com.bifos.assistant.mcp").stream().map(BeanDefinition::getBeanClassName).sorted()
+            .<Class<?>>map(name -> ClassUtils.resolveClassName(name, null)).toList();
     }
 
 

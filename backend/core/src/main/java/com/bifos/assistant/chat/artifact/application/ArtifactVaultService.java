@@ -338,7 +338,10 @@ public class ArtifactVaultService implements UserPurgeVault {
             int forgotten = rows.forgetVaulted(id, ownerUserId, clock.instant());
             if (forgotten == 1) {
                 rows.deleteVaultParts(id, ownerUserId);
-                rows.deleteForgottenOfGoneConversation(id, ownerUserId);
+                // 대화 행을 잠그지 않는다. 대화를 잠근 사본 놓기가 이 보관 행을 기다리므로, 지우기까지 대화를 기다리면 교착한다
+                if (rows.countForgottenOfGoneConversation(id, ownerUserId) == 1) {
+                    rows.deleteForgotten(id, ownerUserId);
+                }
             }
             return forgotten;
         });

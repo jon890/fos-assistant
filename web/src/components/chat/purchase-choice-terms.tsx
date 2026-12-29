@@ -18,7 +18,7 @@ import {
   chargeOf,
   combinationOf,
   orderShipping,
-  partlyBuyable,
+  partlyNote,
   partlyRead,
   pointsBlocked,
   pointsLimit,
@@ -67,6 +67,7 @@ export function PurchaseChoiceTerms({
   const shipping = orderShipping(choice);
   const partly = partlyRead(choice);
   const delivered = shipped(choice);
+  const note = partlyNote(choice);
   const warnings = [shippingWarning(choice), cardWarning(choice, pick)];
   return (
     <>
@@ -168,14 +169,12 @@ export function PurchaseChoiceTerms({
           </p>
         ),
       )}
-      {partlyBuyable(choice) ? (
+      {note !== null ? (
         <p
           className="text-xs break-words text-muted-foreground"
           data-testid="purchase-choice-partly"
         >
-          {terms.failureReason ? `${terms.failureReason} ` : ""}
-          모르는 값이 있어도 구매를 맡길 수 있어요. 누르기 전에 더 큰 금액을
-          보면 다시 물어봐요.
+          {note}
         </p>
       ) : null}
       <RewardLines

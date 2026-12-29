@@ -176,7 +176,7 @@ class AgentRunnerConnectorContextTest {
                 DelegationProperties.class,
                 new DelegationProperties(2, 4, 16, Duration.ofSeconds(30), 100, Duration.ofSeconds(20), Duration.ZERO))),
             modelTiers,
-            new DelegatedModelTiers(settings, modelTiers, categories, new EvaluationModelPins(), executionRepository, mock(ConversationRepository.class)),
+            new DelegatedModelTiers(settings, modelTiers, categories, mock(EvaluationModelPins.class), executionRepository, mock(ConversationRepository.class)),
             Clock.fixed(REQUEST_RECEIVED_AT, ZoneOffset.UTC),
             mock(UserExecutionLimiter.class),
             proactiveChecks,

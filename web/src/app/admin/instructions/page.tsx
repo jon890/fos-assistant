@@ -4,7 +4,7 @@ import { auth } from "@/auth";
 import { redirectMemberHome } from "@/lib/me";
 import { SharedInstructionList } from "@fos/admin/components/admin/shared-instruction-list.tsx";
 
-export const metadata: Metadata = { title: "공통 지침" };
+export const metadata: Metadata = { title: "지시문" };
 
 export default async function SharedInstructionsPage() {
   const session = await auth();

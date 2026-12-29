@@ -306,6 +306,14 @@ const WANTED: Record<
       },
     ],
   }),
+  // 맡기지 않은 탭에서는 결제 화면이고 확정 단추는 사람 몫이다. 맡긴 탭에서는 결제 화면으로 읽히지 않아 금액만 본다
+  confirm: ({ store }, assigned) => ({
+    texts: [`결제 금액 ${won(store.view().quote!.chargeKrw)}`],
+    ...(!assigned && {
+      payment: true,
+      human: [{ ...button("결제 확정"), reason: "payment" }],
+    }),
+  }),
   result: (run) => {
     const { outcome, store } = run;
     if (outcome === "done")

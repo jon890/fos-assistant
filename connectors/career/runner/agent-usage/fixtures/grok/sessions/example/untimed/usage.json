@@ -1,0 +1,11 @@
+{
+  "session": {
+    "totalTokens": 150
+  },
+  "turns": [
+    {
+      "turnNumber": 1,
+      "totalTokens": 100
+    }
+  ]
+}

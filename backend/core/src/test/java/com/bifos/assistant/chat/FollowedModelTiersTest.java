@@ -60,7 +60,7 @@ class FollowedModelTiersTest {
 
     private final FakeModelSettingStore store = new FakeModelSettingStore();
     private final ModelCategoryAvailability availability = mock(ModelCategoryAvailability.class);
-    private final EvaluationModelPins pins = new EvaluationModelPins();
+    private final EvaluationModelPins pins = mock(EvaluationModelPins.class);
     private final AgentExecutionRepository executions = mock(AgentExecutionRepository.class);
     private final Conversation conversation = mock(Conversation.class);
     private final Agent agent = mock(Agent.class);
@@ -70,9 +70,9 @@ class FollowedModelTiersTest {
     @BeforeEach
     void setUp() {
         ModelVisibilityService visibility = mock(ModelVisibilityService.class);
-        when(visibility.hiddenFor(any())).thenReturn(HiddenModels.none());
+        when(visibility.hidden()).thenReturn(HiddenModels.none());
         ModelOptionsService options = mock(ModelOptionsService.class);
-        when(options.optionsForAgent(any(), any())).thenReturn(new ModelOptions("shared-provider", "shared-fast",
+        when(options.optionsForAgent(any())).thenReturn(new ModelOptions("shared-provider", "shared-fast",
             List.of(new HermesModelCatalog.Provider("shared-provider", "공용", List.of("shared-fast", "shared-deep"), Map.of())), List.of()));
         AppUserRepository users = mock(AppUserRepository.class);
         when(users.findById(1L)).thenReturn(Optional.empty());
@@ -162,7 +162,7 @@ class FollowedModelTiersTest {
         assertThat(tiers.accountOf(41L)).isNotEqualTo(tiers.accountOf(PERSONAL_PARENT));
 
         ModelChoice pinned = ModelChoice.of("openrouter", "vendor/model:free", null);
-        pins.pin(CONVERSATION, pinned);
+        when(pins.find(CONVERSATION)).thenReturn(Optional.of(pinned));
         assertThat(resolve(41L, ModelTier.PRO)).isEqualTo(pinned);
     }
 

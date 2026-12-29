@@ -13,6 +13,9 @@ export const authValueField = (el: ElementInfo) =>
   el.tag === "select" ||
   (el.tag === "input" &&
     [...textTypes, "email", "search", "url", "password"].includes(el.type));
+/** 계좌번호를 넣을 수 있는 보통 글 칸인가. */
+export const numberField = (el: ElementInfo) =>
+  el.tag === "input" && textTypes.includes(el.type) && !el.readOnly;
 const pressable = (el: ElementInfo) =>
   ["a", "button", "summary"].includes(el.tag) ||
   (el.tag === "input" &&
@@ -112,8 +115,14 @@ async function readToggles(
   return read;
 }
 
-const toggles = async (page: LoginPage) =>
-  (await readToggles(page, page.request.app?.identity)).toggles;
+const toggles = async (page: LoginPage) => {
+  const gender = page.request.fields.find((field) => field.kind === "gender");
+  return (await readToggles(page, page.request.app?.identity)).toggles.filter(
+    (toggle) =>
+      toggle.identity !== gender?.identity &&
+      toggle.identity !== gender?.alternate?.identity,
+  );
+};
 
 /**
  * 비서가 고르지 않은 동의가 켜졌으면 다시 끈다. 앱이나 필수 칸, "전체 동의" 를 누르거나 값을 넣으면 선택 동의까지 켜는 사이트가 있다.
@@ -185,6 +194,11 @@ async function undoUnpicked(
 
 function checkLogin(page: LoginPage) {
   const { fields, mode, submitted, submit } = page.request;
+  // 로그인 화면이 아니다. 화면의 비밀번호 칸은 보지 않는다
+  if (fields.some((f) => f.kind === "account_number")) {
+    check(!submit && fields.length === 1 && numberField(page.find(fields[0])));
+    return;
+  }
   const forms = page.docs.map((d) => d.form);
   const passwords = forms.reduce((sum, form) => sum + form.passwords, 0);
   check(passwords <= 1 && forms.every((f) => !f.newPassword));
@@ -236,15 +250,23 @@ function checkLogin(page: LoginPage) {
   }
 }
 
+const radioChoice = (el: ElementInfo) =>
+  el.type === "radio" || el.role === "radio";
+const genderChoice = (el: ElementInfo) =>
+  el.tag === "input" || el.tag === "button"
+    ? el.type === "button" || el.type === "radio"
+    : el.tag !== "a" && ["button", "radio", "option"].includes(el.role);
+
 function checkAuth(page: LoginPage) {
   const { fields, submit, app, consent } = page.request;
   check(pressable(page.find(submit!)) && app?.n !== submit!.n);
   if (app) check(pressable(page.find(app)));
   if (consent) check(toggle(page.find(consent)));
   for (const term of page.request.agree ?? []) check(toggle(page.find(term)));
-  const scope = page.target.screen.authFields;
-  check(scope);
-  for (const n of scope) {
+  const { authFields, authControls } = page.target.screen;
+  check(authFields);
+  const scope = [...authFields, ...(authControls ?? [])];
+  for (const n of authFields) {
     const el = page.target.screen.elements.find((e) => e.n === n);
     check(el);
     if (el.tag === "textarea" || authValueField(el))
@@ -253,7 +275,22 @@ function checkAuth(page: LoginPage) {
   for (const f of fields) {
     const el = page.find(f);
     check(scope.includes(el.n) && !el.readOnly);
-    if (el.tag === "select") {
+    if (f.alternate) {
+      const other = page.find(f.alternate);
+      check(
+        scope.includes(other.n) &&
+          !other.readOnly &&
+          genderChoice(el) &&
+          genderChoice(other) &&
+          el.label &&
+          other.label &&
+          el.label !== other.label &&
+          radioChoice(el) === radioChoice(other) &&
+          el.formIdentity === other.formIdentity &&
+          (el.type !== "radio" ||
+            (other.type === "radio" && el.name && el.name === other.name)),
+      );
+    } else if (el.tag === "select") {
       check(
         f.options && JSON.stringify(f.options) === JSON.stringify(el.options),
       );
@@ -269,8 +306,8 @@ function checkAuth(page: LoginPage) {
   }
 }
 
-// 앱을 누른 뒤에 쓴다. 고른 앱의 이름표에 "선택됨" 이 붙는 사이트가 있어(정부24) 서명은 달라질 수 있다. 같은 문서의 같은 노드면 누른 그 앱이다
-function adoptApp(page: LoginPage, app: Picked) {
+// 앱이나 선택지를 누른 뒤 사이트가 같은 노드의 이름표에 "선택됨" 을 붙이면 그 서명을 새로 읽는다.
+function adoptChoice(page: LoginPage, app: Picked) {
   const same = page.target.screen.elements.find(
     (el) => el.identity === app.identity && !el.disabled,
   );
@@ -295,11 +332,11 @@ async function refresh(page: LoginPage, rebind = false) {
     }
     await page.verify([
       ...(app ? [app.n] : []),
-      ...fields.map((f) => f.n),
+      ...fields.flatMap((f) => (f.alternate ? [f.n, f.alternate.n] : [f.n])),
       submit!.n,
     ]);
     if (app) {
-      adoptApp(page, app);
+      adoptChoice(page, app);
       // 동의를 켜면 화면이 바뀌어 다른 동의 칸의 번호가 밀리는 사이트가 있다. 같은 노드의 지금 번호로 바꾼다
       if (rebind)
         for (const term of page.request.agree ?? []) page.rebind(term);
@@ -361,7 +398,14 @@ async function prepareAuth(page: LoginPage, at: Progress) {
   const signature = app?.signature ?? "";
   const targets: [string, Picked][] = [
     ...(app ? [["app", app] as [string, Picked]] : []),
-    ...r.fields.map((f): [string, Picked] => [f.kind, f]),
+    ...r.fields.flatMap((f): [string, Picked][] =>
+      f.alternate
+        ? [
+            [f.kind, f],
+            [f.kind, f.alternate],
+          ]
+        : [[f.kind, f]],
+    ),
     ["submit", r.submit!],
     ...(r.consent ? [["consent", r.consent] as [string, Picked]] : []),
     ...(r.agree ?? []).map((term): [string, Picked] => ["agree", term]),
@@ -371,7 +415,7 @@ async function prepareAuth(page: LoginPage, at: Progress) {
     for (const [target, p] of targets) {
       at.target = target;
       if (app && p === app) {
-        if (adoptApp(page, app)) continue;
+        if (adoptChoice(page, app)) continue;
         // 노드가 새로 그려졌으면 누르기 전의 서명으로 찾는다
         app.signature = signature;
       }
@@ -525,11 +569,16 @@ async function fillSteps(
   // 로그인 창에는 남은 창을 찾아 닫을 표시를 둔다. 본인 정보를 넣은 창은 비서가 이어 쓰므로
   // 비서가 넣은 값을 다시 읽거나 찍지 못하게 하는 표시를 남긴다. 값을 넣다 실패해도 지우지 않는다
   // 비서가 작업 탭에 넣는 저장한 값은 표시 대신 글에서 가린다(filled-values.ts)
+  const gender = r.fields.find((field) => field.kind === "gender");
+  const genderLabels = gender?.alternate
+    ? [page.find(gender).label, page.find(gender.alternate).label]
+    : gender?.options;
   if (!r.assistant)
     for (const at of new Set([page.top.context, context]))
       await invoke(page.session, at, loginScreenSource, {
         op: auth ? "markIdentity" : "mark",
         simpleAuth: r.purpose === "auth",
+        gender: at === context ? genderLabels : undefined,
       });
   let submitted = false;
   // 인증 요청은 두 번 가면 안 된다. 누르기 시작한 뒤에는 실패해도 누르지 않은 것으로 답하지 않는다
@@ -542,6 +591,20 @@ async function fillSteps(
       at.target = field.kind;
       await refresh(page, true);
       let el = page.find(field);
+      if (field.alternate) {
+        const other = page.find(field.alternate);
+        await page.point(el);
+        await page.point(other);
+        const selected = values.take(field.kind) === "MALE" ? el : other;
+        // 앱처럼 다시 누르면 풀리는 사이트가 있어, 이미 골라져 있으면 누르지 않는다
+        if (!(await readToggles(page, selected.identity)).chosen) {
+          written.push(selected.identity);
+          await page.click(selected);
+        }
+        // 두 단추에 다시 손대지 않는다. 사이트가 새 노드로 그려도 문서에 남긴 두 이름으로 가린다.
+        r.fields = r.fields.filter((entry) => entry !== field);
+        continue;
+      }
       await page.point(el);
       written.push(el.identity);
       if (el.tag === "select") {

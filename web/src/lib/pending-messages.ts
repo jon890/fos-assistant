@@ -102,17 +102,23 @@ export type PressedText = { button: true } | AskAnswerMark;
 /**
  * 질문 카드의 답이라는 표시다. 카드가 든 답의 번호이고, 서버가 하루 한도를 다 쓴 뒤에도 이 답을 이어 하기로 볼지 확인한다
  * (usage-daily-quota 설계 「시작 종류」). 서버가 확인한 답이면 저장한 글 조각(`SentPart.askMessageId`)에 번호가 남는다.
+ *
+ * <p>이력을 읽지 못해 번호를 모르는 동안에도 `cardAnswer` 는 보낸다. 선택지에 든 스킬 이름을 서버가 사용자의 커맨드로 읽지 않게 한다.
  */
-export type AskAnswerMark = { askMessageId: number };
+export type AskAnswerMark = { cardAnswer: true; askMessageId?: number };
 
-/** 보내기와 대기 저장 라우트가 받은 질문 카드 답의 표시다. 번호의 모양이 틀리면 뺀다. */
+/** 보내기와 대기 저장 라우트가 받은 질문 카드 답의 표시다. 번호의 모양이 틀리면 번호만 뺀다. */
 export function askFields(body: {
   askMessageId?: unknown;
+  cardAnswer?: unknown;
 }): Partial<AskAnswerMark> {
   const id = body.askMessageId;
-  return Number.isSafeInteger(id) && (id as number) > 0
-    ? { askMessageId: id as number }
-    : {};
+  return {
+    ...(body.cardAnswer === true ? { cardAnswer: true } : {}),
+    ...(Number.isSafeInteger(id) && (id as number) > 0
+      ? { askMessageId: id as number }
+      : {}),
+  };
 }
 
 /**

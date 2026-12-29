@@ -1,17 +1,14 @@
 // 저장한 아이디를 낸 뒤 비서와 사람이 한 일에 따라 비밀번호를 넣는지 본다.
 // 서명한 원격 화면 입력과 비서의 조작부터 값 넣기까지 실제 서비스 프로세스와 Chromium 으로 돈다. 사이트와 값은 합성이다.
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import { once } from "node:events";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { createServer } from "node:https";
 import type { AddressInfo } from "node:net";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { setTimeout as pause } from "node:timers/promises";
 import test, { type TestContext } from "node:test";
 import type { ScreenInput } from "../../service/server/protocol.ts";
 import { RULES } from "./dialog-desk.ts";
+import { certificate } from "../support/certificate.ts";
 import { LiveBrowser, until } from "../support/live-browser.ts";
 
 const BASE = "https://id.example.org";
@@ -28,33 +25,19 @@ const stays = idForm("if(!window.n){window.n=1;event.preventDefault()}");
 const after = (code: string) =>
   `<script>onload=()=>setTimeout(()=>${code},50)</script>`;
 
-/** 인증서가 있어야 https 화면을 낸다. 테스트마다 만들고 지운다. */
 async function site(t: TestContext) {
-  const directory = mkdtempSync(join(tmpdir(), "fos-fill-site-"));
-  t.after(() => rmSync(directory, { recursive: true, force: true }));
-  const [key, cert] = ["key", "cert"].map((name) => join(directory, name));
-  execFileSync(
-    "openssl",
-    `req -x509 -newkey rsa:2048 -nodes -days 2 -subj /CN=id.example.org -keyout ${key} -out ${cert}`.split(
-      " ",
-    ),
-    { stdio: "ignore" },
-  );
   const pages = new Map<string, string>();
   const posted: string[] = [];
-  const server = createServer(
-    { key: readFileSync(key), cert: readFileSync(cert) },
-    (request, response) => {
-      let body = "";
-      request.on("data", (chunk) => (body += chunk));
-      request.on("end", () => {
-        const path = new URL(request.url!, BASE).pathname;
-        if (request.method === "POST") posted.push(path);
-        response.writeHead(200, { "content-type": "text/html; charset=utf-8" });
-        response.end(pages.get(path) ?? "<p>끝</p>");
-      });
-    },
-  ).listen(0, "127.0.0.1");
+  const server = createServer(certificate(), (request, response) => {
+    let body = "";
+    request.on("data", (chunk) => (body += chunk));
+    request.on("end", () => {
+      const path = new URL(request.url!, BASE).pathname;
+      if (request.method === "POST") posted.push(path);
+      response.writeHead(200, { "content-type": "text/html; charset=utf-8" });
+      response.end(pages.get(path) ?? "<p>끝</p>");
+    });
+  }).listen(0, "127.0.0.1");
   await once(server, "listening");
   t.after(() => {
     server.closeAllConnections();

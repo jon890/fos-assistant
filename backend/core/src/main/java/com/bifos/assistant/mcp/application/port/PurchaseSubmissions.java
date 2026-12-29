@@ -124,6 +124,10 @@ public interface PurchaseSubmissions {
     Optional<String> confirmedSheets(AgentExecution caller);
 
 
+    /** 같은 대화의 앞선 일에서 하루 안에 내역으로 결제를 확인한 상품의 이름과 사이트, 금액이다. 없으면 비어 있다. */
+    Optional<String> boughtPayments(AgentExecution caller);
+
+
     /** 같은 구매에서 사람이 끝냄이나 그만둠으로 닫은 결제와, 다른 상품의 주문을 넘기는 방법이다. 없으면 비어 있다. */
     Optional<String> closedPayments(AgentExecution caller);
 

@@ -231,7 +231,7 @@ public class McpToolCatalog {
                 + "noShipping=true 로 보고한 후보면 shippingKrw 에 0 을 넣는다. 주문서에 배송비가 붙어 있으면 그 금액을 그대로 넣는다. "
                 + "조건을 미리 읽는 화면 조작은 purchase 없이 부른다. 마지막 선택 승인 뒤 지금 화면에 purchase_available 이 참일 때만 purchase 를 쓴다. "
                 + "사 달라고 한 일이면 주문서나 옵션 창을 여는 단추는 눌러서 읽는다. 조회와 비교만 부탁받았으면 누르지 않는다. "
-                + "누르면 바로 결제될 수 있거나 알 수 없으면 구매 승인부터 받고, 승인받으면 누른다. 이때는 상품 화면과 결제수단 관리 화면에서 읽은 금액(orderSubtotalKrw), quantity, 결제수단을 ready=false 로 보고한다. overlay 가 하지 말라고 한 것도 지킨다. "
+                + "누르면 바로 결제될 수 있거나 알 수 없으면 구매 승인부터 받고, 승인받으면 누른다. 주문서까지만 맡은 일이면 그런 단추는 누르지 않는다. 이때는 상품 화면과 결제수단 관리 화면에서 읽은 금액(orderSubtotalKrw), quantity, 결제수단을 ready=false 로 보고한다. overlay 가 하지 말라고 한 것도 지킨다. "
                 + "단추는 browser_page_act 에 purchase 없이 그 단추를 누르는 동작 하나만 넣고 money 의 purchase_button 을 true 로 준다. 링크는 purchase_button 을 true 로 준 browser_page_click 으로만 열고, write_required 로 거절하면 그 안내와 달리 browser_page_act 로 누르지 않는다. "
                 + "사람이 고른 옵션과 수량을 같은 화면에서 맞추기만 하는 단추와 링크는 free_click 이 아니어도 purchase 없이 browser_page_act 로 누른다. "
                 + "연 주문서에서 결제하기나 주문 확정은 누르지 않는다. 읽지 못한 금액은 비우고 ready=false 와 failureReason(읽지 못한 까닭)을 보고한다. "

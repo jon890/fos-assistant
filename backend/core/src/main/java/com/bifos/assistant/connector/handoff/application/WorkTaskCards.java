@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.handoff.application;
 
+import com.bifos.assistant.browser.domain.BrowserKey;
 import org.springframework.beans.factory.ObjectProvider;
 import com.bifos.assistant.connector.approval.application.port.PaymentFlowHooks;
 import com.bifos.assistant.browser.lock.application.BrowserOwnership;
@@ -224,7 +225,6 @@ class WorkTaskCards {
     private Map<Long, TaskCardProgress> withBrowserWaits(Long userId, Map<Long, SubtaskLineState> lineStates,
         Map<Long, TaskCardProgress> progress) {
         Map<Long, TaskCardProgress> lines = new LinkedHashMap<>(progress);
-        boolean human = lineStates.containsValue(SubtaskLineState.BROWSER_WAIT) && owners.owner(userId) == BrowserOwner.HUMAN;
         lineStates.forEach((subtaskId, lineState) -> {
             if (lineState != SubtaskLineState.BROWSER_WAIT) {
                 return;
@@ -239,6 +239,7 @@ class WorkTaskCards {
                     new TaskCardProgress.BrowserWait(TaskCardProgress.BrowserWait.HELD, 0, conversation)));
                 return;
             }
+            boolean human = owners.owner(browserTurns.seat(new BrowserKey(userId, key))) == BrowserOwner.HUMAN;
             int ahead = browserTurns.ahead(userId, key).orElse(0);
             lines.put(subtaskId, new TaskCardProgress(BrowserTurnRequests.waitingText(ahead, human), null, null,
                 new TaskCardProgress.BrowserWait(human ? TaskCardProgress.BrowserWait.HUMAN : TaskCardProgress.BrowserWait.OTHER, human ? 0 : ahead, null)));

@@ -36,11 +36,10 @@ public record PageLinks(List<Map<String, Object>> elements, boolean truncated, L
     public static PageLinks of(ScreenRead screen, List<Map<String, Object>> shown, Collection<String> found) {
         PageRead read = screen.read();
         boolean closed = closed(read);
-        boolean personal = LinkAddress.personalPage(screen.documentUrl());
         Map<Object, Optional<String>> addresses = new HashMap<>();
         for (Map<String, Object> element : read.elements()) {
             if (element.get(PageRead.DESTINATION) instanceof String destination) {
-                addresses.put(element.get("ref"), closed || element.containsKey("human_only") ? Optional.empty() : LinkAddress.shareable(destination, personal));
+                addresses.put(element.get("ref"), closed || element.containsKey("human_only") ? Optional.empty() : LinkAddress.shareable(destination));
             }
         }
         // 같은 주소는 찾은 요소와 이름이 긴 링크 하나에만 붙인다. 상품 카드의 사진 링크보다 상품명 링크가, 상단 메뉴보다 본문의 링크가 남는다
@@ -91,7 +90,7 @@ public record PageLinks(List<Map<String, Object>> elements, boolean truncated, L
     }
 
 
-    /** 읽은 화면의 주소를 결과에 넣는다. 결제 화면과 본인 확인 화면의 주소는 주지 않는다. */
+    /** 읽은 화면의 주소를 결과에 넣는다. 결제 화면의 주소는 주지 않는다. */
     public static void putScreen(Map<String, Object> body, ScreenRead screen) {
         if (closed(screen.read())) {
             body.put(URL_WITHHELD, true);
@@ -103,7 +102,7 @@ public record PageLinks(List<Map<String, Object>> elements, boolean truncated, L
 
     /** 도착한 화면의 주소를 결과에 넣는다. 줄 수 없는 주소면 그 사실만 넣는다. */
     public static void putAddress(Map<String, Object> body, String address) {
-        LinkAddress.shareable(address, LinkAddress.personalPage(address)).ifPresentOrElse(url -> body.put(URL, url), () -> body.put(URL_WITHHELD, true));
+        LinkAddress.shareable(address).ifPresentOrElse(url -> body.put(URL, url), () -> body.put(URL_WITHHELD, true));
     }
 
 

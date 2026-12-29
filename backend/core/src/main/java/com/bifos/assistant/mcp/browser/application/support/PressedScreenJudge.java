@@ -15,6 +15,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.BiFunction;
 import java.util.function.UnaryOperator;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
@@ -88,7 +89,7 @@ public class PressedScreenJudge {
         if (take(tree)) {
             try {
                 Optional<String> answer = runs.run(new LoginJudgeRun(caller.user().id(), caller.executionId(), true, INSTRUCTIONS,
-                    input(before, after, text -> screens.text(caller.user().id(), text)), true));
+                    input(before, after, (host, text) -> screens.text(caller.user().id(), host, text)), true));
                 failure = answer.isEmpty() ? "no_answer" : "none";
                 next = answer.flatMap(text -> parse(text, after.read()));
             } catch (RuntimeException ex) {
@@ -142,13 +143,19 @@ public class PressedScreenJudge {
 
     /** @param mask 글마다 가릴 것. 자르고 JSON 으로 감싸기 전의 글에 쓴다 */
     static String input(ScreenRead before, ScreenRead after, UnaryOperator<String> mask) {
+        return input(before, after, (host, text) -> mask.apply(text));
+    }
+
+
+    private static String input(ScreenRead before, ScreenRead after, BiFunction<String, String, String> maskByHost) {
         var known = labels(before.read()).stream().collect(Collectors.toSet());
         PageRead read = after.read();
+        UnaryOperator<String> mask = text -> maskByHost.apply(read.site(), text);
         Map<String, Object> page = new LinkedHashMap<>();
         page.put("site", WebHosts.registeredDomain(read.site()).orElse(null));
         page.put("same_page", samePage(before, after));
         page.put("alerts", after.dialogs().closed().stream().map(PageDialog::message).filter(Objects::nonNull).map(mask).toList());
-        page.put("before_title", cut(mask.apply(before.read().title()), TITLE_MAX));
+        page.put("before_title", cut(maskByHost.apply(before.read().site(), before.read().title()), TITLE_MAX));
         page.put("title", cut(mask.apply(read.title()), TITLE_MAX));
         page.put("text", mask.apply(read.text()));
         page.put("omitted", read.textTruncated() || read.elementsTruncated());

@@ -27,6 +27,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BooleanSupplier;
+import java.util.function.LongConsumer;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
@@ -146,17 +147,20 @@ public class HandoffLoginContinuation implements HeldContinuations {
      * (docs/features/connectors/payment-handoff/design.md 의 「두 경계」). 그 대화에 도는 turn 이 있으면 닫힐 때 연다.
      *
      * @param ready 열기 직전에 묻는다. 미뤘다가 여는 때도 다시 묻고, 거짓이면 열지 않고 버린다
+     * @param started 이어 가는 실행이 생기면 그 번호를 받는다
      * @return 이어 가는 turn 을 열었거나 미뤘으면 참
      */
-    public boolean continueQuietly(CurrentUser user, Long conversationId, Long originExecutionId, String text, BooleanSupplier ready) {
-        return resumeWhenIdle(new LoginContinuationRequest(user, conversationId, originExecutionId, text, ready), () -> {
+    public boolean continueQuietly(CurrentUser user, Long conversationId, Long originExecutionId, String text, BooleanSupplier ready,
+        LongConsumer started) {
+        return resumeWhenIdle(new LoginContinuationRequest(user, conversationId, originExecutionId, text, ready).whenStarted(started), () -> {
         });
     }
 
 
     /** 열기 직전에 물을 조건이 없는 이어 가기다. */
     public boolean continueQuietly(CurrentUser user, Long conversationId, Long originExecutionId, String text) {
-        return continueQuietly(user, conversationId, originExecutionId, text, () -> true);
+        return continueQuietly(user, conversationId, originExecutionId, text, () -> true, executionId -> {
+        });
     }
 
 
@@ -326,12 +330,15 @@ public class HandoffLoginContinuation implements HeldContinuations {
         boolean[] started = new boolean[1];
         try (admission) {
             // 카드 로그인이 잠금을 놓은 뒤에 비서를 깨운다. 먼저 깨우면 첫 화면 도구가 로그인 진행 중으로 거절된다
-            loginTurns.awaitLoginSettled(userId);
+            loginTurns.awaitLoginSettled(userId, continuation.originExecutionId());
             chat.runContinuation(continuation.user(), conversationId, handle, continuation.text(), continuation.originExecutionId(),
                 event -> {
                     // 루트 실행이 생기면 Hermes 로 보내기 전에 카드를 띄운 turn 의 브라우저 차례 자리를 물려받는다
                     if (ChatEvent.STARTED.equals(event.type())) {
                         started[0] = true;
+                        if (continuation.started() != null) {
+                            continuation.started().accept(event.executionId());
+                        }
                         loginTurns.continued(continuation.user().id(), continuation.originExecutionId(), event.executionId());
                     }
                     events.publish(conversationId, event);

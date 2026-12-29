@@ -14,6 +14,7 @@ import {
   TurnStreamState,
   TurnStreamCallbacks,
 } from "./conversation-session-types";
+import { withAppliedSkill } from "./skill-command";
 import {
   belongsToObservedTurn,
   STREAM_SILENT_MS,
@@ -53,6 +54,8 @@ type Context = Pick<
   | "setExpandedOnDone"
   | "setStopRequested"
   | "hasPendingItems"
+  | "openQuestion"
+  | "closeOpenedQuestion"
   | "reportComposerTurnError"
 > &
   Pick<
@@ -85,6 +88,8 @@ export function useConversationEvents({
   setExpandedOnDone,
   setStopRequested,
   hasPendingItems,
+  openQuestion,
+  closeOpenedQuestion,
   reportComposerTurnError,
   settleFinishedActivity,
   refreshMessages,
@@ -124,6 +129,8 @@ export function useConversationEvents({
       state.started = true;
       currentExecutionId.current = event.executionId ?? null;
       setExecutionId(event.executionId ?? null);
+      const skill = event.appliedSkillName;
+      if (skill) setTurns((previous) => withAppliedSkill(previous, skill));
       await callbacks.onStarted?.(event);
       // 실행 번호가 정해지기 전에 온 맡긴 실행의 도구 사건 가운데 이 답의 것만 넣는다. 작업 과정을 만든 `onStarted` 뒤에 넣는다
       const held = takeHeldDelegationActivity(
@@ -322,8 +329,13 @@ export function useConversationEvents({
           ? previous
           : [...previous, line],
       );
+      // 서버가 이 질문의 답을 이미 열었다. `started` 가 올 때까지 답이 없는 질문으로 그리지 않는다.
+      if (event.messageId != null) openQuestion(event.messageId);
       return;
     }
+    // 답이 시작했거나, 시작하기 전에 실패하거나 멈췄다. 보는 중이라 아래에서 버리는 사건도 이 질문의 기다림은 끝낸다.
+    if (["started", "done", "stopped", "error"].includes(event.type))
+      closeOpenedQuestion();
     if (belongsToObservedTurn(observedTurnFilter.current, event)) return;
 
     if (event.type === "started") {

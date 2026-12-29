@@ -439,7 +439,7 @@ class PaymentRemindersTest extends ProductOfferTestBase {
         assertThat(flowOf(done).phase()).isEqualTo(PaymentPhase.TODO_DONE);
         assertThat(flowOf(done).followUpId()).isNull();
         assertThat(root(done).paymentWaitSince()).as("끝난 묶음은 다시 고르지 않는다").isNull();
-        assertThat(flowOf(dropped).phase()).isEqualTo(PaymentPhase.STOPPED);
+        assertThat(flowOf(dropped).phase()).isEqualTo(PaymentPhase.TODO_CLOSED);
         assertThat(flows.cardOutcomes(List.of(done.paymentRootId()))).containsEntry(done.paymentRootId(), CardOutcome.SUCCEEDED);
         assertThat(executeApprovedCalls()).as("결제를 실행하지 않는다").isEqualTo(paidBefore);
         assertThat(wakes(done)).as("끝낸 묶음은 커밋 뒤 하위 작업을 한 번 깨운다").isEqualTo(1);
@@ -554,7 +554,7 @@ class PaymentRemindersTest extends ProductOfferTestBase {
 
 
     @Test
-    @DisplayName("할 일로 내린 결제의 할 일을 끝냄으로 닫으면 묶음을 할 일 완료로, 그만둠으로 닫으면 그만둠으로 끝낸다")
+    @DisplayName("할 일로 내린 결제의 할 일이 끝나면 묶음을 할 일 완료로, 하지 않기로 닫으면 결제 여부를 모르는 할 일 닫힘으로 끝낸다")
     void closingTodoEndsBundle() {
         ConnectorAction done = openSheet("TAB7");
         reminders.remind(now.plus(Duration.ofMinutes(30)));
@@ -566,7 +566,7 @@ class PaymentRemindersTest extends ProductOfferTestBase {
         ConnectorAction dropped = openSheet("TAB8");
         reminders.remind(now.plus(Duration.ofMinutes(30)));
         followUps.drop(user, paymentTodoOf(dropped).publicId());
-        assertThat(flowOf(dropped).phase()).isEqualTo(PaymentPhase.STOPPED);
+        assertThat(flowOf(dropped).phase()).isEqualTo(PaymentPhase.TODO_CLOSED);
         assertThat(flows.cardOutcomes(List.of(dropped.paymentRootId()))).containsEntry(dropped.paymentRootId(), CardOutcome.STOPPED);
     }
 

@@ -24,9 +24,11 @@ import {
   press,
 } from "./login-fill.ts";
 import { filledValues } from "../act/filled-values.ts";
+import { SHORTEST } from "../act/find-value.ts";
 import { typedCodes } from "../page/typed-codes.ts";
 import {
   type FillRequest,
+  fillsNumber,
   validateFill,
   ValueFills,
 } from "../act/value-fill.ts";
@@ -228,13 +230,17 @@ export class LoginService {
   }
 
   // 기존 창 변경 대기열 안에서만 연다. 대기와 중단 때문에 평문을 보관하지 않는다.
-  /** @param acted 비서가 화면을 조작하기 시작할 때 그 대화의 번호로 부른다. 받은 파일이 어느 대화의 것인지 정하는 데 쓴다 */
+  /**
+   * @param acted 비서가 화면을 조작하기 시작할 때 그 대화의 번호로 부른다. 받은 파일이 어느 대화의 것인지 정하는 데 쓴다
+   * @param reopening 계좌번호를 넣으려고 신청서를 다시 열기 시작할 때 부른다
+   */
   run(
     op: Operation,
     key: Buffer,
     parts: RequestParts,
     signal: AbortSignal,
     acted?: (conversation: unknown) => void,
+    reopening?: () => void,
   ) {
     return this.windows.exclusive(signal, async () => {
       // 값 넣기는 어느 계정의 화면인지 스스로 본다
@@ -266,9 +272,20 @@ export class LoginService {
         if (op === "login.fill" || op === "login.auth")
           values = new LoginBytes(request);
         if (op === "secret.fill") {
-          // 넣기 전에 기억해 그 뒤의 읽기에서 가린다
-          if (request.values.password)
-            filledValues.note(request.values.password);
+          // 아이디는 가리지 않는다. 사이트가 보이는 아이디는 비서가 볼 수 있다(스펙 REQ17). 비밀번호와 같은 아이디만 비밀번호로 본다
+          const { values: filled, account, accountIsPassword } = request;
+          const secrets: string[] = [
+            ...(filled.password === undefined ? [] : [filled.password]),
+            ...(accountIsPassword ? [account] : []),
+          ];
+          // 가릴 수 없는 짧은 비밀번호는 작업 탭에 넣지 않는다
+          if (secrets.some((value) => value.trim().length < SHORTEST))
+            return sealLogin(key, parts, "response", {
+              status: "not_allowed_page",
+            });
+          for (const value of secrets) filledValues.note(value);
+          if (filled.account_number)
+            filledValues.noteNumber(filled.account_number);
           values = new LoginBytes(request);
           acted?.(request.conversation);
         }
@@ -278,6 +295,7 @@ export class LoginService {
           signal,
           parts.caller,
           values,
+          reopening,
         );
         // 봉인한 뒤에는 가릴 수 없다
         return sealLogin(key, parts, "response", filledValues.mask(result));
@@ -298,6 +316,7 @@ export class LoginService {
     signal: AbortSignal,
     caller: string,
     values?: LoginBytes,
+    reopening?: () => void,
   ) {
     const w = this.windows;
     if (op === "cookies.clear") {
@@ -390,6 +409,9 @@ export class LoginService {
     }
     const dedicated = w.isLogin(tab.id);
     if (op === "secret.fill") {
+      const request = r as unknown as FillRequest;
+      // 사용자가 맡긴 제출이다. 비서의 누르기가 남긴 판정으로 막지 않는다. 계좌번호는 넣기만 하고 내지 않아 판정을 그대로 둔다
+      if (!fillsNumber(request)) w.kept(tab.id).release();
       // 사람이 카드로 로그인하는 창과 비서가 보고 있지 않은 탭에는 넣지 않는다
       check(!dedicated && currentTabId === tab.id);
       const active = await w.session(tab.id, signal);
@@ -397,21 +419,30 @@ export class LoginService {
       return withSession(active, signal, () =>
         this.fills.run(
           active,
-          r as unknown as FillRequest,
+          request,
           values!,
           signal,
           (page, url) =>
             navigate(page, url, () => w.openings.watch(tab.id, url), true),
+          reopening,
         ),
       );
     }
     // 간편인증과 결제의 본인 정보는 비서가 준비한 작업 창에 넣는다
     check(dedicated === (r.purpose === "login"));
+    // 사용자가 맡긴 제출이다. 비서의 누르기가 남긴 판정으로 막지 않는다
+    if (op === "login.auth") w.kept(tab.id).release();
     const active = await w.session(tab.id, signal);
     check(active);
     return withSession(active, signal, async (session) => {
-      const page = new LoginPage(session, signal, r, this.keeping, () =>
-        active.drop(),
+      const page = new LoginPage(
+        session,
+        signal,
+        r,
+        this.keeping,
+        () => active.drop(),
+        // 비서의 조작을 판정하는 읽기는 비서가 읽는 화면을 모두 본다
+        op === "login.read" && caller === "tool" ? active.page : undefined,
       );
       switch (op) {
         case "login.release": {

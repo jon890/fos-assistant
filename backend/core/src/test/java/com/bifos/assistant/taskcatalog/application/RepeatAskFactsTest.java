@@ -103,6 +103,16 @@ class RepeatAskFactsTest {
 
 
     @Test
+    @DisplayName("종료일까지 다 돈 작업은 이미 예약된 일로 주지 않는다")
+    void leavesOutEndedTask() {
+        TaskDetail ended = new TaskDetail(task("감기약 먹기", TriggerType.CRON, TaskState.ACTIVE).task(), null, null, null, true);
+        when(tasks.list(user)).thenReturn(List.of(ended));
+
+        assertThat(of().tasks()).isEmpty();
+    }
+
+
+    @Test
     @DisplayName("켜진 아침 브리핑은 반복 예약 작업에 들고 예약 작업 상한에는 세지 않는다. 브리핑을 읽지 못하면 재료를 모두 뺀다")
     void activeBriefingIsScheduledWork() {
         TaskDetail weather = task("날씨 알림", TriggerType.CRON, TaskState.ACTIVE);

@@ -43,13 +43,13 @@ import com.bifos.assistant.chat.turn.application.dto.SkillCommand;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.conversation.domain.PlanEdit;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
-import com.bifos.assistant.user.domain.GroupSetting;
+import com.bifos.assistant.user.domain.entity.InstallationSetting;
 import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
 import com.bifos.assistant.chat.conversation.domain.type.ModelSelectionMode;
 import com.bifos.assistant.chat.conversation.domain.type.TextSource;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
-import com.bifos.assistant.user.infra.repository.GroupSettingRepository;
+import com.bifos.assistant.user.infra.repository.InstallationSettingRepository;
 import com.bifos.assistant.chat.turn.presentation.ChatController;
 import com.bifos.assistant.connector.connection.domain.ConnectorBinding;
 import com.bifos.assistant.connector.connection.domain.ConnectorConnection;
@@ -106,6 +106,7 @@ import com.bifos.assistant.usage.execution.infra.repository.ExecutionContextSour
 import com.bifos.assistant.usage.execution.infra.ExecutionEventRepository;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.chat.modelchoice.application.ModelTierService;
+import com.bifos.assistant.chat.reply.application.dto.AskAnswerMark;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import java.time.Duration;
 import java.time.Instant;
@@ -185,7 +186,7 @@ class ChatServiceTest {
     ModelSettingStore modelSettings;
 
     @Autowired
-    GroupSettingRepository groupSettings;
+    InstallationSettingRepository installationSettings;
 
     @Autowired
     ModelTierService modelTiers;
@@ -301,7 +302,7 @@ class ChatServiceTest {
     void clearSecurityContext() {
         SecurityContextHolder.clearContext();
         deleteRows();
-        ConversationTierChoice.clear(groupSettings, transactions, 1L);
+        ConversationTierChoice.clear(installationSettings, transactions);
     }
 
 
@@ -363,7 +364,7 @@ class ChatServiceTest {
         Conversation first = conversations.save(Conversation.startedForRoom(dad.id(), "첫 대화", agent.id(), Instant.now()));
         Conversation second = conversations.save(Conversation.startedForRoom(dad.id(), "다음 대화", agent.id(), Instant.now()));
 
-        ConversationTierChoice.define(modelSettings, dad.groupId(), ModelTier.HIGH, ModelChoice.of("example-provider", "example-model", null));
+        ConversationTierChoice.define(modelSettings, ModelTier.HIGH, ModelChoice.of("example-provider", "example-model", null));
 
         chat.chooseModelTier(dad, first.id(), ModelSelectionMode.TIER, ModelTier.HIGH, null);
 
@@ -416,8 +417,7 @@ class ChatServiceTest {
         Conversation conversation = conversations.save(Conversation.startedForRoom(dad.id(), "대화", agent.id(), Instant.now()));
         transactions.executeWithoutResult(status -> conversations.chooseModelIfActive(
             conversation.id(), dad.id(), ModelSelectionMode.TIER, ModelTier.INSTANT, null));
-        groupSettings.save(GroupSetting.of(
-            dad.groupId(), GroupSetting.MODEL, "{\"version\":99}", Instant.parse("2026-11-01T00:00:00Z")));
+        installationSettings.save(InstallationSetting.of(InstallationSetting.MODEL, "{\"version\":99}", Instant.parse("2026-11-01T00:00:00Z")));
 
         assertThatThrownBy(() -> chat.send(dad, conversation.id(), "질문", null))
             .isInstanceOf(IllegalStateException.class);
@@ -627,7 +627,7 @@ class ChatServiceTest {
         stub().willReturn(HermesRunResult.of("run-1", "sess-1", "completed", "네", "dad", null, TokenUsage.empty()));
         String text = "살 물건을 찾아 비교해 줘";
 
-        chat.stream(dad, null, text, "dad", List.of(), null, null, PlanEdit.NONE, TextSource.BUTTON, null, event -> {
+        chat.stream(dad, null, text, "dad", List.of(), null, null, PlanEdit.NONE, TextSource.BUTTON, AskAnswerMark.NONE, event -> {
         });
 
         assertThat(stub().received().getFirst().input()).endsWith(text);
@@ -1890,7 +1890,7 @@ class ChatServiceTest {
         executionEvents.deleteAll();
         executions.deleteAll();
         messages.deleteAll();
-        groupSettings.deleteAll();
+        installationSettings.deleteAll();
         bindings.deleteAll();
         connections.deleteAll();
         agents.deleteAll();

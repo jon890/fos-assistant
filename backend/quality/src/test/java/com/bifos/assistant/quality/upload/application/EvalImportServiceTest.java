@@ -168,14 +168,12 @@ class EvalImportServiceTest {
 
 
     @Test
-    @DisplayName("비우기와 응답 시간, 첫 실행의 시각을 찾는 읽기에는 올린 결과가 나오지 않는다")
+    @DisplayName("비우기와 응답 시간을 찾는 읽기에는 올린 결과가 나오지 않는다")
     void operationsReadsSkipLocal() {
         service.receive(GROUP, read(body(key)));
 
         assertThat(store.findEnded(QualityRunKind.EVAL)).isEmpty();
-        assertThat(store.findStartedBefore(QualityRunKind.EVAL, QualityRunStatus.FAILED, EvalImportSamples.NOW)).isEmpty();
         assertThat(store.findRecentOperations(GROUP, QualityRunKind.EVAL, 10)).isEmpty();
-        assertThat(store.firstStartedAt()).isEmpty();
     }
 
 

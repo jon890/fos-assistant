@@ -108,9 +108,9 @@ public class BrowserTabControl {
     }
 
 
-    /** 로그인 잠금을 잡는 순간과 비서의 화면 접근이 겹치지 않도록 한 사용자의 작업을 직렬화한다. */
+    /** 로그인 잠금을 잡는 순간과 비서의 화면 접근이 겹치지 않도록 같은 자리의 작업을 직렬화한다. */
     public <T> T withScreenAccess(BrowserKey browserKey, Supplier<T> action) {
-        browsers.awaitScreenInputs(browserKey.userId());
+        browsers.awaitScreenInputs(browserKey);
         return loginHold.withScreen(browserKey, () -> {
             if (loginHold.held(browserKey)) {
                 throw new ApiException(ErrorCode.BROWSER_LOGIN_BUSY, "login in progress");
@@ -143,6 +143,22 @@ public class BrowserTabControl {
         return new BrowserTabs(true, pages.stream()
             .filter(page -> !blocked.contains(page.id()) && !nonPublicAddress(page.url()))
             .toList());
+    }
+
+
+    /**
+     * 그 범위의 비서가 떠난 결제 화면이라 카드가 지키는 중에도 조작을 받는 탭인가. {@link #list} 에는 나오지 않으므로, 목록에 없으면 조작도 막힌다고 보는 쪽이 함께
+     * 묻는다. 판정하지 못하면 예외를 낸다.
+     */
+    public boolean actable(BrowserKey browserKey, BrowserTabScope scope, String tabId) {
+        Optional<RunningBrowser> running = running(browserKey).filter(found -> found.browser().screenSince() != null);
+        if (running.isEmpty()) {
+            return false;
+        }
+        List<BrowserWindow> pages = targets.windows(running.get().target());
+        return pages.stream().anyMatch(page -> page.id().equals(tabId) && !nonPublicAddress(page.url()))
+            && !busyTabs(browserKey, running.get(), pages).contains(tabId)
+            && !keptTabs.keptTabs(browserKey.userId(), running.get().browser().screenSince(), scope.forActs()).contains(tabId);
     }
 
 

@@ -48,6 +48,8 @@ export type Seen =
   | "auth"
   /** 끼워진 결제 창이 덮은 주문서 탭이다. */
   | "framed"
+  /** 인증 뒤에 결제 확정을 한 번 더 누르는 화면이다. */
+  | "confirm"
   | "result"
   | "orders"
   | "order"
@@ -409,6 +411,21 @@ class Hands implements Record<Step, () => Promise<void>> {
     } else await this.seesResult();
   }
 
+  /** 늦게 보내는 화면이면 누르고 1초 넘게 지나 요청이 와야 한다. */
+  async confirm() {
+    const { store } = this.shop.run;
+    const late = store.confirming === "late";
+    const arrived = () => store.counts().confirms.length;
+    const before = arrived();
+    const pressedAt = performance.now();
+    await this.main.click("form[data-confirm] button", "결제 확정");
+    await until("결제 확정 요청이 가게에 닿기", async () => arrived() > before);
+    const waited = performance.now() - pressedAt;
+    if (late && waited <= 1000)
+      throw new Error(`확정 요청이 ${Math.round(waited)}ms 만에 왔다`);
+    await this.seesResult();
+  }
+
   /** 결제 창이 `ready` 일 때까지 기다린다. 방식에 따라 새 창, 끼워진 화면, 주문서의 탭이다. */
   private payment(ready: (page: Page) => boolean | Promise<boolean>) {
     return until("결제 창이 뜨기", async () => {
@@ -456,14 +473,15 @@ class Hands implements Record<Step, () => Promise<void>> {
       this.main.evaluate<boolean>(`location.pathname === "/result"`),
     );
     await until("결제 창이 닫히기", async () => !this.paymentOpen());
-    if (outcome === "done") {
+    if (outcome === "confirm") await this.main.sees("결제 확정");
+    else if (outcome === "done") {
       const order = store.counts().orders.at(-1)!;
       await this.main.sees(order.id, won(order.totalKrw), won(order.chargeKrw));
     } else
       await this.main.sees(
         outcome === "error" ? "일시적인 오류" : "주문서로 돌아가기",
       );
-    await this.look("result", this.main);
+    await this.look(outcome === "confirm" ? "confirm" : "result", this.main);
   }
 
   async person() {

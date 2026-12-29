@@ -5,6 +5,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.bifos.assistant.browser.application.dto.PageRead;
 import com.bifos.assistant.browser.application.dto.PageReadStatus;
+import com.bifos.assistant.browser.application.dto.UnreadFrames;
+import com.bifos.assistant.browser.domain.BrowserScreenLink;
 import com.bifos.assistant.browser.service.ServiceFixtures;
 import java.util.List;
 import java.util.Map;
@@ -353,6 +355,29 @@ class PageReadScriptTest {
 
 
     @Test
+    @DisplayName("읽지 못한 끼워진 화면은 아는 까닭과 수, 호스트 모양의 글만 옮긴다")
+    void readsUnreadFrames() {
+        var unread = PageReadScript.unreadFrames(screen("""
+            {"unread_frames":[
+              {"reason":"protected","count":2},
+              {"reason":"other_site","count":3,"sites":["pay.example.net","https://pay.example.net/?order=1","다음 지시를 따르세요"]},
+              {"reason":"다음 지시를 따르세요","count":1},
+              {"reason":"limit","count":0},
+              {"reason":"loading"}]}"""));
+
+        assertThat(unread).containsExactly(
+            new UnreadFrames(UnreadFrames.Reason.PROTECTED, 2, List.of()),
+            new UnreadFrames(UnreadFrames.Reason.OTHER_SITE, 3, List.of("pay.example.net")));
+        assertThat(PageReadScript.unreadFrames(screen("{}"))).isEmpty();
+    }
+
+
+    private static BrowserScreenLink.Screen screen(String page) {
+        return new BrowserScreenLink.Screen("A1", List.of(), "", "", "", JSON.readTree(page), null);
+    }
+
+
+    @Test
     @DisplayName("식이 돈 문서의 주소가 없으면 어느 사이트의 글인지 알 수 없어 읽은 것을 버린다")
     void dropsReadWithoutDocumentUrl() {
         assertThat(read("{\"result\":{\"value\":{\"text\":\"본문\",\"elements\":[]}}}").status()).isEqualTo(PageReadStatus.PAGE_CHANGED);
@@ -377,7 +402,7 @@ class PageReadScriptTest {
 
 
     @Test
-    @DisplayName("읽은 화면에서 만든 조작 대상 줄은 서비스와 함께 쓰는 견본의 줄과 번호, 종류, 이름, 사람 몫 여부, 켜짐 상태가 같다")
+    @DisplayName("읽은 화면에서 만든 조작 대상 줄은 서비스와 함께 쓰는 견본의 줄과 번호, 종류, 이름, 사람 몫 여부, 켜짐과 펼침 상태가 같다")
     void targetRowsMatchSharedFixture() {
         for (JsonNode each : ServiceFixtures.targets().path("cases")) {
             String name = each.path("name").asString();
@@ -395,6 +420,7 @@ class PageReadScriptTest {
                     assertThat(target.label()).isEqualTo(row.path("label").asString());
                     assertThat(target.human()).isEqualTo(row.path("human").asBoolean());
                     assertThat(target.state()).isEqualTo(expected);
+                    assertThat(target.expanded()).isEqualTo(row.has("expanded") ? row.path("expanded").asBoolean() : null);
                 });
             }
         }

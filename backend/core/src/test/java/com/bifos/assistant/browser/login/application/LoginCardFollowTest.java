@@ -701,6 +701,21 @@ class LoginCardFollowTest {
 
 
     @Test
+    @DisplayName("끝이라고 판단하는 사이 로그인 낱말이 없는 입력 칸이 새로 떠도 그 답을 버리고 화면을 다시 판단한다")
+    void doneWithAnyNewFieldIsJudgedAgain() {
+        UUID key = collapsedWithJudge(() -> Optional.of(DONE_ANSWER), form(HOME, 3), () -> banner == 0 ? screenAt(HOME, 3)
+            : screenAt(HOME, 3, new LoginScreenDigest.Element(1, "input", "text", "", "여섯 자리")));
+        follow.tick(browser(OWNER), key);
+        later.removeFirst().run();
+
+        assertThat(follow.tick(browser(OWNER), key).kind()).isEqualTo(LoginCardTick.Kind.WAIT);
+        assertThat(savedValues).isEmpty();
+        assertThat(followSeconds(key, 6).kind()).isEqualTo(LoginCardTick.Kind.DONE);
+        assertThat(banner).as("바뀐 화면을 다시 판단한다").isEqualTo(2);
+    }
+
+
+    @Test
     @DisplayName("판단이 한 번 실패하면 펼치지 않고 다시 판단해 끝낸다")
     void oneFailedJudgmentIsRetried() {
         UUID key = collapsedWithJudge(() -> banner == 1 ? Optional.empty() : Optional.of(DONE_ANSWER), form(HOME, 3), () -> screenAt(HOME, 3));

@@ -104,6 +104,11 @@ export const LABELS: Record<string, Label> = {
     running: "기억을 지우고 있어요",
     done: "기억 지우기를 마쳤어요",
   },
+  // 되돌릴 수 없으면 바꾸지 않는다. 늘 되돌린 것처럼 읽히지 않게 쓴다.
+  memory_undo: {
+    running: "기억을 되돌리고 있어요",
+    done: "기억 되돌리기를 마쳤어요",
+  },
   user_profile_read: {
     running: "프로필을 읽고 있어요",
     done: "프로필을 읽었어요",
@@ -351,6 +356,10 @@ export const LABELS: Record<string, Label> = {
   browser_login_needed: {
     running: "로그인이 필요한지 확인하고 있어요",
     done: "로그인이 필요하다고 알렸어요",
+  },
+  browser_secret_fill: {
+    running: "저장한 로그인 값을 넣고 있어요",
+    done: "로그인 값 입력 결과를 확인했어요",
   },
   // 간편인증 화면을 만난 비서가 서버에 카드를 요청한다(chat-service-connection 「PR8 간편인증 카드」).
   browser_simple_auth_request: {

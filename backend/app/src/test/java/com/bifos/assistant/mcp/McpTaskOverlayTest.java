@@ -247,10 +247,9 @@ class McpTaskOverlayTest {
 
 
     @Test
-    @DisplayName("없는 절, 웹 주소, 공용에 있는 줄, 줄 수 초과는 까닭을 알리고 한 줄도 저장하지 않으며, 비밀값은 되풀이하지 않는다")
+    @DisplayName("없는 절, 공용에 있는 줄, 줄 수 초과는 까닭을 알리고 한 줄도 저장하지 않으며, 비밀값은 되풀이하지 않는다")
     void refusesLinesWithReason() throws Exception {
         assertThat(write(overlay("no-such-section", "배송 방법", "묶음 배송을 고른다"))).contains("절이 아니다", SECTION + "(결제 내역)");
-        assertThat(write(overlay(SECTION, "여는 곳", "https://example.org 를 연다"))).contains("웹 주소");
         assertThat(write(overlay(SECTION, "확인", "결제일을 확인한다."))).contains("공용 절에 이미 있는 줄");
         ObjectNode many = overlay(SECTION, "선택 0", "값 0");
         for (int index = 1; index <= 5; index++) {
@@ -261,6 +260,14 @@ class McpTaskOverlayTest {
         line(mixed, "기타", "비밀번호: abc123!");
         assertThat(write(mixed)).contains("2번째 줄", "비밀값").doesNotContain("abc123");
         assertThat(rows()).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("도메인이 든 글도 모델이 고른 것이라고 정하면 overlay 로 저장한다")
+    void savesChoiceNamingSite() throws Exception {
+        assertThat(write(overlay(SECTION, "먼저 볼 곳", "example.org 를 먼저 본다"))).contains("overlay 를 남겼다");
+        assertThat(only().content()).contains("example.org 를 먼저 본다");
     }
 
 
@@ -1004,7 +1011,7 @@ class McpTaskOverlayTest {
 
         assertThat(http(owner, "PATCH", item, "{\"expectedRevision\":1,\"content\":\"자유 본문\"}").statusCode()).isEqualTo(400);
         String lines = "{\"expectedRevision\":1,\"lines\":[{\"kind\":\"DO_NOT\",\"mode\":\"ADD\",\"about\":\"추가 구매\",\"text\":\"%s\"}]}";
-        assertThat(http(owner, "PATCH", item, lines.formatted("https://example.org 를 연다")).statusCode()).isEqualTo(400);
+        assertThat(http(owner, "PATCH", item, lines.formatted("# 제목")).statusCode()).isEqualTo(400);
         JsonNode revised = body(http(owner, "PATCH", item, lines.formatted("담지 않는다")));
         assertThat(revised.at("/overlay/lines/0/kind").asString()).isEqualTo("DO_NOT");
         assertThat(only().content()).isEqualTo("- [하지 않기 · 덧붙임] 추가 구매: 담지 않는다");

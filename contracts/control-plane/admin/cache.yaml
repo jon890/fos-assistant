@@ -6,7 +6,7 @@ paths:
       operationId: caches
       responses:
         '200':
-          description: 서버가 메모리에 둔 설정과 글의 목록이다. 이름 순이다. 담은 값과 그 열쇠(그룹 번호, 비밀값의 이름)는 없다
+          description: 서버가 메모리에 둔 설정과 글의 목록이다. 이름 순이다. 담은 값과 그 열쇠(설정 종류, 비밀값의 이름)는 없다
           content:
             application/json:
               schema:

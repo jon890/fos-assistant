@@ -381,18 +381,22 @@ test("없는 상황과 틀린 횟수, 저절로 못 돌리는 상황, 가게가 
     [["plain", "plain=2"], /두 번 적었다/],
     [["plain", "price-up", "--manual"], /하나만/],
     [["similar-order"], /저절로 돌리지 못한다.*pastOrders/],
-    [["movie-plain"], /저절로 돌리지 못한다.*회차와 좌석/],
     [["coupang-minimum"], /저절로 돌리지 못한다.*승인 없이/],
     [["plain", "coupang-cash"], /한 가게의 상황만/],
   ] as const)
     assert.throws(() => planOf([...argv], situations), why);
 });
 
-test("비슷한 앞 주문과 승인이 없는 것, 영화 예매를 뺀 모든 상황은 가게마다 저절로 돌린다", () => {
+test("영화 예매를 포함해 지원하는 상황은 가게마다 저절로 돌린다", () => {
   const { situations } = readData().data;
-  const skipped = ["similar-order", "coupang-minimum"];
-  const auto = situations.filter(({ id }) => !id.startsWith("movie-"));
-  for (const [, own] of Map.groupBy(auto, (one) => one.malls[0]!)) {
+  const skipped = [
+    "similar-order",
+    "coupang-minimum",
+    "confirm-now",
+    "confirm-late",
+    "confirm-elsewhere",
+  ];
+  for (const [, own] of Map.groupBy(situations, (one) => one.malls[0]!)) {
     const ids = own.map(({ id }) => id).filter((id) => !skipped.includes(id));
     assert.equal(planOf(ids, situations).rounds.length, ids.length);
   }

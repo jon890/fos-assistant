@@ -257,6 +257,7 @@ assistant:
     report:
       summary-max-chars: 200
       basis-max-chars: 120
+      evidence-max-chars: 200
       field-name-max-chars: 40
       field-value-max-chars: 300
       wait-label-max-chars: 20

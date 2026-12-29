@@ -68,6 +68,12 @@ export function safeLastChoice(value: unknown): LastChoice {
     ...(recommendation ? { recommendation } : {}),
     ...(comparisons.length ? { comparisons } : {}),
     quantity: item.quantity as number,
+    ...soft(
+      "quantityUnit",
+      item.quantityUnit,
+      (value) =>
+        line(10)(value) && typeof value === "string" && !/\p{N}/u.test(value),
+    ),
     ...num("budgetKrw", item.budgetKrw),
     ...str("candidateId", item.candidateId, line(200)),
     optionIds,

@@ -234,7 +234,7 @@ class HandoffButtonsLoginTabTest {
             LoginContinuationRequest request = call.getArgument(0);
             assertThat(request.originExecutionId()).isEqualTo(501L);
             assertThat(request.card()).isEqualTo(id);
-            assertThat(request.text()).isEqualTo(HandoffNeed.DEVICE_CHECK.doneFor("naver.com"));
+            assertThat(request.text()).isEqualTo(HandoffNeed.DEVICE_CHECK.doneFor("naver.com", false));
             verify(handoffs, never()).close(any(ConnectorAction.class), eq(false), any());
             return request.close().getAsBoolean();
         });
@@ -494,7 +494,7 @@ class HandoffButtonsLoginTabTest {
         when(runs.requestsWithStops(501L, 7L, 40L, card.createdAt())).thenReturn(List.of("메일함 정리해 줘", later));
         LoginContinuationRequest request = confirmed(card);
 
-        assertThat(request.text()).startsWith(HandoffNeed.LOGIN.doneFor("naver.com"))
+        assertThat(request.text()).startsWith(HandoffNeed.LOGIN.doneFor("naver.com", false))
             .contains("로그인 때문에 멈춘 일을 이어 갈지 스스로 정한다")
             .endsWith("[사용자가 쓴 글]\n1. 메일함 정리해 줘\n2. " + later)
             .doesNotContain("[카드 조작]\n", "[아직 답하지 않은 글]\n");
@@ -519,7 +519,7 @@ class HandoffButtonsLoginTabTest {
     void noLaterMessageKeepsDoneText() {
         ConnectorAction card = repository.findByPublicId(goneLoginCard()).orElseThrow();
 
-        assertThat(confirmed(card).text()).isEqualTo(HandoffNeed.LOGIN.doneFor("naver.com"));
+        assertThat(confirmed(card).text()).isEqualTo(HandoffNeed.LOGIN.doneFor("naver.com", false));
     }
 
 
