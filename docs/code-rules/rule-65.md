@@ -15,6 +15,7 @@ plugin은 서비스 이름을 모르고 connector만 서비스별 동작을 갖�
 단추 연결의 OAuth 제공자 표(`connector_oauth_providers.py`)도 예외다. 플러그인 선언이 로그인과 토큰 주소를 정하면 client secret 을 아무 주소로나 보낼 수 있어, 아는 제공자(GitHub, Google)의 주소만 대시보드 plugin 이 갖는다([ADR-20261120 / connector-oauth](../../connectors/docs/adr/ADR-20261120-connector-oauth.md)).
 로그인 사이트의 이름표(`LoginSites`)도 예외다. 플러그인 이름이 아니라 로그인 화면의 사이트를 부르는 이름이고, 모델이 쓴 글로 정하지 않게 Control Plane 한곳에 둔다([대화 안 로그인 설계](../features/browser/in-chat-login/design.md) 의 설계 DECISION14).
 로그인 카드의 서비스 색과 아이콘 글자 표(`web/src/lib/service-marks.ts`)도 예외다. 이름표와 같은 화면 장식이고 로그인 판단과 넣기에 쓰지 않는다([대화 안 로그인 설계](../features/browser/in-chat-login/design.md) 의 설계 DECISION50).
+드라이브 기능 문서의 경로(`docs/features/connectors/google-drive/`)도 예외다. 원격 플러그인의 공통 설계가 그 문서에 있어 범용 코드의 주석이 가리킨다. 경로만 빼고 나머지 글은 그대로 검사한다.
 
 서비스 이름이 들어가는 기능 평가 묶음은 검증 데이터다. 주문 상한 제거와 작업 지식 묶음은 검사에서 제외한다.
 

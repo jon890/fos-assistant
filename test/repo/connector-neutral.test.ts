@@ -52,6 +52,9 @@ const FORBIDDEN = [
   "google calendar",
   "google-calendar",
   "google_calendar",
+  "google drive",
+  "google-drive",
+  "google_drive",
   "google sheets",
   "google-sheets",
   "google_sheets",
@@ -83,7 +86,11 @@ export function findForbidden(
       /^backend\/core\/src\/main\/resources\/playbooks\/.+\.md$/.test(file)
     )
       return false;
-    const content = withoutPushHosts(file, read(file));
+    // 원격 플러그인 공통 설계가 드라이브 기능 문서에 있어, 주석이 그 문서를 가리키는 경로는 뺀다.
+    const content = withoutPushHosts(file, read(file)).replaceAll(
+      "docs/features/connectors/google-drive/",
+      "",
+    );
     const text = (
       /^backend\/quality\/src\/main\/resources\/quality\/bundles\/[^/]+\.json$/.test(
         file,
