@@ -35,6 +35,8 @@ import com.bifos.assistant.mcp.application.dto.McpCallContext;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.browser.application.BriefingBrowserScope;
 import com.bifos.assistant.mcp.browser.application.dto.BrowserScopeAccess;
+import com.bifos.assistant.browser.login.application.BriefingLoginCard;
+import com.bifos.assistant.browser.login.application.LoginCards;
 import com.bifos.assistant.browser.login.application.SavedLogins;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginEvent;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginReason;
@@ -199,6 +201,9 @@ class BriefingBrowserToolsTest {
 
     @Autowired
     SavedLogins savedLogins;
+
+    @Autowired
+    LoginCards loginCards;
 
     @Autowired
     BrowserTurnSeats turnSeats;
@@ -538,6 +543,28 @@ class BriefingBrowserToolsTest {
 
         assertThat(sentAgain).as("다음 브리핑이 다시 낸 값").isEmpty();
         assertThat(second).contains(how == Unfinished.REJECTED_TOLD ? "already_rejected" : "needs_person");
+    }
+
+
+    @ParameterizedTest(name = "{0}")
+    @EnumSource(BriefingLoginCard.class)
+    @DisplayName("로그인 알림을 빠뜨린 뒤 같은 저장값만으로 카드 로그인을 확인해야 다음 브리핑이 값을 다시 낸다")
+    void resumesOnlyAfterConfirmedPasswordOnlyCard(BriefingLoginCard card) throws Exception {
+        saveLogin("synthetic-user", "synthetic-password");
+        openLoginPage();
+        cdp.onSavedValueFill = request -> "submitted";
+        assertThat(text(call("browser_secret_fill", json.valueToTree(loginPicks())))).contains("submitted");
+        clock.advance(Duration.ofSeconds(1));
+        card.finish(loginCards, dad.id(), clock.instant(), () -> saveLogin("updated-user", "updated-password"));
+
+        boolean resume = card == BriefingLoginCard.PASSWORD_ONLY || card == BriefingLoginCard.STORED;
+        assertThat(savedLogins.hint(dad.id(), "example.com", "next").orElseThrow().neededHuman()).isEqualTo(!resume);
+        nextBriefing();
+        cdp.onSavedValueFill = request -> {
+            assertThat(resume).as("중단된 계정에는 브라우저로 값을 보내지 않는다").isTrue();
+            return "submitted";
+        };
+        assertThat(text(call("browser_secret_fill", json.valueToTree(loginPicks())))).contains(resume ? "submitted" : "needs_person");
     }
 
 

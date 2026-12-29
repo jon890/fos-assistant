@@ -621,6 +621,10 @@ public class BrowserLogins {
     private LoginCardState fillAndApplyJoined(LoginEntry entry, BrowserKey browserKey, LoginValues values, Instant at) {
         boolean hold = at != null;
         boolean credentials = values.get("username").isPresent() || values.get("password").isPresent();
+        cards.beginCard(entry);
+        if (!hold || !Set.of("username", "password").containsAll(values.fields())) {
+            entry.preventResume();
+        }
         String submittedSite = entry.workingSite();
         Set<String> filledBefore = entry.lastFilled;
         // 앞서 보인 판단은 넣을 칸을 찾는 데 쓰고 넣은 뒤에 잊는다
@@ -652,6 +656,9 @@ public class BrowserLogins {
         if (credentials && filled.submitted()) {
             // 넣은 뒤의 고리가 다음 화면을 판단하므로 그 전에 지운다. 뒤에 지우면 방금 본 2차 비밀번호 화면을 잊는다
             entry.forgetSecondPassword();
+        }
+        if (filled.submitted() && values.get("password").isPresent()) {
+            entry.cardPasswordSubmitted();
         }
         Judged judged = steps.afterFill(entry, filled);
         String answerKind = values.get("captcha").isPresent() ? "captcha" : values.get("answer").isPresent() ? "answer" : null;

@@ -368,6 +368,9 @@ public class LoginJudging {
 
 
     private LoginCardState apply(LoginEntry entry, String tab, JudgeSlot.Result result, LoginCardState formState) {
+        if (result.judgment() == null || LoginJudgment.statusOf(result.judgment(), true) != JudgeStatus.DONE) {
+            entry.judgedForBriefing(result.judgment(), false);
+        }
         entry.shown = result;
         entry.shownTab = tab;
         // 사람이 풀어야 하는 화면이면 같은 탭에 새 카드가 설 때 아이디 칸 대신 이 화면을 먼저 알린다(사용자 결정 2026-12-16)
@@ -430,7 +433,7 @@ public class LoginJudging {
             : ask(entry, digest);
         logScreen(entry, ask, print);
         try {
-            judged = judge(entry, ask, digest);
+            judged = judge(entry, ask, digest, entry.judgingSubmittedPassword());
         } finally {
             entry.judges.end(print, new JudgeSlot.Result(judged.orElse(null), digest, clock.instant(), digest.masked(ask.held())));
         }
@@ -471,7 +474,7 @@ public class LoginJudging {
         LoginJudgeAsk ask = ask(entry, digest).withHeld(held).withBlocked(blocked);
         Optional<LoginJudgment> judged = Optional.empty();
         try {
-            judged = judge(entry, ask, digest);
+            judged = judge(entry, ask, digest, entry.judgingSubmittedPassword());
         } finally {
             entry.judges.end(print, new JudgeSlot.Result(judged.orElse(null), digest, clock.instant(), digest.masked(ask.held())));
         }
@@ -480,9 +483,10 @@ public class LoginJudging {
 
 
     /** 모델에게 묻는다. 카드의 모든 판단이 여기를 지난다. 화면이 그사이 바뀌어 카드에 보이지 않을 답이라도 사이트가 막았다는 판단은 남긴다. */
-    private Optional<LoginJudgment> judge(LoginEntry entry, LoginJudgeAsk ask, LoginScreenDigest digest) {
+    private Optional<LoginJudgment> judge(LoginEntry entry, LoginJudgeAsk ask, LoginScreenDigest digest, boolean afterPassword) {
         Instant asked = clock.instant();
         Optional<LoginJudgment> judged = judge.judge(ask, digest);
+        entry.judgedForBriefing(judged.orElse(null), afterPassword);
         judged.ifPresent(judgment -> entry.judgedPassword(judgment, digest, asked));
         if (judged.filter(judgment -> judgment.login() && judgment.blocked()).isPresent()) {
             cards.siteBlocked(entry);
@@ -553,10 +557,11 @@ public class LoginJudging {
         try {
             LoginJudgeAsk ask = ask(entry, digest);
             logScreen(entry, ask, print);
+            boolean afterPassword = entry.judgingSubmittedPassword();
             tasks.start("login-judge", () -> {
                 Optional<LoginJudgment> judged = Optional.empty();
                 try {
-                    judged = judge(entry, ask, digest);
+                    judged = judge(entry, ask, digest, afterPassword);
                 } finally {
                     slot.end(print, new JudgeSlot.Result(judged.orElse(null), digest, clock.instant(), digest.masked(ask.held())));
                     judged.ifPresent(found -> note(entry, tab, digest, found));
@@ -1459,6 +1464,9 @@ public class LoginJudging {
     /** 판정 식 카드의 사이트, 탭, 계정 사이트를 두고 단계, 칸, 알림, 승인 화면을 바꾼 카드다. 로그인 탭이 있으면 진행 기록의 단계도 바꾼다. */
     private static LoginCardState step(LoginEntry entry, LoginCardState formState, LoginStep step, List<String> fields, String notice,
         LoginApproval approval) {
+        if (step == LoginStep.UNKNOWN) {
+            entry.preventResume();
+        }
         if (entry.tab != null) {
             entry.step = step;
             entry.unsettled = false;

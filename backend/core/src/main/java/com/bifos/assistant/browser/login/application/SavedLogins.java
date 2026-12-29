@@ -1,5 +1,6 @@
 package com.bifos.assistant.browser.login.application;
 
+import com.bifos.assistant.browser.login.application.dto.CardLoginRevision;
 import com.bifos.assistant.browser.application.BrowserTabControl;
 import com.bifos.assistant.browser.application.BrowserLoginHold;
 import com.bifos.assistant.browser.application.UserBrowserService;
@@ -32,6 +33,8 @@ import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.Target;
 import com.bifos.assistant.shared.error.FailureCause;
 import java.nio.charset.StandardCharsets;
+import com.bifos.assistant.worklog.domain.type.WorkLogResult;
+import java.security.MessageDigest;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.Arrays;
@@ -119,6 +122,55 @@ public class SavedLogins implements BrowserStartupCookies {
 
 
     private SaveOutcome save(Long userId, String site, String loginHost, LoginCredentials credentials, SavedLoginStatus status, Instant receivedAt) {
+        return save(userId, site, loginHost, credentials, status, receivedAt, null);
+    }
+
+
+    void beginCard(LoginEntry entry) {
+        entry.beginCard(this, clock.instant());
+    }
+
+
+    /** 카드에서 값을 내기 전, 브리핑을 멈춘 줄만 기억한다. */
+    Optional<CardLoginRevision> stoppedLogin(Long userId, String site) {
+        return repository.findByUserIdAndSite(userId, LoginSites.key(site))
+            .filter(row -> row.enabled() && row.hasValues() && neededHuman(row))
+            .map(row -> new CardLoginRevision(row.id(), row.version()));
+    }
+
+
+    /** 사용자가 카드에 직접 낸 두 값이 모두 저장값과 같아야 중단 표시를 지운다. */
+    SaveOutcome saveCard(Long userId, String site, String host, LoginCredentials credentials, CardLoginRevision revision) {
+        boolean same = sameLogin(userId, site, credentials);
+        return save(userId, site, host, credentials, SavedLoginStatus.READY, null, new CardResult(revision, same));
+    }
+
+
+    private record CardResult(CardLoginRevision revision, boolean resume) {
+    }
+
+
+    private boolean sameLogin(Long userId, String site, LoginCredentials submitted) {
+        try {
+            Long logId = workLogs.opening(userId, null, site);
+            Optional<LoginCredentials> saved = Optional.empty();
+            try {
+                saved = open(userId, site, Set.of("username", "password"), true);
+                return saved.filter(values -> Arrays.equals(values.username(), submitted.username())
+                    && MessageDigest.isEqual(values.password(), submitted.password())).isPresent();
+            } finally {
+                saved.ifPresent(LoginCredentials::wipe);
+                workLogs.finished(logId, saved.isPresent() ? WorkLogResult.DONE : WorkLogResult.FAILED);
+            }
+        } catch (RuntimeException ex) {
+            log.warn("카드 로그인과 저장값을 대조하지 못했다 kind={}", ex.getClass().getSimpleName());
+            return false;
+        }
+    }
+
+
+    private SaveOutcome save(Long userId, String site, String loginHost, LoginCredentials credentials, SavedLoginStatus status, Instant receivedAt,
+        CardResult card) {
         try {
             if (!available()) {
                 return SaveOutcome.UNAVAILABLE;
@@ -131,7 +183,7 @@ public class SavedLogins implements BrowserStartupCookies {
             if (!fits(credentials.username()) || !fits(credentials.password())) {
                 return SaveOutcome.SKIPPED;
             }
-            return retrying(() -> transactions.execute(tx -> write(userId, siteKey, host, credentials, status, receivedAt)));
+            return retrying(() -> transactions.execute(tx -> write(userId, siteKey, host, credentials, status, receivedAt, card)));
         } catch (IllegalStateException e) {
             // 데이터 key 를 풀거나 만들지 못했다. 트랜잭션이 되돌려져 줄이 생기지 않는다. 메시지에 값은 없다
             log.warn("저장한 로그인을 암호화하지 못해 저장하지 않았다 userId={} reason={}", userId, e.getMessage());
@@ -502,9 +554,22 @@ public class SavedLogins implements BrowserStartupCookies {
      * 바꾼다(설계 「PR11 확인 안 됨 저장」). 간편 로그인 방식으로 끝난 로그인은 값을 쓰지 않았으므로 {@link #record} 를 쓴다. 줄이 없으면 하지 않는다.
      */
     public void recordValuesUsed(Long userId, String site) {
+        recordValuesUsed(userId, site, null);
+    }
+
+
+    private static boolean unchanged(BrowserSavedLogin row, CardLoginRevision revision) {
+        return row.id().equals(revision.id()) && row.version().equals(revision.version());
+    }
+
+
+    void recordValuesUsed(Long userId, String site, CardLoginRevision revision) {
         Instant now = clock.instant();
         edit(userId, site, row -> {
-            row.replaceHistory(row.readHistory().add(SavedLoginEvent.USED, null, now));
+            if (revision != null && !unchanged(row, revision)) {
+                return;
+            }
+            row.replaceHistory(row.readHistory().add(SavedLoginEvent.USED, null, now).needsPerson(revision == null && neededHuman(row)));
             row.markUsed(now);
             row.confirmValues();
         });
@@ -654,13 +719,16 @@ public class SavedLogins implements BrowserStartupCookies {
     }
 
 
-    private SaveOutcome write(Long userId, String site, String host, LoginCredentials credentials, SavedLoginStatus status, Instant receivedAt) {
+    private SaveOutcome write(Long userId, String site, String host, LoginCredentials credentials, SavedLoginStatus status, Instant receivedAt, CardResult card) {
         Instant now = clock.instant();
         Optional<BrowserSavedLogin> found = repository.findByUserIdAndSite(userId, site);
         if (found.isPresent() && !found.get().enabled()) {
             return SaveOutcome.DISABLED;
         }
         if (receivedAt != null && found.filter(row -> valuesChanged(row, receivedAt)).isPresent()) {
+            return SaveOutcome.CHANGED;
+        }
+        if (card != null && found.filter(row -> unchanged(row, card.revision())).isEmpty()) {
             return SaveOutcome.CHANGED;
         }
         boolean replaced = found.map(BrowserSavedLogin::hasValues).orElse(false);
@@ -676,7 +744,8 @@ public class SavedLogins implements BrowserStartupCookies {
             row.rememberMethod(LoginMethod.site().toJson(), host);
         }
         SavedLoginEvent kind = replaced ? SavedLoginEvent.REPLACED : SavedLoginEvent.SAVED;
-        row.replaceHistory(row.readHistory().add(kind, null, now));
+        SavedLoginHistory history = row.readHistory().add(kind, null, now);
+        row.replaceHistory(history.needsPerson(neededHuman(row) && (card == null || !card.resume())));
         return replaced ? SaveOutcome.REPLACED : SaveOutcome.SAVED;
     }
 
