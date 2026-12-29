@@ -29,6 +29,32 @@ class EvalUsageReaderTest {
 
 
     @Test
+    @DisplayName("요청값과 기록이 같아도 답변이나 채점의 실제 모델을 확인하지 못하면 고정 평가만 미판정으로 남긴다")
+    void requiresConfirmedModelsForPinnedEvaluation() {
+        AgentExecution answer = execution(PINNED.provider(), PINNED.model(), ExecutionStatus.SUCCEEDED, null, 10L, 2L, 7L, null);
+        AgentExecution judge = execution(PINNED.provider(), PINNED.model(), ExecutionStatus.SUCCEEDED, null, 5L, 1L, 3L, null);
+        when(answer.id()).thenReturn(11L);
+        DeployCheckObserver observer = mock(DeployCheckObserver.class);
+        when(observer.roots(31L)).thenReturn(List.of(answer));
+        when(observer.executions(List.of(77L))).thenReturn(List.of(judge));
+        EvalUsageReader reader = new EvalUsageReader(observer, mock(ExecutionEventRepository.class));
+
+        QuestionUsage unknown = reader.read(List.of(), 31L, List.of(77L));
+        assertThat(unknown.usage().costMicros()).isEqualTo(7L);
+        assertThat(EvalUsageReader.unjudgedReason(EvalItemStatus.PASSED, null, List.of(answer), PINNED, unknown, id -> false))
+            .isEqualTo(EvalRunner.RUN_FAILED);
+        assertThat(EvalUsageReader.unjudgedReason(EvalItemStatus.PASSED, null, List.of(answer), null, unknown, id -> false)).isNull();
+        when(answer.modelConfirmed()).thenReturn(true);
+        QuestionUsage answerOnly = reader.read(List.of(), 31L, List.of(77L));
+        assertThat(EvalUsageReader.unjudgedReason(EvalItemStatus.PASSED, null, List.of(answer), PINNED, answerOnly, id -> false)).isNull();
+        assertThat(EvalUsageReader.judgeFailure(PINNED, answerOnly, 1)).isEqualTo(EvalRunner.JUDGE_FAILED);
+
+        when(judge.modelConfirmed()).thenReturn(true);
+        assertThat(EvalUsageReader.judgeFailure(PINNED, reader.read(List.of(), 31L, List.of(77L)), 1)).isNull();
+    }
+
+
+    @Test
     @DisplayName("실행 줄의 토큰과 금액을 더하고, 끝난 도구 사건만 세며, 실제로 돈 모델과 실패 코드를 겹치지 않게 모은다")
     void countsExecutionsAndTools() {
         AgentExecution root = execution("openrouter", "vendor/model:free", ExecutionStatus.SUCCEEDED, null, 100L, 10L, null, 0L);
@@ -88,7 +114,7 @@ class EvalUsageReaderTest {
         assertThat(usage.outputTokens()).isEqualTo(12);
         assertThat(usage.costMicros()).isEqualTo(10L);
         assertThat(usage.served()).containsExactly(new ServedModel("openrouter", "vendor/model:free", null));
-        assertThat(EvalUsageReader.unjudgedReason(EvalItemStatus.PASSED, null, List.of(root), PINNED, usage, id -> false)).isNull();
+        assertThat(EvalUsageReader.unjudgedReason(EvalItemStatus.PASSED, null, List.of(root), PINNED, new QuestionUsage(usage, List.of(), true, true), id -> false)).isNull();
     }
 
 
@@ -157,7 +183,7 @@ class EvalUsageReaderTest {
 
         assertThat(usage.served()).containsExactly(
             new ServedModel("openrouter", "vendor/model:free", null), new ServedModel("judge-provider", "judge-model", null));
-        assertThat(EvalUsageReader.unjudgedReason(EvalItemStatus.PASSED, null, List.of(root), PINNED, usage, id -> false))
+        assertThat(EvalUsageReader.unjudgedReason(EvalItemStatus.PASSED, null, List.of(root), PINNED, new QuestionUsage(usage, List.of(), true, true), id -> false))
             .isEqualTo(EvalUsageReader.MODEL_MISMATCH);
     }
 

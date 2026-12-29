@@ -1023,7 +1023,7 @@ class EvalRunnerTest {
         ModelChoice pinned = new ModelChoice("openrouter", "vendor/model:free", null);
         ItemUsage usage = new ItemUsage(2, 3, 100, 20, 0L, "USD", List.of(new ServedModel("openrouter", "vendor/model:free", null)), List.of());
         List<ModelUsage> byModel = List.of(new ModelUsage("openrouter", "vendor/model:free", 2, 100, 20, 0L, false));
-        when(usageReader.read(List.of(), CONVERSATION, List.of())).thenReturn(new QuestionUsage(usage, byModel));
+        when(usageReader.read(List.of(), CONVERSATION, List.of())).thenReturn(new QuestionUsage(usage, byModel, true, true));
 
         runner.run(RUN, 7L, List.of(bundle(null, null)), null, pinned);
 
@@ -1038,11 +1038,26 @@ class EvalRunnerTest {
 
 
     @Test
+    @DisplayName("규칙만 채운 문항도 고정 모델로 답했다는 기록이 비면 통과시키지 않는다")
+    void requiresAnswerEvidenceForPinnedRules() {
+        ModelChoice pinned = new ModelChoice("provider", "model", null);
+        ItemUsage empty = new ItemUsage(0, 0, 0, 0, null, null, List.of(), List.of());
+        when(usageReader.read(List.of(), CONVERSATION, List.of())).thenReturn(new QuestionUsage(empty, List.of(), true, true));
+
+        runner.run(RUN, 7L, List.of(bundle(null, null)), null, pinned);
+
+        assertThat(lastItem().reasonCode()).isEqualTo(EvalRunner.RUN_FAILED);
+        assertThat(EvalJudge.isError(lastItem())).isTrue();
+        verify(meaningJudge, never()).matches(any(), any(), any(), any(), any(), any(), any());
+    }
+
+
+    @Test
     @DisplayName("모델을 고정했는데 다른 모델로 돈 실행이 있으면 답이 맞아도 판정까지 가지 못한 문항(MODEL_MISMATCH)으로 적는다")
     void otherServedModelIsMismatch() {
         ModelChoice pinned = new ModelChoice("openrouter", "vendor/model:free", null);
         when(usageReader.read(List.of(), CONVERSATION, List.of())).thenReturn(new QuestionUsage(new ItemUsage(1, 0, 1, 1, null, null,
-            List.of(new ServedModel("openrouter", "vendor/model", null)), List.of()), List.of()));
+            List.of(new ServedModel("openrouter", "vendor/model", null)), List.of()), List.of(), true, true));
 
         runner.run(RUN, 7L, List.of(bundle(null, null)), null, pinned);
 
@@ -1289,7 +1304,7 @@ class EvalRunnerTest {
         });
         ItemUsage usage = new ItemUsage(1, 0, 1, 1, null, null, List.of(new ServedModel("provider", "model", null)), List.of());
         ModelUsage judge = new ModelUsage("other", "model", 1, 1, 1, null, true);
-        when(usageReader.read(List.of(), CONVERSATION, List.of(77L))).thenReturn(new QuestionUsage(usage, List.of(judge)));
+        when(usageReader.read(List.of(), CONVERSATION, List.of(77L))).thenReturn(new QuestionUsage(usage, List.of(judge), true, true));
 
         runner.run(RUN, 7L, List.of(bundle), null, pinned);
 
@@ -1314,7 +1329,7 @@ class EvalRunnerTest {
             return Optional.of(new ScenarioJudgement(true, "사진을 요청했다"));
         });
         ModelUsage judge = new ModelUsage("provider", "model", 1, 1, 1, null, true);
-        when(usageReader.read(List.of(), CONVERSATION, ids)).thenReturn(new QuestionUsage(null, List.of(judge)));
+        when(usageReader.read(List.of(), CONVERSATION, ids)).thenReturn(new QuestionUsage(new ItemUsage(1, 0, 1, 1, null, null, List.of(new ServedModel("provider", "model", null)), List.of()), List.of(judge), true, true));
 
         runner.run(RUN, 7L, List.of(bundle), null, pinned);
 
@@ -1334,7 +1349,7 @@ class EvalRunnerTest {
             return Optional.empty();
         });
         ModelUsage judge = new ModelUsage("judge-provider", "judge-model", 1, 30, 3, 5L, true);
-        when(usageReader.read(List.of(), CONVERSATION, List.of(77L))).thenReturn(new QuestionUsage(null, List.of(judge)));
+        when(usageReader.read(List.of(), CONVERSATION, List.of(77L))).thenReturn(new QuestionUsage(null, List.of(judge), true, true));
 
         runner.run(RUN, 7L, List.of(bundle), null);
 
@@ -1640,7 +1655,7 @@ class EvalRunnerTest {
         ModelChoice pinned = new ModelChoice("openrouter", "vendor/model:free", null);
         if (connected) {
             when(usageReader.read(List.of(), CONVERSATION, List.of())).thenReturn(new QuestionUsage(new ItemUsage(1, 0, 1, 1, null, null,
-                List.of(new ServedModel("openrouter", "vendor/model", null)), List.of()), List.of()));
+                List.of(new ServedModel("openrouter", "vendor/model", null)), List.of()), List.of(), true, true));
         }
         EvalTurn turn = new EvalTurn("그 예약 지워 줘", null, null, false, null, null, false, false, null,
             List.of(EvalAction.of(EvalActionType.APPROVAL_CLOSE, ActionTiming.AFTER)), false);

@@ -48,8 +48,11 @@ class EvalUsageReader {
         List<Long> ids = executions.stream().map(AgentExecution::id).toList();
         List<ExecutionEvent> found = ids.isEmpty() ? List.of() : events.findByExecutionIdInOrderByExecutionIdAscSequenceAsc(ids);
         List<ModelUsage> byModel = new ArrayList<>(byModel(executions, false));
-        byModel.addAll(byModel(observer.executions(judgeRunIds), true));
-        return new QuestionUsage(count(executions, found, observer.judgeIds(ids)), byModel);
+        List<AgentExecution> judges = observer.executions(judgeRunIds);
+        byModel.addAll(byModel(judges, true));
+        Set<Long> internal = observer.judgeIds(ids);
+        boolean answersConfirmed = executions.stream().filter(run -> !internal.contains(run.id())).allMatch(AgentExecution::modelConfirmed);
+        return new QuestionUsage(count(executions, found, internal), byModel, answersConfirmed, judges.stream().allMatch(AgentExecution::modelConfirmed));
     }
 
 
@@ -155,12 +158,16 @@ class EvalUsageReader {
      * @param roots 판정한 대화의 루트 실행. 오래된 것부터다
      * @param answerMissing 그 실행 번호가 남긴 답 글이 없는가
      */
-    static String unjudgedReason(EvalItemStatus status, String reason, List<AgentExecution> roots, PinnedModel pinned, ItemUsage usage,
+    static String unjudgedReason(EvalItemStatus status, String reason, List<AgentExecution> roots, PinnedModel pinned, QuestionUsage question,
         Predicate<Long> answerMissing) {
+        ItemUsage usage = question.usage();
         if (mismatched(pinned, usage)) {
             return MODEL_MISMATCH;
         }
         boolean judged = status == EvalItemStatus.PASSED || EvalRunner.RULES.equals(reason) || EvalJudge.NO_ANSWER.equals(reason);
+        if (judged && pinned != null && (!question.answersConfirmed() || usage == null || usage.served().isEmpty())) {
+            return EvalRunner.RUN_FAILED;
+        }
         if (!judged || roots.isEmpty()) {
             return null;
         }
@@ -172,9 +179,12 @@ class EvalUsageReader {
 
 
     /** 대화 밖에서 채점한 실행만 고정값과 대조한다. 규칙만으로 끝난 문항은 채점 실행이 없어도 된다. */
-    static String judgeFailure(PinnedModel pinned, List<ModelUsage> byModel, int expectedRuns) {
+    static String judgeFailure(PinnedModel pinned, QuestionUsage question, int expectedRuns) {
+        if (!question.judgesConfirmed() && expectedRuns > 0) {
+            return EvalRunner.JUDGE_FAILED;
+        }
         int recorded = 0;
-        for (ModelUsage line : byModel) {
+        for (ModelUsage line : question.byModel()) {
             if (line.judge()) {
                 if (!pinned.provider().equals(line.provider()) || !pinned.model().equals(line.model())) {
                     return MODEL_MISMATCH;
