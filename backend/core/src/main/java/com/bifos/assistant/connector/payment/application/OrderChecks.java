@@ -354,7 +354,7 @@ class OrderChecks {
                     withdraw(caller, maybeOrdered ? doubtful(approved, report, earlierUnread) : approved, false);
                     String next = maybeOrdered ? OrderDoubts.MAYBE_ORDERED.formatted(lookupId) + (earlierUnread ? unclearToo : "") : UNCLEAR + unclearToo;
                     // 서버가 뒤집은 판정의 까닭을 주면 비서가 주문되지 않았다거나 이미 주문됐다고 전할 수 있다
-                    yield maybeChanged || result == PaymentOrderMatch.Result.UNREADABLE ? next : verdict.result() == PaymentOrderMatch.Result.NONE ? next + "\n" + PaymentFlows.REPORT_MAYBE_PAID
+                    yield maybeChanged || result == PaymentOrderMatch.Result.UNREADABLE ? next : verdict.result() == PaymentOrderMatch.Result.NONE ? next + "\n" + NOT_RULED_OUT
                         : PaymentOrderMatch.twin(flow, List.of(), report, verdict.result(), verdict.matchedLine(), verdict.matchedOrder()) ? next + "\n" + PaymentFlows.REPORT_TWIN
                             : verdict.reason() == null || verdict.reason().isBlank() ? next
                                 : next + "\n애매한 까닭(내역 판정의 글):\n" + ExternalData.wrap(verdict.reason());

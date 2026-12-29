@@ -212,7 +212,7 @@ class EarlierChoiceOrdersTest extends ChoiceSubmissionTest {
 
 
     @Test
-    @DisplayName("판매처와 상품이 앞과 같으면 애매한 주문을 묻게 하는 글과 화면을 다시 읽을 때의 글도 글자까지 처음 승인 때와 같다")
+    @DisplayName("판매처와 상품이 같고 새 주문이 보이면 확인 번호만 바꿔 같은 안내로 다시 묻는다")
     void sameItemKeepsQuestion() {
         approvedOnTab();
         plainReturned(HandoffNeed.UNEXPECTED_PAGE);
@@ -222,11 +222,17 @@ class EarlierChoiceOrdersTest extends ChoiceSubmissionTest {
         String first = checked(true, List.of(ordered));
         String firstNext = screenNext();
         clock.advance(Duration.ofMinutes(1));
+        picksDoubt(OrderDoubt.Answer.OTHER);
         approves(new Listing("컵", "가게", "example.com", 19800, false));
+        plainReturned(HandoffNeed.UNEXPECTED_PAGE);
         assertThat(click(order("컵", 0, 19800, false), false)).isFalse();
+        noneJudged();
 
-        assertThat(checked(true, List.of(ordered))).isEqualTo(first);
-        assertThat(screenNext()).isEqualTo(firstNext);
+        String again = checked(true, List.of(seen("다른 이름", 19800L)));
+        assertThat(again).isNotEqualTo(first);
+        assertThat(withoutNumbers(again)).isEqualTo(withoutNumbers(first));
+        assertThat(withoutNumbers(screenNext())).isEqualTo(withoutNumbers(firstNext));
+        assertThat(clicks).hasValue(0);
     }
 
 
