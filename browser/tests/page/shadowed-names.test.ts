@@ -195,11 +195,31 @@ const show = (session: CDPSession, html: string) =>
     "화면 넣기",
   );
 
-async function readAll(session: CDPSession, html: string, what: string) {
+async function readAll(
+  session: CDPSession,
+  html: string,
+  what: string,
+  issued: Set<string>,
+) {
   const values: Record<string, unknown> = {};
   for (const [read, expression] of Object.entries(READS)) {
     await show(session, html);
-    values[read] = await run(session, expression, `${what}, ${read}`);
+    const label = `${what}, ${read}`;
+    const result = await run(session, expression, label);
+    // show가 매번 새 양식을 만든다. 같은 화면을 다시 읽어 버튼별 식별자가 유지되는지 먼저 확인한다.
+    if (result?.elements?.some((row: { submits?: unknown }) => row.submits)) {
+      assert.deepEqual(await run(session, expression, label), result, label);
+      for (const row of result.elements) {
+        if (!row.submits) continue;
+        const id = row.submits.form;
+        assert.match(id, /^[a-f0-9]{32}$/, label);
+        assert.ok(!issued.has(id), label);
+        issued.add(id);
+        // 새 양식끼리는 무작위 식별자만 버튼 번호로 맞추고 주소와 방식 등 나머지는 그대로 비교한다.
+        row.submits.form = row.ref;
+      }
+    }
+    values[read] = result;
   }
   return values;
 }
@@ -234,10 +254,11 @@ for (const [screen, html] of Object.entries(SCREENS))
       const session = await open(t);
       const field = (name: string) =>
         html(`<input type="hidden" name="${name}">`);
-      const plain = await readAll(session, field("plain"), "plain");
+      const issued = new Set<string>();
+      const plain = await readAll(session, field("plain"), "plain", issued);
       for (const name of NAMES)
         assert.deepEqual(
-          await readAll(session, field(name), name),
+          await readAll(session, field(name), name, issued),
           plain,
           name,
         );
