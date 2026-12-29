@@ -11,4 +11,9 @@ import com.bifos.assistant.browser.login.domain.type.SavedLoginStatus;
  * @param method 지난번에 쓴 간편 로그인 단추의 글. 없으면 null
  */
 public record SavedLoginHint(SavedLoginStatus status, int attemptsLeft, boolean neededHuman, String method) {
+
+    /** 지금 이 일이 남긴 표시라 앞선 로그인의 사실이 아니다. */
+    public SavedLoginHint withoutNeededHuman() {
+        return new SavedLoginHint(status, attemptsLeft, false, method);
+    }
 }

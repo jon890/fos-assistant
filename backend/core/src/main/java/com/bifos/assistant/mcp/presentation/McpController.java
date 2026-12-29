@@ -274,7 +274,9 @@ public class McpController {
             }
             boolean askingUser = (run.trigger() == CheckTrigger.TASK_SUGGEST || run.trigger() == CheckTrigger.WATCH)
                 && (rules.contains(McpToolRule.ASKS_USER) || toolName == McpToolName.BROWSER_LOGIN_NEEDED);
-            if (askingUser || rules.contains(McpToolRule.NOT_IN_CHECK) || CHECK_USER_REQUIRED_TOOLS.contains(toolName.wire()) || !artifactAllowedInCheck(toolName, rules, run, caller, arguments)) {
+            boolean briefingRoot = run.trigger() == CheckTrigger.BRIEFING && Objects.equals(caller.originExecution().id(), caller.originExecution().treeRootId());
+            boolean closed = rules.contains(McpToolRule.NOT_IN_CHECK) || rules.contains(McpToolRule.BRIEFING_ROOT_IN_CHECK) && !briefingRoot;
+            if (askingUser || closed || CHECK_USER_REQUIRED_TOOLS.contains(toolName.wire()) || !artifactAllowedInCheck(toolName, rules, run, caller, arguments)) {
                 return refused(toolName, tools.notAllowedInCheck());
             }
         }

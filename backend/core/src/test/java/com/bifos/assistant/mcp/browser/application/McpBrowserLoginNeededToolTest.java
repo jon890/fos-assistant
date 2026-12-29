@@ -53,7 +53,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import tools.jackson.databind.json.JsonMapper;
@@ -99,10 +98,10 @@ class McpBrowserLoginNeededToolTest {
 
 
     @Test
-    @DisplayName("로그인 도구는 현재 화면을 쓰므로 탭을 받지 않고, 선택 문자열 message, url, account 와 선택 불리언 check_only 만 받으며 message 설명이 40자와 금지 값을 알린다")
+    @DisplayName("로그인 도구는 현재 화면을 쓰므로 탭을 받지 않고, 선택 문자열 message, url, account 만 받으며 message 설명이 40자와 금지 값을 알린다")
     void onlyOptionalMessage() {
         var schema = JSON.valueToTree(tool.definition()).path("inputSchema");
-        assertThat(schema.path("properties").propertyNames()).containsExactly("message", "url", "account", "check_only");
+        assertThat(schema.path("properties").propertyNames()).containsExactly("message", "url", "account");
         assertThat(schema.path("properties").path("message").path("type").asString()).isEqualTo("string");
         assertThat(schema.path("properties").path("message").path("description").asString()).contains("40자", "카드 번호", "비밀번호", "옮기지");
         assertThat(schema.path("required").isMissingNode()).isTrue();
@@ -563,24 +562,6 @@ class McpBrowserLoginNeededToolTest {
     }
 
 
-    @Test
-    @DisplayName("브리핑 루트는 사람에게 카드를 띄우지 않는 길이라 account 를 무시하고 지금처럼 로그인 주소만 연다")
-    void briefingIgnoresAccount() {
-        BrowserScopeRoot root = mock(BrowserScopeRoot.class);
-        when(root.briefing()).thenReturn(true);
-        BriefingBrowserScope scope = mock(BriefingBrowserScope.class);
-        when(scope.access(any())).thenReturn(new BrowserScopeAccess(null, root));
-        McpBrowserLoginNeededTool briefing = new McpBrowserLoginNeededTool(control, access, tabs, pages, requests, toolSites, pageTools, scope, RESOURCES, new BrowserWorkPages(), new BrowserShownCodes(tabs, ownedSites, mock(BrowserPurchaseGrant.class)));
-        BrowserKey browserKey = caller.browserKey();
-        when(pages.screenForLoginRequest(browserKey, 31L, 30L, "T1", true)).thenReturn(new LoginScreenCheck(ScreenVerdict.LOGIN, LOGIN_URL, true, "example-shop.com"));
-
-        briefing.notify(caller, null, LOGIN_URL, ORDERS);
-
-        verify(pageTools).open(caller, LOGIN_URL);
-        verify(pageTools, never()).openAccount(caller, ORDERS);
-    }
-
-
     /** [이어 하기] 읽기 turn 의 루트다. 사람이 연 실행이고 브리핑이 아니다. */
     private McpBrowserLoginNeededTool resumed(BriefingBrowserScope scope, BrowserScopeRoot root) {
         caller = new McpCaller(OWNER, origin, mock(McpCallContext.class), false);
@@ -593,25 +574,6 @@ class McpBrowserLoginNeededToolTest {
     }
 
 
-    @ParameterizedTest(name = "{0} -> {1}")
-    @CsvSource({"relogged, relogged", "refreshed, refreshed", "unattended, unconfirmed"})
-    @DisplayName("쓴 결과를 확인하려는 화면이 로그인을 요구하면 저장한 로그인만 써 보고, 들어가지 못해도 카드를 띄우지 않고 확인하지 못했다고 알리게 한다")
-    void checkOnlyNeverShowsCard(String relogin, String expected) {
-        when(pages.screenForLoginRequest(caller.browserKey(), 31L, 30L, "T1", true)).thenReturn(check(ScreenVerdict.LOGIN));
-        when(requests.reloginOnly(OWNER, 31L, "T1")).thenReturn(relogin);
-
-        Map<String, Object> result = tool.checkOnly(caller);
-
-        assertThat(result.get("isError")).isEqualTo(false);
-        assertThat(text(result)).contains("\"status\":\"" + expected + "\"").doesNotContain("login_required");
-        if (expected.equals("unconfirmed")) {
-            assertThat(text(result)).contains("\"card\":false", "다시 부르거나 화면을 넘기지 않고", "다시 제출하지 않는다", "직접 볼 링크");
-        }
-        verify(requests).reloginOnly(OWNER, 31L, "T1");
-        verifyNoCard();
-    }
-
-
     @Test
     @DisplayName("브리핑의 [이어 하기] 는 사람이 연 실행이어도 로그인 주소를 받아 저장한 로그인부터 확인한다. 값 넣기를 받지 않는 실행이라 막으면 로그인하지 못한다")
     void resumedBriefingUsesLoginAddress() {
@@ -621,22 +583,6 @@ class McpBrowserLoginNeededToolTest {
 
         assertThat(text(resumed.notify(caller, null, login))).contains("relogged").doesNotContain("read_login_page");
         verify(pageTools).open(caller, login);
-    }
-
-
-    @Test
-    @DisplayName("확인하려는 화면이 로그인 화면이 아니면 저장한 로그인을 쓰지 않고 다시 읽게 하고, 볼 수 없는 화면이거나 다시 로그인이 오류로 끝나면 확인하지 못했다고 한다")
-    void checkOnlyWithoutLoginScreen() {
-        when(pages.screenForLoginRequest(caller.browserKey(), 31L, 30L, "T1", true))
-            .thenReturn(check(ScreenVerdict.NOT_LOGIN), check(ScreenVerdict.UNREADABLE), check(ScreenVerdict.NOT_HTTPS), check(ScreenVerdict.LOGIN));
-        when(requests.reloginOnly(OWNER, 31L, "T1")).thenThrow(new IllegalStateException("unreachable"));
-
-        assertThat(text(tool.checkOnly(caller))).contains("not_login");
-        assertThat(text(tool.checkOnly(caller))).contains("unconfirmed");
-        assertThat(text(tool.checkOnly(caller))).contains("unconfirmed");
-        verify(requests, never()).reloginOnly(any(), anyLong(), anyString());
-        assertThat(text(tool.checkOnly(caller))).contains("unconfirmed").doesNotContain("browser_handoff");
-        verifyNoCard();
     }
 
 
@@ -670,45 +616,42 @@ class McpBrowserLoginNeededToolTest {
 
 
     @Test
-    @DisplayName("사이트가 로그인을 막은 화면이거나 이 화면의 로그인 카드가 이미 닫혔으면 저장한 로그인을 써 보지 않고 확인하지 못했다고 한다")
-    void checkOnlyStopsWhenBlockedOrCardClosed() {
-        when(pages.screenForLoginRequest(caller.browserKey(), 31L, 30L, "T1", true))
-            .thenReturn(new LoginScreenCheck(ScreenVerdict.LOGIN, "https://www.linkedin.com/login", true, "linkedin.com", true));
-        assertThat(text(tool.checkOnly(caller))).contains("unconfirmed");
+    @DisplayName("브리핑이 로그인하지 못했다고 알리면 화면을 다시 판단하지 않고 그 서비스를 로그인 필요로 적고, 넣은 값으로 끝내지 못한 사이트를 기억하게 한다")
+    void briefingLeavesLoginForPerson() {
+        BrowserScopeRoot root = mock(BrowserScopeRoot.class);
+        BriefingBrowserScope scope = mock(BriefingBrowserScope.class);
+        var briefing = briefing(scope, root);
 
-        when(requests.existing(OWNER, 31L, "T1")).thenReturn(Optional.of(LoginCardResult.of(BrowserLoginRequests.CLOSED)));
-        assertThat(text(tool.checkOnly(caller))).contains("unconfirmed").doesNotContain("login_required");
+        assertThat(text(briefing.notify(caller, null, null))).contains("\"status\":\"login_required\"", "\"card\":false", "linkedin.com");
 
-        verify(requests, never()).reloginOnly(any(), anyLong(), anyString());
+        verify(scope).loginRequired(root);
+        verify(pageTools).requestedLoginPerson(caller, "linkedin.com");
+        verifyNoInteractions(pages);
         verifyNoCard();
     }
 
 
     @Test
-    @DisplayName("확인하려는 화면이 이 실행이 볼 수 있는 탭이 아니면 저장한 로그인을 쓰지 않는다")
-    void checkOnlyStaysOnOwnTab() {
-        when(tabs.list(eq(caller.browserKey()), any())).thenReturn(new BrowserTabs(true, List.of()));
+    @DisplayName("브리핑이 로그인 주소를 주면 열지 않고 화면을 읽어 저장한 값부터 넣으라고 안내하고, 이번에 열지 않은 화면은 로그인 필요로 적지 않는다")
+    void briefingTakesNoAddressAndOnlyItsScreen() {
+        BrowserScopeRoot root = mock(BrowserScopeRoot.class);
+        BriefingBrowserScope scope = mock(BriefingBrowserScope.class);
+        var briefing = briefing(scope, root);
 
-        assertThat(text(tool.checkOnly(caller))).contains("page_changed");
+        assertThat(text(briefing.notify(caller, null, LOGIN_URL))).contains("read_login_page", "browser_secret_fill");
+        when(scope.beforeScreen(root, caller.browserKey())).thenReturn(Optional.of(McpToolService.success("{\"status\":\"not_opened_here\"}")));
+        assertThat(text(briefing.notify(caller, null, null))).contains("not_opened_here");
 
-        verify(requests, never()).reloginOnly(any(), anyLong(), anyString());
+        verify(scope, never()).loginRequired(any());
         verifyNoCard();
     }
 
 
-    @ParameterizedTest(name = "{0} -> {1}")
-    @CsvSource({"relogged, relogged", "unattended, unconfirmed"})
-    @DisplayName("사람이 연 대화에서도 쓴 결과를 확인만 할 때는 저장한 로그인만 써 보고 로그인 카드를 띄우지 않는다")
-    void checkOnlyNeverShowsCardInConversation(String relogin, String expected) {
-        caller = new McpCaller(OWNER, origin, mock(McpCallContext.class), false);
-        when(access.turn(caller)).thenReturn(Optional.empty());
-        when(pages.screenForLoginRequest(caller.browserKey(), 31L, 30L, "T1", true)).thenReturn(check(ScreenVerdict.LOGIN));
-        when(requests.reloginOnly(OWNER, 31L, "T1")).thenReturn(relogin);
-
-        assertThat(text(tool.checkOnly(caller))).contains("\"status\":\"" + expected + "\"").doesNotContain("login_required");
-
-        verify(requests).reloginOnly(OWNER, 31L, "T1");
-        verifyNoCard();
+    private McpBrowserLoginNeededTool briefing(BriefingBrowserScope scope, BrowserScopeRoot root) {
+        when(root.briefing()).thenReturn(true);
+        when(scope.access(any())).thenReturn(new BrowserScopeAccess(null, root));
+        when(scope.beforeScreen(any(), any())).thenReturn(Optional.empty());
+        return new McpBrowserLoginNeededTool(control, access, tabs, pages, requests, toolSites, pageTools, scope, RESOURCES, new BrowserWorkPages(), new BrowserShownCodes(tabs, ownedSites, mock(BrowserPurchaseGrant.class)));
     }
 
 
@@ -717,24 +660,6 @@ class McpBrowserLoginNeededToolTest {
         verify(requests, never()).requestLogin(any(), anyLong(), anyString(), any(), anyBoolean(), anyBoolean(), anyBoolean());
         verify(requests, never()).requestLoginAt(any(), anyLong(), anyString(), anyString(), any(), anyBoolean());
         verify(pageTools, never()).open(any(), anyString());
-    }
-
-
-    @Test
-    @DisplayName("브리핑이 연 화면이 사이트의 오류 페이지면 저장한 로그인을 시도하지 않고, 그 서비스를 로그인 필요로 기록하지 않는다")
-    void briefingErrorPageIsNotLoginRequired() {
-        BrowserScopeRoot root = mock(BrowserScopeRoot.class);
-        when(root.briefing()).thenReturn(true);
-        BriefingBrowserScope scope = mock(BriefingBrowserScope.class);
-        when(scope.access(any())).thenReturn(new BrowserScopeAccess(null, root));
-        McpBrowserLoginNeededTool briefing = new McpBrowserLoginNeededTool(control, access, tabs, pages, requests, toolSites, pageTools, scope, RESOURCES, new BrowserWorkPages(), new BrowserShownCodes(tabs, ownedSites, mock(BrowserPurchaseGrant.class)));
-        when(pages.screenForLoginRequest(caller.browserKey(), 31L, 30L, "T1", true))
-            .thenReturn(new LoginScreenCheck(ScreenVerdict.PAGE_ERROR, LOGIN_URL, true, "example-shop.com"));
-
-        assertThat(text(briefing.notify(caller, null, LOGIN_URL))).contains("page_error");
-
-        verify(requests, never()).reloginOnly(any(), anyLong(), anyString());
-        verify(scope, never()).loginRequired(any());
     }
 
 

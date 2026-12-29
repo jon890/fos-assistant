@@ -20,7 +20,7 @@ public final class ToolInstructions {
         Map.entry(McpToolName.ACCOUNT_CARD, tool(2, "tool-account-card", "도구: 저장한 계좌 보기 또는 지우기",
             "action", "SHOW", "DELETE", "account_id", "account_list", "status", "card_opened")),
         Map.entry(McpToolName.ACCOUNT_LIST, tool("tool-account-list", "도구: 저장한 계좌 찾기")),
-        Map.entry(McpToolName.BROWSER_SECRET_FILL, tool("tool-browser-secret-fill", "도구: 저장한 로그인 값 넣기",
+        Map.entry(McpToolName.BROWSER_SECRET_FILL, tool(2, "tool-browser-secret-fill", "도구: 저장한 로그인 값 넣기",
             "browser_page_read", "browser_login_needed", "fields", "username", "password", "submit_ref", "keep_ref", "money", "kind", "purchase_button", "effect",
             "login_result", "signed_in", "rejected")),
         Map.entry(McpToolName.ACCOUNT_SAVE, tool("tool-account-save", "도구: 계좌 저장 또는 수정",

@@ -241,12 +241,6 @@ public class SavedLogins implements BrowserStartupCookies {
     }
 
 
-    /** 그 사이트 줄의 가장 최근 다시 로그인이 사람이 할 단계에서 멈췄는가({@link SavedLoginHistory#lastNeededHuman}). 줄이 없으면 거짓이다. */
-    public boolean lastNeededHuman(Long userId, String site) {
-        return repository.findByUserIdAndSite(userId, LoginSites.key(site)).filter(row -> row.readHistory().lastNeededHuman()).isPresent();
-    }
-
-
     /** 다시 로그인에 쓸 수 있는 줄이 하나라도 있는가. 없으면 부르는 쪽이 기다리지 않고 바로 카드를 띄운다. */
     public boolean anyReady(Long userId) {
         return available() && repository.findByUserIdOrderBySiteAsc(userId).stream().anyMatch(SavedLogins::ready);
@@ -419,11 +413,42 @@ public class SavedLogins implements BrowserStartupCookies {
     }
 
 
-    /** 사이트가 넣은 값을 받지 않았다. 사람이 다시 로그인할 때까지 그 값을 쓰지 않는다. 넣은 뒤 사용자가 값을 바꿨으면 새 값은 그대로 쓴다. */
-    public void rejected(Long userId, String site, Instant savedAt) {
+    /**
+     * 사용자가 없는 실행이 값을 내기 직전에, 사람이 필요했다는 표시를 먼저 남긴다. 결과를 듣지 못해도 다음 실행이 같은 값을 다시 내지 않는다. 확인과 기록을 한 트랜잭션에서 한다.
+     *
+     * @return 이번에 남겼는가. 이미 사람이 필요한 사이트이거나 줄이 없으면 거짓이고, 값을 내지 않는다
+     */
+    public boolean markUnattended(Long userId, String site) {
+        return Boolean.TRUE.equals(retrying(() -> transactions.execute(status -> repository.findByUserIdAndSite(userId, LoginSites.key(site))
+            .filter(row -> !neededHuman(row))
+            .map(row -> {
+                row.replaceHistory(row.readHistory().needsPerson(true));
+                return true;
+            }).orElse(false))));
+    }
+
+
+    /** 값을 내지 않았거나 사람 없이 로그인을 마쳤다. {@link #markUnattended} 가 남긴 표시를 지운다. */
+    public void clearUnattended(Long userId, String site) {
+        edit(userId, site, row -> row.replaceHistory(row.readHistory().needsPerson(false)));
+    }
+
+
+    private static boolean neededHuman(BrowserSavedLogin row) {
+        return row.readHistory().needsPerson() || row.readHistory().lastNeededHuman();
+    }
+
+
+    /**
+     * 사이트가 넣은 값을 받지 않았다. 사람이 다시 로그인할 때까지 그 값을 쓰지 않는다. 넣은 뒤 사용자가 값을 바꿨으면 새 값은 그대로 쓴다.
+     *
+     * @param clearMark {@link #markUnattended} 가 남긴 표시도 지운다. 틀린 값이 다시 나가지 않게 값의 상태와 한 번에 저장한다
+     */
+    public void rejected(Long userId, String site, Instant savedAt, boolean clearMark) {
         Instant now = clock.instant();
         edit(userId, site, row -> {
-            row.replaceHistory(row.readHistory().add(SavedLoginEvent.FAILED, SavedLoginReason.WRONG_PASSWORD, now));
+            SavedLoginHistory history = row.readHistory().add(SavedLoginEvent.FAILED, SavedLoginReason.WRONG_PASSWORD, now);
+            row.replaceHistory(clearMark ? history.needsPerson(false) : history);
             if (row.savedAt().equals(savedAt)) {
                 row.markRecheck();
             }
@@ -442,7 +467,7 @@ public class SavedLogins implements BrowserStartupCookies {
         return !available() ? Optional.empty() : repository.findByUserIdAndSite(userId, LoginSites.key(site)).filter(BrowserSavedLogin::enabled)
             .map(row -> new SavedLoginHint(row.hasValues() ? row.status() : null,
                 row.hasValues() && work != null ? row.readHistory().attemptsLeft(work, clock.instant()) : 0,
-                row.readHistory().needsPerson(), providerMethod(row).map(LoginMethod::label).orElse(null)))
+                neededHuman(row), providerMethod(row).map(LoginMethod::label).orElse(null)))
             .filter(hint -> hint.status() != null || hint.method() != null);
     }
 

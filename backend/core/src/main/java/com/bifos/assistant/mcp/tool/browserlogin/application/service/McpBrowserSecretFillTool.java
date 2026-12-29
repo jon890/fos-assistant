@@ -46,7 +46,7 @@ public class McpBrowserSecretFillTool implements McpTool<BrowserSecretFillArgume
 
     @Override
     public Set<McpToolRule> rules() {
-        return Set.of(McpToolRule.NOT_IN_CHECK);
+        return Set.of(McpToolRule.BRIEFING_ROOT_IN_CHECK);
     }
 
 
@@ -58,13 +58,14 @@ public class McpBrowserSecretFillTool implements McpTool<BrowserSecretFillArgume
 
     @Override
     public McpToolResult call(McpCaller caller, BrowserSecretFillArguments arguments) {
-        if (caller.fromUnattendedWork() || caller.originExecution().conversationId() == null || BrowserTurnKeys.approval(caller.browserKey().work())) {
+        if (!browser.briefing(caller)
+            && (caller.fromUnattendedWork() || caller.originExecution().conversationId() == null || BrowserTurnKeys.approval(caller.browserKey().work()))) {
             return McpToolResult.failed(ToolFailureText.alternative("not_allowed_page", "이 작업에는 기존 로그인 절차를 사용한다."));
         }
         browser.reportLogin(caller, arguments.loginResult());
         SecretFillScreen result = browser.fillSecret(caller, arguments.refs(), arguments.presses(), arguments.money(),
             screen -> fill(new ValueFillRequest(caller.browserKey(), caller.browserKey().work(), caller.executionId(), screen,
-                arguments.picked(), arguments.submitRef(), arguments.keepRef())));
+                arguments.picked(), arguments.submitRef(), arguments.keepRef(), browser.briefing(caller))));
         if (result.status() == null) {
             return result.screen();
         }
@@ -101,6 +102,8 @@ public class McpBrowserSecretFillTool implements McpTool<BrowserSecretFillArgume
             case SUBMITTED_UNKNOWN -> "제출됐는지 확인하지 못했다. 화면을 읽기 전에는 값을 다시 넣지 않는다.";
             case REOPENED -> "화면을 새로 열었다. 화면을 읽고 입력 칸이 보이면 새 번호로 고른다.";
             case NO_SAVED_VALUE, ALREADY_REJECTED, OTHER_ACCOUNT, ATTEMPTS_USED -> CARD;
+            case NEEDS_PERSON -> "앞서 이 사이트에 값을 냈지만 로그인을 마쳤다고 확인하지 못했거나, 휴대폰 승인이나 인증번호처럼 사람이 할 단계가 있었다. 지금은 그 단계를 할 사람이 없어 값을 넣지 않았다. "
+                + "다른 방식으로도 로그인하지 말고 browser_login_needed 를 부른다.";
             case NOT_ALLOWED_PAGE -> "저장한 값을 자동으로 넣을 수 없다. 로그인 화면이면 " + CARD + " 결제나 인증 화면이면 화면의 안내를 따른다.";
             case NEW_PASSWORD_PAGE -> "새 비밀번호를 정하는 화면이다. 로그인을 계속할 수 없으면 사용자에게 알린다.";
             case PAGE_CHANGED, COVERED -> "지금 화면을 확인해 가린 곳을 열거나 로그인 칸을 새 번호로 고른다.";
