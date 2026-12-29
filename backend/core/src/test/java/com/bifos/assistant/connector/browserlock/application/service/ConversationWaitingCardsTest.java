@@ -92,6 +92,43 @@ class ConversationWaitingCardsTest {
 
 
     @Test
+    @DisplayName("둘째 브라우저를 사람이 쥐면 지금 화면에서 만든 승인도 브라우저를 잡지 않는다")
+    void releasesApprovalWhenHumanTakesSecondSeat() {
+        Instant earlier = NOW.minusSeconds(600);
+        assertThat(approvalHoldsSecondSeat(false, earlier)).isTrue();
+        assertThat(approvalHoldsSecondSeat(true, earlier)).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("둘째 브라우저를 승인 뒤에 다시 켜면 사람이 쥐지 않아도 이전 승인은 브라우저를 잡지 않는다")
+    void releasesApprovalWhenSecondSeatRestarts() {
+        assertThat(approvalHoldsSecondSeat(false, NOW.minusSeconds(600))).isTrue();
+        assertThat(approvalHoldsSecondSeat(false, NOW.plusSeconds(60))).isFalse();
+    }
+
+
+    private boolean approvalHoldsSecondSeat(boolean human, Instant startedAt) {
+        Instant earlier = NOW.minusSeconds(600);
+        HumanCharge first = new HumanCharge(false, false, earlier, null, Set.of());
+        HumanCharge second = new HumanCharge(human, false, startedAt, null, Set.of());
+        when(charge.cached(OWNER)).thenReturn(new HumanCharge(human, false, earlier, null, Set.of(), Map.of(1, first, 2, second)));
+        BrowserKey key = new BrowserKey(OWNER, "turn:4");
+        when(keys.ofExecution(OWNER, 4L)).thenReturn(Optional.of(key));
+        when(turns.seat(key)).thenReturn(new BrowserSeat(OWNER, 2));
+        when(turns.blocking(OWNER, key.work())).thenReturn(Optional.of(key.work()));
+        ConnectorAction card = approval(ControlPlaneActions.CONNECTOR_ID, ControlPlaneActions.BROWSER_PAGE_ACT);
+        when(card.originExecutionId()).thenReturn(4L);
+        List<TaskActionRow> rows = List.of(pending(card));
+        when(handoffs.findTaskRows(OWNER, CONVERSATION)).thenReturn(rows);
+
+        List<WaitingCard> waiting = cards.open(OWNER, CONVERSATION);
+        assertThat(waiting).extracting(WaitingCard::kind).containsExactly(Kind.APPROVAL);
+        return waiting.getFirst().holdsBrowser();
+    }
+
+
+    @Test
     @DisplayName("자리가 둘이면 승인은 제 자리의 화면 시각과 사람 차지로만 가르고 다른 자리를 사람이 쥐어도 바뀌지 않는다")
     void judgesApprovalByItsOwnSeat() {
         Instant earlier = NOW.minusSeconds(600);
