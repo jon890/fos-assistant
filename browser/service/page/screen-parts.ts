@@ -181,12 +181,27 @@ export const screenParts = () => {
   // 손 모양 칸 안에서 따로 눌리는 항목이다. 선택지를 안에 품은 고르는 칸에 있다
   const inner = "li, [onclick], [onpointerdown], [onmousedown], [onkeydown]";
   // 역할 표시 없이 스크립트로 누르기를 받는 칸이다. 사람에게 누를 수 있다고 알리는 손 모양으로 찾는다. 손 모양은 안쪽 요소로 물려
-  // 내려가므로 시작한 요소 하나만 센다. 그 칸이 조건에 맞지 않거나 항목을 여럿 품었으면 안쪽의 항목을 찾는다. 글의 뜻은 보지 않는다
+  // 내려가므로 시작한 요소 하나만 센다. 그 칸이 조건에 맞지 않거나 항목을 여럿 품었으면 안쪽의 항목을 찾는다. 항목 밖에 자기 이름이 있는 칸은
+  // 안쪽의 항목과 함께 센다. 글의 뜻은 보지 않는다
   const pointed = () => {
     const found = [];
     if (!document.body) return found;
     const lists = (el) =>
       Array.from(dom.all(el, "li")).filter(visible).length > 1;
+    const namedOutside = (el) =>
+      ["aria-label", "title"].some((name) => dom.attr(el, name)?.trim()) ||
+      !!associated(el).trim() ||
+      [el, ...dom.all(el, "*")].some(
+        (node) =>
+          visible(node) &&
+          !(
+            node !== el &&
+            dom.closest(node, "li") &&
+            dom.contains(el, dom.closest(node, "li"))
+          ) &&
+          (dom.attr(node, "alt")?.trim() ||
+            ownTexts(node).some((text) => text.trim())),
+      );
     const walker = Document.prototype.createTreeWalker.call(
       document,
       document.body,
@@ -199,50 +214,105 @@ export const screenParts = () => {
         if (!pointing(el)) return NodeFilter.FILTER_SKIP;
         const starts = !dom.parent(el) || !pointing(dom.parent(el));
         if (!starts && !dom.matches(el, inner)) return NodeFilter.FILTER_SKIP;
-        if (!eligibleCustom(el) || lists(el)) return NodeFilter.FILTER_SKIP;
-        found.push(el);
-        return NodeFilter.FILTER_REJECT;
+        if (!eligibleCustom(el)) return NodeFilter.FILTER_SKIP;
+        const list = lists(el);
+        if (!list || namedOutside(el)) found.push(el);
+        return list ? NodeFilter.FILTER_SKIP : NodeFilter.FILTER_REJECT;
       },
     );
     while (walker.nextNode());
     return found;
   };
-  const DIGIT = /^\d$/;
-  // 상자 안의 맨 안쪽 글이다
-  const words = new Map();
-  const wordsIn = (box) => {
-    if (!words.has(box))
-      words.set(
-        box,
-        Array.from(dom.all(box, "*"))
-          .filter((node) => !dom.one(node, "*"))
-          .map((node) => (dom.text(node) || "").trim())
-          .filter(Boolean),
-      );
-    return words.get(box);
-  };
+  // 이름이 두 자리까지의 수인 칸의 그 수다. 글, 그림, 이름표 어디에 적었든 비서에게 줄 이름으로 본다
+  const numberName = (el) =>
+    customNames(el)
+      .map((name) => name.normalize("NFKC"))
+      .find((name) => /^\d{1,2}$/.test(name));
+  // 상자 안의 글과 그림 이름을 조각으로 모은다. 한 자리 숫자를 이름으로 가진 요소는 안에 무엇이 있든 한 조각이다
+  const piecesIn = (node) =>
+    Array.from(dom.get(node, "childNodes")).flatMap((child) => {
+      if (dom.type(child) === Node.TEXT_NODE)
+        return dom.content(child).trim() || [];
+      if (dom.type(child) !== Node.ELEMENT_NODE) return [];
+      const name = (
+        dom.attr(child, "aria-label") ||
+        dom.attr(child, "alt") ||
+        ""
+      ).trim();
+      if (/^\d$/.test(name)) return name;
+      const inner = piecesIn(child);
+      return inner.length ? inner : name || [];
+    });
   // 한 자리 숫자 여럿을 감싼 상자인가. 손 모양이 키패드의 상자나 줄에만 있으면 그 전체가 칸 하나로 보인다
   const wrapsDigits = (el) => {
-    const inner = wordsIn(el);
-    const digits = inner.filter((word) => DIGIT.test(word)).length;
-    return digits >= 9 || (digits >= 2 && digits === inner.length);
+    const pieces = piecesIn(el);
+    const digits = pieces.filter((piece) => /^\d$/.test(piece)).length;
+    return digits >= 9 || (digits >= 2 && digits === pieces.length);
   };
   /**
-   * 역할 없는 요소로 만든 비밀번호 키패드의 키인가. 한 자리 숫자가 열 개 이상 모인 가장 가까운 묶음에서 본다(page-keypad.ts 와 같은 단위).
-   * 그 묶음에 두 자리 수가 있으면 달력이나 좌석이다. 다른 곳의 숫자는 보지 않는다.
+   * 역할 없는 요소로 만든 비밀번호 키패드의 키를 고른다. 누르는 칸의 이름만 세고 남은 시간 같은 둘레의 글은 보지 않는다. 한 자리 숫자가 가까운
+   * 묶음에 열 개 이상 모이면 키패드다. 쪽 번호와 날짜로 이어지는 수(counted)는 세지 않는다. 지난 날짜처럼 누를 수 없는 칸이 빠져도 한 주까지는
+   * 이어진 것으로 본다.
    */
-  const digitKey = (el, name) => {
-    if (!DIGIT.test(name)) return false;
-    for (
-      let box = dom.parent(el), depth = 0;
-      box && depth < 4;
-      box = dom.parent(box), depth++
-    ) {
-      const inner = wordsIn(box);
-      if (inner.filter((word) => DIGIT.test(word)).length >= 10)
-        return !inner.some((word) => /^\d{2}$/.test(word));
+  const digitKeys = (candidates) => {
+    const found = new Set();
+    // 줄마다 손 모양인 키패드는 줄이 칸 하나다. 숫자 하나뿐인 줄도 알 수 있게 감싼 숫자를 함께 센다
+    const numbered = (els) =>
+      els.flatMap((el) =>
+        (wrapsDigits(el) ? piecesIn(el) : [numberName(el) ?? ""])
+          .filter((name) => /^\d{1,2}$/.test(name))
+          .map((name) => ({ el, name })),
+      );
+    const own = numbered(candidates);
+    if (!own.some(({ name }) => name.length === 1)) return found;
+    const all = [
+      ...own,
+      ...numbered(
+        Array.from(document.querySelectorAll(selector)).filter(visible),
+      ),
+    ].sort((a, b) =>
+      a.el.compareDocumentPosition(b.el) & Node.DOCUMENT_POSITION_FOLLOWING
+        ? -1
+        : 1,
+    );
+    // 1부터 빠짐없이 10 이상까지 이어지거나 월말까지 이어지는 수인가
+    const counted = (run) => {
+      const [first, last] = [run[0], run.at(-1)].map(({ name }) =>
+        Number(name),
+      );
+      return (
+        first >= 1 &&
+        (last >= 28 || (first === 1 && last >= 10 && run.length === last))
+      );
+    };
+    const keyLike = ({ name }) => name.length === 1 || name === "00";
+    const boxes = new Map();
+    for (const each of all.filter(keyLike)) {
+      let box = dom.parent(each.el);
+      for (let depth = 0; box && depth < 4; depth++, box = dom.parent(box)) {
+        if (!boxes.has(box)) {
+          const runs = [];
+          for (const next of all.filter(({ el }) => dom.contains(box, el))) {
+            const gap = Number(next.name) - Number(runs.at(-1)?.at(-1).name);
+            if (gap >= 1 && gap <= 7) runs.at(-1).push(next);
+            else runs.push([next]);
+          }
+          boxes.set(
+            box,
+            runs
+              .filter((run) => !counted(run))
+              .flat()
+              .filter(keyLike),
+          );
+        }
+        const keys = boxes.get(box);
+        if (keys.length >= 10 && keys.includes(each)) {
+          found.add(each.el);
+          break;
+        }
+      }
     }
-    return false;
+    return found;
   };
   let custom;
   const customControls = () => {
@@ -250,11 +320,12 @@ export const screenParts = () => {
     const roles = Array.from(document.querySelectorAll(extra)).filter(
       (el) => !dom.matches(el, selector),
     );
+    const candidates = [...roles.filter(eligibleCustom), ...pointed()].filter(
+      (el) => customNames(el).length > 0,
+    );
+    const keys = digitKeys(candidates);
     custom = new Set(
-      [...roles.filter(eligibleCustom), ...pointed()].filter((el) => {
-        const [name] = customNames(el);
-        return !!name && !digitKey(el, name) && !wrapsDigits(el);
-      }),
+      candidates.filter((el) => !keys.has(el) && !wrapsDigits(el)),
     );
     return custom;
   };
@@ -263,6 +334,16 @@ export const screenParts = () => {
     Array.from(dom.get(node, "childNodes"))
       .filter((child) => dom.type(child) === Node.TEXT_NODE)
       .map(dom.content);
+  // 이름을 줄로 나누고, 두세 줄로 나눠 적은 이름도 알 수 있게 이웃한 줄을 이어 붙인 것까지 준다
+  const linesOf = (texts) => {
+    const lines = texts
+      .flatMap((each) => (each || "").split(/[\n\t]/))
+      .map((line) => line.trim())
+      .filter(Boolean);
+    return lines.flatMap((_, at) =>
+      [1, 2, 3].map((count) => lines.slice(at, at + count).join(" ")),
+    );
+  };
   // 손 모양 칸마다, 안의 다른 칸에 들지 않은 이름이다. 안쪽 항목을 눌러도 바깥 칸의 처리기가 함께 눌린다
   const outerNames = new Map();
   const namesAround = (el) => {
@@ -275,35 +356,40 @@ export const screenParts = () => {
       outer = node;
     if (!outer) return [];
     if (!outerNames.has(outer)) {
-      const separate = (node) => {
-        for (let each = node; each !== outer; each = dom.parent(each))
-          if (customControl(each) || dom.matches(each, selector)) return true;
-        return false;
+      const labels = [];
+      const texts = [];
+      const gather = (node) => {
+        if (dom.type(node) === Node.TEXT_NODE) texts.push(dom.content(node));
+        if (dom.type(node) !== Node.ELEMENT_NODE) return;
+        if (
+          node !== outer &&
+          (customControl(node) || dom.matches(node, selector))
+        )
+          return;
+        for (const name of ["aria-label", "title", "alt"])
+          labels.push(dom.attr(node, name));
+        labels.push(associated(node));
+        for (const child of dom.get(node, "childNodes")) gather(child);
       };
-      outerNames.set(
-        outer,
-        [outer, ...dom.all(outer, "*")]
-          .filter((node) => !separate(node))
-          .flatMap((node) => [
-            dom.attr(node, "aria-label"),
-            dom.attr(node, "title"),
-            dom.attr(node, "alt"),
-            associated(node),
-            ...ownTexts(node),
-          ]),
-      );
+      gather(outer);
+      outerNames.set(outer, [...labels, ...linesOf(texts)]);
     }
     return outerNames.get(outer);
   };
-  /** 이 칸을 누르면 눌릴 수 있는 것의 이름을 모두 모은다. 안쪽 요소의 이름과 줄마다의 글을 자르지 않고 준다. */
-  const pressedNames = (el) =>
-    [
-      ...[el, ...dom.all(el, "*")].flatMap((node) => [
-        ...customNames(node),
-        ...ownTexts(node),
-      ]),
-      ...namesAround(el),
-    ].flatMap((name) => (name || "").split("\n"));
+  /** 이 칸을 누르면 눌릴 수 있는 것의 이름을 모두 모은다. 안쪽 요소의 이름과 줄마다의 글, 이웃한 줄을 이은 글을 자르지 않고 준다. */
+  const pressedNames = (el) => [
+    ...new Set(
+      [
+        ...[el, ...dom.all(el, "*")].flatMap((node) =>
+          [...customNames(node), ...ownTexts(node)].flatMap((name) => [
+            name,
+            ...linesOf([name]),
+          ]),
+        ),
+        ...namesAround(el),
+      ].filter(Boolean),
+    ),
+  ];
   /**
    * 요소 수 상한 뒤에서 기존 요소의 자리를 받아도 되는 뜬 칸의 종류다. 날짜("12", "12일")와 창 안의 칸만 준다. 늘 떠 있는 메뉴의 역할 없는
    * 칸은 본문의 버튼을 밀어내지 않는다.
@@ -491,6 +577,8 @@ export const screenParts = () => {
       return Array.from(el.options)
         .filter((option) => option.value !== "")
         .map((option) => option.text.trim());
+    // 역할 없는 칸은 목록에 주는 이름과 같은 이름으로 본다
+    const listed = customControl(el) ? customNames(el) : [];
     return [
       dom.text(el),
       dom.attr(el, "aria-label"),
@@ -498,7 +586,8 @@ export const screenParts = () => {
       el instanceof HTMLInputElement && el.type === "button" ? el.value : "",
       ...Array.from(el.labels ?? [], (label) => dom.text(label)),
       // 아이콘만 있는 단추는 옆 문단이 이름이다
-      dom.text(el)?.trim() ? "" : caption(el),
+      dom.text(el)?.trim() || listed.length ? "" : caption(el),
+      ...listed,
     ]
       .filter(Boolean)
       .map((name) => name.trim())

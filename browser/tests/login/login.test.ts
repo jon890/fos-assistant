@@ -3258,49 +3258,58 @@ test(
             assert.doesNotMatch(JSON.stringify(male.seen), /선택됨|✓/);
           },
         );
-    await t.test(
-      "역할 표시 없는 선택지와 숨긴 라디오의 이름표도 어느 쪽을 골랐는지 비서가 읽는 화면에 남지 않는다",
-      async () => {
-        const div = (name: string, on: boolean) =>
-          `<div style="cursor:pointer">${name}${on ? " 선택됨" : ""}</div>`;
-        const label = (name: string, on: boolean) =>
-          `<label style="cursor:pointer"><input type="radio" name="g" style="display:none" ${on ? "checked" : ""}>${name}</label>`;
-        for (const [name, choice] of [
-          ["div", div],
-          ["이름표", label],
-        ] as const)
-          for (const names of [
-            ["가온", "누리"],
-            ["남", "여"],
-          ]) {
-            const seen = async (chosen: number) => {
-              await page.setContent(
-                `<p>본인 정보</p>${names.map((each, index) => choice(each, index === chosen)).join("")}<div style="cursor:pointer">여권 발급</div>`,
-              );
-              // 앞 시나리오가 같은 문서에 남긴 기록이 먼저 읽히므로 제품의 markChoices 처럼 기록과 속성을 함께 남긴다
-              await page.evaluate((labels) => {
-                const mark = "data-fos-gender-choices";
-                performance.mark(mark, { detail: labels });
-                document.documentElement.setAttribute(
-                  mark,
-                  JSON.stringify(labels),
+    {
+      const div = (name: string, on: boolean) =>
+        `<div style="cursor:pointer">${name}${on ? " 선택됨" : ""}</div>`;
+      const label = (name: string, on: boolean) =>
+        `<label style="cursor:pointer"><input type="radio" name="g" style="display:none" ${on ? "checked" : ""}>${name}</label>`;
+      // 이름이 그림이나 다른 요소의 글에만 있다. 고른 쪽은 꺼 두거나 그 글에 표시한다
+      const picture = (name: string, on: boolean) =>
+        `<div style="cursor:pointer" ${on ? 'aria-disabled="true"' : ""}><img alt="${name}" width="20" height="20"></div>`;
+      const named = (name: string, on: boolean) =>
+        `<span id="name-${name}" hidden>${name}${on ? " 선택됨" : ""}</span><div style="cursor:pointer" aria-labelledby="name-${name}" ${on ? 'aria-disabled="true"' : ""}><svg width="20" height="20"></svg></div>`;
+      for (const [name, choice] of [
+        ["역할 없는 요소", div],
+        ["숨긴 라디오의 이름표", label],
+        ["그림 이름", picture],
+        ["다른 요소의 이름", named],
+      ] as const)
+        await t.test(
+          `역할 표시 없는 선택지도 어느 쪽을 골랐는지 비서가 읽는 화면에 남지 않는다: ${name}`,
+          async () => {
+            for (const names of [
+              ["가온", "누리"],
+              ["남", "여"],
+            ]) {
+              const seen = async (chosen: number) => {
+                await page.setContent(
+                  `<p>본인 정보</p>${names.map((each, index) => choice(each, index === chosen)).join("")}<div style="cursor:pointer">여권 발급</div>`,
                 );
-              }, names);
-              const { text, elements } = await page.evaluate(
-                pageExpression({ op: "read", fieldValues: true }),
-              );
-              // click_key 는 서버가 대상을 대조할 때만 쓰고 비서에게 주지 않는다(PageRead.modelElements)
-              for (const row of elements) delete row.click_key;
-              return { text, elements };
-            };
-            const first = await seen(0);
-            assert.deepEqual(first, await seen(1), `${name} ${names}`);
-            assert.equal(first.elements.length, 3);
-            assert.equal(first.elements[2].label, "여권 발급");
-            assert.doesNotMatch(JSON.stringify(first), /선택됨|"checked"/);
-          }
-      },
-    );
+                // 앞 시나리오가 같은 문서에 남긴 기록이 먼저 읽히므로 제품의 markChoices 처럼 기록과 속성을 함께 남긴다
+                await page.evaluate((labels) => {
+                  const mark = "data-fos-gender-choices";
+                  performance.mark(mark, { detail: labels });
+                  document.documentElement.setAttribute(
+                    mark,
+                    JSON.stringify(labels),
+                  );
+                }, names);
+                const { text, elements } = await page.evaluate(
+                  pageExpression({ op: "read", fieldValues: true }),
+                );
+                // click_key 는 서버가 대상을 대조할 때만 쓰고 비서에게 주지 않는다(PageRead.modelElements)
+                for (const row of elements) delete row.click_key;
+                return { text, elements };
+              };
+              const first = await seen(0);
+              assert.deepEqual(first, await seen(1), `${name} ${names}`);
+              assert.equal(first.elements.length, 3);
+              assert.equal(first.elements[2].label, "여권 발급");
+              assert.doesNotMatch(JSON.stringify(first), /선택됨|"checked"/);
+            }
+          },
+        );
+    }
     await t.test(
       "성별 선택지가 한 글자여도 그 글자로 시작하는 지역 목록과 다른 단추는 그대로 읽는다",
       async () => {

@@ -444,7 +444,10 @@ test(
           );
           assert.deepEqual(await labels(), ["가상전자"]);
           await press("가상전자");
-          assert.deepEqual(await labels(), ["가상전자 우선", "가상화학"]);
+          // 항목 밖에 자기 이름이 있는 칸은 연 뒤에도 남는다. 항목마다 따로 눌리는 것이 분명하면 항목만 센다
+          const opened = await labels();
+          if (!handler) assert.match(opened.shift()!, /^가상전자/);
+          assert.deepEqual(opened, ["가상전자 우선", "가상화학"]);
           await press("가상화학");
           assert.equal(await page.locator("#now").textContent(), "가상화학");
         }
@@ -461,6 +464,7 @@ test(
             plain("<ul><li>상품</li><li>금액</li></ul><b>송금하기</b>"),
           ),
           [
+            ["상품 금액 송금하기", true],
             ["상품", true],
             ["금액", true],
           ],
@@ -498,10 +502,43 @@ test(
           );
           assert.equal(await target(rows[0]).count(), 0, html);
         }
-        await page.setContent(plain("<div>신용카드</div><div>3개월</div>"));
-        assert.equal((await read()).elements[0].human_only, undefined);
+        for (const text of [
+          "<div>신용카드</div><div>3개월</div>",
+          "주문<br>내역",
+        ]) {
+          await page.setContent(plain(text));
+          assert.equal((await read()).elements[0].human_only, undefined, text);
+        }
+        // 안쪽 항목을 눌러도 눌리는 바깥 칸의 이름이 두 줄이어도 같다
+        await page.setContent(
+          plain(
+            "<ul><li>상품</li><li>금액</li></ul><div>주문</div><div>확정</div>",
+          ),
+        );
+        assert.ok((await read()).elements.every((row) => row.human_only));
       },
     );
+
+    const split = (way: string) =>
+      `<div style="display:flex;flex-direction:${way}"><span>주문</span><span>확정</span></div>`;
+    for (const html of [
+      "주문<br>확정",
+      "Place<br>Order",
+      "confirm<br>transfer",
+      "총 12,000원<br>주문<br>확정<br>안내",
+      split("row"),
+      split("column"),
+    ])
+      await t.test(
+        `확정하는 이름을 나눠 적은 칸도 사람 몫이다: ${html}`,
+        async () => {
+          await page.setContent(plain(html));
+          assert.deepEqual(
+            (await read()).elements.map(({ reason }) => reason),
+            ["payment"],
+          );
+        },
+      );
 
     await t.test(
       "역할 없는 요소로 만든 비밀번호 키패드는 어떻게 놓여도 번호를 붙이지 않는다",
@@ -540,6 +577,97 @@ test(
               pad,
             );
         }
+      },
+    );
+
+    // 순서를 섞은 숫자 열 개다
+    const digits = Array.from("4917305826");
+    const image = (name: string) =>
+      `<img alt="${name}" style="display:inline-block;width:20px;height:20px">`;
+    const keysOf = (cell: (name: string) => string) =>
+      digits.map(cell).join("");
+    const plainKeys = keysOf((name) => plain(name));
+    for (const [shape, pad] of [
+      ["숫자 그림", keysOf((name) => plain(image(name)))],
+      [
+        "이름표와 svg 그림",
+        keysOf((name) => plain(icon, `aria-label="${name}"`)),
+      ],
+      ["빈 요소가 붙은 숫자", keysOf((name) => plain(`${name}<span></span>`))],
+      ["남은 시간이 함께 있는 키", `<div>45</div>${plainKeys}`],
+      [
+        "분과 초를 나눠 적은 시간이 함께 있는 키",
+        `<p><b>02</b>:<b>59</b></p>${plainKeys}`,
+      ],
+      ["숫자 그림 열 개를 감싼 상자", plain(keysOf(image))],
+      ["숫자 그림과 남은 시간을 감싼 상자", plain(`<b>45</b>${keysOf(image)}`)],
+    ])
+      await t.test(
+        `역할 없는 키패드에 번호를 붙이지 않는다: ${shape}`,
+        async () => {
+          await page.setContent(`<p>여섯 자리</p><div>${pad}</div>`);
+          for (const assigned of [false, true])
+            assert.deepEqual(await labels(assigned), []);
+        },
+      );
+    for (const [shape, extra, left] of [
+      ["00 키", "00", []],
+      ["10 버튼", "10", ["10"]],
+    ] as const)
+      await t.test(
+        `역할 없는 키패드에 ${shape} 칸이 함께 있어도 숫자 키에는 번호를 붙이지 않는다`,
+        async () => {
+          for (const order of [
+            plainKeys,
+            [..."1234567890"].map((name) => plain(name)).join(""),
+          ])
+            for (const pad of [order + plain(extra), plain(extra) + order]) {
+              await page.setContent(`<div>${pad}</div>`);
+              assert.deepEqual(await labels(), left);
+            }
+        },
+      );
+
+    await t.test(
+      "달력과 쪽 번호, 수량을 고르는 역할 없는 칸에는 그대로 번호가 붙는다",
+      async () => {
+        const range = (from: number, to: number) =>
+          Array.from({ length: to - from + 1 }, (_, at) => String(from + at));
+        const cells = (names: string[]) =>
+          names.map((name) => plain(name)).join("");
+        for (const groups of [
+          // 앞달의 끝과 다음 달의 첫머리가 함께 있는 달력
+          [range(29, 31), range(1, 30), range(1, 11)],
+          // 지난 날짜는 누를 수 없는 달과 그 다음 달
+          [range(5, 31), range(1, 30)],
+          // 달력 옆의 인원과 쪽 번호
+          [range(1, 31), range(0, 5)],
+          [range(1, 10), range(1, 5)],
+          [range(1, 12), ["-", "1", "+"]],
+        ]) {
+          await page.setContent(
+            groups.map((names) => `<div>${cells(names)}</div>`).join(""),
+          );
+          assert.deepEqual(await labels(), groups.flat(), groups.join(" / "));
+        }
+        await page.setContent(
+          `<div>${range(1, 31)
+            .map((name, at) => (at % 6 ? plain(name) : `<div>${name}</div>`))
+            .join("")}</div>`,
+        );
+        assert.equal((await labels()).length, 25);
+      },
+    );
+
+    await t.test(
+      "항목을 여럿 품은 카드는 항목 밖에 적은 이름으로도 읽는다",
+      async () => {
+        await page.setContent(
+          plain("<b>가상 노트북</b><ul><li>16GB</li><li>1kg</li></ul>"),
+        );
+        const names = await labels();
+        assert.match(names[0], /^가상 노트북/);
+        assert.deepEqual(names.slice(1), ["16GB", "1kg"]);
       },
     );
 
