@@ -14,6 +14,7 @@ import java.util.List;
 public record SimpleAuthVerdict(Kind kind, SimpleAuthPlan plan, String site, String reason, List<SimpleAuthToggle> toggles) {
 
 
+    public static final String GENDER_CONTROL_UNSUPPORTED = "gender_control_unsupported";
     public static final String GENDER_CHOICES_HIDDEN = "gender_choices_hidden";
 
     public SimpleAuthVerdict {
@@ -29,7 +30,7 @@ public record SimpleAuthVerdict(Kind kind, SimpleAuthPlan plan, String site, Str
     public enum Kind {
         /** 카드로 받는다. */
         CARD,
-        /** 화면에 카드가 받지 못하는 칸이 있다. {@code reason} 이 그 까닭이고 비서가 다른 길을 고른다. */
+        /** 화면에 카드가 받지 못하는 칸이 있다. {@code reason} 이 그 까닭이고 비서가 직접 인계하거나 다른 길을 고른다. */
         UNSUPPORTED,
         /** 화면에 있는 고를 칸을 비서가 적지 않았다. {@code reason} 은 그 칸의 이름표다. 사이트가 쓴 글이다. 칸을 더해 다시 청한다. */
         MISSING_SELECT,

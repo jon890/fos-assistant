@@ -70,6 +70,7 @@ class SimpleAuthScreensTest {
     private List<LoginScreenDigest.Element> elements = List.of();
     private List<String> keptRadios = List.of();
     private List<Integer> authFields;
+    private List<String> genderChoices = List.of("가온", "누리");
     private String url = PAGE;
     private double origin = 1001;
     private List<String> agreeChanged = List.of();
@@ -159,7 +160,7 @@ class SimpleAuthScreensTest {
                 "identity", String.format("00000000-0000-4000-8000-%012d", element.n())));
             row.put("disabled", element.disabled());
             if (element.tag().equals("select")) {
-                row.put("options", element.label().contains("앞자리") ? List.of("010", "011") : List.of(CARRIER, "다른통신"));
+                row.put("options", element.label().equals("성별") ? genderChoices : element.label().contains("앞자리") ? List.of("010", "011") : List.of(CARRIER, "다른통신"));
             }
             rows.add(row);
         }
@@ -305,6 +306,71 @@ class SimpleAuthScreensTest {
             new SimpleAuthRequest.Field("e4", "phone"), new SimpleAuthRequest.Field("e5", "birth"), new SimpleAuthRequest.Field("e6", "carrier")), "e7", null);
 
         assertThat(screens.judge(browser(OWNER), TAB, wrong).kind()).isEqualTo(SimpleAuthVerdict.Kind.UNSUPPORTED);
+    }
+
+
+    private SimpleAuthVerdict judgeGender(String ref, String male, String female) {
+        var field = new SimpleAuthRequest.Field(ref, "gender", null, new SimpleAuthRequest.GenderOptions(male, female));
+        return screens.judge(browser(OWNER), TAB, new SimpleAuthRequest(List.of("e1"), List.of(field), "e2", null));
+    }
+
+
+    private void genderPair(String tag, String type, String label) {
+        elements = List.of(button(0, "앱"), button(1, "요청"),
+            new LoginScreenDigest.Element(2, tag, type, "", label, "", "choice", "", 0, "", false),
+            new LoginScreenDigest.Element(3, tag, type, "", "누리", "", "choice", "", 0, "", false));
+    }
+
+
+    private static void assertUnsupportedGender(SimpleAuthVerdict verdict) {
+        assertThat(verdict.kind()).isEqualTo(SimpleAuthVerdict.Kind.UNSUPPORTED);
+        assertThat(verdict.reason()).isEqualTo("gender_control_unsupported");
+        assertThat(verdict.plan()).isNull();
+    }
+
+
+    @Test
+    @DisplayName("성별 선택지가 링크나 type 없는 단추이면 번호가 맞아도 입력 계획 없이 화면을 넘긴다")
+    void handsOffUnsupportedGenderButtons() {
+        for (String tag : List.of("a", "button")) {
+            genderPair(tag, "", "가온");
+            assertUnsupportedGender(judgeGender(null, "e3", "e4"));
+        }
+    }
+
+
+    @Test
+    @DisplayName("성별 목록은 두 항목만 카드로 받고 세 항목은 넘기되 선택지 글이 틀리면 수정을 요청한다")
+    void distinguishesExtraGenderChoiceFromWrongMapping() {
+        elements = List.of(button(0, "앱"), button(1, "요청"), select(2, "성별", 0));
+        assertThat(judgeGender("e3", "가온", "누리").kind()).isEqualTo(SimpleAuthVerdict.Kind.CARD);
+        assertThat(judgeGender("e3", "가온", "오기").kind()).isEqualTo(SimpleAuthVerdict.Kind.INVALID);
+        genderChoices = List.of("가온", "누리", "다른 항목");
+        assertUnsupportedGender(judgeGender("e3", "가온", "누리"));
+        assertThat(judgeGender("e3", "가온", "오기").kind()).isEqualTo(SimpleAuthVerdict.Kind.INVALID);
+    }
+
+
+    @Test
+    @DisplayName("링크라도 없는 번호와 중복 번호, 범위 밖 번호는 오류이고 가린 이름은 가림 사유를 유지한다")
+    void preservesGenderRefAndVisibilityChecks() {
+        genderPair("a", "", "가온");
+        assertThat(judgeGender(null, "e3", "e9").kind()).isEqualTo(SimpleAuthVerdict.Kind.INVALID);
+        assertThat(judgeGender(null, "e3", "e3").kind()).isEqualTo(SimpleAuthVerdict.Kind.INVALID);
+        authFields = List.of(2);
+        assertThat(judgeGender(null, "e3", "e4").kind()).isEqualTo(SimpleAuthVerdict.Kind.INVALID);
+        genderPair("a", "", "가린 선택지");
+        assertThat(judgeGender(null, "e3", "e4").reason()).isEqualTo(SimpleAuthVerdict.GENDER_CHOICES_HIDDEN);
+    }
+
+
+    @Test
+    @DisplayName("성별 단추와 같은 묶음의 라디오는 카드로 받는다")
+    void acceptsSupportedGenderPairs() {
+        genderPair("button", "button", "가온");
+        assertThat(judgeGender(null, "e3", "e4").kind()).isEqualTo(SimpleAuthVerdict.Kind.CARD);
+        genderPair("input", "radio", "가온");
+        assertThat(judgeGender(null, "e3", "e4").kind()).isEqualTo(SimpleAuthVerdict.Kind.CARD);
     }
 
 

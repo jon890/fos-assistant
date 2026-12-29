@@ -263,6 +263,11 @@ public class McpBrowserSimpleAuthRequestTool {
                 + "browser_page_read 로 읽고 browser_page_act 로 간편인증 화면을 다시 연 뒤 새 요소 번호로 이 도구를 다시 부른다.");
             case SimpleAuthRequests.UNSUPPORTED -> {
                 details.recordSimpleAuth(caller.executionId(), caller.context().toolCallId(), status + " " + result.reason());
+                if (SimpleAuthVerdict.GENDER_CONTROL_UNSUPPORTED.equals(result.reason())) {
+                    return McpToolService.jsonFailure(Map.of("status", status, "reason", result.reason(),
+                        "message", "이 화면에서는 성별을 자동으로 고를 수 없어 본인 정보를 넣거나 카드를 띄우지 않았다. 인증을 다시 요청하지 않는다. " + ASK_USER),
+                        ToolFailureText.askUser(status));
+                }
                 if (SimpleAuthVerdict.GENDER_CHOICES_HIDDEN.equals(result.reason())) {
                     return failure(status, "화면에서 성별 선택지 두 개를 확실히 구분할 수 없어 값을 넣지 않았다. " + ASK_USER);
                 }

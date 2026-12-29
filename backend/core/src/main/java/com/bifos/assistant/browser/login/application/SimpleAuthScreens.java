@@ -245,7 +245,11 @@ public class SimpleAuthScreens {
                 if (genderWithheld(field, found)) {
                     return Optional.of(new SimpleAuthVerdict(SimpleAuthVerdict.Kind.UNSUPPORTED, null, site, SimpleAuthVerdict.GENDER_CHOICES_HIDDEN));
                 }
-                if (!genderFits(field, found, scope, screen)) {
+                SimpleAuthVerdict.Kind kind = genderKind(field, found, scope, screen);
+                if (kind == SimpleAuthVerdict.Kind.UNSUPPORTED) {
+                    return Optional.of(new SimpleAuthVerdict(kind, null, site, SimpleAuthVerdict.GENDER_CONTROL_UNSUPPORTED));
+                }
+                if (kind == SimpleAuthVerdict.Kind.INVALID) {
                     return Optional.of(SimpleAuthVerdict.of(SimpleAuthVerdict.Kind.INVALID, site));
                 }
                 if (field.ref() == null) {
@@ -318,25 +322,39 @@ public class SimpleAuthScreens {
 
 
     /** 두 선택지 모두를 저장한 값을 읽기 전에 확인한다. 같은 칸이나 표기가 두 번 나오면 고르지 않는다. */
-    private static boolean genderFits(SimpleAuthRequest.Field field, Map<String, LoginScreenDigest.Element> found, Set<Integer> scope,
+    private static SimpleAuthVerdict.Kind genderKind(SimpleAuthRequest.Field field, Map<String, LoginScreenDigest.Element> found, Set<Integer> scope,
         LoginServiceScreen screen) {
         SimpleAuthRequest.GenderOptions gender = field.gender();
         if (gender == null || gender.male().equals(gender.female())) {
-            return false;
+            return SimpleAuthVerdict.Kind.INVALID;
         }
         if (field.ref() != null) {
             LoginScreenDigest.Element select = found.get(field.ref());
             List<String> choices = screen.options().getOrDefault(select.n(), List.of());
-            return scope.contains(select.n()) && select.tag().equals("select") && choosable(choices) && choices.size() == 2
-                && choices.containsAll(List.of(gender.male(), gender.female()));
+            if (!scope.contains(select.n()) || !select.tag().equals("select") || !choosable(choices)
+                || !choices.containsAll(List.of(gender.male(), gender.female()))) {
+                return SimpleAuthVerdict.Kind.INVALID;
+            }
+            return choices.size() == 2 ? SimpleAuthVerdict.Kind.CARD : SimpleAuthVerdict.Kind.UNSUPPORTED;
         }
         LoginScreenDigest.Element male = found.get(gender.male());
         LoginScreenDigest.Element female = found.get(gender.female());
-        return scope.contains(male.n()) && scope.contains(female.n()) && genderControl(male) && genderControl(female)
-            && !male.label().isBlank() && !female.label().isBlank() && !male.label().equals(female.label())
-            && male.form() == female.form() && radio(male) == radio(female)
-            && (!male.type().equals("radio") || (female.type().equals("radio") && !male.name().isEmpty() && male.name().equals(female.name())))
-            && !target(screen, male).signature().equals(target(screen, female).signature());
+        if (!scope.contains(male.n()) || !scope.contains(female.n())
+            || male.label().isBlank() || female.label().isBlank() || male.label().equals(female.label())
+            || male.form() != female.form() || radio(male) != radio(female)
+            || (male.type().equals("radio") && (!female.type().equals("radio") || male.name().isEmpty() || !male.name().equals(female.name())))
+            || target(screen, male).signature().equals(target(screen, female).signature())) {
+            return SimpleAuthVerdict.Kind.INVALID;
+        }
+        if (genderControl(male) && genderControl(female)) {
+            return SimpleAuthVerdict.Kind.CARD;
+        }
+        return genderButtonCandidate(male) && genderButtonCandidate(female) ? SimpleAuthVerdict.Kind.UNSUPPORTED : SimpleAuthVerdict.Kind.INVALID;
+    }
+
+
+    private static boolean genderButtonCandidate(LoginScreenDigest.Element element) {
+        return genderControl(element) || element.tag().equals("a") || (element.tag().equals("button") && element.type().isEmpty());
     }
 
 

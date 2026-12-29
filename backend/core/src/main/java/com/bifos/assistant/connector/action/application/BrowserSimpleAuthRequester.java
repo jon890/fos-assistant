@@ -99,6 +99,9 @@ class BrowserSimpleAuthRequester implements SimpleAuthRequests {
                 return new SimpleAuthResult(PREVIOUS_UNCONFIRMED, null, previous.get());
             }
         }
+        if (verdict.kind() == SimpleAuthVerdict.Kind.UNSUPPORTED && SimpleAuthVerdict.GENDER_CONTROL_UNSUPPORTED.equals(verdict.reason())) {
+            return new SimpleAuthResult(UNSUPPORTED, verdict.reason());
+        }
         // 카드를 띄우기 전에 창을 준비한다. 사용자가 넣은 값을 새 창에서 두 번 묻지 않게 한다
         SimpleAuthWindow window = auths.prepare(BrowserTurnKeys.browser(origin), tabId, verdict.site());
         if (window != SimpleAuthWindow.READY) {
