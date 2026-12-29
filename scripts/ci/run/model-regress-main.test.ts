@@ -258,7 +258,10 @@ const scenario = (name: string, paths: string[], source: string): Scenario =>
 const SCENARIOS = [
   scenario(
     "chat-today-date",
-    ["backend/chat/", "instructions/memory.md"],
+    [
+      "backend/chat/",
+      "backend/core/src/main/resources/db/instructions/connected-facts.md",
+    ],
     "one",
   ),
   scenario("connected-facts", ["backend/facts/"], "two"),
@@ -268,8 +271,9 @@ const FILES: Record<string, string> = {
   "infra/local/model-account/personal-subscription.ts": "0",
   "infra/local/stack/up.ts": "0",
   "hermes/judge-profile/config.yaml.template": "0",
-  "instructions/memory.md": "0",
-  "instructions/changes/answer-format/one.md": "0",
+  "backend/core/src/main/resources/db/instructions/connected-facts.md": "0",
+  "backend/core/src/main/resources/db/instructions/changes/answer-format/1.md":
+    "0",
   "backend/chat/Chat.java": "0",
   "backend/facts/Facts.java": "0",
   "backend/other/Other.java": "0",
@@ -316,8 +320,14 @@ test("모델 설정, 받는 글, 코드, 문항 가운데 하나라도 바뀌면
     ["infra/local/model-account/personal-subscription.ts", both],
     ["hermes/judge-profile/config.yaml.template", both],
     // 지시문과 도구 설명. 한 시나리오만 적었어도 모든 실행이 받는다
-    ["instructions/memory.md", both],
-    ["instructions/changes/answer-format/one.md", both],
+    [
+      "backend/core/src/main/resources/db/instructions/connected-facts.md",
+      both,
+    ],
+    [
+      "backend/core/src/main/resources/db/instructions/changes/answer-format/1.md",
+      both,
+    ],
     // 코드
     ["backend/chat/Chat.java", ["chat-today-date"]],
     ["backend/facts/Facts.java", ["connected-facts"]],
@@ -369,8 +379,8 @@ test("허용한 시나리오는 모두 입력의 값이 있고, 함께 쓰는 �
     "infra/local/model-account/personal-subscription.ts",
     "infra/local/stack/prepare.ts",
     "hermes/profile-template/config.yaml.template",
-    "instructions/changes/answer-format/one.md",
-    "instructions/memory.md",
+    "backend/core/src/main/resources/db/instructions/changes/answer-format/1.md",
+    "backend/core/src/main/resources/db/instructions/connected-facts.md",
     `${code}/context/application/SharedInstructions.java`,
     // 한 시나리오만 `paths` 에 적었거나 폴더째 적은 코드다
     `${code}/chat/turn/application/ChatDeliveryInput.java`,
@@ -380,10 +390,7 @@ test("허용한 시나리오는 모두 입력의 값이 있고, 함께 쓰는 �
     `${main}/resources/mcp/schemas/agent_delegate_steps.json`,
     `${main}/resources/application.yml`,
   ]) {
-    assert.ok(
-      files.includes(file) || file.startsWith("instructions/"),
-      `${file} 이 저장소에 없다`,
-    );
+    assert.ok(files.includes(file), `${file} 이 저장소에 없다`);
     const at = (blob: string) =>
       inputValues(real, [`100644 blob ${blob}\t${file}`]);
     const before = at("0");

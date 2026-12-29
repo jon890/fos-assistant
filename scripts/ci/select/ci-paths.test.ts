@@ -171,11 +171,14 @@ test("모의 가게와 그 workflow 는 CI 의 무거운 job 을 돌리지 않�
 
 test("지시문의 사본과 변경 파일은 서버의 입력이고 그 README 는 아니다", () => {
   for (const file of [
-    "instructions/connected-facts.md",
-    "instructions/changes/connected-facts/2.md",
+    "backend/core/src/main/resources/db/instructions/connected-facts.md",
+    "backend/core/src/main/resources/db/instructions/changes/connected-facts/2.md",
   ])
     assert.deepEqual(running([file]), ["backend", "browser", "e2e", "quality"]);
-  assert.deepEqual(running(["instructions/README.md"]), []);
+  assert.deepEqual(
+    running(["backend/core/src/main/resources/db/instructions/README.md"]),
+    [],
+  );
 });
 
 test("합성 판매처 자료만 바꿔도 같은 파일을 읽는 서버 검사가 돈다", () => {

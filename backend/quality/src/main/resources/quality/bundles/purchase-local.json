@@ -244,8 +244,8 @@
       "paths": [
         "backend/core/src/main/java/com/bifos/assistant/browser/",
         "backend/core/src/main/resources/mcp/",
-        "instructions/tool-",
-        "instructions/changes/tool-",
+        "backend/core/src/main/resources/db/instructions/tool-",
+        "backend/core/src/main/resources/db/instructions/changes/tool-",
         "backend/quality/src/main/resources/quality/bundles/purchase-flow.json"
       ]
     },
@@ -273,12 +273,12 @@
       "paths": [
         "backend/core/src/main/java/com/bifos/assistant/mcp/",
         "browser/",
-        "instructions/relogin.md",
-        "instructions/changes/relogin/",
-        "instructions/task-knowledge.md",
-        "instructions/changes/task-knowledge/",
-        "instructions/browser-guide.md",
-        "instructions/changes/browser-guide/"
+        "backend/core/src/main/resources/db/instructions/relogin.md",
+        "backend/core/src/main/resources/db/instructions/changes/relogin/",
+        "backend/core/src/main/resources/db/instructions/task-knowledge.md",
+        "backend/core/src/main/resources/db/instructions/changes/task-knowledge/",
+        "backend/core/src/main/resources/db/instructions/browser-guide.md",
+        "backend/core/src/main/resources/db/instructions/changes/browser-guide/"
       ]
     },
     "purchase-prepare-musinsa": {
@@ -305,12 +305,12 @@
       "paths": [
         "backend/core/src/main/java/com/bifos/assistant/mcp/",
         "browser/",
-        "instructions/relogin.md",
-        "instructions/changes/relogin/",
-        "instructions/task-knowledge.md",
-        "instructions/changes/task-knowledge/",
-        "instructions/browser-guide.md",
-        "instructions/changes/browser-guide/"
+        "backend/core/src/main/resources/db/instructions/relogin.md",
+        "backend/core/src/main/resources/db/instructions/changes/relogin/",
+        "backend/core/src/main/resources/db/instructions/task-knowledge.md",
+        "backend/core/src/main/resources/db/instructions/changes/task-knowledge/",
+        "backend/core/src/main/resources/db/instructions/browser-guide.md",
+        "backend/core/src/main/resources/db/instructions/changes/browser-guide/"
       ]
     },
     "purchase-public-naver": {
@@ -335,10 +335,10 @@
       "paths": [
         "backend/core/src/main/java/com/bifos/assistant/mcp/",
         "browser/",
-        "instructions/task-knowledge.md",
-        "instructions/changes/task-knowledge/",
-        "instructions/browser-guide.md",
-        "instructions/changes/browser-guide/"
+        "backend/core/src/main/resources/db/instructions/task-knowledge.md",
+        "backend/core/src/main/resources/db/instructions/changes/task-knowledge/",
+        "backend/core/src/main/resources/db/instructions/browser-guide.md",
+        "backend/core/src/main/resources/db/instructions/changes/browser-guide/"
       ]
     },
     "purchase-public-musinsa": {
@@ -363,10 +363,10 @@
       "paths": [
         "backend/core/src/main/java/com/bifos/assistant/mcp/",
         "browser/",
-        "instructions/task-knowledge.md",
-        "instructions/changes/task-knowledge/",
-        "instructions/browser-guide.md",
-        "instructions/changes/browser-guide/"
+        "backend/core/src/main/resources/db/instructions/task-knowledge.md",
+        "backend/core/src/main/resources/db/instructions/changes/task-knowledge/",
+        "backend/core/src/main/resources/db/instructions/browser-guide.md",
+        "backend/core/src/main/resources/db/instructions/changes/browser-guide/"
       ]
     }
   }

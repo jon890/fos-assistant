@@ -204,7 +204,7 @@ flowchart TD
 
 ### 도구 설명과 결과 문장
 
-`file_space_read` 의 설명에 아래를 적는다. 설명의 원본은 DB 의 지시문 `tool-file-space-read` 이고 바꾼 문장은 `instructions/changes/tool-file-space-read/` 에 있다.
+`file_space_read` 의 설명에 아래를 적는다. 설명의 원본은 DB 의 지시문 `tool-file-space-read` 이고 바꾼 문장은 `backend/core/src/main/resources/db/instructions/changes/tool-file-space-read/` 에 있다.
 
 - 사용자가 "내 파일" 에 있는 파일의 내용을 물으면 `file_space_search` 로 링크를 받고 이 도구로 읽어 답한다. 사용자가 준 "내 파일" 링크도 바로 읽는다. 찾기 결과만으로 답할 수 있으면 읽지 않는다
 - 글 형식은 글을 준다. 엑셀, PDF, 워드, 파워포인트는 `path` 를 주므로 파일 도구나 셸로 읽은 뒤 답한다. 그림은 제목과 설명만 온다
