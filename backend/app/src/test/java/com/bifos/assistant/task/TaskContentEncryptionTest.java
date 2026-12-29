@@ -187,7 +187,7 @@ class TaskContentEncryptionTest {
     @Test
     @DisplayName("시작 글은 암호문으로 남고, 화면의 고치기는 그 글을 지우지 않으며, 다른 작업으로 옮긴 암호문은 풀지 못해 없는 글이다")
     void startTextIsSealedAndKept() {
-        Task created = service.createInConversation(owner, input(TITLE, INSTRUCTION), "평문-표식-6618 정리해 줘", null, List.of(), InstructionSource.ASSISTANT).task();
+        Task created = service.createInConversation(owner, input(TITLE, INSTRUCTION), "평문-표식-6618 정리해 줘", null, List.of(), InstructionSource.ASSISTANT, false).task();
         Long other = service.create(owner, input("평문-표식-6619 둘째", INSTRUCTION)).task().id();
 
         service.update(owner, created.publicId(), input("고친 이름", INSTRUCTION), service.get(owner, created.publicId()).task().contentHash());
@@ -212,7 +212,7 @@ class TaskContentEncryptionTest {
     @DisplayName("묻지 않고 쓸 곳은 암호문으로 남고 화면의 고치기가 지우지 않으며, 다른 작업으로 옮긴 암호문은 풀지 못해 정하지 않은 것과 같다")
     void writeTargetIsSealedAndKept() {
         WriteTarget target = new WriteTarget("sheet-marker-6620", "기록", "평문-표식-6620 장부", "https://books.example.com/d/sheet-marker-6620/edit");
-        Task created = service.createInConversation(owner, input(TITLE, INSTRUCTION), null, target, List.of(), InstructionSource.ASSISTANT).task();
+        Task created = service.createInConversation(owner, input(TITLE, INSTRUCTION), null, target, List.of(), InstructionSource.ASSISTANT, false).task();
         Long other = service.create(owner, input("평문-표식-6621 둘째", INSTRUCTION)).task().id();
         assertThat(created.writeTarget()).isEqualTo(target);
 
@@ -236,7 +236,7 @@ class TaskContentEncryptionTest {
     @DisplayName("링크를 만들지 못한 쓸 곳을 저장했다가 다시 읽으면 링크는 빈 글이 아니라 없는 것이다")
     void writeTargetWithoutLinkStaysWithoutLink() {
         WriteTarget target = new WriteTarget("sheet-marker-6622", "기록", "가상 장부");
-        Task created = service.createInConversation(owner, input(TITLE, INSTRUCTION), null, target, List.of(), InstructionSource.ASSISTANT).task();
+        Task created = service.createInConversation(owner, input(TITLE, INSTRUCTION), null, target, List.of(), InstructionSource.ASSISTANT, false).task();
 
         WriteTarget read = tasks.findById(created.id()).orElseThrow().writeTarget();
 

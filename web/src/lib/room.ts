@@ -194,9 +194,10 @@ export function isRoomInterjection(turn: {
 
 /**
  * 예약 작업이 기본 대화에 남기는 시작 알림 줄이다. Control Plane 의 `TaskRunStarter` 가 같은 꼴로 남긴다.
- * `test/repo/room-notice.test.ts` 가 두 글을 대조한다.
+ * 종료일까지의 마지막 실행이면 다음에는 하지 않는다는 말이 붙는다. `test/repo/room-notice.test.ts` 가 두 글을 대조한다.
  */
-const SCHEDULED_START = /^예약 작업 「(.+)」 을 시작했어요$/;
+const SCHEDULED_START =
+  /^예약 작업 「(.+)」 (?:을 시작했어요|의 마지막 실행을 시작했어요\. (.+))$/;
 
 /** 예약 작업이 알릴 것이 없을 때 답하는 표시다. Control Plane 의 `TaskRunStarter.NOTHING_TO_REPORT` 와 같다 */
 export const SCHEDULED_SILENT = "[SILENT]";
@@ -206,7 +207,12 @@ export function scheduledStartOf(content: string): string | null {
   return SCHEDULED_START.exec(content)?.[1] ?? null;
 }
 
-/** 시작 알림 줄과 지시, `[SILENT]` 답 묶음을 접은 한 줄의 글이다 */
-export function quietScheduledLine(title: string): string {
-  return `예약 작업 「${title}」 · 알릴 것이 없어 조용히 끝났어요`;
+/**
+ * 시작 알림 줄과 지시, `[SILENT]` 답 묶음을 접은 한 줄의 글이다. 마지막 실행이면 다음에는 하지 않는다는 말을 남긴다
+ *
+ * @param start 시작 알림 줄이다
+ */
+export function quietScheduledLine(start: string): string {
+  const [, title, last] = SCHEDULED_START.exec(start) ?? [];
+  return `예약 작업 「${title}」 · 알릴 것이 없어 조용히 끝났어요${last ? `. ${last}` : ""}`;
 }

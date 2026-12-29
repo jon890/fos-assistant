@@ -17,6 +17,10 @@ export type SentBubble = {
   line?: SentPartLine | null;
   /** 카드 단추가 만든 이어 가기 글이라 그리지 않는다 */
   card?: boolean;
+  /** 사람이 쓰지 않고 단추가 넣은 글이다. 여기 든 스킬 이름은 적용되지 않는다 */
+  pressed?: boolean;
+  /** 질문 카드의 답이다. 메시지의 맨 앞일 때 첫 글자의 스킬만 적용된다 */
+  cardAnswer?: boolean;
 };
 
 /** 질문 행 조각의 판단 한 줄 값이다. 계약 `SentPart.line` 과 같다 */
@@ -60,6 +64,8 @@ export function sentBubbles(turn: Turn): SentBubble[] {
         : {}),
       ...(part.line != null ? { line: part.line } : {}),
       ...(part.card ? { card: true } : {}),
+      ...(part.card || part.button || part.resume ? { pressed: true } : {}),
+      ...(part.cardAnswer ? { cardAnswer: true } : {}),
     });
     offset += part.length;
   }

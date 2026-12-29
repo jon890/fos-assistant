@@ -325,6 +325,7 @@ test("넣기 요청은 비서의 로그인 요청만 받고 종류와 값, 요�
     { work: "" },
     { account: " " },
     { accountIsPassword: "yes" },
+    { unattended: "yes" },
     { fields: [] },
     { fields: [{ ...target, secret: "code" }] },
     { fields: [request.fields[0], request.fields[0]] },
@@ -1125,6 +1126,35 @@ test(
         s.requests.length = 0;
         await s.fill({ username: "아이디" }, { work: "8" });
         assert.equal(s.requests[0].line, "GET /");
+      },
+    );
+
+    await t.test(
+      "사용자가 없는 실행은 비밀번호만 묻는 화면에 저장한 아이디가 보여도 넣지 않고, 같은 일에서 바로 앞에 그 아이디를 냈을 때만 넣는다",
+      async (t) => {
+        const s = await site(t, browser);
+        const unattended = { unattended: true };
+        s.html.set("/", secondStep(`<b>${account}</b>`));
+        await s.page.goto(at("/"));
+        assert.equal(
+          (await s.fill({ password: "비밀번호", submit: "다음" }, unattended))
+            .status,
+          "other_account",
+        );
+        assert.equal(await s.page.inputValue("[name=pw]"), "");
+        s.html.set(
+          "/",
+          '<form method="post" action="/next"><label>아이디<input name="id"></label><button>다음</button></form>',
+        );
+        s.html.set("/next", secondStep(account));
+        await s.page.goto(at("/"));
+        await s.fill({ username: "아이디", submit: "다음" }, unattended);
+        await s.page.waitForURL(at("/next"));
+        assert.equal(
+          (await s.fill({ password: "비밀번호", submit: "다음" }, unattended))
+            .status,
+          "submitted",
+        );
       },
     );
 

@@ -275,41 +275,6 @@ class BrowserLoginRequesterTest {
 
 
     @Test
-    @DisplayName("사람 없는 실행의 다시 로그인이 인증번호 화면에서 멈추면 줄과 카드, 알림 줄 없이 로그인 탭을 닫고 unattended 를 돌려준다")
-    void reloginOnlyDiscardsTabStoppedAtCode() {
-        Relogin needsCode = new Relogin(ReloginOutcome.FAILED, SavedLoginReason.NEEDS_HUMAN, false, "example.com", LoginStep.CODE, null,
-            new LoginTab("LOGIN", "login.example.com", () -> {
-            }));
-        when(relogin.attemptUnattended(browser(OWNER.id()), "TAB1", ORIGIN)).thenReturn(needsCode);
-
-        assertThat(requester.reloginOnly(OWNER, ORIGIN, "TAB1")).isEqualTo(BrowserLoginRequests.UNATTENDED);
-
-        verify(relogin).discard(browser(OWNER.id()), needsCode);
-        verify(relogin, never()).reload(any(), anyString());
-        verify(relogin, never()).attempt(any(), anyString(), any());
-        verify(actions, never()).saveAndFlush(any());
-        verify(logins, never()).adopt(any(), any(), any());
-        verify(conversations, never()).post(anyLong(), anyString());
-    }
-
-
-    @Test
-    @DisplayName("사람 없는 실행의 다시 로그인이 끝나면 멈춘 탭을 새로 고치고 relogged 를, 다시 로그인이 예외로 끝나면 unattended 를 돌려준다")
-    void reloginOnlyReloadsWhenDone() {
-        when(relogin.attemptUnattended(browser(OWNER.id()), "TAB1", ORIGIN))
-            .thenReturn(new Relogin(ReloginOutcome.DONE, null, false, "example.com", LoginStep.DONE, null, null));
-
-        assertThat(requester.reloginOnly(OWNER, ORIGIN, "TAB1")).isEqualTo(BrowserLoginRequests.RELOGGED);
-        verify(relogin).reload(browser(OWNER.id()), "TAB1");
-        verify(relogin, never()).discard(any(), any());
-
-        when(relogin.attemptUnattended(browser(OWNER.id()), "TAB1", ORIGIN)).thenThrow(new IllegalStateException("cdp"));
-        assertThat(requester.reloginOnly(OWNER, ORIGIN, "TAB1")).isEqualTo(BrowserLoginRequests.UNATTENDED);
-        verify(actions, never()).saveAndFlush(any());
-    }
-
-
-    @Test
     @DisplayName("줄을 적지 못하면 남은 로그인 탭을 닫고 예외를 그대로 낸다")
     void writeFailureDiscardsTab() {
         Relogin wrong = new Relogin(ReloginOutcome.FAILED, SavedLoginReason.WRONG_PASSWORD, false, "linkedin.com", LoginStep.WRONG, null,
@@ -399,13 +364,8 @@ class BrowserLoginRequesterTest {
                 opens.incrementAndGet();
                 return result;
             });
-            when(relogin.attemptUnattended(browser(OWNER.id()), "TAB1", ORIGIN)).thenAnswer(call -> {
-                opens.incrementAndGet();
-                return result;
-            });
 
             requester.requestLogin(OWNER, ORIGIN, "TAB1", null);
-            requester.reloginOnly(OWNER, ORIGIN, "TAB1");
         }
 
         verify(relogin, never()).reload(any(), anyString());

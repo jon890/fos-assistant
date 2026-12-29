@@ -40,6 +40,7 @@ export function TaskInstruction({
           type: task.schedule.type,
           cron: task.schedule.cron ?? undefined,
           fireAt: task.schedule.fireAt ?? undefined,
+          endDate: task.schedule.endDate,
         },
         conversationMode: task.conversationMode,
         missedPolicy: task.missedPolicy,

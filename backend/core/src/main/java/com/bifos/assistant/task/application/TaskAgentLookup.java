@@ -82,7 +82,7 @@ class TaskAgentLookup {
      * 이름(앞뒤 공백과 대소문자 무시)과 시각이 같은 작업이다. 에이전트가 같은 만들기를 다시 불러도 두 번 만들지 않으려고 본다.
      *
      * @param fireAt {@code 2026-11-21T07:00} 꼴. 작업의 시간대로 견준다
-     * @param watch 조건 지켜보기를 만드는가. 같은 이름의 보통 작업과 섞지 않는다
+     * @param watch 조건 지켜보기를 만드는가. 같은 이름의 보통 작업과 섞지 않는다. 종료일만 다른 작업은 같은 작업으로 찾고 부르는 쪽이 알린다
      */
     @Transactional(readOnly = true)
     Optional<UUID> sameTask(CurrentUser user, String title, String cron, String fireAt, boolean watch) {
@@ -140,7 +140,7 @@ class TaskAgentLookup {
         TaskOverview overview = service.overview(user);
         return new TaskDailyRoom(overview.dailyLimit(), overview.dailyUsed(), Math.max(0, overview.dailyLimit() - overview.dailyUsed()),
             overview.tasks().stream()
-                .filter(detail -> detail.task().kind() == TaskKind.WATCH && detail.task().state() == TaskState.ACTIVE)
+                .filter(detail -> detail.task().kind() == TaskKind.WATCH && detail.task().state() == TaskState.ACTIVE && !detail.ended())
                 .map(this::summary)
                 .toList());
     }
@@ -167,7 +167,9 @@ class TaskAgentLookup {
             .schedule(task.type() == TriggerType.CRON
                 ? "cron " + task.cronExpr() + " (" + serviceTime.zone().getId() + ")"
                 : "once " + local(task.fireAt()))
-            .nextRun(local(task.nextFireAt()))
+            .nextRun(detail.ended() ? null : local(task.nextFireAt()))
+            .endDate(task.endDate() == null ? null : task.endDate().toString())
+            .ended(detail.ended() ? true : null)
             .notifyPolicy(task.notifyPolicy().name().toLowerCase(Locale.ROOT))
             .dailyRuns(detail.dailyRuns())
             .watch(task.kind() == TaskKind.WATCH ? watchState(task, detail.lastSeen()) : null)

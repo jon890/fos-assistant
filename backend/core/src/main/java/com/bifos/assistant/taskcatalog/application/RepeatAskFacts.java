@@ -111,9 +111,9 @@ class RepeatAskFacts {
     }
 
 
-    /** 켜진 아침 브리핑도 이미 예약된 일로 넣는다. 한 번만 도는 예약은 뺀다. 제목을 풀지 못한 작업이 있으면 이미 예약된 일인지 알 수 없어 실패다. */
+    /** 켜진 아침 브리핑도 이미 예약된 일로 넣는다. 한 번만 도는 예약과 종료일이 지난 예약은 뺀다. 제목을 풀지 못한 작업이 있으면 이미 예약된 일인지 알 수 없어 실패다. */
     private static List<RepeatTask> scheduled(List<TaskDetail> owned, Optional<Task> briefing) {
-        List<Task> repeating = Stream.concat(owned.stream().map(TaskDetail::task), briefing.stream())
+        List<Task> repeating = Stream.concat(owned.stream().filter(detail -> !detail.ended()).map(TaskDetail::task), briefing.stream())
             .filter(task -> task.type() == TriggerType.CRON).toList();
         if (repeating.stream().anyMatch(task -> Task.UNREADABLE_CONTENT.equals(task.title()))) {
             throw new IllegalStateException("a scheduled task title is unreadable");

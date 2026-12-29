@@ -14,6 +14,7 @@ import com.bifos.assistant.chat.turn.application.port.WaitingAsksSource;
 import com.bifos.assistant.instruction.domain.InstructionSet;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.util.ExternalData;
+import com.bifos.assistant.usage.execution.application.ExecutionQuestions;
 import java.util.List;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;
@@ -42,6 +43,7 @@ class OpenWorksInput {
     private final ObjectProvider<OpenWorksSource> works;
     private final WaitingAsksSource asks;
     private final ObjectProvider<WaitingConnectionsSource> connections;
+    private final ExecutionQuestions questions;
 
 
     /** 이 사용자의 turn 은 지침 끝의 기다리는 질문 구역 대신 이 구역을 받는다. */
@@ -95,9 +97,14 @@ class OpenWorksInput {
     }
 
 
-    /** Hermes 가 알림이 든 입력을 받았다. 도는 답을 막지 않게 오류는 로그만 남긴다. */
+    /** Hermes 가 알림이 든 입력을 받았다. 이 답을 늦게 멈춘 글을 {@link ContinuedRuns#stoppedLate} 가 알아보게 적어 둔다. 도는 답을 막지 않게 오류는 로그만 남긴다. */
     void told(Optional<WaitingNotice> notice, Long executionId) {
         quietly(notice, (source, waiting) -> source.told(waiting, executionId));
+        try {
+            notice.ifPresent(waiting -> questions.toldWaiting(executionId));
+        } catch (RuntimeException ex) {
+            log.warn("told waiting not recorded executionId={} reason={}", executionId, ex.getClass().getSimpleName());
+        }
     }
 
 

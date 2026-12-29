@@ -44,7 +44,7 @@ function task(id: string, title: string, overrides: Record<string, unknown>) {
 }
 
 /** 지켜보는 일 둘과 보통 작업 하나다. 멈추기와 다시 켜기가 목록과 하루 합계에 반영된다 */
-async function routeTasks(page: Page) {
+async function routeTasks(page: Page, ended = false) {
   const states: Record<string, State> = {
     [WATCH_ID]: "ACTIVE",
     [BLOCKED_ID]: "PAUSED",
@@ -58,6 +58,7 @@ async function routeTasks(page: Page) {
   const tasks = () => [
     task(WATCH_ID, "가상극장 토요일 저녁 표", {
       state: states[WATCH_ID],
+      ended,
       lastCheck: seen("아직 열린 회차가 없다", false),
     }),
     task(BLOCKED_ID, "가상상점 의자 값", {
@@ -276,6 +277,18 @@ test("알림으로 들어오면 결과 메시지로 가고 이어서 하기와 �
   );
   await expect(result.getByTestId("watch-pause")).toHaveCount(0);
   expect(calls).toEqual([`pause:${WATCH_ID}`]);
+});
+
+test("종료일이 지난 지켜보기의 결과 메시지는 그만 지켜보기 대신 끝났다고 보인다", async ({
+  page,
+}) => {
+  await routeTasks(page, true);
+  const result = await openRoomWithWatch(page, false);
+  await expect(result.getByTestId("watch-ended")).toHaveText(
+    "종료일이 되어 끝났어요",
+  );
+  await expect(result.getByTestId("watch-resume")).toBeVisible();
+  await expect(result.getByTestId("watch-pause")).toHaveCount(0);
 });
 
 test("사이트가 막아 멈춘 결과 메시지에는 이어서 하기 대신 목록 링크가 있다", async ({

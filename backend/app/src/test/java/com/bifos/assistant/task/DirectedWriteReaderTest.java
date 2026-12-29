@@ -392,7 +392,7 @@ class DirectedWriteReaderTest {
         TaskWriteTarget chosen = new TaskWriteTarget("book-made-up-1", "기록", "가상 장부");
         String hash = tasks.findById(task.id()).orElseThrow().contentHash();
         var aimed = (TaskChangeReply)requests.update(owner, origin, task.publicId().toString(),
-            new TaskToolInput(null, null, null, null, null, null, false, List.of(), List.of(), hash, chosen), false, true);
+            new TaskToolInput(null, null, null, null, null, null, false, List.of(), List.of(), hash, null, chosen), false, true);
         assertThat(aimed.outsideAccess()).as("사용자의 글이 근거로 없어 지시를 새로 확인받아야 한다").isEqualTo(TaskOutsideAccess.READ_ONLY);
         assertThat(aimed.task().writeTarget().id()).isEqualTo("book-made-up-1");
         assertThat(aimed.task().writeTarget().title()).contains("가상 장부");
@@ -462,7 +462,7 @@ class DirectedWriteReaderTest {
 
 
     private TaskToolInput aimedAt(TaskWriteTarget target) {
-        return new TaskToolInput(null, null, null, null, null, null, false, List.of(), List.of(), tasks.findById(task.id()).orElseThrow().contentHash(), target);
+        return new TaskToolInput(null, null, null, null, null, null, false, List.of(), List.of(), tasks.findById(task.id()).orElseThrow().contentHash(), null, target);
     }
 
 

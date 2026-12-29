@@ -161,7 +161,7 @@ class ReadyContinuationsTest {
 
         continuations.checkAll();
 
-        verify(runs).requests(5L, 7L, 40L, CLOSED.minusSeconds(900), null);
+        verify(runs).requestsAfterWaiting(5L, 7L, 40L, CLOSED.minusSeconds(900), CLOSED);
     }
 
 
