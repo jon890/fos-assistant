@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.payment.application;
 
+import com.bifos.assistant.browser.login.domain.LoginSites;
 import com.bifos.assistant.connector.action.application.BrowserHandoffCards;
 import com.bifos.assistant.connector.action.application.HandoffOpenings;
 import com.bifos.assistant.connector.action.application.dto.HandoffNotice;
@@ -330,6 +331,12 @@ public class PaymentHandoffService implements PaymentHandoffs {
     }
 
 
+    /** 이미 산 상품의 이름과 사이트, 금액이다. 없으면 비어 있다. */
+    static Optional<String> boughtNames(List<PaymentFlow> bought) {
+        return bought.isEmpty() ? Optional.empty() : Optional.of(closedTexts(bought.stream()));
+    }
+
+
     private static String closedTexts(Stream<PaymentFlow> payments) {
         return payments.map(PaymentHandoffService::closedText).collect(Collectors.joining(", "));
     }
@@ -413,10 +420,10 @@ public class PaymentHandoffService implements PaymentHandoffs {
         }
         List<PaymentOrderReport.Line> lines = read.orders().stream()
             .map(line -> new PaymentOrderReport.Line(line.product(), line.amountKrw(), line.quantity(), line.orderedAt(), line.orderedOn(),
-                PaymentOrderReport.Source.valueOf(line.source()), line.status(), line.orderKey(), line.options(), line.amountKind(), line.timeZoneShown()))
+                PaymentOrderReport.Source.valueOf(line.source()), line.status(), line.orderKey(), line.options(), line.amountKind(), line.timeZoneShown(), site(line.site())))
             .toList();
         var empties = read.emptyHistories().stream()
-            .map(empty -> new PaymentOrderReport.EmptyHistory(PaymentOrderReport.Source.valueOf(empty.source()), empty.seenText(), empty.viewedRange())).toList();
+            .map(empty -> new PaymentOrderReport.EmptyHistory(PaymentOrderReport.Source.valueOf(empty.source()), empty.seenText(), empty.viewedRange(), site(empty.site()))).toList();
         var report = new PaymentOrderReport(read.readable(), lines, read.ordersReadable(), read.paymentsReadable(), empties);
         return Optional.ofNullable(lookupId).flatMap(id -> checks.report(origin, id, report))
             .orElseGet(() -> flows.report(userId, origin.conversationId(), originExecutionId, lookupId, report));
@@ -427,5 +434,11 @@ public class PaymentHandoffService implements PaymentHandoffs {
     public String answered(Long userId, Long originExecutionId, boolean samePayment) {
         return executions.findById(originExecutionId).filter(origin -> Objects.equals(origin.userId(), userId) && origin.conversationId() != null)
             .map(origin -> flows.answered(userId, origin.conversationId(), originExecutionId, samePayment)).orElse(PaymentFlows.ANSWER_IGNORED);
+    }
+
+
+    /** 비서가 적은 주소나 호스트의 등록 도메인이다. 시도의 사이트와 같은 꼴로 맞춘다. 가게 이름처럼 주소가 아니면 모르는 것으로 둔다. */
+    private static String site(String written) {
+        return written == null ? null : LoginSites.urlSite(written.contains("://") ? written.strip() : "https://" + written.strip()).orElse(null);
     }
 }

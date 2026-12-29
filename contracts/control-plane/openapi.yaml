@@ -1,13 +1,13 @@
 openapi: 3.0.3
 info:
   title: Control Plane API
-  version: 72.1.0
+  version: 73.1.0
   description: |
+    73.1.0 은 간편인증 카드에서 성별을 고르고 저장한 성별을 인증 화면에 넣을 수 있다.
+    73.0.0 은 할 일 카드에서 쓰던 직접 수정과 제안 거절 경로를 없앴다.
+    72.1.1 은 OAuth 해제 응답의 안내 값이 다른 연결에 미칠 영향을 설명하도록 고쳤다.
     72.1.0 은 할 일 응답 `FollowUpView` 에 비서가 그 할 일을 진행 중인 대화 `runningConversationId` 를 더한다. "다르게 하기" `POST /api/v1/follow-ups/{id}/redirect` 를 더하고, "하지 않기" `POST /api/v1/follow-ups/{id}/drop` 이 받아들이지 않은 제안도 받아 거절로 닫는다
     72.0.2 은 - 동반 플러그인의 준비된 연결이 독립 기능의 담당 비서에도 붙는 조건을 설명한다.
-    72.0.1 은 `GET /api/v1/admin/caches` 의 설명에서 주지 않는 열쇠의 예를 그룹 번호에서 설정 종류로 바꾼다
-    72.0.0 은 알림의 갈 곳 종류 `NotificationTargetType` 에 저장한 계좌 카드 `ACCOUNT_CARD` 를 더한다. `targetId` 는 그 카드의 `cardId` 다. 계좌 카드의 알림은 대화(`CONVERSATION`) 대신 이 값을 쓴다
-    71.1.1 은 간편인증 카드 응답의 `saving` 설명을 고친다. 인증 요청이 나갔을 때만이 아니라, 화면 만료처럼 넣은 정보와 상관없는 까닭으로 거절됐을 때도 넣은 값을 저장한다.
   license:
     name: Apache-2.0
     url: https://www.apache.org/licenses/LICENSE-2.0.html
@@ -375,8 +375,6 @@ paths:
     $ref: './proactive/briefing.yaml#/paths/~1api~1v1~1briefing~1web-services~1{id}'
   /api/v1/follow-ups:
     $ref: './proactive/follow-up.yaml#/paths/~1api~1v1~1follow-ups'
-  /api/v1/follow-ups/{id}:
-    $ref: './proactive/follow-up.yaml#/paths/~1api~1v1~1follow-ups~1{id}'
   /api/v1/follow-ups/{id}/accept:
     $ref: './proactive/follow-up.yaml#/paths/~1api~1v1~1follow-ups~1{id}~1accept'
   /api/v1/follow-ups/{id}/chat-starts/{answerExecutionId}/undo:
@@ -393,8 +391,6 @@ paths:
     $ref: './proactive/follow-up.yaml#/paths/~1api~1v1~1follow-ups~1{id}~1done'
   /api/v1/follow-ups/{id}/drop:
     $ref: './proactive/follow-up.yaml#/paths/~1api~1v1~1follow-ups~1{id}~1drop'
-  /api/v1/follow-ups/{id}/reject:
-    $ref: './proactive/follow-up.yaml#/paths/~1api~1v1~1follow-ups~1{id}~1reject'
   /api/v1/tasks:
     $ref: './proactive/schedule.yaml#/paths/~1api~1v1~1tasks'
   /api/v1/tasks/{taskId}:

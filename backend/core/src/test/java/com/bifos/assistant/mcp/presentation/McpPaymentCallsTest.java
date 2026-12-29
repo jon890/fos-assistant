@@ -90,12 +90,12 @@ class McpPaymentCallsTest {
         var request = json.createObjectNode().put("readable", true);
         request.putArray("orders");
         var empties = request.putArray("emptyHistories");
-        empties.addObject().put("source", "ORDERS").put("seenText", "주문 내역이 없습니다").put("viewedRange", "최근 3개월, 전체");
+        empties.addObject().put("source", "ORDERS").put("seenText", "주문 내역이 없습니다").put("viewedRange", "최근 3개월, 전체").put("site", "example.com");
         empties.addObject().put("source", "PAYMENTS").put("seenText", " ").put("viewedRange", "모름");
 
         calls.report(null, request);
 
-        var expected = List.of(new PaymentHandoffs.EmptyHistory("ORDERS", "주문 내역이 없습니다", "최근 3개월, 전체"), new PaymentHandoffs.EmptyHistory("PAYMENTS", null, "모름"));
+        var expected = List.of(new PaymentHandoffs.EmptyHistory("ORDERS", "주문 내역이 없습니다", "최근 3개월, 전체", "example.com"), new PaymentHandoffs.EmptyHistory("PAYMENTS", null, "모름"));
         verify(tools).report(isNull(), isNull(), argThat(read -> read.orders().isEmpty() && read.emptyHistories().equals(expected)));
         for (var wrong : List.of(json.createObjectNode().put("source", "CART").put("seenText", "없음").put("viewedRange", "전체"),
             json.createObjectNode().put("source", "ORDERS").put("note", "없음"), json.createObjectNode().put("seenText", "없음"))) {
@@ -220,7 +220,7 @@ class McpPaymentCallsTest {
         var orders = request.putArray("orders");
         orders.addObject().put("source", "ORDERS").put("product", "구름 보리차");
         orders.addObject().put("source", "ORDERS").put("product", "구름 보리차").putNull("options");
-        orders.addObject().put("source", "ORDERS").put("product", "구름 보리차").putArray("options");
+        orders.addObject().put("source", "ORDERS").put("product", "구름 보리차").put("site", "example.com").putArray("options");
         when(tools.report(isNull(), isNull(), any())).thenReturn(Map.of("isError", false));
 
         assertThat(calls.report(null, request)).isEqualTo(Map.of("isError", false));
@@ -228,6 +228,7 @@ class McpPaymentCallsTest {
         ArgumentCaptor<PaymentHandoffs.Report> read = ArgumentCaptor.captor();
         verify(tools).report(isNull(), isNull(), read.capture());
         assertThat(read.getValue().orders()).extracting(PaymentHandoffs.Line::options).containsExactly(null, null, List.of());
+        assertThat(read.getValue().orders()).extracting(PaymentHandoffs.Line::site).as("읽은 사이트").containsExactly(null, null, "example.com");
     }
 
 

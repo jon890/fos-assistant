@@ -312,6 +312,18 @@ if (sheet) {
   });
 }
 
+// ── 인증 뒤의 결제 확정
+
+const confirmation = find("form[data-confirm]");
+confirmation?.addEventListener("submit", (event) => {
+  const { delay, to } = confirmation.dataset;
+  // 보낼 주소는 이 처리가 끝난 뒤에 읽힌다
+  if (to) confirmation.action = to;
+  if (!delay) return;
+  event.preventDefault();
+  setTimeout(() => confirmation.submit(), Number(delay));
+});
+
 // ── 결제 창
 
 const ask = find("form[data-ask]");

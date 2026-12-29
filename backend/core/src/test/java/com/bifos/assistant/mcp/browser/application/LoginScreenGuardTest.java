@@ -91,7 +91,7 @@ class LoginScreenGuardTest {
         when(pages.screen(browserKey, 31L, 30L, "T1", false, List.of())).thenReturn(check(ScreenVerdict.LOGIN));
         when(pages.screen(browserKey, 31L, 30L, "T2", false, List.of())).thenReturn(check(ScreenVerdict.NOT_LOGIN));
 
-        assertThat(text(guard.refusal(caller, "T1").orElseThrow())).contains("login_screen", "간편 로그인 단추");
+        assertThat(text(guard.refusal(caller, "T1").orElseThrow())).contains("login_screen", "browser_secret_fill 로 저장한 값을 넣는다", "browser_login_needed 로 카드를 띄운다");
         assertThat(guard.refusal(caller, "T2")).isEmpty();
     }
 

@@ -56,6 +56,12 @@ class CheckoutPreparationGrants implements PurchasePreparationGrants {
 
 
     @Override
+    public Optional<Instant> priceDeclinedAt(Long subtaskId) {
+        return choices.priceDeclinedAt(subtaskId);
+    }
+
+
+    @Override
     public Optional<Bound> bind(AgentExecution caller, String tab, Instant since, String document, boolean initial) {
         return choices.bind(caller, tab, since, document, initial);
     }

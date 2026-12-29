@@ -112,7 +112,7 @@ class DelegationPropertiesTest {
     @DisplayName("설정 파일만으로 띄우면 보고의 글 길이와 칸 수 상한이 정한 값으로 뜬다")
     void bindsReportLimitsFromApplicationYml() {
         runner.run(context -> assertThat(context.getBean(SubtaskReportProperties.class))
-            .isEqualTo(new SubtaskReportProperties(200, 120, 40, 300, 20, 30, 2048, 12)));
+            .isEqualTo(new SubtaskReportProperties(200, 120, 200, 40, 300, 20, 30, 2048, 12)));
     }
 
 

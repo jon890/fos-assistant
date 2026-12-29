@@ -53,6 +53,8 @@ type Context = Pick<
   | "setExpandedOnDone"
   | "setStopRequested"
   | "hasPendingItems"
+  | "openQuestion"
+  | "closeOpenedQuestion"
   | "reportComposerTurnError"
 > &
   Pick<
@@ -85,6 +87,8 @@ export function useConversationEvents({
   setExpandedOnDone,
   setStopRequested,
   hasPendingItems,
+  openQuestion,
+  closeOpenedQuestion,
   reportComposerTurnError,
   settleFinishedActivity,
   refreshMessages,
@@ -322,8 +326,13 @@ export function useConversationEvents({
           ? previous
           : [...previous, line],
       );
+      // 서버가 이 질문의 답을 이미 열었다. `started` 가 올 때까지 답이 없는 질문으로 그리지 않는다.
+      if (event.messageId != null) openQuestion(event.messageId);
       return;
     }
+    // 답이 시작했거나, 시작하기 전에 실패하거나 멈췄다. 보는 중이라 아래에서 버리는 사건도 이 질문의 기다림은 끝낸다.
+    if (["started", "done", "stopped", "error"].includes(event.type))
+      closeOpenedQuestion();
     if (belongsToObservedTurn(observedTurnFilter.current, event)) return;
 
     if (event.type === "started") {

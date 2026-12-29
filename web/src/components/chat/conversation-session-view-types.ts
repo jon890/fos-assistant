@@ -47,6 +47,7 @@ export type Props = Pick<
   | "composerBlocking"
   | "panelTarget"
   | "jumpTarget"
+  | "openedQuestionId"
 > & { paging: MessagePaging } & Pick<
     ConversationSessionProps,
     | "conversationId"

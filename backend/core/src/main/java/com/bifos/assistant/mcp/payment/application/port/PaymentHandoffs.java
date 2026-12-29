@@ -133,16 +133,21 @@ public interface PaymentHandoffs {
      *
      * @param seenText 화면이 내역에 대해 보인 글. 적지 않았으면 null
      * @param viewedRange 본 기간과 걸러 보는 조건. 적지 않았으면 null
+     * @param site 그 내역을 읽은 사이트. 적지 않았으면 null
      */
-    record EmptyHistory(String source, String seenText, String viewedRange) {
+    record EmptyHistory(String source, String seenText, String viewedRange, String site) {
+        public EmptyHistory(String source, String seenText, String viewedRange) {
+            this(source, seenText, viewedRange, null);
+        }
     }
 
     /**
      * 내역 한 줄이다. {@code source} 는 {@code PAYMENTS} 나 {@code ORDERS} 다.
      *
      * @param timeZoneShown 화면에 {@code orderedAt} 의 시간대가 적혀 있었는가. 거짓이면 화면의 시각을 서비스 시간대로 읽은 값이다
+     * @param site 그 줄을 읽은 사이트. 적지 않았으면 null
      */
-    record Line(String product, Long amountKrw, Integer quantity, Instant orderedAt, LocalDate orderedOn, String source, String status, String orderKey, List<String> options, String amountKind, boolean timeZoneShown) {
+    record Line(String product, Long amountKrw, Integer quantity, Instant orderedAt, LocalDate orderedOn, String source, String status, String orderKey, List<String> options, String amountKind, boolean timeZoneShown, String site) {
         public Line(String product, Long amountKrw, Integer quantity, Instant orderedAt, LocalDate orderedOn, String source, String status) {
             this(product, amountKrw, quantity, orderedAt, orderedOn, source, status, null, null, null);
         }
@@ -150,6 +155,11 @@ public interface PaymentHandoffs {
 
         public Line(String product, Long amountKrw, Integer quantity, Instant orderedAt, LocalDate orderedOn, String source, String status, String orderKey, List<String> options, String amountKind) {
             this(product, amountKrw, quantity, orderedAt, orderedOn, source, status, orderKey, options, amountKind, false);
+        }
+
+
+        public Line(String product, Long amountKrw, Integer quantity, Instant orderedAt, LocalDate orderedOn, String source, String status, String orderKey, List<String> options, String amountKind, boolean timeZoneShown) {
+            this(product, amountKrw, quantity, orderedAt, orderedOn, source, status, orderKey, options, amountKind, timeZoneShown, null);
         }
 
 

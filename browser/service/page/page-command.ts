@@ -11,7 +11,7 @@ export const pageCommand = ({
   payment,
   list,
 }) => {
-  const { dom, selector, above, holds, topAt } = parts;
+  const { dom, above, holds, topAt } = parts;
   const { cut, clip } = text;
   const { formAction, searchInput, roleOf } = traits;
   const { coverOf, areaOf } = cover;
@@ -80,6 +80,7 @@ export const pageCommand = ({
     (String(performance.timeOrigin) !== seen.document ||
       (seen.url !== undefined && seen.url !== location.href) ||
       stateOf(row) !== seen.state ||
+      row.expanded !== seen.expanded ||
       elements.filter(
         (each) => each.kind === row.kind && each.label === row.label,
       ).length !== seen.same);
@@ -164,14 +165,21 @@ export const pageCommand = ({
     // Playwright 는 다시 시도할 때만 화면을 옮긴다. 읽기가 느린 화면에서는 그 전에 마감이 되므로 고정 띠에 가린 요소를 먼저 옮긴다
     const top = topAt(el);
     if (!top || !holds(el, top)) center();
-    const label = ownLabel();
-    // 이름표 안에 약관 링크 같은 다른 조작 요소가 있으면 그것이 눌릴 수 있어 이름표를 누르지 않는다
-    const safe =
-      label &&
-      Array.from(dom.all(label, selector + ",[onclick]")).every(
+    const hit = topAt(el);
+    const own = ownLabel();
+    // 자기 이름표는 예전처럼 번호를 매기는 요소와 onclick 만 막는다. 더 넓은
+    // 안전 조건은 칸 바깥 이름표를 대신 누를 때만 적용한다.
+    const ownSafe =
+      own &&
+      Array.from(dom.all(own, parts.selector + ",[onclick]")).every(
         (inner) => inner === el,
       );
-    return { ok: true, el: safe ? label : el, url: location.href };
+    const label = own
+      ? ownSafe && own
+      : !hit || !holds(el, hit) || parts.tinyCheckbox(el)
+        ? parts.checkboxLabel(el)
+        : undefined;
+    return { ok: true, el: label || el, url: location.href };
   }
   if (command.op === "cover") {
     // 가려져 누르지 못한 뒤에만 묻는다. 무엇이 덮었는지와 그 위에서 지금 누를 수 있는 단추를 돌려준다. 어느 것이 닫기인지는 정하지 않는다

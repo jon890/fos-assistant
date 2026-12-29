@@ -44,38 +44,6 @@ paths:
               schema:
                 $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
       summary: POST /api/v1/follow-ups
-  /api/v1/follow-ups/{id}:
-    patch:
-      tags:
-      - proactive
-      operationId: update_6
-      parameters:
-      - name: id
-        in: path
-        required: true
-        schema:
-          type: string
-          format: uuid
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/UpdateFollowUpRequest'
-        required: true
-      responses:
-        '200':
-          description: OK
-          content:
-            application/json:
-              schema:
-                $ref: '../common/follow-up.yaml#/components/schemas/FollowUpView'
-        4XX:
-          description: 요청이 거절됐다
-          content:
-            application/json:
-              schema:
-                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
-      summary: PATCH /api/v1/follow-ups/{id}
   /api/v1/follow-ups/{id}/accept:
     post:
       tags:
@@ -202,7 +170,7 @@ paths:
       tags:
       - proactive
       operationId: startFollowUp
-      description: 할 일의 "지금 하기" 와 제안의 "지금 바로 진행하기" 다. 제안이면 받아들이기와 시작을 한 번에 한다. 저장한 시작 글을 요청자의 기본 대화의 대기 줄에 넣는다. 도는 답이 없으면 곧바로 새 사용자 메시지가 되고, 있으면 그 답이 끝난 뒤 보낸다. 요청은 화면이 제안으로 보고 눌렀는지만 알리고 글을 정하지 못한다. 두 번 눌러도 한 번만 시작한다. 대기 글을 취소했거나 시작한 실행이 끝났는데 할 일이 열려 있으면 다시 시작한다. 요청자의 할 일이 없으면 404(FOLLOW_UP_NOT_FOUND), 챙기는(OPEN) 할 일이나 만료되지 않은 제안(PROPOSED)이 아니거나 시작 글이 없거나 누른 화면이 본 것과 상태가 다르면(다른 기기에서 이미 받아들인 제안) 409(FOLLOW_UP_STATE_CONFLICT), 대기 줄이 가득 찼으면 409(PENDING_QUEUE_FULL)다
+      description: 할 일과 제안의 "지금 하기" 다. 제안이면 받아들이기와 시작을 한 번에 한다. 저장한 시작 글을 요청자의 기본 대화의 대기 줄에 넣는다. 도는 답이 없으면 곧바로 새 사용자 메시지가 되고, 있으면 그 답이 끝난 뒤 보낸다. 요청은 화면이 제안으로 보고 눌렀는지만 알리고 글을 정하지 못한다. 두 번 눌러도 한 번만 시작한다. 대기 글을 취소했거나 시작한 실행이 끝났는데 할 일이 열려 있으면 다시 시작한다. 요청자의 할 일이 없으면 404(FOLLOW_UP_NOT_FOUND), 챙기는(OPEN) 할 일이나 만료되지 않은 제안(PROPOSED)이 아니거나 시작 글이 없거나 누른 화면이 본 것과 상태가 다르면(다른 기기에서 이미 받아들인 제안) 409(FOLLOW_UP_STATE_CONFLICT), 대기 줄이 가득 찼으면 409(PENDING_QUEUE_FULL)다
       parameters:
       - name: id
         in: path
@@ -316,32 +284,6 @@ paths:
               schema:
                 $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
       summary: POST /api/v1/follow-ups/{id}/drop
-  /api/v1/follow-ups/{id}/reject:
-    post:
-      tags:
-      - proactive
-      operationId: reject_1
-      parameters:
-      - name: id
-        in: path
-        required: true
-        schema:
-          type: string
-          format: uuid
-      responses:
-        '200':
-          description: OK
-          content:
-            application/json:
-              schema:
-                $ref: '../common/follow-up.yaml#/components/schemas/FollowUpView'
-        4XX:
-          description: 요청이 거절됐다
-          content:
-            application/json:
-              schema:
-                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
-      summary: POST /api/v1/follow-ups/{id}/reject
 components:
   schemas:
     CreateFollowUpRequest:
@@ -384,17 +326,3 @@ components:
       required:
       - proposal
       - direction
-    UpdateFollowUpRequest:
-      type: object
-      description: 보낸 칸만 고친다. 기한에 null 을 보내면 지우고, 제목과 기다림에 null 을 보내면 기존 값을 유지한다
-      properties:
-        title:
-          type: string
-          nullable: true
-        dueAt:
-          type: string
-          format: date-time
-          nullable: true
-        waiting:
-          type: boolean
-          nullable: true
