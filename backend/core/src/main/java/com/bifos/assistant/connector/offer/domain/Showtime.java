@@ -51,7 +51,7 @@ public record Showtime(String title, String slotGroup, String slotLabel, String 
     /** 고른 회차와 묶음과 영화가 같고, 고른 단추 글의 낱말이 모두 있고 처음 나오는 시각이 같은가. 고를 때 없던 상영관이 더해진 것은 같은 회차다. */
     private boolean covers(Showtime chosen) {
         return samePlaceAndMovie(chosen) && words(slotLabel).containsAll(words(chosen.slotLabel))
-            && firstTime(slotLabel).equals(firstTime(chosen.slotLabel));
+            && sameNumbers(slotLabel, chosen.slotLabel) && firstTime(slotLabel).equals(firstTime(chosen.slotLabel));
     }
 
 
@@ -90,7 +90,7 @@ public record Showtime(String title, String slotGroup, String slotLabel, String 
 
 
     /**
-     * 두 묶음에 함께 있는 말마다 처음 붙은 숫자가 같은가. 낱말만 모아 견주면 "12 월 1 일" 과 "1 월 12 일" 이 같아진다. 뒤에 상영 시간이나 끝나는 시각의 숫자가 더 있어도 되고, 한쪽 말에
+     * 두 글에 함께 있는 말마다 처음 붙은 숫자가 같은가. 낱말만 모아 견주면 "12 월 1 일" 과 "1 월 12 일" 이 같아진다. 뒤에 상영 시간이나 끝나는 시각의 숫자가 더 있어도 되고, 한쪽 말에
      * 숫자가 붙지 않았으면 차례만 바뀐 것으로 본다.
      */
     private static boolean sameNumbers(String one, String other) {
