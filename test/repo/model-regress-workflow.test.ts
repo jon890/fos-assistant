@@ -108,6 +108,7 @@ test("토큰을 받는 job 의 권한은 읽기뿐이고, 이슈를 쓰는 권�
   assert.deepEqual(permissionsOf("plan"), [
     "contents: read",
     "actions: read",
+    "issues: read",
     "pull-requests: read",
   ]);
   assert.deepEqual(permissionsOf("regress"), [

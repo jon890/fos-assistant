@@ -60,6 +60,7 @@ jobs:
     permissions:
       contents: read
       actions: read
+      issues: read
       pull-requests: read
     outputs:
       start: ${{ steps.plan.outputs.start }}
@@ -203,6 +204,7 @@ jobs:
           package-manager-cache: false
       - name: 확인한 커밋과 남은 시나리오, 결과 적기
         env:
+          JOB_RESULT: ${{ needs.regress.result }}
           QUEUE: ${{ needs.plan.outputs.queue }}
           WAITING: ${{ needs.plan.outputs.waiting }}
           RESULTS: ${{ needs.plan.outputs.results }}
@@ -210,7 +212,7 @@ jobs:
           RESULT: ${{ needs.regress.outputs.result }}
           STATE_FILE: ${{ runner.temp }}/state/state.json
         run: node scripts/ci/run/model-regress-main.ts settle
-      # 커밋과 시나리오 이름, 입력의 해시, 모델 이름, 통과 횟수, 시각만 든다. 누구나 읽어도 된다.
+      # 커밋과 시나리오 이름, 입력의 해시, 모델 이름, 통과 횟수, 시각과 공개 환경 분류, 연속 횟수, 실행 번호만 든다. 누구나 읽어도 된다.
       # 옛 실행의 실패한 job 만 다시 돌리면 plan 은 옛 결과 그대로다. 옛 커밋으로 상태를 되돌리지 않게 올리지 않는다.
       - name: 상태 올리기
         if: needs.plan.outputs.attempt == github.run_attempt
@@ -223,6 +225,8 @@ jobs:
           retention-days: 90
       - name: 실패 이슈
         env:
+          STATE_FILE: ${{ runner.temp }}/state/state.json
+          QUEUE: ${{ needs.plan.outputs.queue }}
           RESULT: ${{ needs.regress.outputs.result }}
           JOB_RESULT: ${{ needs.regress.result }}
           GH_TOKEN: ${{ github.token }}

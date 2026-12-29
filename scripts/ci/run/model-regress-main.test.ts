@@ -1,6 +1,7 @@
 import "../../../infra/local/shared/test-slot.ts";
 
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -21,13 +22,16 @@ import {
   nextQueue,
   parseState,
   previousRun,
+  pausedScenarios,
+  recordEnvironment,
+  type Results,
   reasonToWait,
   reportable,
   reusable,
   reusableForPull,
   settledResults,
 } from "./model-regress-main.ts";
-import { ALLOWED_SCENARIOS } from "./model-regress.ts";
+import { ALLOWED_SCENARIOS, type MainResult } from "./model-regress.ts";
 
 const SHA = "a".repeat(40);
 const NOW = Date.parse("2026-12-28T12:00:00Z");
@@ -526,4 +530,147 @@ test("상태에서 모양이 다른 결과와 허용하지 않은 시나리오�
     Object.keys(parseState(JSON.stringify({ ...state(0), results }))!.results),
     ["chat-today-date", "connected-facts"],
   );
+});
+
+test("같은 입력에서 같은 스택 오류가 세 번 이어지면 처음과 쉬는 때만 알리고 맨 앞 시나리오만 쉰다", async () => {
+  const [a, b] = ALLOWED_SCENARIOS;
+  const values = new Map([
+    [a, "a".repeat(64)],
+    [b, "b".repeat(64)],
+  ]);
+  const result = {
+    finished: [],
+    passed: [],
+    failures: [],
+    unjudged: [],
+    stopped: "스택을 띄우지 못했다(build-images)",
+  };
+  let results: Results = {};
+  const issue = {
+    number: 7,
+    state: "open",
+    user: { login: "github-actions[bot]" },
+    body: `<!-- model-regress-failure:${createHash("sha256").update("(실행)").digest("hex")} -->\n<!-- model-regress-run:1:1 -->`,
+  };
+  const read = async (method: string, route: string) => {
+    assert.equal(method, "GET");
+    assert.ok(route.startsWith("repos/owner/project/issues"));
+    return route.includes("/comments")
+      ? [{ ...issue, body: "<!-- model-regress-run:3:1 -->" }]
+      : [issue];
+  };
+  for (const count of [1, 2, 3]) {
+    results = recordEnvironment(
+      results,
+      values,
+      [a, b],
+      result,
+      "failure",
+      count + ":1",
+    );
+    const notices = reportable(result, "failure", results, [a, b]);
+    assert.equal(notices.length, count === 2 ? 0 : 1);
+    if (count === 3) assert.match(notices[0].lines.join(" "), /3회.*쉽니다/);
+    results = parseState(
+      JSON.stringify({ ...state(0, [a, b]), results }),
+    )!.results;
+    const paused = await pausedScenarios(
+      results,
+      values,
+      read,
+      "owner/project",
+    );
+    assert.deepEqual(paused, count === 3 ? [a] : []);
+    for (const daily of [undefined, { changed: [a, b], old: [] }]) {
+      const plan = chooseQueue([a, b], [a], () => undefined, daily, paused);
+      assert.deepEqual(plan.queue, count === 3 ? [b] : [a, b]);
+      assert.deepEqual(plan.waiting, paused);
+    }
+  }
+  const check = (reply: (method: string, route: string) => Promise<unknown>) =>
+    pausedScenarios(structuredClone(results), values, reply, "owner/project");
+  assert.deepEqual(await check(async () => []), []);
+  assert.deepEqual(
+    await check(async () => [{ ...issue, state: "closed" }]),
+    [],
+  );
+  assert.deepEqual(
+    await check(async () => [{ ...issue, user: { login: "someone" } }]),
+    [],
+  );
+  assert.deepEqual(
+    await check(async () => {
+      throw Error("조회 실패");
+    }),
+    [],
+  );
+  values.set(a, "c".repeat(64));
+  assert.deepEqual(await check(read), []);
+});
+
+test("환경 문제는 시나리오마다 세고 다른 원인과 입력에서는 처음부터 센다", () => {
+  const [a, b] = ALLOWED_SCENARIOS;
+  const values = new Map([
+    [a, "a".repeat(64)],
+    [b, "b".repeat(64)],
+  ]);
+  const result = {
+    finished: [a],
+    passed: [],
+    failures: [{ scenario: a, lines: ["기준 미달"] }],
+    unjudged: [`- ${b}/q: 통과 0/3, 환경 문제 1번 (모델 모름)`],
+  };
+  const record = (
+    before: Results,
+    raw: MainResult | null = result,
+    job = "failure",
+  ) => recordEnvironment(before, values, [a, b], raw, job, "1:1");
+  const twice = record(record({}));
+  assert.equal(twice[b].environment?.count, 2);
+  assert.deepEqual(reportable(result, "failure", twice, [a, b]), [
+    { name: a, lines: ["기준 미달"] },
+  ]);
+  const stack = {
+    ...result,
+    finished: [],
+    failures: [],
+    unjudged: [],
+    stopped: "스택을 띄우지 못했다(compose-up)",
+  };
+  assert.equal(
+    recordEnvironment(twice, values, [b], stack, "failure", "2:1")[b]
+      .environment?.count,
+    1,
+  );
+  const waiting = recordEnvironment(
+    twice,
+    values,
+    [a, b],
+    stack,
+    "failure",
+    "3:1",
+  );
+  assert.deepEqual(waiting[b], twice[b]);
+  assert.deepEqual(
+    reportable(stack, "failure", waiting, [a, b]),
+    reportable(stack, "failure"),
+  );
+  for (const stopped of [
+    "모델 한도에 걸려 멈췄다",
+    "run 단계가 시간 상한 90분을 넘었다",
+    "비공개 원문",
+  ]) {
+    const recorded = record(twice, { ...result, unjudged: [], stopped });
+    assert.ok(!recorded[b]?.environment);
+    assert.ok(!JSON.stringify(recorded).includes("비공개 원문"));
+  }
+  assert.ok(!record(twice, null, "cancelled")[b]?.environment);
+  assert.ok(
+    !record(twice, {
+      ...result,
+      unjudged: [`- ${b}/q: 통과 0/3, 실행 실패 1번 (모델 모름)`],
+    })[b]?.environment,
+  );
+  values.set(b, "c".repeat(64));
+  assert.equal(record(twice)[b].environment?.count, 1);
 });

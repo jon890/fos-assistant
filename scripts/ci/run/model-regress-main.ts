@@ -136,6 +136,7 @@ export const inputsIn = (root: string) =>
 export type Result = {
   /** 돌았을 때의 입력의 값이다 */
   value: string;
+  environment?: { cause: string; count: number; notice: string };
   pass?: { commit: string; models: string[]; count: number; at: string };
 };
 export type Results = Record<string, Result>;
@@ -153,6 +154,27 @@ export type State = {
 
 const isCommit = (value: unknown) => /^[0-9a-f]{40}$/.test(String(value));
 
+// 한두 번의 일시 장애에는 재시도 기회를 주고 세 번째부터 같은 입력의 반복 비용을 막는다.
+const PAUSE_AFTER = 3;
+const stackCause = (reason?: string) =>
+  reason && publicStop(reason).startsWith("스택을 띄우지 못했다(")
+    ? reason
+    : undefined;
+
+function validEnvironment(it: Result) {
+  const env = it.environment;
+  return (
+    env === undefined ||
+    (env &&
+      !it.pass &&
+      (env.cause === "환경 문제" || !!stackCause(env.cause)) &&
+      Number.isInteger(env.count) &&
+      env.count > 0 &&
+      env.count <= PAUSE_AFTER &&
+      /^\d+:\d+$/.test(env.notice))
+  );
+}
+
 /** 모양이 다른 결과와 허용 목록에서 빠진 시나리오의 결과는 버린다. 버린 시나리오는 다시 돈다. */
 const parseResults = (raw: object): Results =>
   Object.fromEntries(
@@ -160,6 +182,7 @@ const parseResults = (raw: object): Results =>
       ([name, it]) =>
         ALLOWED_SCENARIOS.includes(name) &&
         /^[0-9a-f]{64}$/.test(it?.value) &&
+        validEnvironment(it) &&
         (it.pass === undefined ||
           (isCommit(it.pass.commit) &&
             Array.isArray(it.pass.models) &&
@@ -255,6 +278,7 @@ export function chooseQueue(
   touched: string[],
   passOf: (name: string) => Result["pass"],
   daily?: Daily,
+  paused: string[] = [],
 ): { queue: string[]; reused: string[]; waiting: string[] } {
   const wanted = nextQueue(pending, touched);
   const queue = nextQueue(
@@ -262,9 +286,12 @@ export function chooseQueue(
     daily ? [...daily.changed, ...daily.old] : [],
   );
   return {
-    queue,
+    queue: queue.filter((name) => !paused.includes(name)),
     reused: wanted.filter((name) => !queue.includes(name)),
-    waiting: daily ? [] : pending.filter((name) => passOf(name)),
+    waiting: nextQueue(
+      daily ? [] : pending.filter((name) => passOf(name)),
+      paused,
+    ),
   };
 }
 
@@ -354,16 +381,164 @@ export async function previousRun(
   return undefined;
 }
 
+/** 이슈용 공개 줄에서 시나리오와 정해진 분류만 읽는다. 문항명과 모델은 상태에 넣지 않는다. */
+const environmentName = (line: string) =>
+  /^- ([^/]+)\/.+?: 통과 \d+\/\d+, (?:[^()]*?, )?환경 문제 \d+번(?:, | \(|$)/.exec(
+    line,
+  )?.[1];
+
+/** 스택이 시작되지 않으면 첫 차례에만 실패를 센다. 뒤에서 기다리던 시나리오까지 쉬게 하지 않는다. */
+export function recordEnvironment(
+  before: Results,
+  values: ReadonlyMap<string, string>,
+  queue: string[],
+  result: MainResult | null,
+  job: string,
+  run: string,
+): Results {
+  const results = { ...before };
+  const stack = stackCause(result?.stopped);
+  const affected = new Set(result?.unjudged?.map(environmentName));
+  for (const name of stack ? queue.slice(0, 1) : queue) {
+    const old = before[name];
+    if (old?.environment) delete results[name];
+    const value = values.get(name);
+    if (
+      !value ||
+      !result ||
+      job === "cancelled" ||
+      result.finished.includes(name) ||
+      (result.stopped && isPause(result.stopped))
+    )
+      continue;
+    const cause = stack ?? (affected.has(name) ? "환경 문제" : undefined);
+    if (!cause) continue;
+    const prior =
+      old?.value === value && old.environment?.cause === cause
+        ? old.environment
+        : undefined;
+    const count = (prior?.count ?? 0) + 1;
+    results[name] = {
+      value,
+      environment: {
+        cause,
+        count,
+        notice: prior && count < PAUSE_AFTER ? prior.notice : run,
+      },
+    };
+  }
+  return results;
+}
+
+type Post = { user?: { login: string }; body?: string };
+type OpenIssue = Post & {
+  number: number;
+  state: string;
+  pull_request?: unknown;
+};
+
+/** 상태를 먼저 올리므로 이슈 등록이 실패했을 수 있다. 열린 이슈에 자동 실행이 남긴 실행 번호가 있어야만 이어 센다. */
+async function openNotices(
+  api: ReturnType<typeof githubApi>,
+  repository: string,
+) {
+  const prefix = `repos/${repository}/issues`;
+  const open = (await api(
+    "GET",
+    `${prefix}?state=open&labels=${encodeURIComponent(ISSUE.label)}&per_page=100`,
+  )) as OpenIssue[];
+  const notices = new Set<string>();
+  const collect = (post: Post) => {
+    if (post.user?.login !== "github-actions[bot]") return;
+    const run = /<!-- model-regress-run:(\d+:\d+) -->/.exec(post.body ?? "");
+    if (run) notices.add(run[1]);
+  };
+  const marker = `<!-- model-regress-failure:${createHash("sha256").update("(실행)").digest("hex")} -->`;
+  for (const issue of open) {
+    if (
+      issue.state !== "open" ||
+      issue.pull_request ||
+      !Number.isSafeInteger(issue.number) ||
+      issue.user?.login !== "github-actions[bot]" ||
+      !issue.body?.includes(marker)
+    )
+      continue;
+    collect(issue);
+    const comments = (await api(
+      "GET",
+      `${prefix}/${issue.number}/comments?per_page=100`,
+    )) as Post[];
+    comments.forEach(collect);
+  }
+  return notices;
+}
+
+/** 이슈 종료, 입력 변경, 조회 실패 때는 앞 횟수도 지우고 다시 확인한다. */
+export async function pausedScenarios(
+  results: Results,
+  values: ReadonlyMap<string, string>,
+  api: ReturnType<typeof githubApi>,
+  repository: string,
+) {
+  const names = Object.keys(results).filter(
+    (name) => results[name].environment,
+  );
+  if (!names.length) return [];
+  const notices = await openNotices(api, repository).catch(
+    () => new Set<string>(),
+  );
+  return names.filter((name) => {
+    const { value, environment } = results[name];
+    if (value !== values.get(name) || !notices.has(environment!.notice)) {
+      delete results[name];
+      return false;
+    }
+    return environment!.count === PAUSE_AFTER;
+  });
+}
+
 export type Failure = { name: string; lines: string[] };
 
 /** 이슈로 알릴 실패다. 모델 한도와 시간 상한에서 멈춘 것은 넣지 않는다. */
-export function reportable(result: MainResult | null, job: string): Failure[] {
+export function reportable(
+  result: MainResult | null,
+  job: string,
+  results: Results = {},
+  queue: string[] = [],
+): Failure[] {
   // 결과 없이 끝난 실행이다. 취소는 실패가 아니다
   if (!result && job === "cancelled") return [];
   const stopped = result ? result.stopped : publicStop("");
+  const notices: string[] = [];
+  const repeated = new Set<string>();
+  for (const name of queue) {
+    const env = results[name]?.environment;
+    if (!env || env.count === 1 || (stackCause(stopped) && name !== queue[0]))
+      continue;
+    repeated.add(name);
+    if (env.count === PAUSE_AFTER)
+      notices.push(
+        `- ${name}: ${env.cause} 연속 ${PAUSE_AFTER}회로 자동 검사를 쉽니다. 입력이 달라지거나 이 이슈를 닫으면 다시 시작합니다.`,
+      );
+  }
+  const remaining = (result?.unjudged ?? []).filter(
+    (line) =>
+      ![...repeated].some(
+        (name) =>
+          line.startsWith(`- ${name}/`) ||
+          line.startsWith(`- 못 돌린 문항: ${name}/`),
+      ),
+  );
+  const duplicate =
+    repeated.size > 0 &&
+    (stackCause(stopped) ||
+      (stopped?.startsWith("회귀 실행기가 멈췄다.") && remaining.length === 0));
   const halted = [
-    ...(stopped && !isPause(stopped) ? [`- 까닭: ${publicStop(stopped)}`] : []),
-    ...(result?.unjudged ?? []),
+    ...(stopped && !isPause(stopped) && !duplicate
+      ? [`- 까닭: ${publicStop(stopped)}`]
+      : []),
+    ...remaining,
+    ...notices,
   ];
   return [
     ...(result?.failures ?? []).map(({ scenario, lines }) => ({
@@ -379,7 +554,7 @@ export const ISSUE = {
   label: "실제 모델 실패",
   description: "main 에서 저절로 돈 실제 모델 회귀에서 발견한 실패",
   handling:
-    "이 이슈는 main 에서 저절로 돈 실제 모델 회귀의 실패다. 같은 시나리오를 로컬 스택에서 돌려 까닭을 본다. 고치거나, 고치지 않는 까닭을 적어 닫는다. 시나리오에 걸린 파일이 다시 바뀌면 다시 돈다. `(실행)` 이슈의 시나리오는 파일이 바뀌지 않아도 다음 실행이나 다음 정기 검사에서 다시 돈다.",
+    "이 이슈는 main 에서 저절로 돈 실제 모델 회귀의 실패다. 같은 시나리오를 로컬 스택에서 돌려 까닭을 본다. 고치거나, 고치지 않는 까닭을 적어 닫는다. 시나리오에 걸린 파일이 다시 바뀌면 다시 돈다. `(실행)` 이슈의 시나리오는 파일이 바뀌지 않아도 다음 실행이나 다음 정기 검사에서 다시 돈다. 같은 환경 문제가 세 번 이어지면 입력이 달라지거나 이 이슈를 닫을 때까지 해당 시나리오만 쉰다.",
 };
 
 const required = (key: string): string => {
@@ -496,6 +671,12 @@ async function plan(): Promise<void> {
       : [...ALLOWED_SCENARIOS];
   const results = state?.results ?? {};
   const values = inputsIn(SOURCE_ROOT);
+  const paused = await pausedScenarios(
+    results,
+    values,
+    githubApi(required("GH_TOKEN")),
+    required("GITHUB_REPOSITORY"),
+  );
   const passOf = (name: string) =>
     reusable(
       results[name],
@@ -507,6 +688,7 @@ async function plan(): Promise<void> {
     touched.filter((name) => ALLOWED_SCENARIOS.includes(name)),
     passOf,
     daily ? dailyQueue(results, values, now) : undefined,
+    paused,
   );
   const { workflow_runs: humans } = (await githubApi(required("GH_TOKEN"))(
     "GET",
@@ -537,21 +719,25 @@ function settle(): void {
   const commit = required("GITHUB_SHA");
   const startedAt = required("STARTED_AT");
   const result = readResult();
+  const values = inputsIn(SOURCE_ROOT);
+  const queue = required("QUEUE").split(" ");
+  const before = recordEnvironment(
+    JSON.parse(required("RESULTS")) as Results,
+    values,
+    queue,
+    result,
+    process.env.JOB_RESULT ?? "",
+    `${process.env.GITHUB_RUN_ID}:${process.env.GITHUB_RUN_ATTEMPT}`,
+  );
   const state: State = {
     startedAt,
     commit,
     // 재확인은 정기 검사에서만 돈다. 머지된 뒤에도 도는 나머지보다 앞에 두어 멈추는 것에 막히지 않게 한다
     pending: [
       ...(process.env.WAITING ?? "").split(" ").filter(Boolean),
-      ...leftover(required("QUEUE").split(" "), result?.finished ?? []),
+      ...leftover(queue, result?.finished ?? []),
     ],
-    results: settledResults(
-      JSON.parse(required("RESULTS")) as Results,
-      inputsIn(SOURCE_ROOT),
-      result,
-      commit,
-      startedAt,
-    ),
+    results: settledResults(before, values, result, commit, startedAt),
   };
   mkdirSync(dirname(file), { recursive: true });
   writeFileSync(file, JSON.stringify(state) + "\n");
@@ -572,6 +758,8 @@ async function issues(): Promise<void> {
   for (const { name, lines } of reportable(
     readResult(),
     required("JOB_RESULT"),
+    readState()?.results,
+    required("QUEUE").split(" "),
   ))
     await publishFailure(name, api, context, ISSUE, [commit, ...lines]);
 }
