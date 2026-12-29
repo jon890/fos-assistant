@@ -120,14 +120,14 @@ public class ProviderSteps {
 
     /**
      * 접힌 간편 로그인 단추를 펼친다. 판단에 기억한 방식으로 알려, 판단이 스스로 누를 단추로 고른 여는 탭을 누르고 화면을 다시 판단한다. 같은 제공자의 눌리는
-     * 단추가 나오면 돌려준다. 누를 탭을 고르지 못했거나 {@link #MAX_UNFOLDS} 번 눌러도 나오지 않으면 빈 값이다. 화면이 그 사이트 밖이면 누르지 않는다.
+     * 단추가 나오면 돌려준다. 누를 탭을 고르지 못했거나 {@link #MAX_UNFOLDS} 번 눌러도 나오지 않으면 빈 값이다. 판단이 원래 사이트의 화면이라고 답하지 않으면 누르지 않는다.
      */
     private Optional<Unfolded> unfold(LoginEntry entry, LoginMethod.Option chosen) {
         String tab = entry.tab.tab();
         entry.remembered = chosen.label();
         LoginMethod wanted = LoginMethod.provider(chosen.label(), chosen.name(), chosen.site(), List.of()).confirmedByUser();
         for (int presses = 0;; presses++) {
-            Optional<JudgeSlot.Result> shown = fill.judgeNow(entry, tab).filter(result -> LoginSites.belongs(result.digest().host(), entry.site));
+            Optional<JudgeSlot.Result> shown = fill.judgeNow(entry, tab).filter(result -> result.judgment() != null && result.judgment().flow().onSite());
             if (shown.isEmpty()) {
                 return Optional.empty();
             }

@@ -7,7 +7,8 @@ import { screenParts } from "../page/screen-parts.ts";
 // 번호를 DOM 에 적지 않는다. locate 는 요소를 화면 안으로 옮기고 그 가운데의 맨 위 요소가 그 요소나 그 안일 때 좌표를 돌려주고, focus 는
 // 쓸 수 있는 입력 칸에 우리가 넣은 표시(data-fos-login)를 남기고 초점을 준다. choose 는 고를 칸(select)에서 글이 같은 선택지를 고른다. 모두 같은 문서(origin)이고 같은 번호의 요소가 같은 태그,
 // 이름표(남은 시간처럼 바뀌는 숫자는 빼고 비교한다), 명령에 담긴 type, name, id, autocomplete 일 때만 다룬다. 이름표가 없는 칸 앞에 숨은 요소가 끼어
-// 번호가 밀려도 다른 칸에 넣지 않는다. clear 는 번호 목록의 입력 칸을 비운다. 칸의 값, 선택 상태, 글쓰기 칸의 안 글은 돌려주지 않는다. 누르기는 서버가 CDP 로 한다.
+// 번호가 밀려도 다른 칸에 넣지 않는다. clear 는 번호 목록의 입력 칸을 비운다. 칸의 값, 고른 선택지, 글쓰기 칸의 안 글은 돌려주지 않는다. 체크 상자, 스위치,
+// 라디오는 지금 켜짐(checked)만 돌려준다. 누르기는 서버가 CDP 로 한다.
 // 같은 등록 도메인의 끼워진 화면에서도 그 화면의 격리된 실행 공간에서 같은 식이 돈다(설계 「PR9 같은 등록 도메인의 끼워진 화면」).
 // keep 은 로그인 상태 유지 선택 하나의 켜짐을 읽고, 꺼져 있으면 누를 좌표를 돌려준다.
 // markKeep 은 서버가 켠 유지 선택에 표시(data-fos-keep)를 남긴다(docs/features/browser/login-keep/design.md 의 「화면 요약」, 「원격 화면」).
@@ -17,6 +18,15 @@ export const loginScreen = (command, parts) => {
   const { dom } = parts;
   const visible = (el) => parts.visible(el) && !dom.get(el, "disabled");
   const clean = (text) => (text || "").replace(/\s+/g, " ").trim();
+  // 체크 상자, 스위치, 라디오인가. 그 밖의 요소는 켜짐이 없다
+  const toggle = (el) =>
+    el instanceof HTMLInputElement
+      ? ["checkbox", "radio"].includes(el.type)
+      : ["checkbox", "radio", "switch"].includes(dom.attr(el, "role"));
+  const on = (el) =>
+    el instanceof HTMLInputElement
+      ? el.checked
+      : dom.attr(el, "aria-checked") === "true";
   return page(command || { op: "digest" });
 
   // 읽기 식(page-read.ts)의 요소 번호(e<N>)가 가리키는 요소다. 두 식이 같은 차례(listed)로 센다
@@ -105,7 +115,7 @@ export const loginScreen = (command, parts) => {
     return { authFields, authControls };
   }
 
-  // 유지 선택 하나를 다룬다. 같은 문서의 같은 번호와 서명인 요소일 때만 다룬다. 켜짐은 돌려주지만 화면 요약에는 넣지 않는다
+  // 유지 선택 하나를 다룬다. 같은 문서의 같은 번호와 서명인 요소일 때만 다룬다
   function keep(order, all, attrs, labelOf, shown, labelBox, identity) {
     const el = all[order.n];
     const own = el && attrs(el);
@@ -124,10 +134,7 @@ export const loginScreen = (command, parts) => {
       dom.get(el, "setAttribute").call(el, "data-fos-keep", "");
       return { top: window === window.top, ok: true };
     }
-    const checked =
-      el instanceof HTMLInputElement
-        ? el.checked
-        : dom.attr(el, "aria-checked") === "true";
+    const checked = on(el);
     // off 는 고르지 않았는데 켜진 동의를 다시 끄려고 켜진 칸의 자리를 찾는다
     if (checked && !order.off)
       return { top: window === window.top, ok: true, checked: true };
@@ -337,11 +344,7 @@ export const loginScreen = (command, parts) => {
     }
     // 켜고 끄는 칸 모두의 지금 켜짐이다. 요약의 개수 상한에 빠지거나 숨은 칸도 센다
     if (order.op === "toggles") {
-      const boxes = all.filter((el) =>
-        el instanceof HTMLInputElement
-          ? ["checkbox", "radio"].includes(el.type)
-          : ["checkbox", "radio", "switch"].includes(dom.attr(el, "role")),
-      );
+      const boxes = all.filter(toggle);
       const radio = (el) =>
         el instanceof HTMLInputElement
           ? el.type === "radio"
@@ -424,10 +427,7 @@ export const loginScreen = (command, parts) => {
         label: labelOf(el),
         radio: radio(el),
         app: ofApp(el),
-        checked:
-          el instanceof HTMLInputElement
-            ? el.checked
-            : dom.attr(el, "aria-checked") === "true",
+        checked: on(el),
       }));
       // 켜진 라디오가 이 앱 하나의 것인가. 같은 이름의 라디오가 둘 이상이고, 앱과 함께 든 가장 작은 묶음에 누를 것이 이 앱뿐이어야 한다
       // "간편인증" 같은 방식의 라디오나 다른 앱의 라디오일 수 있어, 확실하지 않으면 골라지지 않은 것으로 본다
@@ -618,6 +618,7 @@ export const loginScreen = (command, parts) => {
             dom.attr(el, "aria-disabled") === "true"),
         // 숨은 체크 상자는 누르기가 그 label 을 누른다
         pressable: !parts.blockOf(visible(el) ? el : labelBox(el) || el),
+        ...(toggle(el) ? { checked: on(el) } : {}),
       };
     };
     // 보이는 요소가 200개를 넘으면 떠 있는 창(대화 상자, 고정 위치)의 요소, 글자 칸, 단추, 링크, 그 밖의 차례로 골라 문서 차례로 담는다.
