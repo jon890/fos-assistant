@@ -66,6 +66,17 @@ test("옮긴 줄의 머리와 예약 작업의 시작 알림 줄, [SILENT] 표�
   )?.[1];
   assert.equal(notice, "」 을 시작했어요");
   assert.equal(scheduledStartOf(`예약 작업 「뉴스 요약${notice}`), "뉴스 요약");
+  const last =
+    /"예약 작업 「" \+ prepared\.title\(\) \+ "([^"]+마지막[^"]+)"/.exec(
+      starter,
+    )?.[1];
+  assert.equal(last, "」 의 마지막 실행을 시작했어요. ");
+  assert.equal(
+    scheduledStartOf(
+      `예약 작업 「뉴스 요약${last}1월 10일까지라 다음에는 하지 않아요`,
+    ),
+    "뉴스 요약",
+  );
 });
 
 test("옮긴 줄이면 첫 줄과 답 전문을 나누고, 알림 줄이나 옮긴 줄만 끼어든 줄이다", () => {
@@ -93,8 +104,14 @@ test("옮긴 줄이면 첫 줄과 답 전문을 나누고, 알림 줄이나 옮�
   );
   assert.equal(isRoomInterjection({ role: "ASSISTANT", content }), false);
   assert.equal(
-    quietScheduledLine("뉴스"),
+    quietScheduledLine("예약 작업 「뉴스」 을 시작했어요"),
     "예약 작업 「뉴스」 · 알릴 것이 없어 조용히 끝났어요",
+  );
+  assert.equal(
+    quietScheduledLine(
+      "예약 작업 「뉴스」 의 마지막 실행을 시작했어요. 1월 10일까지라 다음에는 하지 않아요",
+    ),
+    "예약 작업 「뉴스」 · 알릴 것이 없어 조용히 끝났어요. 1월 10일까지라 다음에는 하지 않아요",
   );
 });
 
