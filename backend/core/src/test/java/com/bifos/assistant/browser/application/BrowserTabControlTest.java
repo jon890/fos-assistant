@@ -3,6 +3,7 @@ package com.bifos.assistant.browser.application;
 import static org.mockito.ArgumentMatchers.argThat;
 import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
 import com.bifos.assistant.browser.domain.BrowserKey;
+import com.bifos.assistant.browser.domain.BrowserHolds;
 import com.bifos.assistant.browser.domain.BrowserKeys;
 import com.bifos.assistant.browser.application.dto.PageOpened;
 import com.bifos.assistant.browser.domain.BrowserRef;
@@ -12,7 +13,7 @@ import com.bifos.assistant.browser.domain.CrashedTabException;
 import com.bifos.assistant.browser.infra.repository.UserBrowserRepository;
 import com.bifos.assistant.browser.lock.application.BrowserOwnership;
 import com.bifos.assistant.user.infra.AppUserRepository;
-import com.bifos.assistant.user.application.GroupSettingStore;
+import com.bifos.assistant.user.application.service.InstallationSettingStore;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -90,9 +91,9 @@ class BrowserTabControlTest {
     private final UserBrowserRevival revival = mock(UserBrowserRevival.class);
     private final BrowserHost host = mock(BrowserHost.class);
     private final BrowserOwnership holds = mock(BrowserOwnership.class);
-    private final BrowserLoginHold loginHold = new BrowserLoginHold();
+    private final BrowserLoginHold loginHold = BrowserHolds.login();
     private final BrowserStartupCookies startupCookies = mock(BrowserStartupCookies.class);
-    private final GroupSettingStore groupSettings = mock(GroupSettingStore.class);
+    private final InstallationSettingStore installationSettings = mock(InstallationSettingStore.class);
     private final AppUserRepository users = mock(AppUserRepository.class);
     private final FakeBrowserScreens screens = FakeBrowserScreens.over(ownerCdp);
     /** 그 범위에 구매를 이어 가도록 넘긴 탭이다. */
@@ -139,12 +140,29 @@ class BrowserTabControlTest {
         UserBrowser secondBrowser = repository.find(browser(OTHER)).orElseThrow();
         when(repository.find(second)).thenReturn(Optional.of(secondBrowser));
         // 사용자 번호로 찾으면 언제나 첫 브라우저가 나온다
-        when(repository.findByUserId(OWNER)).thenReturn(Optional.of(firstBrowser));
+        when(repository.findByUserIdAndSeatNo(OWNER, 1)).thenReturn(Optional.of(firstBrowser));
 
         assertThat(control.running(first).orElseThrow().browser().browserRef()).isEqualTo(OWNER_BROWSER);
         assertThat(control.running(second).orElseThrow().browser().browserRef()).isEqualTo(OTHER_BROWSER);
         assertThat(control.list(first).tabs()).extracting(BrowserWindow::id).containsExactly("A1", "A2");
         assertThat(control.list(second).tabs()).extracting(BrowserWindow::id).containsExactly("B1");
+    }
+
+
+    @Test
+    @DisplayName("같은 켜기의 열린 탭만 그대로라고 하고, 탭이 닫혔거나 다시 켜졌거나 사람이 쥐었거나 확인하지 못하면 아니라고 한다")
+    void tellsWhetherTabStays() {
+        BrowserKey key = browser(OWNER);
+        Instant since = control.screenSince(key).orElseThrow();
+        assertThat(control.stillOpen(key, "A1", since)).isTrue();
+        assertThat(control.stillOpen(key, "A9", since)).as("닫힌 탭").isFalse();
+        assertThat(control.stillOpen(key, "A1", since.minusSeconds(1))).as("다시 켜진 화면").isFalse();
+
+        ownerCdp.failOpeners = true;
+        assertThat(control.stillOpen(key, "A1", since)).as("확인하지 못함").isFalse();
+        ownerCdp.failOpeners = false;
+        when(holds.human(key)).thenReturn(true);
+        assertThat(control.stillOpen(key, "A1", since)).as("사람이 쥠").isFalse();
     }
 
 

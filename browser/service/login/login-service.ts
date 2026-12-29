@@ -24,6 +24,7 @@ import {
   press,
 } from "./login-fill.ts";
 import { filledValues } from "../act/filled-values.ts";
+import { SHORTEST } from "../act/find-value.ts";
 import { typedCodes } from "../page/typed-codes.ts";
 import {
   type FillRequest,
@@ -266,9 +267,18 @@ export class LoginService {
         if (op === "login.fill" || op === "login.auth")
           values = new LoginBytes(request);
         if (op === "secret.fill") {
-          // 넣기 전에 기억해 그 뒤의 읽기에서 가린다
-          if (request.values.password)
-            filledValues.note(request.values.password);
+          // 아이디는 가리지 않는다. 사이트가 보이는 아이디는 비서가 볼 수 있다(스펙 REQ17). 비밀번호와 같은 아이디만 비밀번호로 본다
+          const { values: filled, account, accountIsPassword } = request;
+          const secrets: string[] = [
+            ...(filled.password === undefined ? [] : [filled.password]),
+            ...(accountIsPassword ? [account] : []),
+          ];
+          // 가릴 수 없는 짧은 비밀번호는 작업 탭에 넣지 않는다
+          if (secrets.some((value) => value.trim().length < SHORTEST))
+            return sealLogin(key, parts, "response", {
+              status: "not_allowed_page",
+            });
+          for (const value of secrets) filledValues.note(value);
           values = new LoginBytes(request);
           acted?.(request.conversation);
         }
@@ -390,6 +400,8 @@ export class LoginService {
     }
     const dedicated = w.isLogin(tab.id);
     if (op === "secret.fill") {
+      // 사용자가 맡긴 제출이다. 비서의 누르기가 남긴 판정으로 막지 않는다
+      if (r.submit || !r.assistant) w.kept(tab.id).release();
       // 사람이 카드로 로그인하는 창과 비서가 보고 있지 않은 탭에는 넣지 않는다
       check(!dedicated && currentTabId === tab.id);
       const active = await w.session(tab.id, signal);
@@ -407,11 +419,19 @@ export class LoginService {
     }
     // 간편인증과 결제의 본인 정보는 비서가 준비한 작업 창에 넣는다
     check(dedicated === (r.purpose === "login"));
+    // 사용자가 맡긴 제출이다. 비서의 누르기가 남긴 판정으로 막지 않는다
+    if (op === "login.auth") w.kept(tab.id).release();
     const active = await w.session(tab.id, signal);
     check(active);
     return withSession(active, signal, async (session) => {
-      const page = new LoginPage(session, signal, r, this.keeping, () =>
-        active.drop(),
+      const page = new LoginPage(
+        session,
+        signal,
+        r,
+        this.keeping,
+        () => active.drop(),
+        // 비서의 조작을 판정하는 읽기는 비서가 읽는 화면을 모두 본다
+        op === "login.read" && caller === "tool" ? active.page : undefined,
       );
       switch (op) {
         case "login.release": {

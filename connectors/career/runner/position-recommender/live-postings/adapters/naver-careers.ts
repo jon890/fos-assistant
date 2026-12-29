@@ -1,19 +1,15 @@
-import { missingCareerEvidence, stripCareerHtml } from "./careers-list.ts";
+import {
+  keepUnreadPostings,
+  missingCareerEvidence,
+  stripCareerHtml,
+} from "./careers-list.ts";
 import { readPagedCareers } from "./paged-careers.ts";
 import type {
   AdapterCollectionResult,
   Posting,
   SourceAdapter,
 } from "../types.ts";
-import {
-  cleanDetail,
-  classify,
-  closeWindow,
-  isContractRole,
-  isNonTargetTitle,
-  isTargetRole,
-  norm,
-} from "../policy.ts";
+import { cleanDetail, classify, closeWindow, norm } from "../policy.ts";
 
 const UA = "Mozilla/5.0 (fos-assistant position recommender)";
 const HOST = "https://recruit.navercorp.com";
@@ -22,7 +18,6 @@ const LIST_API = `${HOST}/rcrt/loadJobList.do`;
 const LISTING_PAGE = `${HOST}/rcrt/list.do`;
 const PAGE_SIZE = 10;
 const MAX_PAGES = 20;
-const MAX_DETAIL_FETCH = 40;
 
 interface NaverListItem {
   annoId: number;
@@ -81,7 +76,7 @@ async function fetchJobListPage(page: number, onAccessDenied: () => void) {
 
 function htmlText(html: string): string {
   // The detail page navigation menu includes ALL job category names ("Frontend Android iOS Backend ..."),
-  // which would make every posting look like a tech role to isTargetRole().
+  // which would mix other roles into this posting's body.
   // Extract only the job-description section (detail_wrap div → site_wrap/body) to avoid nav contamination.
   const detailWrapIdx = html.indexOf('class="detail_wrap"');
   const siteWrapIdx = html.indexOf('class="site_wrap"');
@@ -132,16 +127,13 @@ function skillsFromText(text: string): string[] {
 }
 
 function postingFromAnnouncement(
-  item: { id: string; title: string },
+  item: { id: string; title: string; empType: string },
   body: string | undefined,
 ): Posting | null {
   const title = item.title;
   const text = body ?? "";
   const fullText = `${title} ${text}`;
   if (!title) return null;
-  if (isContractRole(title)) return null;
-  if (isNonTargetTitle(title)) return null;
-  if (!isTargetRole(fullText)) return null;
 
   const dueRaw =
     text.match(/Application period\s*([0-9.\-~\s:]+)/i)?.[1] ??
@@ -153,6 +145,7 @@ function postingFromAnnouncement(
     discoveryMode: body === undefined ? "official-listing" : "official-detail",
     company: "NAVER",
     title,
+    employmentType: item.empType || undefined,
     url,
     identityHash: `naver-careers:${item.id}`,
     linkType: "direct_posting",
@@ -163,7 +156,8 @@ function postingFromAnnouncement(
         : "NAVER Careers list page renders this announcement and detail page is public",
     openedAt: "",
     ...closeWindow(""),
-    category: "Tech",
+    // 읽는 응답에 직무 분류가 없어 비운다. 회사마다 고정한 값은 비개발 공고에도 붙는다.
+    category: "",
     summary: "NAVER Careers 공식 공고",
     tags: classify(fullText),
     skills: skillsFromText(fullText),
@@ -208,24 +202,16 @@ export const naverCareersAdapter: SourceAdapter = {
           : undefined,
     );
     const errors = listing.errors.map((error) => `naver-careers ${error}`);
-    const rawItems = listing.rows.map((item) => ({
+    const items = listing.rows.map((item) => ({
       id: String(item.annoId),
       title: decodeHtml(item.annoSubject),
       empType: typeof item.empTypeCdNm === "string" ? item.empTypeCdNm : "",
     }));
 
-    // Pre-filter obvious non-candidates from API metadata before fetching detail pages.
-    const filtered = rawItems.filter((item) => {
-      if (/인턴|intern/i.test(item.empType)) return false;
-      if (/계약|contract/i.test(item.empType)) return false;
-      return true;
-    });
-
-    const items = filtered.slice(0, MAX_DETAIL_FETCH);
-
     const postings: Posting[] = [];
     let skippedCount = 0;
     let failedCount = listing.failedCount;
+    const unread: string[] = [];
 
     for (const item of items) {
       const url = `${HOST}/rcrt/view.do?annoId=${item.id}&lang=ko`;
@@ -239,16 +225,17 @@ export const naverCareersAdapter: SourceAdapter = {
           if (!blocked) continue;
         }
         const body = detail?.ok ? htmlText(detail.text) : undefined;
+        const reason =
+          body === undefined
+            ? undefined
+            : missingCareerEvidence(body, item.title);
+        if (reason) {
+          unread.push(`naver-careers:${item.id}`);
+          throw new Error(`공고 ${item.id}: ${reason}`);
+        }
         const posting = postingFromAnnouncement(item, body);
         if (posting) postings.push(posting);
-        else {
-          const reason =
-            body === undefined
-              ? undefined
-              : missingCareerEvidence(body, item.title);
-          if (reason) throw new Error(`공고 ${item.id}: ${reason}`);
-          skippedCount++;
-        }
+        else skippedCount++;
       } catch (error) {
         failedCount++;
         errors.push(`naver-careers detail fetch failed: ${error}`);
@@ -266,8 +253,12 @@ export const naverCareersAdapter: SourceAdapter = {
           : failedCount > 0
             ? "partial"
             : "ok",
-        listComplete:
-          listing.listComplete && !blocked && items.length === filtered.length,
+        listComplete: listing.listComplete && !blocked,
+        ...keepUnreadPostings(
+          unread,
+          failedCount,
+          listing.listComplete && !blocked,
+        ),
         collectedCount: postings.length,
         skippedCount,
         failedCount,

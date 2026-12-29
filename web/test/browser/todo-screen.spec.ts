@@ -175,9 +175,9 @@ test("할 일이 생기고 끝나거나 그만두면 점과 묶음이 바뀌고 
 
     await clickAndWaitForResponse(
       page,
-      card.getByRole("button", { name: "끝냄" }),
+      card.getByRole("button", { name: "하지 않기" }),
       "POST",
-      /\/done$/,
+      /\/drop$/,
     );
     await expect(openSection(page)).toContainText("기다리는 일이 없어요");
     await expect(todoPlace(page).getByTestId("place-dot")).toHaveCount(0);
@@ -185,8 +185,7 @@ test("할 일이 생기고 끝나거나 그만두면 점과 묶음이 바뀌고 
     await expect(today.getByRole("heading")).toHaveText("오늘");
     await expect(today.getByTestId("finished-row")).toHaveCount(1);
     await expect(today.getByTestId("finished-row")).toContainText("우유 사기");
-    // 끝난 것은 완료 열이 말하므로 상태를 적지 않는다.
-    await expect(today.getByTestId("finished-state")).toHaveCount(0);
+    await expect(today.getByTestId("finished-state")).toHaveText("하지 않음");
 
     // 다른 기기에서 더한 할 일은 화면을 다시 열 때 읽는다. 점은 다른 곳으로 옮겨도 남고, 「할 일」 을 누르면 이 화면이 열린다.
     const id = await addFollowUp(page, "약 챙기기");
@@ -212,27 +211,23 @@ test("할 일이 생기고 끝나거나 그만두면 점과 묶음이 바뀌고 
 
     await clickAndWaitForResponse(
       page,
-      openSection(page).getByRole("button", { name: "그만둠" }),
+      openSection(page).getByRole("button", { name: "하지 않기" }),
       "POST",
       /\/drop$/,
     );
     await expect(openSection(page)).toContainText("기다리는 일이 없어요");
     await expect(
       today.getByTestId("finished-row").filter({ hasText: "약 챙기기" }),
-    ).toContainText("할 일 · 그만둠");
+    ).toContainText("할 일 · 하지 않음");
   });
 
-  await test.step("다른 사용자의 할 일은 끝냄, 그만둠, 고치기가 거절되고 그대로다", async () => {
+  await test.step("다른 사용자의 할 일은 끝내거나 닫을 수 없고 그대로다", async () => {
     for (const action of ["done", "drop"]) {
       const response = await page.request.post(
         `/api/follow-ups/${othersId}/${action}`,
       );
       expect(response.status(), action).toBe(404);
     }
-    const patched = await page.request.patch(`/api/follow-ups/${othersId}`, {
-      data: { title: "바꿈", dueAt: null, waiting: false },
-    });
-    expect(patched.status()).toBe(404);
 
     await setSession(context, owner);
     const rows = (await (await page.request.get("/api/follow-ups")).json()) as {

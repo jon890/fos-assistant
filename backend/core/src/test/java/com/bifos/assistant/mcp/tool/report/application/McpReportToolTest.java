@@ -3,11 +3,13 @@ package com.bifos.assistant.mcp.tool.report.application;
 import com.bifos.assistant.shared.domain.type.McpToolName;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.RETURNS_DEEP_STUBS;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -57,6 +59,21 @@ class McpReportToolTest {
         assertThat(body.path("code").asString()).isEqualTo("INVALID_REPORT");
         assertThat(body.path("message").asString()).isEqualTo("고칠 곳");
         assertThat(body.path("next").asString()).contains("고쳐서 agent_report 를 다시 부른다");
+    }
+
+
+    @Test
+    @DisplayName("확인 여부와 본 근거는 비우면 null 이고, 적으면 그대로 보고에 옮긴다")
+    void passesVerification() {
+        when(works.recordReport(any(), any(), any(), anyBoolean())).thenReturn(ReportOutcome.saved());
+
+        report("{\"summary\": \"응모했다\", \"verified\": false, \"evidence\": \"내 응모가 열리지 않음\"}");
+        report("{\"summary\": \"조사했다\", \"verified\": null}");
+
+        ArgumentCaptor<SubtaskReport> raw = ArgumentCaptor.captor();
+        verify(works, times(2)).recordReport(any(), any(), raw.capture(), eq(false));
+        assertThat(raw.getAllValues()).extracting(SubtaskReport::verified, SubtaskReport::evidence)
+            .containsExactly(tuple(false, "내 응모가 열리지 않음"), tuple(null, null));
     }
 
 

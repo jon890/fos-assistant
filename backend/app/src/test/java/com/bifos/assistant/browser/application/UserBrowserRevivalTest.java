@@ -10,6 +10,7 @@ import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
+import com.bifos.assistant.browser.domain.BrowserHolds;
 import com.bifos.assistant.browser.domain.BrowserKeys;
 import com.bifos.assistant.browser.domain.BrowserRef;
 import com.bifos.assistant.browser.infra.repository.UserBrowserRepository;
@@ -102,7 +103,7 @@ class UserBrowserRevivalTest {
         refusing.clear();
         probes.set(0);
         probe = address -> runtime.containers().keySet().stream().noneMatch(refusing::contains);
-        loginHold = new BrowserLoginHold();
+        loginHold = BrowserHolds.login();
         screens = mock(BrowserScreens.class);
         clock = new Clock() {
             @Override
@@ -163,7 +164,7 @@ class UserBrowserRevivalTest {
         assertThat(reached.restarted()).isTrue();
         assertThat(runtime.containers()).containsOnlyKeys("c2");
         assertThat(runtime.removed()).contains("c1");
-        assertThat(repository.findByUserId(USER).orElseThrow())
+        assertThat(repository.findByUserIdAndSeatNo(USER, 1).orElseThrow())
             .satisfies(browser -> assertThat(browser.status()).isEqualTo(UserBrowserStatus.RUNNING))
             .satisfies(browser -> assertThat(browser.browserRef().value()).isEqualTo("c2"))
             .satisfies(browser -> assertThat(browser.id()).isEqualTo(reached.endpoint().browserId()));
@@ -183,7 +184,7 @@ class UserBrowserRevivalTest {
         assertThat(link.stateCalls()).as("닿지 못하면 다시 확인하지 않는다").isEqualTo(1);
         assertThat(runtime.containers()).containsOnlyKeys("c1");
         assertThat(runtime.removed()).isEmpty();
-        assertThat(repository.findByUserId(USER).orElseThrow().status()).isEqualTo(UserBrowserStatus.RUNNING);
+        assertThat(repository.findByUserIdAndSeatNo(USER, 1).orElseThrow().status()).isEqualTo(UserBrowserStatus.RUNNING);
     }
 
 
@@ -214,7 +215,7 @@ class UserBrowserRevivalTest {
 
         assertThat(reached.restarted()).isTrue();
         assertThat(runtime.containers()).containsOnlyKeys("c2");
-        assertThat(repository.findByUserId(USER).orElseThrow().browserRef().value()).isEqualTo("c2");
+        assertThat(repository.findByUserIdAndSeatNo(USER, 1).orElseThrow().browserRef().value()).isEqualTo("c2");
     }
 
 
@@ -234,7 +235,7 @@ class UserBrowserRevivalTest {
         assertThatThrownBy(() -> revival.ensureReachable(BrowserKeys.browser(USER))).isInstanceOf(BrowserStrainedException.class);
 
         assertThat(runtime.containers()).containsOnlyKeys("c3");
-        assertThat(repository.findByUserId(USER).orElseThrow().status()).isEqualTo(UserBrowserStatus.RUNNING);
+        assertThat(repository.findByUserIdAndSeatNo(USER, 1).orElseThrow().status()).isEqualTo(UserBrowserStatus.RUNNING);
     }
 
 
@@ -292,7 +293,7 @@ class UserBrowserRevivalTest {
 
         assertThatThrownBy(() -> revival.ensureReachable(BrowserKeys.browser(USER)))
             .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.BROWSER_START_FAILED));
-        assertThat(repository.findByUserId(USER).orElseThrow().status()).isEqualTo(UserBrowserStatus.FAILED);
+        assertThat(repository.findByUserIdAndSeatNo(USER, 1).orElseThrow().status()).isEqualTo(UserBrowserStatus.FAILED);
         assertThat(runtime.containers()).doesNotContainKey("c1");
     }
 
@@ -331,7 +332,7 @@ class UserBrowserRevivalTest {
         assertThatThrownBy(() -> revival.ensureReachable(BrowserKeys.browser(USER))).isInstanceOf(ApiException.class);
         assertThat(runtime.containers()).containsOnlyKeys("c1");
         assertThat(runtime.removed()).isEmpty();
-        assertThat(repository.findByUserId(USER).orElseThrow())
+        assertThat(repository.findByUserIdAndSeatNo(USER, 1).orElseThrow())
             .satisfies(browser -> assertThat(browser.status()).isEqualTo(UserBrowserStatus.RUNNING));
     }
 
@@ -372,7 +373,7 @@ class UserBrowserRevivalTest {
         service.create(USER);
         service.start(USER);
         refusing.add("c1");
-        Long browserId = repository.findByUserId(USER).orElseThrow().id();
+        Long browserId = repository.findByUserIdAndSeatNo(USER, 1).orElseThrow().id();
 
         try (BrowserUsageHandle ignored = loginHold.hold(BrowserKeys.browser(USER), browserId)) {
             ReachableBrowser reached = revival.ensureReachable(BrowserKeys.browser(USER));
@@ -427,7 +428,7 @@ class UserBrowserRevivalTest {
         assertThat(one.endpoint()).isEqualTo(two.endpoint());
         assertThat(runtime.containers()).as("새 컨테이너는 하나다").containsOnlyKeys("c2");
         assertThat(runtime.removed()).as("지운 컨테이너 %s", runtime.removed()).containsOnlyOnce("c1");
-        assertThat(repository.findByUserId(USER).orElseThrow().browserRef().value()).isEqualTo("c2");
+        assertThat(repository.findByUserIdAndSeatNo(USER, 1).orElseThrow().browserRef().value()).isEqualTo("c2");
     }
 
 
@@ -440,10 +441,10 @@ class UserBrowserRevivalTest {
         List<UserBrowserStatus> seen = new ArrayList<>();
         ReflectionTestUtils.setField(service, "events", (ApplicationEventPublisher)event -> {
             assertThat(event).isEqualTo(new BrowserOwnerChanged(USER));
-            seen.add(repository.findByUserId(USER).orElseThrow().status());
+            seen.add(repository.findByUserIdAndSeatNo(USER, 1).orElseThrow().status());
         });
 
-        revival.serviceFailed(repository.findByUserId(USER).orElseThrow());
+        revival.serviceFailed(repository.findByUserIdAndSeatNo(USER, 1).orElseThrow());
 
         assertThat(seen).containsExactly(UserBrowserStatus.FAILED);
     }
@@ -456,8 +457,8 @@ class UserBrowserRevivalTest {
         service.start(USER);
         runtime.exit("c1", 76);
 
-        assertThat(revival.serviceFailed(repository.findByUserId(USER).orElseThrow())).isEqualTo(ServiceFailure.HANDLED);
-        assertThat(repository.findByUserId(USER).orElseThrow())
+        assertThat(revival.serviceFailed(repository.findByUserIdAndSeatNo(USER, 1).orElseThrow())).isEqualTo(ServiceFailure.HANDLED);
+        assertThat(repository.findByUserIdAndSeatNo(USER, 1).orElseThrow())
             .satisfies(browser -> assertThat(browser.status()).isEqualTo(UserBrowserStatus.FAILED))
             .satisfies(browser -> assertThat(browser.lastError()).isEqualTo(BrowserFailureCode.SERVICE_FAILED));
         assertThat(runtime.removed()).contains("c1");
@@ -466,7 +467,7 @@ class UserBrowserRevivalTest {
 
         assertThat(reached.restarted()).isTrue();
         assertThat(runtime.containers()).containsOnlyKeys("c2");
-        assertThat(repository.findByUserId(USER).orElseThrow().status()).isEqualTo(UserBrowserStatus.RUNNING);
+        assertThat(repository.findByUserIdAndSeatNo(USER, 1).orElseThrow().status()).isEqualTo(UserBrowserStatus.RUNNING);
     }
 
 
@@ -476,7 +477,7 @@ class UserBrowserRevivalTest {
         service.create(USER);
         service.start(USER);
         runtime.exit("c1", 76);
-        UserBrowser stale = repository.findByUserId(USER).orElseThrow();
+        UserBrowser stale = repository.findByUserIdAndSeatNo(USER, 1).orElseThrow();
         // 다른 호출이 먼저 고치고 새 브라우저를 켰다
         revival.ensureReachable(BrowserKeys.browser(USER));
         clearInvocations(screens);
@@ -486,7 +487,7 @@ class UserBrowserRevivalTest {
 
         assertThat(revival.serviceFailed(stale)).isEqualTo(ServiceFailure.CONFLICT);
 
-        assertThat(repository.findByUserId(USER).orElseThrow())
+        assertThat(repository.findByUserIdAndSeatNo(USER, 1).orElseThrow())
             .satisfies(browser -> assertThat(browser.status()).isEqualTo(UserBrowserStatus.RUNNING))
             .satisfies(browser -> assertThat(browser.browserRef().value()).isEqualTo("c2"));
         // 화면과 사람 잠금은 브라우저 번호로 치우므로, 늦은 호출이 치우면 새 브라우저의 것이 사라진다
@@ -524,9 +525,9 @@ class UserBrowserRevivalTest {
         assertThatThrownBy(() -> revival.ensureUsable(BrowserKeys.browser(USER), BrowserUse.AUTOMATION)).isInstanceOf(BrowserStrainedException.class);
 
         assertThat(runtime.containers()).as("상한에 걸리면 켜지 않는다").isEmpty();
-        assertThat(repository.findByUserId(USER).orElseThrow().lastError()).isEqualTo(BrowserFailureCode.SERVICE_FAILED);
+        assertThat(repository.findByUserIdAndSeatNo(USER, 1).orElseThrow().lastError()).isEqualTo(BrowserFailureCode.SERVICE_FAILED);
         service.start(USER);
-        assertThat(repository.findByUserId(USER).orElseThrow().status()).isEqualTo(UserBrowserStatus.RUNNING);
+        assertThat(repository.findByUserIdAndSeatNo(USER, 1).orElseThrow().status()).isEqualTo(UserBrowserStatus.RUNNING);
     }
 
 
@@ -537,12 +538,12 @@ class UserBrowserRevivalTest {
         service.start(USER);
         runtime.exit("c1", 1);
 
-        assertThat(revival.serviceFailed(repository.findByUserId(USER).orElseThrow())).isEqualTo(ServiceFailure.NOT_SERVICE);
+        assertThat(revival.serviceFailed(repository.findByUserIdAndSeatNo(USER, 1).orElseThrow())).isEqualTo(ServiceFailure.NOT_SERVICE);
         ReachableBrowser reached = revival.ensureReachable(BrowserKeys.browser(USER));
 
         assertThat(reached.restarted()).isTrue();
         assertThat(runtime.containers()).containsOnlyKeys("c2");
-        assertThat(repository.findByUserId(USER).orElseThrow().lastError()).isNull();
+        assertThat(repository.findByUserIdAndSeatNo(USER, 1).orElseThrow().lastError()).isNull();
     }
 
 
@@ -552,7 +553,7 @@ class UserBrowserRevivalTest {
         service.create(USER);
         service.start(USER);
         runtime.exit("c1", 76);
-        revival.serviceFailed(repository.findByUserId(USER).orElseThrow());
+        revival.serviceFailed(repository.findByUserIdAndSeatNo(USER, 1).orElseThrow());
 
         ReachableBrowser reached = revival.ensureUsable(BrowserKeys.browser(USER), BrowserUse.AUTOMATION);
 

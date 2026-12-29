@@ -1,5 +1,6 @@
 package com.bifos.assistant.orchestration.subtask.application;
 
+import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.chat.conversation.application.dto.AcceptedAccount;
 import com.bifos.assistant.chat.modelchoice.application.dto.StartKind;
 import com.bifos.assistant.orchestration.delegation.application.ChildExecutionRunner;
@@ -29,6 +30,9 @@ import com.bifos.assistant.orchestration.subtask.domain.DelegationFailureText;
 import com.bifos.assistant.orchestration.subtask.domain.type.PurchaseScope;
 import com.bifos.assistant.orchestration.subtask.domain.type.SubtaskStatus;
 import com.bifos.assistant.orchestration.subtask.infra.repository.DelegatedSubtaskRepository;
+import com.bifos.assistant.instruction.application.InstructionSets;
+import com.bifos.assistant.instruction.domain.InstructionCatalog;
+import com.bifos.assistant.instruction.domain.InstructionSet;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.util.Sha256;
@@ -59,6 +63,7 @@ import com.bifos.assistant.shared.util.ExternalData;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -100,6 +105,7 @@ public class SubtaskRunner {
     private final DelegatedAskResumes resumes;
     private final LiveProperties<DelegationProperties> properties;
     private final UnattendedOrigins origins;
+    private final InstructionSets instructions;
 
 
     /**
@@ -138,8 +144,9 @@ public class SubtaskRunner {
                 return;
             }
             // 입력은 데이터베이스를 읽어 실패할 수 있다. 다 만든 뒤에만 서버 전체 자리를 실행 스레드에 넘긴다.
+            InstructionSet set = instructions.current();
             RunInput input = withUnconfirmedPayment(subtask,
-                grandchild.map(row -> RunInput.of(grandchildInput(subtask, row))).orElseGet(() -> inputOf(subtask, agent)));
+                grandchild.map(row -> RunInput.of(grandchildInput(set, subtask, row))).orElseGet(() -> inputOf(set, subtask, agent)));
             Optional<WorkPlan> plan = grandchild.isEmpty() && subtask.plannedAt() != null ? plans.read(subtask) : Optional.empty();
             if (plan.map(WorkPlan::withUserMessage).orElse(false) && attempts.resumeSince(subtask) == null) {
                 var original = sentTexts.handOver(userId, subtask.conversationId(), subtask.originExecutionId(), agent.code(),
@@ -284,50 +291,28 @@ public class SubtaskRunner {
     }
 
 
-    static final String RESULTS_HEADER = "앞 작업이 끝났다. 아래 결과를 받아 위 일을 한다.";
     /** 손자 이어 가기 실행의 결과 앞에 둔다. */
     static final String GRANDCHILD_RESULT = "맡긴 실행(%s)이 답을 받아 이어 간 결과";
-    /** 손자 이어 가기 실행이 실패했을 때 넘긴다. */
-    static final String GRANDCHILD_FAILED = "맡긴 실행(%s)이 이어 가다 실패했다. %s. 같은 일을 고쳐 한 번만 다시 맡기거나 직접 한다.";
+    /** 다시 하는 시도의 글에서 {@code approval} 자리에 넣는 승인의 문장이다. */
+    private static final String RETRY_APPROVAL_NOTE = "아래에 사용자의 답이나 승인 결과가 있으면 그것대로 이어 간다.";
+    /** 다시 하는 시도의 글과 결과 보고 안내에서 {@code payment} 자리에 넣는 결제의 문장이다. */
+    private static final String PAYMENT_FOLLOWS_TASK_NOTE = "결제와 돈을 내는 예매는 그 지시를 따른다.";
+
     /**
-     * 맡은 에이전트가 자기 자리를 아는 첫머리다. 맡기는 쪽의 글은 "담당" 을 남처럼 부를 수 있어, 이 말이 없으면 맡은 에이전트가 자신을 맡기는 쪽으로 읽고 보고 없이 글로만
-     * 끝낸다. 일을 시작하거나 다시 하는 입력에 붙인다. 보고를 부를 때는 여기에만 적고, 채우는 법은 {@link #REPORT_NOTE} 가 갖는다.
+     * 보고를 부르는 때다. 승인과 로그인에서 멈추는 말이 섞여 있어 코드에 두고 {@code role} 의 자리에 넣는다. 보고를 부를 때는 여기에만 적고, 채우는 법은 지시문의
+     * {@code report} 가 갖는다.
      */
-    static final String ROLE_HEADER = "[맡은 하위 작업] 지금 이 실행은 사용자와 대화하는 비서가 너에게 맡긴 하위 작업이다. 아래 글에서 담당이나 맡은 에이전트라고 부르는 쪽이 바로 너다. "
-        + "네 답은 사용자가 아니라 맡긴 비서가 읽는다. 일을 끝내기 직전과, 승인, 질문, 로그인으로 멈추기 직전에 agent_report(mcp__fos_assistant__agent_report)를 한 번 불러 결과를 알린다. "
-        + "목표를 이루지 못했을 때도 부른다. 글로만 쓰고 끝내면 보고하지 않은 것이다.";
-    /**
-     * 실패했거나 목표를 이루지 못한 시도 뒤에 다시 하는 시도의 머리다. 뒤에 앞 시도가 못 한 까닭({@link WorkViews#failureOf})을 붙인다(설계 「실패한 하위
-     * 작업 다시 하기」).
-     */
-    static final String RETRY_HEADER = "아래에 사용자의 답이나 승인 결과가 있으면 그것대로 이어 간다. 앞 시도가 이 일을 끝내지 못해 한 번 더 한다. "
-        + "아래 까닭이 사용자가 정할 일이면 먼저 ask_user 로 묻는다. 물을 수 없거나 다른 방법으로 해도 같은 것이면 일을 진행하지 않고 같은 까닭으로 다시 보고한다. 아니면 같은 방법을 그대로 되풀이하지 말고 다른 방법으로 한다. "
-        + "이번에도 못 하면 agent_report 의 achieved 를 false 로 두고 무엇을 해 봤고 왜 못 했는지 적는다. "
-        + "신청, 등록, 취소 등을 이미 제출했고 확인만 못 했으면 achieved 를 비운다. 결제와 돈을 내는 예매는 그 지시를 따른다.";
+    private static final String REPORT_CALL_NOTE = "일을 끝내기 직전과, 승인, 질문, 로그인으로 멈추기 직전에 agent_report(mcp__fos_assistant__agent_report)를 한 번 불러 결과를 알린다.";
     /**
      * 결과를 모르는 결제가 있는 채 이어 가는 실행의 맨 앞에 둔다. 뒤에 결제마다의 사실({@link SubtaskWaits#unconfirmedPayment})을 붙인다. 두 번 결제하지 않게 하는 안내라
-     * 다시 한 횟수나 {@link #RETRY_HEADER} 와 상관없이 늘 준다.
+     * 다시 한 횟수나 지시문의 {@code retry} 와 상관없이 늘 준다.
      */
     static final String UNCONFIRMED_PAYMENT_HEADER = "아래는 결과를 모르는 결제다. 이 결제는 다시 결제하거나 구매하지 않는다.";
-    /** 다시 실행할 때 넘길 끝난 기다림이 없으면 보내는 글이다. 같은 session 이라 맡은 에이전트가 앞 맥락을 안다. */
-    static final String RESUME_FALLBACK = "사용자가 기다리던 단계를 마쳤다. 멈춘 단계부터 이어서 한다.";
-    /** 브라우저 차례에 막혀 멈췄다가 차례가 와 이어 갈 때 보내는 글이다(설계 「멈춤과 조용한 이어 가기」). */
-    static final String BROWSER_TURN_RESUME = "브라우저 차례가 왔다. 멈춘 단계부터 이어 간다.";
-    /** 맞는 스킬을 먼저 읽으라는 말과 결과 보고를 채우는 법이다. 언제 부르는지는 {@link #ROLE_HEADER} 가 갖는다. 맡기는 쪽은 플러그인에 든 스킬의 이름을 모르므로 여기서 알린다(설계 「맡은 에이전트의 결과 보고(PR2)」). 이어 가는 입력에는 붙이지 않는다. 같은 session 에 남아 있다. */
-    static final String REPORT_NOTE = "일을 시작하기 전에 내 스킬 목록에서 이 일에 맞는 스킬을 찾아 skill_view 로 읽는다. 위에 할 일이 자세히 적혀 있어도 먼저 읽는다. "
-        + "agent_report 에는 결과 한 줄(summary)과 바꾼 칸을 남긴다. 찾아보기나 정리도 최종 보고에는 summary 와 achieved 를 넣는다. "
-        + "목표를 이뤘으면 achieved 를 true 로 둔다. 조회와 비교가 목표라면 확인한 사실과 근거를 넘기고 확인하지 못한 항목을 분명하게 밝히는 것으로 조사를 마친다. 조회 자체가 막혀 전달할 자료가 전혀 없거나 첨부를 읽지 못해 등록하지 않은 경우처럼 목표로 한 동작을 하지 못하면 반드시 false 로 둔다. 다만 조회가 목표이고 읽은 스킬이 확인하지 못했다는 답도 끝난 답으로 정했으면 true 로 둔다. "
-        + "신청, 등록, 취소 등을 이미 제출했고 내역에 없거나 내역을 읽지 못해 확인만 못 했으면 false 가 아니라 achieved 를 비우고, summary 와 결과 글에 무엇을 제출했고 무엇을 확인하지 못했는지 적는다. false 로 두면 서버가 일을 다시 시켜 두 번 제출될 수 있다. 결제와 돈을 내는 예매는 그 지시를 따른다. "
-        + "사용자가 정할 일이면 먼저 ask_user 로 묻는다. false 면 summary 맨 앞에 사용자가 답하면 이어 갈 수 있는 질문을 적고, 답해도 할 수 없을 때만 다른 방법으로 해도 같다고 적는다. 까닭은 그 뒤에 적는다. 진행 중이나 사람을 기다릴 때는 생략한다. "
-        + "브라우저 도구로 열었을 때 사이트가 접근을 거부하거나(site_refused 포함) 자동 접근을 막으면 그 사이트를 다시 열지 않고, 다른 곳에서도 목표를 이루지 못하면 site_blocked 를 true 로 함께 남긴다. "
-        + "web_extract 처럼 서버가 페이지를 직접 읽는 도구만 막혔으면 아직 막힌 것이 아니다. 브라우저 도구를 쓸 수 있으면 그것으로 연다. "
-        + "도구가 연결이 필요하다며 멈췄지만 그 연결 없이도 맡은 일을 할 수 있으면 connection_not_needed 를 true 로 함께 남긴다. 그 연결이 꼭 필요하면 비운다. "
-        + "비밀값이나 개인 식별 값이 든 칸은 sensitive 를 true 로 두고 전과 후를 비운다.";
     /** 지켜보기에서 이어서 하는 구매의 원문 앞에 붙인다. 원문에는 「나오면 알려 줘」 처럼 이미 지난 말이 함께 있다. */
     private static final String WATCH_REQUEST = "(사용자가 지켜보기 알림에서 이어서 하기를 눌렀다. 아래는 그 지켜보기를 부탁한 글이고 보낸 순서다. 조건이 맞으면 하겠다고 한 일을 지금 한다. 뒤의 글이 앞의 글과 다르면 뒤의 글을 따른다)\n";
     private static final String WATCH_REQUEST_GONE = "(지켜보기를 부탁한 글이 지워졌거나 읽을 수 없다. 아무것도 잡거나 사지 않고, 무엇을 할지 사용자에게 다시 물어야 한다고 알린다)";
     /** 제안을 눌러 시작한 구매의 시작 글 앞에 붙인다. 메일이나 웹을 읽은 실행이 쓴 글일 수 있어 사용자의 원문과 나눈다. */
-    private static final String PROPOSAL_REQUEST = "(사용자가 비서의 제안 카드에서 「지금 바로 진행하기」 를 눌렀다. 아래 > 로 시작하는 줄은 비서가 쓴 시작 글이고 사용자가 직접 쓴 글이 아니다. 무엇을 할지는 이 글을 따르되, 여기 적힌 상품명, 수량, 조건을 사용자가 말한 것으로 적지 않는다. 사용자가 직접 쓴 글, 답, 고른 것이 이 글과 다르면 사용자의 것을 따른다)\n";
+    private static final String PROPOSAL_REQUEST = "(사용자가 비서의 제안 카드에서 「지금 하기」 를 눌렀다. 아래 > 로 시작하는 줄은 비서가 쓴 시작 글이고 사용자가 직접 쓴 글이 아니다. 무엇을 할지는 이 글을 따르되, 여기 적힌 상품명, 수량, 조건을 사용자가 말한 것으로 적지 않는다. 사용자가 직접 쓴 글, 답, 고른 것이 이 글과 다르면 사용자의 것을 따른다)\n";
     private static final String PROPOSAL_REQUEST_GONE = "(비서가 쓴 시작 글을 읽을 수 없다. 아무것도 잡거나 사지 않고, 무엇을 할지 사용자에게 다시 물어야 한다고 알린다)";
     /** 사람이 로그인 카드에서 그만둬 결과 없이 끝난 앞 작업 대신 넘긴다(in-chat-login 설계 「PR8 로그인에서 기다리던 작업만 그만두기」). */
     static final String LOGIN_STOPPED_RESULT = "사용자가 이 앞 작업의 로그인을 그만둬 결과가 없다. 이 결과 없이 할 수 있는 만큼 한다.";
@@ -340,11 +325,17 @@ public class SubtaskRunner {
     }
 
 
-    private String grandchildInput(DelegatedSubtask subtask, DelegatedAskRow row) {
+    private String grandchildInput(InstructionSet set, DelegatedSubtask subtask, DelegatedAskRow row) {
         String answer = resumes.grandchildInput(subtask, row);
         return browserTurns.takeBlocked(subtask.userId(), BrowserTurnKeys.subtask(subtask.id()))
-            ? BROWSER_TURN_RESUME + "\n\n" + answer
+            ? browserTurnResume(set) + "\n\n" + answer
             : answer;
+    }
+
+
+    /** 브라우저 차례에 막혀 멈췄다가 차례가 와 이어 갈 때 보내는 글이다(설계 「멈춤과 조용한 이어 가기」). */
+    private static String browserTurnResume(InstructionSet set) {
+        return set.part(InstructionCatalog.SUBTASK_INPUT, "browser-turn");
     }
 
 
@@ -353,24 +344,24 @@ public class SubtaskRunner {
      * 이어 간 결과만 보낸다(설계 DECISION4, docs/features/agent/delegated-ask/design.md 의 「멈춤과 이어 가기」, 「손자의 질문」).
      * 없으면 처음 시작이라 지시와 앞 결과를 보낸다.
      */
-    private RunInput inputOf(DelegatedSubtask subtask, Agent agent) {
+    private RunInput inputOf(InstructionSet set, DelegatedSubtask subtask, Agent agent) {
         Instant since = attempts.resumeSince(subtask);
         if (since == null) {
             String first = attachments.delegatedDocuments(subtask.userId(), subtask.conversationId(), agent)
-                + purchaseQuestion(subtask, agent) + compose(subtask);
+                + purchaseQuestion(subtask, agent) + compose(set, subtask);
             String resumed = subtask.resumedAt() == null ? "" : waits.resumeInput(subtask.id(), subtask.queuedAt());
             // 기본 재시도 상한은 한 번이다. 앞서 성공한 실행이 없으므로 첫 시도에서 받은 답을 함께 넘긴다.
             String answered = subtask.retryCount() == 0 ? "" : resumes.resumeInput(subtask, null);
             // 앞 결과와 보고 안내, 원문 파일 안내는 관련 기억을 고르는 질문에 넣지 않는다
-            return new RunInput(texts.task(subtask), String.join("\n\n", List.of(ROLE_HEADER, first, retryNote(subtask, false), resumed, answered).stream().filter(part -> !part.isBlank()).toList()));
+            return new RunInput(texts.task(subtask), String.join("\n\n", List.of(roleHeader(set), first, retryNote(set, subtask, false), resumed, answered).stream().filter(part -> !part.isBlank()).toList()));
         }
         // 이어 가는 실행이 브라우저를 다시 부르지 않고 끝나도 또 브라우저 대기로 멈추지 않게 막힌 표시를 여기서 지운다
         boolean browserTurn = browserTurns.takeBlocked(subtask.userId(), BrowserTurnKeys.subtask(subtask.id()));
         String waited = waits.resumeInput(subtask.id(), since);
         String answered = resumes.resumeInput(subtask, since);
         List<AgentExecution> grandchildren = subtaskExecutions.findGrandchildResumesSince(subtask.id(), since);
-        String retry = retryNote(subtask, !waited.isBlank() || !answered.isBlank() || !grandchildren.isEmpty());
-        List<String> parts = new ArrayList<>(List.of(retry.isBlank() ? "" : ROLE_HEADER, retry, waited, answered,
+        String retry = retryNote(set, subtask, !waited.isBlank() || !answered.isBlank() || !grandchildren.isEmpty());
+        List<String> parts = new ArrayList<>(List.of(retry.isBlank() ? "" : roleHeader(set), retry, waited, answered,
             resumes.unansweredInput(subtask, since, () -> waits.of(subtask.id(), since).purchaseChosenAt())));
         // 손자 결과를 모두 합쳐도 앞 결과 한 개의 상한을 넘지 않게 나눠 자른다.
         int maxChars = Math.max(1, properties.current().stepInputMaxChars() / Math.max(1, grandchildren.size()));
@@ -380,19 +371,35 @@ public class SubtaskRunner {
             String excerpt = output.isBlank() ? "" : "\n" + ExternalData.wrap(WorkViews.clip(output, maxChars));
             parts.add(resumed.status() == ExecutionStatus.SUCCEEDED
                 ? GRANDCHILD_RESULT.formatted(name) + excerpt
-                : GRANDCHILD_FAILED.formatted(name, DelegationFailureText.of(resumed.errorCode())) + excerpt);
+                : set.part(InstructionCatalog.SUBTASK_INPUT, "grandchild-failed",
+                    Map.of("agent", name, "cause", DelegationFailureText.of(resumed.errorCode()))) + excerpt);
         }
         String input = String.join("\n\n", parts.stream().filter(part -> !part.isBlank()).toList());
-        String resume = input.isBlank() ? (browserTurn ? BROWSER_TURN_RESUME : RESUME_FALLBACK) : input;
-        return RunInput.of(browserTurns.resumeNote(subtask.userId(), since).map(note -> resume + "\n\n" + note).orElse(resume));
+        // 끝난 기다림의 글이 없어도 같은 session 이라 맡은 에이전트가 앞 맥락을 안다
+        String resume = input.isBlank() ? (browserTurn ? browserTurnResume(set) : set.part(InstructionCatalog.SUBTASK_INPUT, "resume")) : input;
+        return RunInput.of(browserTurns.resumeNote(new BrowserKey(subtask.userId(), BrowserTurnKeys.subtask(subtask.id())), since).map(note -> resume + "\n\n" + note).orElse(resume));
     }
 
 
-    /** 다시 하는 시도에 붙이는 머리와 앞 시도가 못 한 까닭이다. 기다렸다 이어 가는 시도에는 빈 글이다({@link WorkViews#retryCause}). */
-    private String retryNote(DelegatedSubtask subtask, boolean handed) {
+    /**
+     * 맡은 에이전트가 자기 자리를 아는 첫머리다. 맡기는 쪽의 글은 "담당" 을 남처럼 부를 수 있어, 이 말이 없으면 맡은 에이전트가 자신을 맡기는 쪽으로 읽고 보고 없이 글로만
+     * 끝낸다. 일을 시작하거나 다시 하는 입력에 붙인다.
+     */
+    private static String roleHeader(InstructionSet set) {
+        return set.part(InstructionCatalog.SUBTASK_INPUT, "role", Map.of("report-call", REPORT_CALL_NOTE));
+    }
+
+
+    /**
+     * 다시 하는 시도에 붙이는 머리와 앞 시도가 못 한 까닭이다. 기다렸다 이어 가는 시도에는 빈 글이다({@link WorkViews#retryCause}). 지시문의 {@code retry} 뒤에 그 까닭을
+     * 붙인다(설계 「실패한 하위 작업 다시 하기」).
+     */
+    private String retryNote(InstructionSet set, DelegatedSubtask subtask, boolean handed) {
         // 다시 한 적이 없는 줄은 읽지 않는다
         return subtask.retryCount() == 0 ? "" : views.retryCause(subtask, handed, properties.current().stepInputMaxChars())
-            .map(cause -> RETRY_HEADER + "\n\n" + cause).orElse("");
+            .map(cause -> set.part(InstructionCatalog.SUBTASK_INPUT, "retry",
+                Map.of("approval", RETRY_APPROVAL_NOTE, "payment", PAYMENT_FOLLOWS_TASK_NOTE)) + "\n\n" + cause)
+            .orElse("");
     }
 
 
@@ -452,24 +459,29 @@ public class SubtaskRunner {
 
 
     /**
-     * 맡은 에이전트에게 보낼 글이다(설계 「앞 결과 넘기기」). 지시와 보고 안내 뒤에 앞 하위 작업마다 이름과 결과를 붙인다. 결과는 결과 실행의 답이고, 그 실행이
+     * 맡은 에이전트에게 보낼 글이다(설계 「앞 결과 넘기기」). 지시와 보고 안내(지시문의 {@code report}) 뒤에 앞 하위 작업마다 이름과 결과를 붙인다. 결과는 결과 실행의 답이고, 그 실행이
      * 끝난 뒤 끝난 그 하위 작업 안의 위임 답이 있으면 함께 넣는다. 다른 에이전트가 외부 글을 읽어 쓴 것이라 {@link ExternalData} 로 감싸고 하나마다
      * 길이 상한에서 자른다. 로그인을 그만둬 결과 없이 끝난 앞 작업은 {@link #LOGIN_STOPPED_RESULT} 를 넘긴다. 저장하지 않고 시작할 때마다 만든다.
+     *
+     * <p>보고 안내는 맞는 스킬을 먼저 읽고 결과 보고를 부르라고 한다. 맡기는 쪽은 플러그인에 든 스킬의 이름을 모르므로 여기서 알린다(설계 「맡은 에이전트의 결과
+     * 보고(PR2)」). 이어 가는 입력에는 붙이지 않는다. 같은 session 에 남아 있다.
      */
-    String compose(DelegatedSubtask subtask) {
+    String compose(InstructionSet set, DelegatedSubtask subtask) {
         String conditions = subtask.plannedAt() == null ? "" : plans.read(subtask).map(WorkPlan::conditions)
             .filter(value -> !value.isBlank())
             .map(value -> subtask.purchaseQuestionId() == null
-                ? "\n\n사용자가 시작 전에 정한 조건: " + value + ". 이 조건으로 하고 같은 조건을 다시 묻지 않는다."
+                ? "\n\n" + set.part(InstructionCatalog.SUBTASK_INPUT, "conditions", Map.of("conditions", value))
                 : "\n\n상위 비서가 요약한 조건과 사용자가 시작 전에 답한 조건: " + value + ". 원문 및 사용자 답변을 우선하고 같은 조건을 다시 묻지 않는다.")
             .orElse("");
-        String task = texts.task(subtask) + conditions + "\n\n" + REPORT_NOTE;
+        String task = texts.task(subtask) + conditions + "\n\n"
+            + set.part(InstructionCatalog.SUBTASK_INPUT, "report",
+                Map.of("payment", PAYMENT_FOLLOWS_TASK_NOTE));
         List<Long> dependsOn = subtask.dependsOn();
         if (dependsOn.isEmpty()) {
             return task;
         }
         int maxChars = properties.current().stepInputMaxChars();
-        StringBuilder input = new StringBuilder(task).append("\n\n").append(RESULTS_HEADER);
+        StringBuilder input = new StringBuilder(task).append("\n\n").append(set.part(InstructionCatalog.SUBTASK_INPUT, "results-header"));
         subtasks.findAllById(dependsOn).stream()
             .sorted(Comparator.comparingInt(DelegatedSubtask::seq))
             .forEach(previous -> {
@@ -478,6 +490,10 @@ public class SubtaskRunner {
                     .append('\n')
                     .append(previous.status() == SubtaskStatus.STOPPED ? LOGIN_STOPPED_RESULT
                         : ExternalData.wrap(WorkViews.clip(views.resultOf(previous), maxChars)));
+                if (previous.status() == SubtaskStatus.SUCCEEDED) {
+                    // 앞 작업이 확인하지 못한 제출을 뒤 작업이 다시 하지 않게 한다
+                    views.reportFact(previous).ifPresent(fact -> input.append("\n보고: ").append(fact));
+                }
                 views.paymentFacts(previous).ifPresent(fact -> input.append("\n결제: ").append(fact));
             });
         return input.toString();

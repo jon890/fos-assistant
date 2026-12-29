@@ -9,7 +9,6 @@ import com.bifos.assistant.browser.domain.BrowserScreenLink.Target;
 import com.bifos.assistant.browser.login.application.dto.LoginElementPick;
 import com.bifos.assistant.browser.login.application.dto.LoginServiceScreen;
 import com.bifos.assistant.browser.login.application.dto.LoginTab;
-import com.bifos.assistant.browser.login.application.dto.SimpleAuthEntry;
 import com.bifos.assistant.browser.login.application.dto.SimpleAuthRequest;
 import com.bifos.assistant.browser.login.application.dto.SimpleAuthRequested;
 import com.bifos.assistant.browser.login.application.dto.SimpleAuthValues;
@@ -83,28 +82,6 @@ public class SimpleAuthScreens {
     }
 
 
-    /**
-     * 비서가 짚은 간편인증 여는 항목을 그 탭에서 읽어 서명과 화면 이름표로 바꾼다(설계 「PR8c 여는 항목 대신 누르기」). 서버가 그 항목을 대신 누른 뒤 인증 탭에서
-     * 같은 화면을 다시 만들 때 이 서명으로 찾는다. {@code https} 최상위 공개 웹 화면의 누를 수 있는 요소가 아니면 빈 값이다.
-     *
-     * @param ref 읽기 도구의 요소 번호
-     */
-    public Optional<SimpleAuthEntry> entry(BrowserKey browserKey, String tab, String ref) {
-        return driver.onService(browserKey, target -> {
-            LoginServiceScreen screen = work(target, tab, List.of(ref), List.of());
-            LoginScreenDigest digest = screen.digest();
-            if (!digest.https() || LoginSites.site(digest.host()).isEmpty() || BrowserTabControl.nonPublicAddress(digest.url())) {
-                return null;
-            }
-            return Optional.ofNullable(screen.refs().get(ref)).flatMap(digest::element)
-                .filter(element -> element.frame() == 0 && !element.disabled() && pressable(element))
-                .flatMap(element -> screen.pick(element.n())
-                    .map(pick -> new SimpleAuthEntry(digest.url(), new SimpleAuthPlan.Target(pick.signature(), element.label()))))
-                .orElse(null);
-        });
-    }
-
-
     /** 멈춘 작업 탭을 읽는다. 최상위 호스트를 먼저 읽고 그 호스트로 요소 번호와 간편인증 범위를 함께 읽는다. */
     private LoginServiceScreen work(Target target, String tab, List<String> refs, List<String> authRefs) {
         String host = reads.top(target, tab, "work", BrowserScreenLink.LOGIN).host();
@@ -114,7 +91,14 @@ public class SimpleAuthScreens {
 
     private SimpleAuthVerdict judge(Target target, String tab, SimpleAuthRequest request) {
         List<String> refs = new ArrayList<>(request.apps());
-        request.fields().forEach(field -> refs.add(field.ref()));
+        for (SimpleAuthRequest.Field field : request.fields()) {
+            if (field.ref() != null) {
+                refs.add(field.ref());
+            } else if (field.gender() != null) {
+                refs.add(field.gender().male());
+                refs.add(field.gender().female());
+            }
+        }
         List<String> authRefs = new ArrayList<>(refs);
         refs.add(request.submit());
         // 서비스는 값을 넣기 직전에 요청 단추까지 담는 범위의 칸을 본다. 카드를 띄우기 전에도 같은 범위를 본다
@@ -155,7 +139,7 @@ public class SimpleAuthScreens {
         if (!pressable(submit)) {
             return SimpleAuthVerdict.of(SimpleAuthVerdict.Kind.INVALID, site);
         }
-        Optional<SimpleAuthVerdict> refused = refusedFields(request, digest, found, screen.authFields(), site, frame);
+        Optional<SimpleAuthVerdict> refused = refusedFields(request, screen, found, site, frame);
         if (refused.isPresent()) {
             return refused.get();
         }
@@ -178,6 +162,10 @@ public class SimpleAuthScreens {
         SimpleAuthPlan.Field prefix = null;
         List<SimpleAuthPlan.Field> fields = new ArrayList<>();
         for (SimpleAuthRequest.Field field : request.fields()) {
+            if (SimpleAuthValues.GENDER.equals(field.kind())) {
+                fields.add(genderField(field, screen, found));
+                continue;
+            }
             LoginScreenDigest.Element element = found.get(field.ref());
             List<String> choices = screen.options().getOrDefault(element.n(), List.of());
             if (element.tag().equals("select") && !choosable(choices)) {
@@ -196,6 +184,21 @@ public class SimpleAuthScreens {
             request.chosen() == null ? null : target(screen, found.get(request.chosen())), prefix,
             agreed.stream().distinct().map(id -> target(screen, byId.get(id))).toList());
         return new SimpleAuthVerdict(SimpleAuthVerdict.Kind.CARD, plan, site, null);
+    }
+
+
+    private static SimpleAuthPlan.Field genderField(SimpleAuthRequest.Field field, LoginServiceScreen screen,
+        Map<String, LoginScreenDigest.Element> found) {
+        SimpleAuthRequest.GenderOptions gender = field.gender();
+        if (field.ref() == null) {
+            SimpleAuthPlan.Target male = target(screen, found.get(gender.male()));
+            SimpleAuthPlan.Target female = target(screen, found.get(gender.female()));
+            return new SimpleAuthPlan.Field(field.kind(), male, List.of(), null, new SimpleAuthPlan.GenderOptions(male, female));
+        }
+        LoginScreenDigest.Element select = found.get(field.ref());
+        SimpleAuthPlan.GenderOptions options = new SimpleAuthPlan.GenderOptions(
+            new SimpleAuthPlan.Target(null, gender.male()), new SimpleAuthPlan.Target(null, gender.female()));
+        return new SimpleAuthPlan.Field(field.kind(), target(screen, select), screen.options().get(select.n()), null, options);
     }
 
 
@@ -228,11 +231,31 @@ public class SimpleAuthScreens {
 
 
     /** 칸 목록을 카드로 받지 못할 까닭이다. 없으면 빈 값이다. 목록에 없는 칸은 칸이 든 문서({@code frame})에서만 찾는다. */
-    private static Optional<SimpleAuthVerdict> refusedFields(SimpleAuthRequest request, LoginScreenDigest digest,
-        Map<String, LoginScreenDigest.Element> found, Set<Integer> scope, String site, int frame) {
+    private static Optional<SimpleAuthVerdict> refusedFields(SimpleAuthRequest request, LoginServiceScreen screen,
+        Map<String, LoginScreenDigest.Element> found, String site, int frame) {
+        LoginScreenDigest digest = screen.digest();
+        Set<Integer> scope = screen.authFields();
         Set<String> kinds = new HashSet<>();
         Set<Integer> listed = new HashSet<>();
         for (SimpleAuthRequest.Field field : request.fields()) {
+            if (!SimpleAuthValues.FIELD_KINDS.contains(field.kind()) || !kinds.add(field.kind())) {
+                return Optional.of(SimpleAuthVerdict.of(SimpleAuthVerdict.Kind.INVALID, site));
+            }
+            if (SimpleAuthValues.GENDER.equals(field.kind())) {
+                if (genderWithheld(field, found)) {
+                    return Optional.of(new SimpleAuthVerdict(SimpleAuthVerdict.Kind.UNSUPPORTED, null, site, SimpleAuthVerdict.GENDER_CHOICES_HIDDEN));
+                }
+                if (!genderFits(field, found, scope, screen)) {
+                    return Optional.of(SimpleAuthVerdict.of(SimpleAuthVerdict.Kind.INVALID, site));
+                }
+                if (field.ref() == null) {
+                    listed.add(found.get(field.gender().male()).n());
+                    listed.add(found.get(field.gender().female()).n());
+                } else {
+                    listed.add(found.get(field.ref()).n());
+                }
+                continue;
+            }
             LoginScreenDigest.Element element = found.get(field.ref());
             boolean select = element.tag().equals("select");
             boolean text = element.tag().equals("input") && TEXT_TYPES.contains(element.type());
@@ -240,7 +263,7 @@ public class SimpleAuthScreens {
             if (prefix && !select) {
                 return Optional.of(SimpleAuthVerdict.of(SimpleAuthVerdict.Kind.INVALID, site));
             }
-            if (!SimpleAuthValues.FIELD_KINDS.contains(field.kind()) || !kinds.add(field.kind()) || (!select && !text && !element.password())) {
+            if (!select && !text && !element.password()) {
                 return Optional.of(SimpleAuthVerdict.of(SimpleAuthVerdict.Kind.INVALID, site));
             }
             if (element.password() && !SimpleAuthValues.SECRET.equals(field.kind())) {
@@ -282,6 +305,53 @@ public class SimpleAuthScreens {
     private static String shortLabel(LoginScreenDigest.Element element) {
         String label = element.label().replaceAll("[\\p{Cntrl}\\p{Cf}<>\\s]+", " ").strip();
         return label.isEmpty() ? "이름 없는 칸" : label.length() > MAX_MISSING_LABEL ? label.substring(0, MAX_MISSING_LABEL) : label;
+    }
+
+
+    private static boolean genderWithheld(SimpleAuthRequest.Field field, Map<String, LoginScreenDigest.Element> found) {
+        if (field.ref() != null) {
+            return "가린 선택지".equals(found.get(field.ref()).label());
+        }
+        return field.gender() != null && ("가린 선택지".equals(found.get(field.gender().male()).label())
+            || "가린 선택지".equals(found.get(field.gender().female()).label()));
+    }
+
+
+    /** 두 선택지 모두를 저장한 값을 읽기 전에 확인한다. 같은 칸이나 표기가 두 번 나오면 고르지 않는다. */
+    private static boolean genderFits(SimpleAuthRequest.Field field, Map<String, LoginScreenDigest.Element> found, Set<Integer> scope,
+        LoginServiceScreen screen) {
+        SimpleAuthRequest.GenderOptions gender = field.gender();
+        if (gender == null || gender.male().equals(gender.female())) {
+            return false;
+        }
+        if (field.ref() != null) {
+            LoginScreenDigest.Element select = found.get(field.ref());
+            List<String> choices = screen.options().getOrDefault(select.n(), List.of());
+            return scope.contains(select.n()) && select.tag().equals("select") && choosable(choices) && choices.size() == 2
+                && choices.containsAll(List.of(gender.male(), gender.female()));
+        }
+        LoginScreenDigest.Element male = found.get(gender.male());
+        LoginScreenDigest.Element female = found.get(gender.female());
+        return scope.contains(male.n()) && scope.contains(female.n()) && genderControl(male) && genderControl(female)
+            && !male.label().isBlank() && !female.label().isBlank() && !male.label().equals(female.label())
+            && male.form() == female.form() && radio(male) == radio(female)
+            && (!male.type().equals("radio") || (female.type().equals("radio") && !male.name().isEmpty() && male.name().equals(female.name())))
+            && !target(screen, male).signature().equals(target(screen, female).signature());
+    }
+
+
+    private static boolean radio(LoginScreenDigest.Element element) {
+        return "radio".equals(element.type()) || "radio".equals(element.role());
+    }
+
+
+    private static boolean genderControl(LoginScreenDigest.Element element) {
+        return switch (element.tag()) {
+            case "input" -> Set.of("radio", "button").contains(element.type());
+            case "button" -> element.type().equals("button");
+            case "a", "select", "textarea" -> false;
+            default -> Set.of("radio", "button", "option").contains(element.role());
+        };
     }
 
 
@@ -354,8 +424,20 @@ public class SimpleAuthScreens {
             if (field.select()) {
                 each.put("options", field.options());
             }
+            char[] value = LoginFill.chars(values.get(field.kind()).orElseThrow());
+            if (field.gender() != null) {
+                if (field.select()) {
+                    boolean male = CharBuffer.wrap(value).compareTo(CharBuffer.wrap("MALE")) == 0;
+                    Arrays.fill(value, '\0');
+                    value = (male ? field.gender().male() : field.gender().female()).label().toCharArray();
+                } else {
+                    SimpleAuthPlan.Target alternate = field.gender().female();
+                    int alternateSlot = slot++;
+                    each.put("alternate", pick(screen, alternate).map(LoginElementPick::request).orElseGet(() -> unseen(alternate, alternateSlot)));
+                }
+            }
             fields.add(each);
-            sent.put(field.kind(), LoginFill.chars(values.get(field.kind()).orElseThrow()));
+            sent.put(field.kind(), value);
         }
         if (plan.phonePrefix() != null) {
             // 서비스가 휴대폰 번호 하나를 앞 세 자리와 나머지로 나눈다. 앞자리 값은 따로 보내지 않는다

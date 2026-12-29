@@ -44,15 +44,12 @@ export function AccountCardView({
   conversationId,
   card,
   todo,
-  newest,
   onAnswered,
 }: {
   conversationId: string;
   card: AccountCard;
   /** 위 막대가 찾아갈 카드인가 */
   todo: boolean;
-  /** 계좌 카드의 알림이 찾아갈, 답을 기다리는 가장 새 카드인가 */
-  newest: boolean;
   /** 답의 결과다. 결과를 받지 못했거나 거절되면 null 이고, 서버의 상태를 다시 읽는다 */
   onAnswered(next: AccountCard | null): void;
 }) {
@@ -116,7 +113,7 @@ export function AccountCardView({
       ref={place}
       tabIndex={-1}
       data-flow-todo={todo || undefined}
-      data-account-open={newest || undefined}
+      data-account-open={open ? card.cardId : undefined}
       className="outline-none"
     >
       <ChatCardFrame

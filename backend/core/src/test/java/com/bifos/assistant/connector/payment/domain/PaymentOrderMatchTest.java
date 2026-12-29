@@ -316,6 +316,20 @@ class PaymentOrderMatchTest {
 
 
     @Test
+    @DisplayName("주문 합계를 모르고 보낸 시도는 금액이 다르다는 까닭으로 주문이 없다고 보지 않고, 찾은 주문의 금액이 더 커도 받는다")
+    void unknownTotalDoesNotRuleOutOrders() {
+        var attempt = new ChoicePayment.Attempt(UUID.randomUUID(), UUID.randomUUID(), 4, SINCE.plusSeconds(5),
+            "합성 상품", "가게", List.of(), 1, 0, null, null, 19900, 19900, false, null, true, null);
+        var flow = PaymentFlow.submitting(SCOPE, attempt);
+        var report = new PaymentOrderReport(true, List.of(new Line("합성 상품", 22900L, 1, SINCE.plusSeconds(60), null, Source.ORDERS, "CONFIRMED", "one", List.of(), "ORDER_TOTAL")), true, true);
+
+        assertThat(PaymentOrderMatch.accepted(flow, List.of(), report, Result.NONE, null, null, SINCE.plusSeconds(120), ZONE)).isEqualTo(Result.AMBIGUOUS);
+        assertThat(PaymentOrderMatch.accepted(flow, List.of(), report, Result.FOUND, 1, 1, SINCE.plusSeconds(120), ZONE)).isEqualTo(Result.FOUND);
+        assertThat(PaymentOrderMatch.expected(flow, List.of(), PaymentSites.NONE, List.of(), ZONE).toString()).doesNotContain("19900");
+    }
+
+
+    @Test
     @DisplayName("주문 내역에서 같은 주문의 취소를 읽었다면 결제 내역의 완료 줄만으로 결제 확인을 끝내지 않는다")
     void cancelledOrderPrecedesPaymentHistory() {
         var attempt = new ChoicePayment.Attempt(UUID.randomUUID(), UUID.randomUUID(), 4, SINCE,
@@ -515,7 +529,7 @@ class PaymentOrderMatchTest {
     @Test
     @DisplayName("인증 넘기기의 기대값은 가격이 바뀐 승인까지 승인값마다 상품, 수량, 청구액, 주문 금액을 담고 첫 제출 시각을 한국 시각으로 적는다")
     void authExpectedListsEveryApproval() {
-        Map<String, Object> expected = PaymentOrderMatch.expected(AUTH, List.of(FIRST, REPRICED), PaymentSites.NONE, ZONE);
+        Map<String, Object> expected = PaymentOrderMatch.expected(AUTH, List.of(FIRST, REPRICED), PaymentSites.NONE, List.of(), ZONE);
 
         assertThat(expected).containsEntry("kind", "AUTH").containsEntry("since", "2026-12-13T14:00+09:00");
         assertThat((List<?>)expected.get("orders")).hasSize(2);
@@ -530,7 +544,7 @@ class PaymentOrderMatchTest {
         var first = new PaymentSheet("가게", "삼다수", List.of(), 1, 39_000L);
         var flow = PaymentFlow.orderSheet(SCOPE, SINCE, first);
 
-        assertThat((List<?>)PaymentOrderMatch.expected(flow, List.of(), PaymentSites.NONE, ZONE).get("orders")).hasSize(1);
+        assertThat((List<?>)PaymentOrderMatch.expected(flow, List.of(), PaymentSites.NONE, List.of(), ZONE).get("orders")).hasSize(1);
         assertThat(PaymentOrderMatch.settled(flow, List.of(), report(LINE))).isEqualTo(Optional.empty());
     }
 

@@ -12,9 +12,8 @@ import com.bifos.assistant.chat.modelchoice.application.dto.HiddenModels;
 import com.bifos.assistant.chat.modelchoice.application.dto.ModelOptions;
 import com.bifos.assistant.chat.modelchoice.application.ModelOptionsService;
 import com.bifos.assistant.chat.modelchoice.application.ModelVisibilityService;
-import com.bifos.assistant.user.domain.GroupSetting;
-import com.bifos.assistant.user.domain.GroupSettingId;
-import com.bifos.assistant.user.infra.repository.GroupSettingRepository;
+import com.bifos.assistant.user.domain.entity.InstallationSetting;
+import com.bifos.assistant.user.infra.repository.InstallationSettingRepository;
 import com.bifos.assistant.hermes.infra.client.HermesModelClient;
 import com.bifos.assistant.hermes.application.dto.HermesModelCatalog;
 import com.bifos.assistant.hermes.application.dto.HermesModelCatalog.Provider;
@@ -48,7 +47,7 @@ class ModelVisibilityTest {
     ModelVisibilityService visibility;
 
     @Autowired
-    GroupSettingRepository groupSettings;
+    InstallationSettingRepository installationSettings;
 
     @Autowired
     TransactionTemplate transactions;
@@ -57,8 +56,7 @@ class ModelVisibilityTest {
     @AfterEach
     void cleanUp() {
         transactions.executeWithoutResult(status -> {
-            groupSettings.deleteById(new GroupSettingId(GROUP_ID, GroupSetting.MODEL));
-            groupSettings.deleteById(new GroupSettingId(OTHER_GROUP_ID, GroupSetting.MODEL));
+            installationSettings.deleteById(InstallationSetting.MODEL);
         });
     }
 
@@ -73,7 +71,7 @@ class ModelVisibilityTest {
                 new HiddenModels.Entry("provider-b", " model-old "),
                 new HiddenModels.Entry("provider-b", "model-old")));
 
-        HiddenModels saved = visibility.hiddenFor(GROUP_ID);
+        HiddenModels saved = visibility.hidden();
         assertThat(saved.entries())
             .containsExactly(
                 new HiddenModels.Entry("provider-a", null), new HiddenModels.Entry("provider-b", "model-old"));
@@ -83,18 +81,20 @@ class ModelVisibilityTest {
 
         visibility.save(admin, List.of(new HiddenModels.Entry("provider-c", null)));
 
-        assertThat(visibility.hiddenFor(GROUP_ID).entries())
+        assertThat(visibility.hidden().entries())
             .containsExactly(new HiddenModels.Entry("provider-c", null));
     }
 
 
     @Test
-    @DisplayName("다른 그룹의 숨김은 적용하지 않는다")
-    void hiddenListIsScopedToTheGroup() {
+    @DisplayName("그룹이 다른 관리자가 저장해도 같은 숨김 목록 하나를 바꾼다")
+    void hiddenListIsOneForTheInstallation() {
+        CurrentUser otherAdmin = new CurrentUser(3L, "other@example.com", "다른 관리자", OTHER_GROUP_ID, UserRole.ADMIN);
         visibility.save(admin, List.of(new HiddenModels.Entry("provider-a", null)));
 
-        assertThat(visibility.hiddenFor(OTHER_GROUP_ID).entries()).isEmpty();
-        visibility.requireVisible(OTHER_GROUP_ID, ModelChoice.stored("provider-a", "model", null));
+        visibility.save(otherAdmin, List.of(new HiddenModels.Entry("provider-b", null)));
+
+        assertThat(visibility.hidden().entries()).containsExactly(new HiddenModels.Entry("provider-b", null));
     }
 
 
@@ -117,10 +117,10 @@ class ModelVisibilityTest {
     void requireVisibleRejectsHiddenChoice() {
         visibility.save(admin, List.of(new HiddenModels.Entry("provider-b", "model-old")));
 
-        visibility.requireVisible(GROUP_ID, ModelChoice.defaults());
-        visibility.requireVisible(GROUP_ID, ModelChoice.stored("provider-b", "model-new", null));
+        visibility.requireVisible(ModelChoice.defaults());
+        visibility.requireVisible(ModelChoice.stored("provider-b", "model-new", null));
         assertThatThrownBy(
-            () -> visibility.requireVisible(GROUP_ID, ModelChoice.stored("provider-b", "model-old", null)))
+            () -> visibility.requireVisible(ModelChoice.stored("provider-b", "model-old", null)))
                 .isInstanceOf(ApiException.class)
                 .extracting(error -> ((ApiException)error).code())
                 .isEqualTo(ErrorCode.MODEL_HIDDEN);
@@ -136,7 +136,7 @@ class ModelVisibilityTest {
         Agent agent = agent();
         ModelOptionsService options = optionsService(agent);
 
-        ModelOptions filtered = options.optionsForAgent(GROUP_ID, agent);
+        ModelOptions filtered = options.optionsForAgent(agent);
         ModelOptions unfiltered = options.unfilteredForAgent(agent);
 
         assertThat(filtered.providers()).extracting(Provider::slug).containsExactly("provider-b");
@@ -155,7 +155,7 @@ class ModelVisibilityTest {
             admin,
             List.of(new HiddenModels.Entry("Provider-A", "Model"), new HiddenModels.Entry("provider-a", "model")));
 
-        assertThat(visibility.hiddenFor(GROUP_ID).entries())
+        assertThat(visibility.hidden().entries())
             .containsExactly(new HiddenModels.Entry("Provider-A", "Model"));
     }
 
@@ -171,7 +171,7 @@ class ModelVisibilityTest {
         ModelOptionsService options = new ModelOptionsService(
             hermes, visibility, Duration.ofMinutes(10), Clock.systemUTC());
 
-        assertThat(options.optionsForAgent(GROUP_ID, agent).defaultAvailable()).isTrue();
+        assertThat(options.optionsForAgent(agent).defaultAvailable()).isTrue();
     }
 
 

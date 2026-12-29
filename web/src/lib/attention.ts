@@ -1,7 +1,4 @@
-import {
-  serviceLocalDateTime,
-  serviceWallTimeToIso,
-} from "../../packages/shared/src/lib/service-time.ts";
+import { serviceWallTimeToIso } from "../../packages/shared/src/lib/service-time.ts";
 
 /**
  * 할 일의 기한 입력에 쓰는 시각 변환이다.
@@ -33,16 +30,4 @@ export function seoulInputToIso(value: string): string | null {
     return null;
   }
   return serviceWallTimeToIso(wall);
-}
-
-/**
- * `seoulInputToIso` 의 반대다. 서울의 벽시계로 `datetime-local` 입력값을 만든다.
- *
- * @returns `null` 이거나 읽지 못하는 시각이면 빈 글
- */
-export function isoToSeoulInput(iso: string | null): string {
-  if (iso === null) return "";
-  const time = new Date(iso).getTime();
-  if (Number.isNaN(time)) return "";
-  return serviceLocalDateTime(new Date(time)).slice(0, 16);
 }

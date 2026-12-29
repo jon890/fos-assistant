@@ -10,11 +10,12 @@ import com.bifos.assistant.browser.domain.BrowserScreenLink.PageDialogs;
  * @param dialogs 누르는 동안 만난 창. 글은 사이트가 쓴 것이다
  * @param acted 서비스가 그 단계를 시작했는가. 닫지 않은 창 때문에 멈췄으면 눌렸을 수 있다
  * @param cover 대상을 덮은 요소. {@link Status#COVERED} 에만 있고 글은 사이트가 쓴 것이다
+ * @param loading 누르기가 띄운 화면이 아직 다 뜨지 않았거나 할 일이 남았는가
  */
-public record PageClick(Status status, String site, PageDialogs dialogs, boolean acted, Cover cover) {
+public record PageClick(Status status, String site, PageDialogs dialogs, boolean acted, Cover cover, boolean loading) {
 
     public PageClick(Status status, String site, PageDialogs dialogs, boolean acted) {
-        this(status, site, dialogs, acted, null);
+        this(status, site, dialogs, acted, null, false);
     }
 
 

@@ -13,6 +13,7 @@ import { StreamCodec } from "../../service/stream/stream-codec.ts";
 import { connectBrowser, ScreenCdp } from "../../service/stream/stream-cdp.ts";
 import { selectors, chromium } from "playwright-core";
 import { safeClose } from "../../service/act/dialogs.ts";
+import { KeptFrames } from "../../service/act/followed-frames.ts";
 import { LoginService } from "../../service/login/login-service.ts";
 import {
   loginForm,
@@ -1212,6 +1213,7 @@ test(
       isLogin: (id: string) => dedicated && id === tabId,
       order: { ancestors: () => [] },
       markFilled: () => {},
+      kept: () => new KeptFrames(),
       session: async (id: string) =>
         id === tabId ? { page, session: connection } : null,
     };
@@ -3063,6 +3065,240 @@ test(
         );
       },
     );
+    const genderButtons = (redraw: string) =>
+      `<div id="choices"><button type="button" id="first">가온</button><button type="button" id="second" onclick="window.choice='second';${redraw}">누리</button></div>`;
+    const redrawGenderButtons =
+      "document.getElementById('choices').innerHTML='<button type=button id=first>가온</button><button type=button id=second disabled>누리 선택됨</button>'";
+    for (const [shape, controls] of [
+      [
+        "목록",
+        '<select id="gender"><option value="">고르기</option><option value="first">가온</option><option value="second">누리</option></select>',
+      ],
+      [
+        "단추",
+        `<button type="button" id="first" onclick="this.textContent+=' 선택됨';window.choice='first'">가온</button><button type="button" id="second" onclick="this.textContent+=' 선택됨';window.choice='second'">누리</button>`,
+      ],
+      [
+        "이름이 그대로인 단추",
+        genderButtons("this.setAttribute('aria-pressed','true')"),
+      ],
+      ["단추 즉시 다시 그리기", genderButtons(redrawGenderButtons)],
+      [
+        "단추 늦게 다시 그리기",
+        genderButtons(`setTimeout(() => {${redrawGenderButtons}}, 200)`),
+      ],
+      [
+        "단추 비활성화",
+        genderButtons(
+          "this.textContent+=' 선택됨';this.disabled=true;this.style.pointerEvents='none'",
+        ),
+      ],
+      [
+        "라디오",
+        `<label><input id="first" type="radio" name="gender" onchange="window.choice='first'">가온</label><label><input id="second" type="radio" name="gender" onchange="window.choice='second'">누리</label>`,
+      ],
+    ]) {
+      await t.test(
+        `성별 ${shape}에서 연결한 선택지를 고르고 비서가 읽는 화면에는 고른 상태를 가린다`,
+        async () => {
+          const result = await load(
+            `<form onsubmit="event.preventDefault();window.sent=window.choice||document.getElementById('gender').value"><button type="button" id="app">앱</button>${controls}<button id="submit">인증 요청</button></form>`,
+            "auth",
+          );
+          const { screen, frameId } = result.frames[0];
+          const element = (id: string) =>
+            screen.elements.find((row) => row.id === id);
+          const select = element("gender");
+          const gender = select
+            ? { ...select, kind: "gender" }
+            : {
+                ...element("first"),
+                kind: "gender",
+                alternate: element("second"),
+              };
+          const response = await call("auth", {
+            ...base,
+            purpose: "auth",
+            tabId,
+            documents: result.documents,
+            frameId,
+            app: element("app"),
+            submit: element("submit"),
+            fields: [gender],
+            values: { gender: select ? "누리" : "FEMALE" },
+          });
+          assert.equal(response.submitted, true, response.code);
+          assert.equal(await page.evaluate(() => window.sent), "second");
+          if (shape.startsWith("단추 ") && shape !== "단추") {
+            await page.locator("#second:disabled").waitFor();
+            assert.equal(
+              await page.locator("#second").textContent(),
+              "누리 선택됨",
+            );
+          }
+          assert.doesNotMatch(
+            JSON.stringify(response),
+            /FEMALE|누리|가온|kept_radios/,
+          );
+          const reading = await page.evaluate(
+            pageExpression({ op: "read", fieldValues: true }),
+          );
+          assert.doesNotMatch(reading.text, /선택됨/);
+          assert.doesNotMatch(JSON.stringify(log), /FEMALE|누리|가온/);
+          const { elements } = reading;
+          const choices = elements.filter(
+            (row) =>
+              row.kind === "select" ||
+              row.radio ||
+              ["가린 선택지", "가온", "누리"].includes(row.label),
+          );
+          assert.equal(choices.length, select ? 1 : 2);
+          for (const choice of choices) {
+            assert.equal(choice.value_withheld, true);
+            assert.equal(choice.selected, undefined);
+            assert.equal(choice.checked, undefined);
+            assert.equal(choice.disabled, undefined);
+            assert.equal(choice.pressable, undefined);
+            assert.equal(choice.blocked_by, undefined);
+          }
+          if (["이름이 그대로인 단추", "라디오"].includes(shape)) {
+            assert.deepEqual(
+              choices.map((choice) => choice.label),
+              ["가온", "누리"],
+            );
+          }
+          if (select) assert.deepEqual(choices[0].options, ["가온", "누리"]);
+          if (shape === "단추 비활성화") {
+            const [first, second] = choices.map(
+              ({ ref: _ref, ...state }) => state,
+            );
+            assert.deepEqual(first, second);
+          }
+        },
+      );
+    }
+    // 성별 단추 둘과 다른 칸이 있는 인증 창에서 값을 넣고, 비서가 읽는 화면을 돌려준다
+    const pickGender = async (
+      [first, second]: string[],
+      value: string,
+      marking: string,
+      { attributes = "", others = "", gap = " " } = {},
+    ) => {
+      const result = await load(
+        `<script>window.presses=0;const mark=(el)=>{window.presses++;${marking}}</script>
+        <form onsubmit="event.preventDefault();window.sent=true"><button type="button" id="app">앱</button>
+        <button type="button" id="first" onclick="mark(this)">${first}</button>${gap}<button type="button" id="second" onclick="mark(this)" ${attributes}>${second}</button>
+        <button id="submit">인증 요청</button></form>${others}`,
+        "auth",
+      );
+      const { screen, frameId } = result.frames[0];
+      const element = (id: string) =>
+        screen.elements.find((row) => row.id === id);
+      const response = await call("auth", {
+        ...base,
+        purpose: "auth",
+        tabId,
+        documents: result.documents,
+        frameId,
+        app: element("app"),
+        submit: element("submit"),
+        fields: [
+          {
+            ...element("first"),
+            kind: "gender",
+            alternate: element("second"),
+          },
+        ],
+        values: { gender: value },
+      });
+      assert.equal(response.submitted, true, response.code);
+      const reading = await page.evaluate(
+        pageExpression({ op: "read", fieldValues: true }),
+      );
+      return {
+        seen: {
+          title: reading.title,
+          text: reading.text,
+          elements: reading.elements,
+        },
+        presses: await page.evaluate(() => window.presses),
+      };
+    };
+    for (const [shape, marking] of [
+      ["기호를 앞에 붙이는", "el.textContent='✓ '+el.textContent"],
+      ["낱말을 앞에 붙이는", "el.textContent='선택됨 '+el.textContent"],
+      ["낱말을 뒤에 붙이는", "el.textContent+=' 선택됨'"],
+      ["줄을 바꿔 뒤에 붙이는", "el.innerHTML+='<div>선택됨</div>'"],
+      ["띄어쓰기 없이 뒤에 붙이는", "el.textContent+='선택됨'"],
+      ["띄어쓰기 없이 앞에 붙이는", "el.textContent='선택'+el.textContent"],
+      [
+        "이름표만 바꾸는",
+        "el.setAttribute('aria-label',el.textContent+' 선택됨')",
+      ],
+      ["설명만 붙이는", "el.title='선택됨'"],
+      [
+        "이름은 두고 누르지 못하게 하는",
+        "el.setAttribute('aria-pressed','true');el.disabled=true",
+      ],
+      ["펼침 값만 바꾸는", "el.setAttribute('aria-expanded','true')"],
+    ])
+      for (const names of [
+        ["가온", "누리"],
+        ["남", "여"],
+      ])
+        await t.test(
+          `고른 단추에 선택 표시로 ${shape} 사이트에서 "${names.join(", ")}" 가운데 어느 쪽을 골라도 비서가 읽는 화면이 똑같다`,
+          async () => {
+            // 두 단추 사이에 공백이 없으면 본문에서 두 이름이 붙어 나온다. 한 글자 이름에서 가리기 가장 어렵다
+            const gap = names[0].length === 1 ? "" : " ";
+            const male = await pickGender(names, "MALE", marking, { gap });
+            const female = await pickGender(names, "FEMALE", marking, { gap });
+            assert.deepEqual([male.presses, female.presses], [1, 1]);
+            assert.deepEqual(male.seen, female.seen);
+            assert.doesNotMatch(JSON.stringify(male.seen), /선택됨|✓/);
+          },
+        );
+    await t.test(
+      "성별 선택지가 한 글자여도 그 글자로 시작하는 지역 목록과 다른 단추는 그대로 읽는다",
+      async () => {
+        const { seen } = await pickGender(
+          ["남", "여"],
+          "FEMALE",
+          "el.textContent='✓ '+el.textContent",
+          {
+            others:
+              '<select aria-label="지역"><option>남구</option><option>여주</option></select><button type="button">여권 발급</button>',
+          },
+        );
+        const labels = seen.elements.map((row) => row.label);
+        assert.ok(labels.includes("여권 발급"));
+        assert.deepEqual(
+          seen.elements.find((row) => row.kind === "select").options,
+          ["남구", "여주"],
+        );
+        assert.match(seen.text, /여권 발급/);
+        assert.equal(
+          labels.filter((label) => label === "가린 선택지").length,
+          2,
+        );
+      },
+    );
+    await t.test(
+      "이미 골라진 성별 단추는 다시 눌러 풀지 않고, 골라지지 않은 단추는 한 번 누른다",
+      async () => {
+        const toggle =
+          "el.setAttribute('aria-pressed',String(el.getAttribute('aria-pressed')!=='true'))";
+        const chosen = { attributes: 'aria-pressed="true"' };
+        const pressed = () =>
+          page.locator("#second").getAttribute("aria-pressed");
+        const kept = await pickGender(["남", "여"], "FEMALE", toggle, chosen);
+        assert.equal(kept.presses, 0);
+        assert.equal(await pressed(), "true");
+        const picked = await pickGender(["남", "여"], "FEMALE", toggle);
+        assert.equal(picked.presses, 1);
+        assert.equal(await pressed(), "true");
+      },
+    );
     await t.test(
       "작은 그림만 자르고, 유지 선택은 모델이 고른 체크 칸만 켜며 이름표의 낱말로 막지 않는다",
       async () => {
@@ -3725,3 +3961,34 @@ test(
       assert.ok(!JSON.stringify(answer).includes("synthetic"), "값이 남았다");
   },
 );
+
+test("간편인증과 결제의 본인 정보는 비서의 누르기가 남긴 감시를 끝낸 뒤에 넣는다", async () => {
+  const url = "https://id.example.test/";
+  const signature = "a".repeat(64);
+  const identity = "b".repeat(36);
+  for (const purpose of ["auth", "payment"]) {
+    const calls: string[] = [];
+    const login = new LoginService({
+      exclusive: (_, run) => run(),
+      snapshot: async () => ({ tabs: [{ id: "A", url }] }),
+      isLogin: () => false,
+      kept: (id) => ({ release: () => calls.push("release " + id) }),
+      session: async (id) => void calls.push("session " + id),
+    });
+    const parts = sealedRequest("login.auth", {
+      ...base,
+      purpose,
+      tabId: "A",
+      frameId: "A",
+      documents: [{ id: "A", parent: null, loader: "L", url, timeOrigin: 1 }],
+      fields: [{ n: 0, signature, identity, kind: "phone" }],
+      values: { phone },
+      submit: { n: 1, signature, identity },
+    });
+    const { signal } = new AbortController();
+    await assert.rejects(login.run("login.auth", key, parts, signal), {
+      code: "page_changed",
+    });
+    assert.deepEqual(calls, ["release A", "session A"], purpose);
+  }
+});

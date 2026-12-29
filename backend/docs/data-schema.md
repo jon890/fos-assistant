@@ -14,7 +14,7 @@ MySQL 에 둔다. 운영과 CI 의 MySQL 버전은 `scripts/checks/migrations/ch
 
 사용자, 그룹, 에이전트에 1:1로 붙는 단순한 값은 `app_user`, `agent` 같은 본체의 컬럼에 둔다.
 동의, 기본값, 스위치, 현재 설정을 따로 나누면 같은 수명의 값을 읽고 바꾸는 데 조인과 별도 저장 흐름이 늘어난다.
-그룹의 설정은 `group_setting` 하나에 줄로 모으고 설정마다 테이블을 만들지 않는다(사용자 결정 2026-11-01).
+모든 사용자가 함께 쓰는 설정은 `installation_setting` 하나에 줄로 모으고 설정마다 테이블을 만들지 않는다(사용자 결정 2026-11-01).
 새 테이블은 본체와 1:N 관계이거나, 바뀌지 않아야 하는 감사 기록이거나, 본체와 수명이 다를 때만 만든다.
 예를 들어 사용자당 참/거짓 하나인 값은 `app_user` 컬럼에 둔다.
 `server_secret` 은 사용자, 그룹, 에이전트 어디에도 속하지 않는 서버 비밀값이라 예외로 더했다(서버 비밀값 스펙 DECISION5, 사용자 2026-11-20).
@@ -284,7 +284,7 @@ Hermes는 대역을 쓰며 실제 파일 원본과 외부 서비스는 이 검�
 
 | 담는 것 | 정의 |
 | --- | --- |
-| 사용자, 로그인 허용, 그룹 설정 | [app_user](../user/src/main/java/com/bifos/assistant/user/domain/AppUser.java), [allowed_person](../user/src/main/java/com/bifos/assistant/user/domain/AllowedPerson.java), [group_setting](../user/src/main/java/com/bifos/assistant/user/domain/GroupSetting.java) |
+| 사용자, 로그인 허용, 설치 전체 설정 | [app_user](../user/src/main/java/com/bifos/assistant/user/domain/AppUser.java), [allowed_person](../user/src/main/java/com/bifos/assistant/user/domain/AllowedPerson.java), [installation_setting](../user/src/main/java/com/bifos/assistant/user/domain/entity/InstallationSetting.java) |
 | 사용자의 사이트 안내와 구매 단계 | [user_site_notice](../user/src/main/java/com/bifos/assistant/user/domain/entity/UserSiteNotice.java), [user_purchase_reach](../user/src/main/java/com/bifos/assistant/user/domain/entity/UserPurchaseReach.java) |
 | 에이전트와 그 토큰 | [agent](../core/src/main/java/com/bifos/assistant/agent/domain/Agent.java), [agent_token](../core/src/main/java/com/bifos/assistant/mcp/domain/AgentToken.java) |
 | 대화와 메시지 | [conversation](../core/src/main/java/com/bifos/assistant/chat/conversation/domain/Conversation.java), [chat_message](../core/src/main/java/com/bifos/assistant/chat/conversation/domain/ChatMessage.java) |
@@ -378,13 +378,17 @@ snapshot 은 `(owner_user_id,conversation_id,id)` 색인을 갖는다.
 
 기본 비서와 위임 대상으로 쓰는 에이전트 하나가 한 줄이다. 엔티티는 [`Agent`](../core/src/main/java/com/bifos/assistant/agent/domain/Agent.java) 다.
 
+### installation_setting
+
+설치 전체에 하나인 설정의 종류 하나가 한 줄이고 값은 JSON 이다. 그룹이 다른 사용자도 같은 값을 쓴다. 엔티티는 [`InstallationSetting`](../user/src/main/java/com/bifos/assistant/user/domain/entity/InstallationSetting.java) 다.
+
 ### group_setting
 
-그룹의 설정 종류 하나가 한 줄이고 값은 JSON 이다. 엔티티는 [`GroupSetting`](../user/src/main/java/com/bifos/assistant/user/domain/GroupSetting.java) 다.
+지운 표다. 그룹마다 두던 설정이고, 줄은 `installation_setting` 으로 옮겼다.
 
 ### toolset_hidden
 
-지운 표다. 그룹이 숨긴 toolset 은 `group_setting` 의 `TOOLSET` 줄이 갖는다.
+지운 표다. 관리자가 숨긴 toolset 은 `installation_setting` 의 `TOOLSET` 줄이 갖는다.
 
 ### agent_token
 
@@ -395,6 +399,8 @@ Hermes profile 이 Control Plane 의 MCP 도구를 부를 때 쓰는 장기 토�
 ### conversation
 
 사용자와 에이전트가 나눈 대화 하나가 한 줄이다. 엔티티는 [`Conversation`](../core/src/main/java/com/bifos/assistant/chat/conversation/domain/Conversation.java) 이다.
+
+`evaluation_session` 은 평가 전용 사용자의 대화만 갖는 JSON 이다. 지울 때와 아직 비우지 않은 것, 고정한 모델을 담는다. 모양은 [`EvaluationSession`](../core/src/main/java/com/bifos/assistant/chat/conversation/domain/EvaluationSession.java), 쓰는 규칙은 [평가 서비스 설계](../../docs/features/admin/admin-eval-service/design.md#자리의-저장과-끊김) 가 갖는다. 대화의 본문을 지울 때 함께 비운다.
 
 ### chat_message
 
@@ -692,6 +698,12 @@ Control Plane 이 다시 떠도 등록 줄은 그대로라, 이미 등록한 하
 - `skipped_skills` 는 설치 응답을 받을 때마다 덮어쓰고, 설치가 실패하면 옛 값을 둔다. `READY` 바인딩은 정의 어긋남 점검이 설치 상태 조회의 `skipped_skills` 로도 맞춘다(응답에 칸이 없으면 두고 빈 목록이면 비운다). [에이전트용 스킬 스펙](../../docs/features/agent/agent-skill/spec.md) 의 REQ8 이 갖는다.
 - `event_watch_enabled` 는 같은 연결에서 바인딩 하나만 켠다([ADR-20261105 / event-watch](../../docs/adr/ADR-20261105-event-watch.md)). `event_watch_state` 의 칸 뜻은 [`EventWatchState`](../core/src/main/java/com/bifos/assistant/connector/connection/domain/EventWatchState.java) 가 갖는다. 켤 때 만들고 끄면 비우며, 항목의 제목과 본문은 담지 않는다. H2 의 `JSON` 컬럼이 글 인자를 JSON 문자열 하나로 저장해 `TEXT` 로 둔다. `skipped_skills` 도 같다.
 
+- `origin` 은 동반 선언으로 자동 설치한 줄(`COMPANION`)과 그 밖의 줄(`MANUAL`)을 구분한다. 준비 조건이 사라지면 자동 설치한 동반 연결만 거둔다.
+
+### detached_companion
+
+사용자가 담당 에이전트에서 직접 뗀 연결을 기억한다. `connection_id` 와 `agent_id` 가 함께 기본 키다. 사용자가 그 연결을 직접 붙이면 기록을 지우고, 연결이나 에이전트를 삭제해도 지운다.
+
 ### connector_action
 
 플러그인 도구 호출 하나의 판정이 한 줄이고, 승인이 필요했던 호출은 그 줄이 승인 줄이다. 엔티티는 [`ConnectorAction`](../core/src/main/java/com/bifos/assistant/connector/action/domain/ConnectorAction.java) 다([ADR-049](../../connectors/docs/adr/ADR-049-커넥터-도구-호출은-profile-plugin-의-hook-이-control-plane-에-물어-판정한다.md), [ADR-050](adr/ADR-050-커넥터-쓰기는-control-plane-이-승인-줄을-저장하고-승인한-인자로-한-번만-실행한다.md)). 허용과 거절도 한 줄씩 남긴다. 사용자 수가 적어 양이 문제가 되지 않는다.
@@ -806,16 +818,16 @@ action 을 지우면 실행 내용도 지운다(`ON DELETE CASCADE`). 연결·�
 
 | 컬럼 | 타입과 제약 |
 | --- | --- |
-| `public_id` | BINARY(16) NOT NULL UNIQUE, 화면과 API 의 카드 번호 |
+| `public_id` | 화면과 API 의 카드 번호 |
 | `user_id`, `conversation_id`, `origin_execution_id` | BIGINT NOT NULL, FK 없음. 카드 도구를 부른 실행과 그 대화, 주인 |
 | `connector_id`, `binding_id` | 그 호출의 플러그인과 바인딩. 마지막 선택 방식의 일반 대화 카드만 바인딩이 비어 있다 |
 | `last_choice` | 마지막 선택 방식인지 구별한다. 이 카드는 열린 때부터 `checkout_draft`에 개정, 미리 읽기와 사람의 선택을 봉인하고 `choice`에 결제 수단과 배송지를 적지 않는다 |
-| `dedupe_key` | VARCHAR(64) NOT NULL UNIQUE. 같은 도구 호출의 다시 오기를 한 카드로 묶는다. 승인 줄의 `dedupe_key` 와 같은 식이다 |
-| `snapshot`, `snapshot_key_id` | MEDIUMTEXT, BIGINT NOT NULL. 플러그인이 낸 카드 원문 JSON 의 암호문과 그 key. 지난 구매가가 있어 늘 암호화하고, 암호화가 꺼져 있으면 카드를 만들지 않는다. AAD 는 `product_offer:<id>:column:snapshot:user:<주인>` |
+| `dedupe_key` | 같은 도구 호출의 다시 오기를 한 카드로 묶는다. 승인 줄의 `dedupe_key` 와 같은 식이다 |
+| `snapshot`, `snapshot_key_id` | 플러그인이 낸 카드 원문 JSON 의 암호문과 그 key. 지난 구매가가 있어 늘 암호화하고, 암호화가 꺼져 있으면 카드를 만들지 않는다. AAD 는 `product_offer:<id>:column:snapshot:user:<주인>` |
 | `checkout_draft`, `checkout_draft_key_id` | 주문서 준비 시각, 실행 트리, 연결 개정, 탭과 문서, 결제 조건과 카드 개정의 암호문과 사용자 key 번호. 기존 카드는 두 칸이 비어 있다. 마지막 선택 카드는 조합별 적립, 기본 카드와 포인트, 판매처 소식 받기 동의 기록(`consents`)도 여기에 봉인한다. 동의 기록은 카드가 닫힌 뒤에도 늦게 온 결과로 고친다 |
-| `status` | `OPEN`, `CHOSEN`, `CANCELLED`, `EXPIRED`, `FOLDED`, `RETRIED`. 상태 이름은 `OfferStatus` 가 갖는다. 줄을 잠그고 대개 `OPEN` 에서 한 번 바뀐다. 예외는 둘이다. 하위 작업을 그만두거나 `replaces` 로 다시 할 때의 정리는 그 하위 작업이 띄운 수명이 지난 `OPEN`, `EXPIRED`, 승인 줄이 없는 `CHOSEN` 도 `CANCELLED` 로 적고 남은 준비 권한을 끝낸다. 다시 찾기는 멈춘 하위 작업의 가장 새 카드가 시간 지남(수명이 지난 `OPEN`, `EXPIRED`, 수명이 지난 구매 승인 카드의 `CHOSEN`)일 때만 `RETRIED` 로 적고 남은 준비 권한을 끝낸다. 수명이 지난 `OPEN` 은 읽을 때 `EXPIRED` 로 보이고, 고르기가 오면 `EXPIRED` 로 적는다. 같은 대화에 새 카드가 생기면 대화 줄을 먼저 잠그고 그 트랜잭션에서 같은 하위 작업(하위 작업이 아니면 하위 작업이 아닌 실행)이 띄운 수명 안의 `OPEN` 만 `FOLDED` 로 적는다. 고르기와 취소는 대화 줄을 쓰기 잠금으로 잠근 뒤에 다시 읽은 상태로 판단한다. 이미 고른 카드와 승인 줄은 바꾸지 않는다. 준비가 승인 카드를 열지 못하면 `CHOSEN` 을 `OPEN` 으로 되돌린다. 적용된 표 주석은 처음 네 값만 적는다. 주석만 고치려고 마이그레이션을 더하지 않는다 |
+| `status` | 상태 이름은 `OfferStatus` 가 갖는다. 줄을 잠그고 대개 `OPEN` 에서 한 번 바뀐다. 예외는 둘이다. 하위 작업을 그만두거나 `replaces` 로 다시 할 때의 정리는 그 하위 작업이 띄운 수명이 지난 `OPEN`, `EXPIRED`, 승인 줄이 없는 `CHOSEN` 도 `CANCELLED` 로 적고 남은 준비 권한을 끝낸다. 다시 찾기는 멈춘 하위 작업의 가장 새 카드가 시간 지남(수명이 지난 `OPEN`, `EXPIRED`, 수명이 지난 구매 승인 카드의 `CHOSEN`)일 때만 `RETRIED` 로 적고 남은 준비 권한을 끝낸다. 수명이 지난 `OPEN` 은 읽을 때 `EXPIRED` 로 보이고, 고르기가 오면 `EXPIRED` 로 적는다. 같은 대화에 새 카드가 생기면 대화 줄을 먼저 잠그고 그 트랜잭션에서 같은 하위 작업(하위 작업이 아니면 하위 작업이 아닌 실행)이 띄운 수명 안의 `OPEN` 만 `FOLDED` 로 적는다. 고르기와 취소는 대화 줄을 쓰기 잠금으로 잠근 뒤에 다시 읽은 상태로 판단한다. 이미 고른 카드와 승인 줄은 바꾸지 않는다. 준비가 승인 카드를 열지 못하면 `CHOSEN` 을 `OPEN` 으로 되돌린다. 적용된 표 주석은 처음 네 값만 적는다. 주석만 고치려고 마이그레이션을 더하지 않는다 |
 | `expires_at` | 만든 때부터 30분. 마지막 선택에서 별도 옵션 단계를 처음 열면 그때부터 30분이며, 조건을 다시 읽어도 늘어나지 않는다 |
-| `choice` | VARCHAR(4096) NULL. 고른 판매처 번호와 이름, 주소, 옵션 글, 수량, 서버가 원문으로 다시 계산한 예상 합계(`total_krw`), 판매처를 누른 시각(`chosen_at`)을 담은 JSON. 누가 골랐는지(`by`: 사람 `USER`, 고르기를 맡긴 쇼핑 담당 `DELEGATED`, 후보가 하나라 고른 쇼핑 담당 `SINGLE`, 키가 없는 옛 카드는 사람)를 적는다. 다시 찾기를 누르면 누른 시각(`retried_at`)을 더하고, 고르지 않은 카드면 그 키 하나만 있는 JSON 이다. 최종 승인 경로를 고른 카드는 `final_purchase` 를 저장하고, 대화에 사용자 메시지를 남긴 고르기는 그 메시지 번호(`chosen_message_id`)도 저장한다. 하위 작업 카드의 사람 고르기와 쇼핑 담당의 고르기는 메시지 없이 고르므로 메시지 번호가 없다. 주문서 실행을 시작할 때 이 값을 다시 대조한다 |
+| `choice` | VARCHAR(4096) NULL. 고른 판매처 번호와 이름, 주소, 옵션 글, 수량, 서버가 원문으로 다시 계산한 예상 합계(`total_krw`), 판매처를 누른 시각(`chosen_at`)을 담은 JSON. 누가 골랐는지(`by`: 사람 `USER`, 고르기를 맡긴 쇼핑 담당 `DELEGATED`, 후보가 하나라 고른 쇼핑 담당 `SINGLE`, 키가 없는 옛 카드는 사람)를 적는다. 다시 찾기를 누르면 누른 시각(`retried_at`)을 더하고, 고르지 않은 카드면 그 키 하나만 있는 JSON 이다. 승인을 거둘 때 주문 내역을 확인했으면 `orders_checked` 에 확인을 시작한 때(`at`), 찾은 금액(`orderTotalKrw`, `chargeKrw`. 모르면 없음), 결제했는지 답받았는지(`answered`), 주문이 없는지(`absent`)를 적는다. 최종 승인 경로를 고른 카드는 `final_purchase` 를 저장하고, 대화에 사용자 메시지를 남긴 고르기는 그 메시지 번호(`chosen_message_id`)도 저장한다. 하위 작업 카드의 사람 고르기와 쇼핑 담당의 고르기는 메시지 없이 고르므로 메시지 번호가 없다. 주문서 실행을 시작할 때 이 값을 다시 대조한다 |
 | `action_id` | BIGINT NULL, FK 없음. 고른 뒤 열린 승인 줄(`connector_action.id`). 하나뿐이다 |
 
 사용자 정리와 대화 정리가 줄째 지운다(`ProductOfferPurge`). 승인 줄은 카드를 가리키지 않는다.

@@ -10,6 +10,7 @@ import {
   connectionErrorMessage,
   connectorIconSrc,
   connectorAppearanceLinkHref,
+  type ConnectorCompanion,
   type ConnectorTool,
   type ToolApproval,
   type ToolRisk,
@@ -225,9 +226,28 @@ function safeSummary(value: unknown) {
     standardPlugin: item.standardPlugin === true,
     ownerBrowser: item.ownerBrowser === true,
     oauth: safeOAuth(item.oauth),
+    companions: safeCompanions(item.companions),
     ...safeStartFields(item),
     ...safeRelease(item),
   };
+}
+
+/** 권유 항목의 계약 칸만 옮기고, 잘못된 항목은 연결 화면에서 뺀다. */
+function safeCompanions(value: unknown): ConnectorCompanion[] {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((entry): ConnectorCompanion[] => {
+    if (!entry || typeof entry !== "object") return [];
+    const { id, title, reason, connected } = entry as Record<string, unknown>;
+    if (
+      typeof id !== "string" ||
+      !isConnectorId(id) ||
+      typeof title !== "string" ||
+      typeof reason !== "string" ||
+      typeof connected !== "boolean"
+    )
+      return [];
+    return [{ id, title, reason, connected }];
+  });
 }
 
 const TOOL_RISKS = [

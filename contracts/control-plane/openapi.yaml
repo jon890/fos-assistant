@@ -1,13 +1,13 @@
 openapi: 3.0.3
 info:
   title: Control Plane API
-  version: 70.0.0
+  version: 73.1.0
   description: |
-    70.0.0 은 파일을 본인에게 보내는 `POST /api/v1/file-sends` 가 확인 표 대신 `connectorId`, `fileId`, 누를 때마다 새로 만드는 `requestId` 를 받아 바로 보낸다. `POST /api/v1/file-sends/previews` 와 `FileSendPreviewRequest`, `FileSendPreviewView`, 오류 코드 `FILE_SEND_EXPIRED` 를 없앤다
-    69.7.0 은 관리자가 데이터베이스로 옮긴 모든 지시문을 읽고 고치는 `/api/v1/admin/instructions` 와 그 아래 한 지시문, 되돌리기 경로를 더한다. 바뀌거나 빠진 보호 문장을 확인하지 않은 저장은 `INSTRUCTION_CONFIRM_REQUIRED`(409)로 거절하고 오류 응답의 `instructionConfirm` 에 그 문장과 지키던 것을 담는다
-    69.6.0 은 `GET /api/v1/connectors` 의 항목에 함께 연결하면 좋은 플러그인 목록 `companions`(`id`, `title`, `reason`, `connected`)를 더한다.
-    69.5.1 은 작업의 `instructionUnconfirmed` 설명을 고친다. 대화에서 부탁해 만든 작업도 작업 화면에서 확인하기 전에는 참이다. 참이면 읽기만 하는 것이 아니라, 사용자가 대화에서 직접 쓴 글이 시킨 쓰기만 한다. 그런 글이 없거나 사람 없는 실행이 적은 지시면 읽기만 한다
-    69.5.0 은 예약 작업 응답(`TaskView`)에 `instructionFromRequest` 를 더한다. 확인하지 않은 지시(`instructionUnconfirmed`)에 사용자가 대화에서 직접 쓴 글이 근거로 있는지 알린다
+    73.1.0 은 간편인증 카드에서 성별을 고르고 저장한 성별을 인증 화면에 넣을 수 있다.
+    73.0.0 은 할 일 카드에서 쓰던 직접 수정과 제안 거절 경로를 없앴다.
+    72.1.1 은 OAuth 해제 응답의 안내 값이 다른 연결에 미칠 영향을 설명하도록 고쳤다.
+    72.1.0 은 할 일 응답 `FollowUpView` 에 비서가 그 할 일을 진행 중인 대화 `runningConversationId` 를 더한다. "다르게 하기" `POST /api/v1/follow-ups/{id}/redirect` 를 더하고, "하지 않기" `POST /api/v1/follow-ups/{id}/drop` 이 받아들이지 않은 제안도 받아 거절로 닫는다
+    72.0.2 은 - 동반 플러그인의 준비된 연결이 독립 기능의 담당 비서에도 붙는 조건을 설명한다.
   license:
     name: Apache-2.0
     url: https://www.apache.org/licenses/LICENSE-2.0.html
@@ -375,8 +375,6 @@ paths:
     $ref: './proactive/briefing.yaml#/paths/~1api~1v1~1briefing~1web-services~1{id}'
   /api/v1/follow-ups:
     $ref: './proactive/follow-up.yaml#/paths/~1api~1v1~1follow-ups'
-  /api/v1/follow-ups/{id}:
-    $ref: './proactive/follow-up.yaml#/paths/~1api~1v1~1follow-ups~1{id}'
   /api/v1/follow-ups/{id}/accept:
     $ref: './proactive/follow-up.yaml#/paths/~1api~1v1~1follow-ups~1{id}~1accept'
   /api/v1/follow-ups/{id}/chat-starts/{answerExecutionId}/undo:
@@ -387,12 +385,12 @@ paths:
     $ref: './proactive/follow-up.yaml#/paths/~1api~1v1~1follow-ups~1{id}~1resume-payment'
   /api/v1/follow-ups/{id}/start:
     $ref: './proactive/follow-up.yaml#/paths/~1api~1v1~1follow-ups~1{id}~1start'
+  /api/v1/follow-ups/{id}/redirect:
+    $ref: './proactive/follow-up.yaml#/paths/~1api~1v1~1follow-ups~1{id}~1redirect'
   /api/v1/follow-ups/{id}/done:
     $ref: './proactive/follow-up.yaml#/paths/~1api~1v1~1follow-ups~1{id}~1done'
   /api/v1/follow-ups/{id}/drop:
     $ref: './proactive/follow-up.yaml#/paths/~1api~1v1~1follow-ups~1{id}~1drop'
-  /api/v1/follow-ups/{id}/reject:
-    $ref: './proactive/follow-up.yaml#/paths/~1api~1v1~1follow-ups~1{id}~1reject'
   /api/v1/tasks:
     $ref: './proactive/schedule.yaml#/paths/~1api~1v1~1tasks'
   /api/v1/tasks/{taskId}:

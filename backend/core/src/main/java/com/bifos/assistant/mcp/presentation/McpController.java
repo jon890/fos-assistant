@@ -152,7 +152,8 @@ public class McpController {
         if (McpSchema.METHOD_INITIALIZE.equals(request.method())) {
             return ResponseEntity.ok().header(SESSION_HEADER, sessions.open()).body(answer);
         }
-        if (sessions.notifyChange(sessionId, McpSchema.METHOD_TOOLS_LIST.equals(request.method()))) {
+        boolean listing = McpSchema.METHOD_TOOLS_LIST.equals(request.method());
+        if ((!listing || answer.error() == null) && sessions.notifyChange(sessionId, listing)) {
             log.info("도구 목록을 다시 읽으라고 알린다 profile={}", principal.profileName());
             return ResponseEntity.ok().contentType(EVENT_STREAM).body(event(LIST_CHANGED) + event(answer));
         }
@@ -162,7 +163,14 @@ public class McpController {
 
     private JSONRPCResponse answer(McpPrincipal principal, JSONRPCRequest request) {
         return switch (request.method()) {
-            case McpSchema.METHOD_TOOLS_LIST -> server.answer(request, tools.tools(), asked -> call(principal, json.valueToTree(asked)));
+            case McpSchema.METHOD_TOOLS_LIST -> {
+                try {
+                    yield server.answer(request, tools.tools(), asked -> call(principal, json.valueToTree(asked)));
+                } catch (RuntimeException ex) {
+                    log.warn("MCP 도구 목록을 읽지 못했다 kind={}", ex.getClass().getSimpleName());
+                    yield JSONRPCResponse.error(request.id(), new JSONRPCError(ErrorCodes.INTERNAL_ERROR, "Internal error"));
+                }
+            }
             case McpSchema.METHOD_TOOLS_CALL -> called(principal, request);
             default -> server.answer(request, List.of(), asked -> call(principal, json.valueToTree(asked)));
         };

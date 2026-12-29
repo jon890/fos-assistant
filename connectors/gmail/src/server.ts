@@ -7,6 +7,7 @@ import {
 } from "../../core/connector/define.ts";
 import { registerAttachmentTool } from "./attachment-tool.ts";
 import { isExtractProcess, runExtractProcess } from "./attachment-process.ts";
+import { BodyStore } from "./body-store.ts";
 import { MINIMUM_BUN_VERSION, STDIN_MAX_BYTES } from "./constants.ts";
 import { report } from "./errors.ts";
 import { registerFileTools } from "./file-tools.ts";
@@ -14,6 +15,7 @@ import { registerFilterTools } from "./filter-tools.ts";
 import { Gmail, type GmailOptions } from "./gmail-client.ts";
 import { registerModifyLabelsTool, registerLabelTools } from "./label-tools.ts";
 import { registerDraftTool, registerSendTools } from "./mail-tools.ts";
+import { registerNewMessagesTool } from "./new-messages-tool.ts";
 import { registerReadTools } from "./read-tools.ts";
 import { registerTrashTools } from "./trash-tools.ts";
 import { GmailMcpServer } from "./write-hints.ts";
@@ -50,7 +52,9 @@ const connector = defineConnector({
   },
   openClient(options: GmailOptions = {}) {
     // 읽기 상한의 남은 시간이 섞이지 않게 도구 호출마다 새로 만든다.
-    return () => new Gmail(options);
+    // 나눠 읽는 본문만 서버 하나가 함께 쓴다.
+    const bodies = new BodyStore(options.now);
+    return () => new Gmail(options, bodies);
   },
   tools: [
     registerReadTools,
@@ -62,6 +66,7 @@ const connector = defineConnector({
     registerFilterTools,
     registerTrashTools,
     registerFileTools,
+    registerNewMessagesTool,
   ].map(
     (tools) => (register: RegisterTool<Gmail>) =>
       tools(withChangeCount(register)),

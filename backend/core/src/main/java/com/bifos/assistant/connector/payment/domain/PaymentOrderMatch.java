@@ -156,6 +156,15 @@ public final class PaymentOrderMatch {
     }
 
 
+    /** 상품이 같은 두 시도의 옵션, 수량이나 판매처가 다른데, 내역 줄에 다른 값이 보이지 않아 어느 시도의 주문인지 가릴 수 없는가. 내역 줄은 판매처를 갖지 않아, 판매처만 다르면 언제나 가릴 수 없다. */
+    public static boolean hidesDifference(ChoicePayment.Attempt left, ChoicePayment.Attempt right, PaymentOrderReport.Line line) {
+        boolean options = !left.options().stream().sorted().toList().equals(right.options().stream().sorted().toList());
+        boolean quantity = left.quantity() != right.quantity();
+        return (options || quantity || !sameProductStrict(left.store(), right.store())) && sameProductStrict(left.product(), right.product())
+            && !(options && line.options() != null) && !(quantity && line.quantity() != null);
+    }
+
+
     /** 승인했거나 주문서에서 읽었거나, 내역에서 고른 줄에 보인 옵션과 수량이다. */
     private record Item(List<String> options, Integer quantity) {
 
@@ -185,7 +194,7 @@ public final class PaymentOrderMatch {
         var line = report.orders().get(matchedLine - 1);
         var attempt = flow.choice().attempts().get(matchedOrder - 1);
         return line.source() == PaymentOrderReport.Source.PAYMENTS && "CONFIRMED".equals(line.status())
-            && line.amountKrw() != null && ("CHARGE".equals(line.amountKind()) && line.amountKrw() == attempt.chargeKrw()
+            && line.amountKrw() != null && !attempt.totalUnread() && ("CHARGE".equals(line.amountKind()) && line.amountKrw() == attempt.chargeKrw()
                 || "ORDER_TOTAL".equals(line.amountKind()) && line.amountKrw() == attempt.orderTotalKrw())
             && line.orderedAt() != null && !line.orderedAt().isAfter(receivedAt) && attempt.sentAt() != null
             && !line.orderedAt().truncatedTo(ChronoUnit.MINUTES)
@@ -276,7 +285,8 @@ public final class PaymentOrderMatch {
 
 
     private static List<Sent> sent(ChoicePayment choice) {
-        return choice.attempts().stream().map(attempt -> new Sent(attempt.product(), List.of(attempt.chargeKrw(), attempt.orderTotalKrw()), attempt.sentAt())).toList();
+        return choice.attempts().stream().map(attempt -> new Sent(attempt.product(),
+            attempt.totalUnread() ? List.of() : List.of(attempt.chargeKrw(), attempt.orderTotalKrw()), attempt.sentAt())).toList();
     }
 
 
@@ -307,6 +317,10 @@ public final class PaymentOrderMatch {
             || !"CONFIRMED".equals(line.status()))) {
             return false;
         }
+        if (choice && flow.choice().attempts().get(matchedOrder - 1).totalUnread()) {
+            // 사람이 배송비를 모르는 채 승인했거나 합계가 없는 화면에서 보냈다. 비교할 금액이 없어 성립한 주문이면 받는다
+            return true;
+        }
         PaymentApproval matched = orders.get(matchedOrder - 1);
         // 같은 상품을 다른 가격으로 다시 승인했을 수 있어 봉인한 승인값끼리 상품, 옵션, 수량이 같은 것을 함께 본다. 수량이 다른 승인은 금액도 달라 섞지 않는다
         return orders.stream().filter(order -> sameApproved(order, matched))
@@ -331,9 +345,10 @@ public final class PaymentOrderMatch {
      * 지금 주문서 요약, 마지막 선택은 시도마다 하나다.
      *
      * @param sites 마지막 선택의 시도와 내역 읽기의 사이트. 다른 묶음은 {@link PaymentSites#NONE}
+     * @param estimates 마지막 선택의 시도마다 사용자가 카드에서 보고 승인한 금액. 합계를 모르는 시도에만 적는다. 견줄 다른 선택이 없으면 빈 목록이다
      * @param zone 시각을 사람이 읽는 시간대로 적는 서비스 시간대
      */
-    public static Map<String, Object> expected(PaymentFlow flow, List<PaymentApproval> approvals, PaymentSites sites, ZoneId zone) {
+    public static Map<String, Object> expected(PaymentFlow flow, List<PaymentApproval> approvals, PaymentSites sites, List<Optional<Long>> estimates, ZoneId zone) {
         List<Map<String, Object>> orders = new ArrayList<>();
         // 목록의 자리로 번호를 매긴다. 판정 답의 matchedOrder 가 이 번호다
         switch (flow.kind()) {
@@ -346,8 +361,8 @@ public final class PaymentOrderMatch {
             });
             case LAST_CHOICE -> flow.choice().attempts().forEach(attempt -> {
                 Map<String, Object> amounts = new LinkedHashMap<>();
-                amounts.put("orderTotalKrw", attempt.orderTotalKrw());
-                amounts.put("chargeKrw", attempt.chargeKrw());
+                amounts.put("orderTotalKrw", attempt.totalUnread() ? null : attempt.orderTotalKrw());
+                amounts.put("chargeKrw", attempt.totalUnread() ? null : attempt.chargeKrw());
                 amounts.put("sentAt", attempt.sentAt() == null ? null : attempt.sentAt().atZone(zone).toOffsetDateTime().toString());
                 orders.add(order(attempt.product(), attempt.options(), attempt.quantity(), amounts));
             });
@@ -356,6 +371,9 @@ public final class PaymentOrderMatch {
             orders.get(i).put("order", i + 1);
             if (i < sites.attempts().size() && !sites.attempts().get(i).isEmpty()) {
                 orders.get(i).put("site", sites.attempts().get(i));
+            }
+            if (i < estimates.size() && estimates.get(i).isPresent()) {
+                orders.get(i).put("approvedEstimateKrw", estimates.get(i).get());
             }
         }
         Map<String, Object> expected = new LinkedHashMap<>();

@@ -16,6 +16,10 @@ _Avoid_: 구성원, member
 사용자들이 모인 단위. 코드는 `group` 이다.
 _Avoid_: 가족, `family`
 
+**설치 전체 설정**:
+관리자가 정하고 이 설치의 모든 사용자가 함께 쓰는 설정. 단계표, 숨긴 도구, 기억 예산이 든다. 그룹마다 나누지 않는다. 코드는 `installation_setting`, `InstallationSetting` 이다.
+_Avoid_: 그룹 설정, 서비스 설정, `group_setting`
+
 **`MEMBER` 역할**:
 관리자가 아닌 권한 등급. `MEMBER` 는 코드의 값이므로 그대로 쓰되, 사람을 가리킬 때는 쓰지 않는다.
 _Avoid_: 구성원

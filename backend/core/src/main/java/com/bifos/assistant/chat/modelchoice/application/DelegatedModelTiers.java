@@ -57,14 +57,14 @@ public class DelegatedModelTiers {
         CategoryChoice running = followsConversation
             ? modelTiers.turnChoice(user, conversation, agent)
             : modelTiers.automaticChoice(user, conversation, agent, tier);
-        return offered(settings.read(user.groupId()), running.category(), running.tier());
+        return offered(settings.read(), running.category(), running.tier());
     }
 
 
     /** 이어 하기 turn 이 맡길 때 고를 수 있는 단계다. 범주는 원래 실행의 것이다. */
     @Transactional(readOnly = true)
-    public OfferedTiers offeredIn(CurrentUser user, Conversation conversation, CategoryChoice followed) {
-        ModelSetting setting = settings.read(user.groupId());
+    public OfferedTiers offeredIn(Conversation conversation, CategoryChoice followed) {
+        ModelSetting setting = settings.read();
         if (pins.find(conversation.id()).isPresent() || followed.category() != null && setting.personal().get(followed.category()) == null) {
             return new OfferedTiers(null, List.of());
         }
@@ -73,8 +73,8 @@ public class DelegatedModelTiers {
 
 
     /** 맡기며 고른 단계가 그 범주에서 비었으면 {@code MODEL_NOT_CONFIGURED} 로 거절한다. 없어진 범주는 {@link ModelTierService#resolveFollowed} 가 거절한다. */
-    public void requireFilled(CurrentUser user, CategoryChoice picked) {
-        ModelSetting setting = settings.read(user.groupId());
+    public void requireFilled(CategoryChoice picked) {
+        ModelSetting setting = settings.read();
         if (picked.category() == null || setting.personal().containsKey(picked.category())) {
             requireFilled(setting, picked.category(), picked.tier());
         }
@@ -96,7 +96,7 @@ public class DelegatedModelTiers {
     @Transactional(readOnly = true)
     public AcceptedAccount accept(CurrentUser user, Long conversationId, Agent agent) {
         Conversation conversation = conversations.findById(conversationId).orElse(null);
-        return new AcceptedAccount(runningCategory(user, settings.read(user.groupId()), conversation, agent, null));
+        return new AcceptedAccount(runningCategory(user, settings.read(), conversation, agent, null));
     }
 
 
@@ -115,7 +115,7 @@ public class DelegatedModelTiers {
         if (tier != null && pins.find(conversationId).isPresent()) {
             return PickedTier.of(tier);
         }
-        ModelSetting setting = settings.read(user.groupId());
+        ModelSetting setting = settings.read();
         Conversation conversation = conversations.findById(conversationId).orElse(null);
         OfferedTiers offered = offered(setting, runningCategory(user, setting, conversation, agent, parentExecutionId), null);
         if (tier != null && offered.offers(tier)) {
@@ -137,7 +137,7 @@ public class DelegatedModelTiers {
         if (pins.find(conversation.id()).isPresent()) {
             return modelTiers.resolveShared(user, conversation, agent, tier);
         }
-        ModelSetting setting = settings.read(user.groupId());
+        ModelSetting setting = settings.read();
         String category = runningCategory(user, setting, conversation, agent, parentExecutionId);
         requireFilled(setting, category, tier);
         return category == null

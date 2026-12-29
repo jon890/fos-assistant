@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.payment.application;
 
+import com.bifos.assistant.mcp.browser.application.dto.TakeoverVerdict;
 import com.bifos.assistant.shared.domain.type.McpToolName;
 import tools.jackson.databind.json.JsonMapper;
 import com.bifos.assistant.mcp.application.port.BrowserTabRequests;
@@ -47,13 +48,17 @@ public class McpPaymentTools {
         "unknown_screen", "unexpected_page",
         "no_progress", "unexpected_page",
         "user_asked", "unexpected_page");
+    /** 화면을 읽지 못한 채 넘긴 카드의 넘기기 종류다. */
+    private static final String UNREAD_NEED = "unexpected_page";
     /** 사용자가 넘기라고 한 type 이다. 횟수를 세지 않고 카드가 "말씀하신 대로" 로 알린다. */
     static final String USER_ASKED = "user_asked";
     private static final ShownCode NO_CODE = new ShownCode(Optional.empty(), Optional.empty());
     /** 구매 단추를 막은 화면을 진행할 수 없다며 넘기려 할 때의 글이다. 사람이 눌러도 모르는 사이 결제될 수 있다. */
     static final String PURCHASE_BLOCKED = "구매 단추를 막은 화면이라 사람에게 넘기지 않는다. 읽은 값과 확인하지 못한 값, 누르지 않은 까닭을 답한다. 사용자에게 대신 눌러 달라고 하지 않는다.";
     static final String PURCHASE_NOT_ASKED = "구매 단추를 막은 뒤 사용자가 직접 하겠다고 한 말이 없어 넘기지 않는다. 읽은 값과 확인하지 못한 값, 누르지 않은 까닭을 답한다. "
-        + "구매가 필요해 보이면 구매를 원하는지 사용자에게 먼저 묻는다.";
+        + "구매를 부탁받은 일이면 되묻지 않고 구매 승인부터 받는다.";
+    /** 판단이 실패했을 뿐인데 거절로 답하면, 직접 하겠다고 한 사용자에게 구매 승인부터 받게 된다. */
+    static final String TAKEOVER_UNKNOWN = "사용자의 말을 확인하지 못해 넘기지 않았다. 같은 값으로 한 번 더 부른다.";
     /** 맡긴 구매의 결제 인증을 넘긴 결과 글이다. 결제를 보낸 카드의 단추 이름을 쓴다(웹의 {@code handoffActions}). */
     static final String CHOICE_VERIFY_HANDED = "결제 인증 화면을 사람에게 넘겼다. 사람이 인증을 마치고 '인증을 마쳤어요' 를 누를 때까지 그 화면을 누르거나 입력하지 않는다. "
         + "사용자에게 대화의 결제 카드에서 화면을 열어 인증을 마쳐 달라고 한 문장으로 알린다.";
@@ -64,8 +69,8 @@ public class McpPaymentTools {
     public static final int TEXT_MAX = 200;
     public static final int OPTIONS_MAX = 10;
     public static final int ORDERS_MAX = 50;
-    /** 줄이 없는 내역의 근거는 내역마다 하나다. */
-    public static final int EMPTIES_MAX = 2;
+    /** 줄이 없는 내역의 근거는 내역마다 하나다. 여러 사이트를 읽으라고 했으면 사이트마다 적는다. */
+    public static final int EMPTIES_MAX = 10;
     private static final Map<String, Object> SOURCE = Map.of("type", "string", "enum", List.of("PAYMENTS", "ORDERS"));
     private static final JsonMapper JSON = JsonMapper.builder().build();
     static final String UNATTENDED = "사람이 지켜보지 않는 실행이라 결제를 넘기지 않는다. 결제하지 말고 결과에 결제가 남았다고 적는다.";
@@ -92,6 +97,8 @@ public class McpPaymentTools {
         + "화면에 시간대가 적혀 있으면 2026-12-26T04:23Z 처럼 그 시간대를 붙이고 timeZoneShown 을 true 로 둔다. 적혀 있지 않으면 짐작해서 붙이지 않는다. 그러면 서버가 다른 나라 시각일 수 있는 것으로 본다. "
         + "같은 날의 다른 주문과 가르는 값이다. 날짜만 보이면 이 칸을 빼고 orderedOn 에 넣는다.";
     private static final String ZONE_SHOWN_DESCRIPTION = "orderedAt 의 시간대(UTC, GMT+9 같은 표시)가 화면에 적혀 있으면 true, 적혀 있지 않으면 false. 짐작한 시간대는 적혀 있는 것이 아니다.";
+    private static final String SITE_DESCRIPTION = "그 내역을 읽은 화면의 사이트 주소(예: example.com). 지시가 site 를 적으라고 했을 때만 줄과 emptyHistories 마다 넣는다. 읽은 화면의 주소를 그대로 적고 짐작하지 않는다.";
+    private static final Map<String, Object> SITE = Map.of("type", "string", "maxLength", TEXT_MAX, "description", SITE_DESCRIPTION);
     private static final String EMPTY_DESCRIPTION = "읽었는데 줄이 하나도 없는 내역마다 하나씩, 비었다고 본 근거를 적는다. 이 근거가 없으면 보고를 받지 않거나 읽지 못한 것으로 본다. 보지 않은 것을 지어내지 않는다.";
     private static final String SEEN_TEXT_DESCRIPTION = "그 내역 자리에 화면이 보인 글 그대로(예: 주문 내역이 없습니다). 이 기간보다 앞선 줄만 있으면 가장 최근 줄의 날짜를 적는다. "
         + "불러오는 중이나 오류이면 그 글을, 아무 글도 없으면 글이 없다고 적는다.";
@@ -171,21 +178,28 @@ public class McpPaymentTools {
             return refused(PURCHASE_BLOCKED);
         }
         boolean userAsked = USER_ASKED.equals(type);
-        if (userAsked && target.purchaseBlocked() && !browser.userSpokeSinceBlock(caller, target.tab())) {
-            return refused(PURCHASE_NOT_ASKED);
+        if (userAsked && target.purchaseBlocked()) {
+            TakeoverVerdict asked = browser.userSpokeSinceBlock(caller, target.tab());
+            if (asked != TakeoverVerdict.YES) {
+                return refused(asked == TakeoverVerdict.UNKNOWN ? TAKEOVER_UNKNOWN : PURCHASE_NOT_ASKED);
+            }
         }
         // 이미 넘긴 탭은 사람이 쥐고 있어 다시 읽지 않는다
-        ShownCode shown = requests.handedOff(caller.user(), target.tab()) ? NO_CODE : shownCodes.before(caller, target.tab(), message, userAsked);
+        boolean handed = requests.handedOff(caller.user(), target.tab());
+        ShownCode shown = handed ? NO_CODE : shownCodes.before(caller, target.tab(), message, userAsked);
         if (shown.login().isPresent()) {
             return shown.login().get();
         }
-        if (stuck
+        // 진행하지 못한 화면과 읽지 못한 화면의 카드는 비서의 설명을 보라고 안내하므로 설명 없이 새로 띄우지 않는다. 이미 넘긴 탭은 열린 카드를 가리키면 된다
+        boolean needsGuide = !handed && (stuck || target.unread() && !userAsked);
+        if (needsGuide
             && (message == null || message.isBlank() || reason == null || reason.isBlank())) {
             return refused("넘기기 전에 무엇이 막혔고 어느 조작이 실패했는지 reason 에, 사람이 해야 할 일을 message 에 각각 적는다.");
         }
         Optional<Instant> previous = unconfirmed(caller, target.tab());
-        var result = requests.handOffScreen(caller.user(), caller.originExecution().id(), target.tab(), SCREEN_TYPES.get(type), message, reason,
-            userAsked);
+        // 서버가 보지 못한 화면을 비서가 적은 종류로 남기면, 마친 뒤의 글이 확인하지 않은 화면을 확인한 것처럼 안내한다
+        String need = target.unread() ? UNREAD_NEED : SCREEN_TYPES.get(type);
+        var result = requests.handOffScreen(caller.user(), caller.originExecution().id(), target.tab(), need, message, reason, userAsked);
         return switch (result) {
             case OPENED, ALREADY_OPEN -> handedOff(type, shown.code(), checkPhone(previous));
             case NO_CONVERSATION -> refused(UNATTENDED_SCREEN);
@@ -279,16 +293,21 @@ public class McpPaymentTools {
             fields.put("orderKey", text);
             fields.put("options", Map.of("type", "array", "items", text, "maxItems", OPTIONS_MAX, "description", OPTIONS_HIDDEN));
             fields.put("amountKind", Map.of("type", "string", "enum", List.of("ORDER_TOTAL", "CHARGE")));
+            fields.put("site", SITE);
         }
         var line = Map.of("type", "object", "additionalProperties", false, "properties", fields, "required", List.of("source"));
         var report = new LinkedHashMap<String, Object>();
         report.put("lookupId", Map.of("type", "string", "format", "uuid", "description", LOOKUP_ID_DESCRIPTION));
         report.put("readable", Map.of("type", "boolean", "description", "지시한 내역을 모두 읽었을 때만 true. 지시하지 않은 내역은 세지 않는다."));
         report.put("orders", Map.of("type", "array", "maxItems", ORDERS_MAX, "items", line));
-        var empty = Map.of("type", "object", "additionalProperties", false, "properties", Map.of(
+        var grounds = new LinkedHashMap<>(Map.of(
             "source", SOURCE,
             "seenText", Map.of("type", "string", "maxLength", TEXT_MAX, "description", SEEN_TEXT_DESCRIPTION),
-            "viewedRange", Map.of("type", "string", "maxLength", TEXT_MAX, "description", VIEWED_RANGE_DESCRIPTION)),
+            "viewedRange", Map.of("type", "string", "maxLength", TEXT_MAX, "description", VIEWED_RANGE_DESCRIPTION)));
+        if (choice) {
+            grounds.put("site", SITE);
+        }
+        var empty = Map.of("type", "object", "additionalProperties", false, "properties", grounds,
             "required", List.of("source", "seenText", "viewedRange"));
         report.put("emptyHistories", Map.of("type", "array", "maxItems", EMPTIES_MAX, "items", empty, "description", EMPTY_DESCRIPTION));
         if (choice) {

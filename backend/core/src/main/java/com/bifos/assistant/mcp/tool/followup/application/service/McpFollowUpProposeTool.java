@@ -98,7 +98,7 @@ public class McpFollowUpProposeTool implements McpTool<FollowUpProposeArguments>
             case OPENED -> McpToolResult.text(FOLLOW_UP_OPENED + (receivesNextStepHabit(caller) ? NEXT_STEP_HABIT_CHECK : ""));
             case CREATED -> McpToolResult.text(asked
                 ? "할 일로 제안했다. 사용자가 지금 화면에서 받아들이면 챙긴다."
-                : "제안 카드로 띄웠다. 아직 시작하지 않았다. 사용자가 카드의 「지금 바로 진행하기」 를 누르면 start_text 로 시작한다.");
+                : "제안 카드로 띄웠다. 아직 시작하지 않았다. 사용자가 카드의 「지금 하기」 를 누르면 start_text 로 시작한다.");
             case DUPLICATE -> McpToolResult.text("같은 할 일이 이미 있다. 새로 만들지 않았다.");
             case DECLINED_BEFORE -> McpToolResult.failed(ToolFailureText.askUser("사용자가 이 할 일을 거절했다. 다시 제안하지 않는다."));
             case TOO_MANY_PROPOSALS -> McpToolResult.failed(

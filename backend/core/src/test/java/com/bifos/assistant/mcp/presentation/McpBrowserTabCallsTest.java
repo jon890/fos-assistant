@@ -68,6 +68,24 @@ class McpBrowserTabCallsTest {
 
 
     @Test
+    @DisplayName("주문 합계를 읽지 못했다는 제출은 상품 금액이 있을 때만 비교할 금액이 있는 것으로 본다")
+    void readsUnknownTotal() {
+        var json = JsonMapper.builder().build();
+        var click = List.of(PageStep.click("e1"));
+        var body = """
+            {"offerId":"00000000-0000-4000-8000-000000000010","revision":4,"product":"컵","store":"가게","options":[],"matchedOptions":[],
+            "quantity":1,"pointsKrw":0,"orderTotalKrw":%d,"chargeKrw":%d,"totalUnread":%s}""";
+
+        assertThat(McpBrowserTabCalls.order(json.readTree(body.formatted(9900, 9900, true)), click)).hasValueSatisfying(order -> {
+            assertThat(order.totalUnread()).isTrue();
+            assertThat(order.priced()).isTrue();
+        });
+        assertThat(McpBrowserTabCalls.order(json.readTree(body.formatted(0, 0, true)), click).orElseThrow().priced()).isFalse();
+        assertThat(McpBrowserTabCalls.order(json.readTree(body.formatted(9900, 9900, "1")), click)).isEmpty();
+    }
+
+
+    @Test
     @DisplayName("화면 글이 담길 수 있는 도구의 결과는 모두 경계를 지난다")
     void guardsEveryScreenAnswer() {
         var boundary = mock(LoginBoundary.class);
@@ -274,6 +292,26 @@ class McpBrowserTabCallsTest {
         verify(tool).notify(caller, null, "https://member.example-shop.com/login", "https://www.example-shop.com/my/orders");
         assertThat(onlyAccount).startsWith("invalid_arguments");
         assertThat(blank).startsWith("invalid_arguments");
+    }
+
+
+    @Test
+    @DisplayName("로그인 알림의 check_only 는 참일 때만 카드 없는 확인으로 가고, 주소와 함께 오거나 불리언이 아니면 인자 오류로 거절한다")
+    void loginNeededCheckOnlyTakesNoAddress() {
+        var json = JsonMapper.builder().build();
+        var tool = mock(McpBrowserLoginNeededTool.class);
+        var calls = new McpBrowserTabCalls(null, null, null, tool, null, null, new McpBrowserTabDefinitions(), null, null);
+        var caller = mock(McpCaller.class);
+
+        calls.loginNeeded(caller, json.valueToTree(Map.of("check_only", true)));
+        verify(tool).checkOnly(caller);
+        calls.loginNeeded(caller, json.valueToTree(Map.of("check_only", false)));
+        verify(tool).notify(caller, null, null, null);
+
+        assertThat(rejected(() -> calls.loginNeeded(caller, json.valueToTree(Map.of("check_only", "true"))))).startsWith("invalid_arguments");
+        assertThat(rejected(() -> calls.loginNeeded(caller, json.valueToTree(Map.of("check_only", true, "url", "https://member.example-shop.com/login")))))
+            .startsWith("invalid_arguments");
+        verifyNoMoreInteractions(tool);
     }
 
 

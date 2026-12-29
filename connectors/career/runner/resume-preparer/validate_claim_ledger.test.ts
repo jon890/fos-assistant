@@ -251,32 +251,53 @@ describe("validateClaimLedger", () => {
     expect(result.errors.join("\n")).toContain("ask_user 판정이 남아 있어");
   });
 
-  test("Kotlin 코드 기여만으로 Kotlin 운영 노하우를 통과시키지 않는다", () => {
+  for (const text of [
+    "검색 응답 시간을 40% 감소시켰습니다.",
+    "검색 파이프라인을 주도해 직접 설계했습니다.",
+    "Kotlin 운영 노하우로 장애를 해결했습니다.",
+    "7년 동안 Java와 Kotlin 백엔드를 개발했습니다.",
+  ]) {
+    test(`모델이 근거를 확인한 문장은 낱말 때문에 막지 않는다: ${text}`, () => {
+      const { artifact, data, ledger } = fixture();
+      writeFileSync(artifact, `<html><body><p>${text}</p></body></html>`);
+      data.schemaVersion = 3;
+      data.artifactTextSha256 = artifactTextSha256(artifact);
+      data.claims[0].text = text;
+      data.claims[0].implementation.evidence[0].locator =
+        "heading:검색 파이프라인";
+      writeFileSync(ledger, JSON.stringify(data));
+      expect(validateClaimLedger(ledger, artifact)).toMatchObject({
+        passed: true,
+        errors: [],
+      });
+    });
+  }
+
+  test("버전 3 원장은 근거가 빈 문장을 거부하고, 제출한 버전 2 원장은 경고만 남긴다", () => {
     const { artifact, data, ledger } = fixture();
-    writeFileSync(
-      artifact,
-      "<html><body><p>Kotlin 운영 노하우를 보유했습니다.</p></body></html>",
-    );
-    data.artifactTextSha256 = artifactTextSha256(artifact);
-    data.claims[0].text = "Kotlin 운영 노하우를 보유했습니다.";
-    data.claims[0].type = "technology";
-    data.claims[0].experienceDepth = {
-      status: "delivery_verified",
-      evidence: [
-        {
-          kind: "git",
-          path: data.claims[0].implementation.evidence[0].path,
-          supports: "기능 커밋",
-        },
-      ],
-    };
+    data.claims[0].implementation.evidence = [];
     writeFileSync(ledger, JSON.stringify(data));
-    const result = validateClaimLedger(ledger, artifact);
-    expect(result.passed).toBe(false);
-    expect(result.errors.join("\n")).toContain("숙련도·운영 깊이 표현에는");
+    const submitted = validateClaimLedger(ledger, artifact);
+    expect(submitted.passed).toBe(true);
+    expect(submitted.warnings.join("\n")).toContain("근거가 비어 있습니다");
+
+    data.schemaVersion = 3;
+    writeFileSync(ledger, JSON.stringify(data));
+    const current = validateClaimLedger(ledger, artifact);
+    expect(current.passed).toBe(false);
+    expect(current.errors.join("\n")).toContain("근거가 비어 있습니다");
   });
 
-  test("기술 숙련도 주장에 경험 깊이 판정이 없으면 거부한다", () => {
+  test("결과 주장으로 적고 결과를 주장하지 않는다고 적은 원장은 거부한다", () => {
+    const { artifact, data, ledger } = fixture();
+    data.claims[0].type = "outcome";
+    writeFileSync(ledger, JSON.stringify(data));
+    expect(validateClaimLedger(ledger, artifact).errors.join("\n")).toContain(
+      "outcome 이 not_claimed",
+    );
+  });
+
+  test("type 이 technology 인 주장에 경험 깊이 판정이 없으면 거부한다", () => {
     const { artifact, data, ledger } = fixture();
     writeFileSync(
       artifact,
@@ -289,46 +310,5 @@ describe("validateClaimLedger", () => {
     const result = validateClaimLedger(ledger, artifact);
     expect(result.passed).toBe(false);
     expect(result.errors.join("\n")).toContain("experienceDepth");
-  });
-
-  test("운영 노하우를 주장하면서 경험 깊이를 주장하지 않았다고 표시할 수 없다", () => {
-    const { artifact, data, ledger } = fixture();
-    writeFileSync(
-      artifact,
-      "<html><body><p>Kotlin 운영 노하우를 보유했습니다.</p></body></html>",
-    );
-    data.artifactTextSha256 = artifactTextSha256(artifact);
-    data.claims[0].text = "Kotlin 운영 노하우를 보유했습니다.";
-    data.claims[0].type = "technology";
-    data.claims[0].experienceDepth = { status: "not_claimed", evidence: [] };
-    writeFileSync(ledger, JSON.stringify(data));
-    const result = validateClaimLedger(ledger, artifact);
-    expect(result.passed).toBe(false);
-    expect(result.errors.join("\n")).toContain("숙련도·운영 깊이 표현에는");
-  });
-
-  test("여러 기술에 하나의 경력 기간을 적용하면 기술별 분리를 요구한다", () => {
-    const { artifact, data, ledger } = fixture();
-    writeFileSync(
-      artifact,
-      "<html><body><p>7년 동안 Java와 Kotlin 백엔드를 개발했습니다.</p></body></html>",
-    );
-    data.artifactTextSha256 = artifactTextSha256(artifact);
-    data.claims[0].text = "7년 동안 Java와 Kotlin 백엔드를 개발했습니다.";
-    data.claims[0].type = "timeline";
-    data.claims[0].experienceDepth = {
-      status: "delivery_verified",
-      evidence: [
-        {
-          kind: "git",
-          path: data.claims[0].implementation.evidence[0].path,
-          supports: "기능 커밋",
-        },
-      ],
-    };
-    writeFileSync(ledger, JSON.stringify(data));
-    const result = validateClaimLedger(ledger, artifact);
-    expect(result.passed).toBe(false);
-    expect(result.errors.join("\n")).toContain("기술별로 분리해야 합니다");
   });
 });

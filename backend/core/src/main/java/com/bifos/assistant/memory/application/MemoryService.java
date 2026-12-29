@@ -90,15 +90,15 @@ public class MemoryService {
     }
 
 
-    /** 요청자의 그룹이 쓰는 collection 이다. 그룹이 없으면 빈 목록이다. */
+    /** 모든 사용자가 함께 쓰는 collection 목록이다. */
     @Transactional(readOnly = true)
-    public List<MemoryCollection> collectionsFor(CurrentUser user) {
-        return user.groupId() == null ? List.of() : collections.collectionsOf(user.groupId());
+    public List<MemoryCollection> collections() {
+        return collections.collections();
     }
 
 
     /**
-     * 문서를 바로 승인하고 검색 대상으로 둔다. key 는 사용자 안에서 하나라 다른 collection 에 같은 key 의 쓰는 중 주제 문서가 있어도 거절한다. 검사와 저장을
+     * 문서를 바로 승인하고 검색 대상으로 둔다. key 는 사용자 안에서 하나라 다른 collection 에 같은 key 의 쓰는 중 주제 문서나 합치기 대기 문서가 있어도 거절한다. 검사와 저장을
      * 도구 쓰기와 같은 사용자 잠금 안에서 해 동시에 다른 collection 에 같은 key 가 생기지 않게 한다({@code docs/features/memory/memory-topic-thread/design.md}).
      */
     @Transactional
@@ -108,7 +108,7 @@ public class MemoryService {
         }
         // 잠금을 어떤 조회보다 먼저 잡는다. REPEATABLE READ 는 첫 조회에서 스냅샷을 정해, 잠금 전에 읽으면 잠금을 기다리는 사이 커밋된 문서를 아래 key 검사가 보지 못한다
         limit.lockWrites(user);
-        if (collectionsFor(user).stream().noneMatch(candidate -> candidate.key().equals(collection))) {
+        if (collections().stream().noneMatch(candidate -> candidate.key().equals(collection))) {
             throw new ApiException(ErrorCode.VALIDATION_FAILED, "a collection is not available");
         }
         if (memories.findByScopeAndOwnerUserIdAndCollectionAndDocumentKey(
@@ -119,7 +119,7 @@ public class MemoryService {
         boolean takenElsewhere = memories.findByScopeAndOwnerUserIdAndDocumentKeyAndCollectionNotOrderByIdAsc(MemoryScope.USER, user.id(), documentKey, collection)
             .stream()
             .anyMatch(found -> MemoryTopics.personal(found) && found.retrieval() != MemoryRetrieval.ARCHIVE);
-        if (takenElsewhere && MemoryTopics.topicCollection(collection)) {
+        if (MemoryTopics.topicCollection(collection) && (takenElsewhere || merges.heldElsewhere(user.id(), collection, documentKey))) {
             throw documentExists();
         }
         try {
@@ -169,7 +169,7 @@ public class MemoryService {
             return MemoryAccess.none();
         }
         Set<String> areas = new HashSet<>(memories.findReadableCollections(user.id()));
-        collectionsFor(user).forEach(collection -> areas.add(collection.key()));
+        collections().forEach(collection -> areas.add(collection.key()));
         return MemoryAccess.of(areas);
     }
 

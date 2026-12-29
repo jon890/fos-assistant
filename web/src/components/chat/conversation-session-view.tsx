@@ -95,6 +95,7 @@ export function ConversationSessionView({
   starters,
   paging,
   jumpTarget,
+  openedQuestionId,
 }: Props) {
   const { replyTo, replyRef, setReplyTo } = useReplyTarget();
   const { turns, retry: retryRunWrites } = useRunWrites(savedTurns);
@@ -258,6 +259,7 @@ export function ConversationSessionView({
               outgoing={outgoing}
               loading={messagesLoading}
               sending={sending}
+              openedQuestionId={openedQuestionId}
               activity={activity}
               conversationId={conversationId}
               liveExpanded={liveExpanded}

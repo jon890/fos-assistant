@@ -17,7 +17,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 /**
  * 간편인증 카드에 넣은 본인 정보의 UTF-8 바이트다(docs/features/connectors/chat-service-connection/design.md 의 「PR8 간편인증 카드」). 칸 이름은
- * {@code name}, {@code birth}, {@code gender_digit}, {@code rrn_back}(주민등록번호 뒷자리), {@code phone}, {@code carrier} 이고, {@code app} 은 고른
+ * {@code name}, {@code birth}, {@code gender}, {@code gender_digit}, {@code rrn_back}(주민등록번호 뒷자리), {@code phone}, {@code carrier} 이고, {@code app} 은 고른
  * 인증 앱이다. 글로 만들지 않고 바이트로만 건네며, CDP 의 글자 넣기 인자를 만들 때만 글로 바꾼다.
  *
  * <p>{@link #toString()} 은 값을 내지 않는다. 다 쓴 쪽이 {@link #wipe()} 로 지운다.
@@ -26,15 +26,16 @@ public final class SimpleAuthValues {
 
     /** 칸 하나의 UTF-8 바이트 상한이다. 본인 정보는 짧아 로그인 칸보다 작게 둔다. */
     public static final int MAX_VALUE_BYTES = 120;
+    public static final String GENDER = "gender";
     /** 카드 본문에서 고른 인증 앱을 가리키는 칸이다. 저장할 때는 그 앱의 화면 이름으로 바꿔 둔다. */
     public static final String APP = "app";
     /** 화면 칸의 종류다. 도구 인자의 {@code kind} 와 카드 본문의 칸 이름이 같다. */
-    public static final List<String> KINDS = List.of("name", "birth", "gender_digit", "rrn_back", "phone", "carrier");
+    public static final List<String> KINDS = List.of("name", "birth", GENDER, "gender_digit", "rrn_back", "phone", "carrier");
     /** 비서가 도구 인자로 적는 화면 칸의 종류다. 휴대폰 앞자리 칸은 휴대폰 번호에서 나누므로 카드가 묻거나 저장하지 않는다. */
     public static final List<String> FIELD_KINDS = Stream.concat(KINDS.stream(), Stream.of(SimpleAuthPlan.PHONE_PREFIX)).toList();
     /** 비밀번호 칸처럼 가리는 칸이다. 화면의 비밀 칸은 이 종류로만 받는다. */
     public static final String SECRET = "rrn_back";
-    private static final Set<String> FIELDS = Set.of("app", "name", "birth", "gender_digit", "rrn_back", "phone", "carrier");
+    private static final Set<String> FIELDS = Stream.concat(KINDS.stream(), Stream.of(APP)).collect(Collectors.toUnmodifiableSet());
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
     private final Map<String, byte[]> values;

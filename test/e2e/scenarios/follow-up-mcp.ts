@@ -153,7 +153,7 @@ export const followUpMcpScenario: Scenario = {
 
       step("거절한 뒤 같은 대화에서 다시 제안하면 거절한 적이 있다고 답한다");
       expectStatus(
-        await call(context, `/follow-ups/${created.id}/reject`, {
+        await call(context, `/follow-ups/${created.id}/drop`, {
           method: "POST",
           token: context.tokens.dad,
         }),

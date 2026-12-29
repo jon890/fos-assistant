@@ -1,18 +1,14 @@
-import { missingCareerEvidence, readCareersList } from "./careers-list.ts";
+import {
+  keepUnreadPostings,
+  missingCareerEvidence,
+  readCareersList,
+} from "./careers-list.ts";
 import type {
   AdapterCollectionResult,
   Posting,
   SourceAdapter,
 } from "../types.ts";
-import {
-  cleanDetail,
-  classify,
-  closeWindow,
-  isContractRole,
-  isNonTargetTitle,
-  isTargetRole,
-  norm,
-} from "../policy.ts";
+import { cleanDetail, classify, closeWindow, norm } from "../policy.ts";
 
 const UA = "Mozilla/5.0 (fos-assistant position recommender)";
 const HOST = "https://www.samsungcareers.com";
@@ -223,21 +219,23 @@ function postingFromDetail(
   listItem: SamsungListItem,
   detail: SamsungDetailResponse | null,
   detailText: string,
-): Posting | null {
+): Posting {
   const result = detail?.data?.result;
   const items = detail?.data?.items ?? [];
   const title = norm(result?.title) || listItem.title;
   const company = norm(result?.cmpNameKr) || listItem.company || "Samsung";
   const fullText = `${company} ${title} ${listItem.tags.join(" ")} ${detailText}`;
 
-  if (isContractRole(title)) return null;
-  if (isNonTargetTitle(title)) return null;
-  if (!isTargetRole(fullText)) return null;
-
-  const mainItem =
-    items.find((item) =>
-      isTargetRole(`${item.titleKr ?? ""} ${item.taskKr ?? ""}`),
-    ) ?? items[0];
+  // 한 공고에 모집 직무가 여럿이면 모두 담는다. 맞는 직무가 있는지는 모델이 본다.
+  const eachItem = (key: "taskKr" | "qlfctKr" | "favorKr", limit: number) =>
+    items
+      .filter((item) => item[key])
+      .map((item) =>
+        items.length > 1
+          ? `[${norm(item.titleKr)}] ${cleanDetail(item[key], limit)}`
+          : cleanDetail(item[key], limit),
+      )
+      .join(" ");
   const due =
     normalizeDate(result?.enddate) ||
     listItem.period.match(/~\s*([0-9.]+)/)?.[1]?.replace(/\./g, "-") ||
@@ -257,17 +255,17 @@ function postingFromDetail(
       listItem.period.split("~")[0]?.trim() ||
       "",
     ...closeWindow(due),
-    category: "Engineering",
+    // 읽는 응답에 직무 분류가 없어 비운다. 회사마다 고정한 값은 비개발 공고에도 붙는다.
+    category: "",
     summary: stripHtml(result?.introKr ?? `${company} 공식 채용공고`),
     tags: classify(fullText),
     skills: skillsFromText(fullText),
     dueTime: due,
-    mainTasks: cleanDetail(mainItem?.taskKr ?? detailText, 650),
-    requirements: cleanDetail(
-      [result?.qlfctKr, mainItem?.qlfctKr].filter(Boolean).join(" "),
-      650,
-    ),
-    preferred: cleanDetail(mainItem?.favorKr ?? "", 500),
+    mainTasks: eachItem("taskKr", 650) || cleanDetail(detailText, 650),
+    requirements: [cleanDetail(result?.qlfctKr, 650), eachItem("qlfctKr", 650)]
+      .filter(Boolean)
+      .join(" "),
+    preferred: eachItem("favorKr", 500),
   };
 }
 
@@ -280,8 +278,8 @@ export const samsungCareersAdapter: SourceAdapter = {
     let collectedRaw = 0;
     let listComplete = true;
     let hasReadableList = false;
-    let skippedCount = 0;
     let failedCount = 0;
+    const unread: string[] = [];
 
     for (const companyCode of TARGET_COMPANIES) {
       try {
@@ -301,18 +299,15 @@ export const samsungCareersAdapter: SourceAdapter = {
             );
           }
           const body = readSamsungDetailText(detail);
-          const posting = postingFromDetail(item, detail, body);
-          if (posting) postings.push(posting);
-          else if (detail) {
-            const title = norm(detail.data?.result?.title) || item.title;
-            const reason = missingCareerEvidence(body, title);
-            if (reason) {
-              failedCount++;
-              errors.push(`samsung-careers detail ${item.seq}: ${reason}`);
-            } else {
-              skippedCount++;
-            }
+          const title = norm(detail?.data?.result?.title) || item.title;
+          const reason = detail && missingCareerEvidence(body, title);
+          if (reason) {
+            failedCount++;
+            unread.push(`samsung-careers:${item.seq}`);
+            errors.push(`samsung-careers detail ${item.seq}: ${reason}`);
+            continue;
           }
+          postings.push(postingFromDetail(item, detail, body));
         }
       } catch (error) {
         failedCount++;
@@ -331,12 +326,13 @@ export const samsungCareersAdapter: SourceAdapter = {
             ? "partial"
             : "ok",
         listComplete,
+        ...keepUnreadPostings(unread, failedCount, listComplete),
         // 원본 목록 건수는 message 의 raw 가 갖는다. 계약상 이 값은 넘긴 공고 수다.
         collectedCount: postings.length,
-        skippedCount,
+        skippedCount: 0,
         failedCount,
         discoveryModes: ["official-listing", "official-detail"],
-        message: `samsung-careers diagnostics: target_companies=${TARGET_COMPANIES.join(",")}, raw=${collectedRaw}, accepted=${postings.length}, skipped=${skippedCount}, failed=${failedCount}`,
+        message: `samsung-careers diagnostics: target_companies=${TARGET_COMPANIES.join(",")}, raw=${collectedRaw}, accepted=${postings.length}, failed=${failedCount}`,
       },
       errors,
     };

@@ -212,16 +212,16 @@ class TaskSuggestRunTest extends ProactiveTestSupport {
 
 
     @Test
-    @DisplayName("긴 제목, 금액, 연락처가 든 초안은 칸과 까닭이 도구의 답으로 돌아오고, 같은 실행에서 고친 제안이 카드가 된다. 금액이 든 카드는 나가지 않는다")
+    @DisplayName("긴 제목, 긴 번호, 연락처가 든 초안은 칸과 까닭이 도구의 답으로 돌아오고, 같은 실행에서 고친 제안이 카드가 된다. 긴 번호가 든 카드는 나가지 않는다")
     void fixesDraftWithinRun(CapturedOutput output) throws Exception {
         String longTitle = card("가".repeat(41), "life", "knowledge:a");
-        String amount = card("관리비 12,000원 확인해 드릴게요", "money", "mail:m-1");
+        String number = card("주문 7654321 확인해 드릴게요", "money", "mail:m-1");
         String contact = card(CAR, "money", "mail:m-17").replace("알려 주면 정리할게요", "010-1234-5678 로 물어볼게요");
         AtomicReference<McpToolResult> drafted = new AtomicReference<>();
         AtomicReference<McpToolResult> fixed = new AtomicReference<>();
-        answers(suggestions(card(TAX, "life", "knowledge:a"), card(CAR, "money", "mail:m-17"), amount));
+        answers(suggestions(card(TAX, "life", "knowledge:a"), card(CAR, "money", "mail:m-17"), number));
         stub().beforeAwait(() -> {
-            drafted.set(checkDraft("[" + String.join(",", longTitle, amount, contact) + "]"));
+            drafted.set(checkDraft("[" + String.join(",", longTitle, number, contact) + "]"));
             fixed.set(checkDraft("[" + card(TAX, "life", "knowledge:a") + "," + card(CAR, "money", "mail:m-17") + "]"));
         });
 
@@ -232,13 +232,13 @@ class TaskSuggestRunTest extends ProactiveTestSupport {
         JsonNode results = JsonMapper.builder().build().readTree(drafted.get().text()).path("cards");
         assertThat(results).hasSize(3).allSatisfy(result -> assertThat(result.path("accepted").asBoolean()).isFalse());
         assertThat(results.get(0).path("problems").toString()).contains("\"field\":\"title\"", "40자");
-        assertThat(results.get(1).path("problems").toString()).contains("\"field\":\"title\"", "금액").doesNotContain("12,000");
+        assertThat(results.get(1).path("problems").toString()).contains("\"field\":\"title\"", "이어진 숫자").doesNotContain("7654321");
         assertThat(results.get(2).path("problems").toString()).contains("\"field\":\"offer\"", "전화번호").doesNotContain("1234");
         assertThat(fixed.get().text()).contains("\"accepted\":true").doesNotContain("\"accepted\":false");
         assertThat(suggestRows()).as("초안을 다시 보내도 실행은 하나다").hasSize(1);
         assertThat(onlyRow().outcome()).isEqualTo(CheckOutcome.FINDINGS);
         assertThat(cards.state(user).cards()).extracting(SuggestedCard::title).containsExactly(TAX, CAR);
-        assertThat(output.getAll()).contains("dropped=SENSITIVE=2,TITLE=1", "kept=2 dropped=SENSITIVE=1").doesNotContain("12,000원 확인");
+        assertThat(output.getAll()).contains("dropped=SENSITIVE=2,TITLE=1", "kept=2 dropped=SENSITIVE=1").doesNotContain("7654321");
         assertThat(checkDraft("[]").error()).as("끝난 제안 실행은 초안을 받지 않는다").isTrue();
     }
 
@@ -246,7 +246,7 @@ class TaskSuggestRunTest extends ProactiveTestSupport {
     @Test
     @DisplayName("끝내 하나도 받지 못하면 새 소식 없음이 아니라 제안을 만들지 못한 까닭이 실행 기록에 남고, 카드와 알림은 없으며 그날 다시 열지 않는다")
     void recordsWhenEveryCardIsDropped() throws Exception {
-        answers(suggestions(card("관리비 12,000원 확인해 드릴게요", "money", "mail:m-1")));
+        answers(suggestions(card("주문 7654321 확인해 드릴게요", "money", "mail:m-1")));
         cards.prepare(user);
         awaitIdle();
 

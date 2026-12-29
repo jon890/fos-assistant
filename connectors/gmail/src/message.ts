@@ -11,6 +11,7 @@ import {
 import {
   codePoints,
   GmailError,
+  isDailyLimit,
   isDeadline,
   truncateCodePoints,
 } from "./errors.ts";
@@ -160,7 +161,7 @@ export interface BodyPartSource {
 /**
  * 본문 조각의 글이다. 큰 메일은 Gmail 이 내용(`body.data`) 대신 따로 받을 번호(`body.attachmentId`)만 주므로,
  * 그때는 상한 안에서 그 조각을 받아 읽는다. 내용이 있는데 읽지 못했으면 undefined 이고, 원래 빈 조각은 빈 글이다.
- * 읽기 상한에 닿아 받지 못했으면 본문이 없는 메일로 보이지 않게 오류로 끝낸다.
+ * 읽기 상한이나 하루 한도에 닿아 받지 못했으면 본문이 없는 메일로 보이지 않게 오류로 끝낸다.
  */
 async function partText(
   part: PartResource,
@@ -188,7 +189,7 @@ async function partText(
     const fetched = await source.fetch(messageId, attachmentId);
     return decodeData(part, fetched?.data, BODY_PART_MAX_BYTES);
   } catch (error) {
-    if (isDeadline(error)) throw error;
+    if (isDeadline(error) || isDailyLimit(error)) throw error;
     return undefined;
   }
 }
@@ -328,38 +329,55 @@ function readableLength(text: string) {
     ),
   );
 }
+/** 나눠 읽을 메일이다. 본문은 읽기 상한까지만 갖고 그보다 길었는지를 함께 적는다. `points` 가 없으면 본문 조각을 읽지 못한 것이다. */
+export interface ReadableMessage {
+  envelope: ReturnType<typeof envelope>;
+  attachments: ReturnType<typeof attachmentSummary>[];
+  points: string[] | undefined;
+  longer: boolean;
+}
+const BODY_READ_LIMIT = BODY_CHUNK_CHARS * BODY_CHUNKS_MAX;
+
+export async function readableMessage(
+  resource: MessageResource,
+  source: BodyPartSource,
+): Promise<ReadableMessage> {
+  const whole = await wholeBody(resource?.payload, resource?.id, source);
+  const points = whole === undefined ? undefined : Array.from(whole);
+  return {
+    envelope: envelope(resource),
+    attachments: attachmentParts(resource).map(attachmentSummary),
+    points: points?.slice(0, BODY_READ_LIMIT),
+    longer: (points?.length ?? 0) > BODY_READ_LIMIT,
+  };
+}
 /**
  * 메일 한 통의 본문을 `start` 번째 글자(코드 포인트)부터 한 쪽만 낸다. 쪽을 차례로 이으면 원래 본문과 같다.
  * `body_complete` 는 이 쪽으로 본문이 끝났을 때만 참이다. 끝나지 않았으면 `next_body_start` 로 이어 읽고,
  * 이어 읽을 수 없으면 `body_unread` 가 까닭이다. `limit` 은 쪽 수의 상한에 닿은 것, `missing` 은 본문 조각을 읽지 못한 것이다.
  */
-export async function messageChunk(
-  resource: MessageResource,
-  start: number,
-  source: BodyPartSource,
-) {
-  const whole = await wholeBody(resource?.payload, resource?.id, source);
-  const points = Array.from(whole ?? "");
-  if (whole !== undefined && start > 0 && start >= points.length)
+export function messageChunk(readable: ReadableMessage, start: number) {
+  const { points, longer } = readable;
+  if (points && start > 0 && start >= points.length)
     throw new GmailError("GMAIL_INVALID_INPUT");
-  const limit = BODY_CHUNK_CHARS * BODY_CHUNKS_MAX;
-  const end = Math.min(start + BODY_CHUNK_CHARS, limit);
-  const more = points.length > end;
+  const end = Math.min(start + BODY_CHUNK_CHARS, BODY_READ_LIMIT);
+  const next = points !== undefined && points.length > end;
+  const more = next || (longer && end >= BODY_READ_LIMIT);
   let unread: "limit" | "missing" | null = null;
-  if (whole === undefined) unread = "missing";
-  else if (more && end >= limit) unread = "limit";
+  if (!points) unread = "missing";
+  else if (more && !next) unread = "limit";
   return {
-    ...envelope(resource),
-    body: points.slice(start, end).join(""),
+    ...readable.envelope,
+    body: (points ?? []).slice(start, end).join(""),
     body_truncated: more,
-    body_complete: whole !== undefined && !more,
-    next_body_start: more && !unread ? end : null,
+    body_complete: points !== undefined && !more,
+    next_body_start: next ? end : null,
     body_unread: unread,
-    attachments: attachmentParts(resource).map(attachmentSummary),
+    attachments: readable.attachments,
   };
 }
 /** Gmail 이 메일을 받은 시각(밀리초 epoch)이다. 보낸 쪽이 쓰는 `Date` 머리와 다르다. 읽지 못하면 null 이다. */
-function receivedAt(resource: MessageResource) {
+export function receivedAt(resource: MessageResource) {
   const value = resource?.internalDate;
   if (typeof value !== "string" || !/^[0-9]{1,15}$/.test(value)) return null;
   return Number(value);

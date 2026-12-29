@@ -27,6 +27,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
+import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
@@ -243,7 +244,7 @@ class LoginReads {
                 refs.putIfAbsent(row.path("ref").asString(), base + row.path("n").asInt());
             }
         }
-        screen.path("authFields").forEach(n -> {
+        Stream.concat(screen.path("authFields").valueStream(), screen.path("authControls").valueStream()).forEach(n -> {
             if (n.isInt() && n.asInt() >= 0) {
                 authFields.add(base + n.asInt());
             }

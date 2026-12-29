@@ -125,14 +125,14 @@ class BrowserPageActRunnerTest {
     @DisplayName("승인한 조작에서 사이트가 띄운 창의 글은 결과 글에 넣지 않는다. 알림창은 닫았다고만 적고, 아무것도 하기 전에 확인 창이 떠 있었으면 답한 뒤 다시 부탁하라고 알린다")
     void reportsDialogs() {
         when(acts.actApproved(any(), any(PageActScreen.class), anyString(), any(), anyBoolean(), any()))
-            .thenReturn(new PageActResult(PageActStatus.DONE, 2).with(new PageDialogs(null, List.of(new PageDialog("alert", "신청되었습니다")))))
+            .thenReturn(new PageActResult(PageActStatus.DONE, 2).with(new PageDialogs(null, List.of(new PageDialog("alert", "신청되었습니다")))).loading(true))
             .thenReturn(new PageActResult(PageActStatus.HANDED_OFF, 2).with(new PageDialogs(null, List.of(new PageDialog("alert", "가격이 바뀌었습니다")))))
             .thenReturn(new PageActResult(PageActStatus.SCREEN_CHANGED, 0).with(CONFIRM))
             .thenReturn(new PageActResult(PageActStatus.PAGE_WAITING, 0).with(CONFIRM));
 
         ControlPlaneActionOutcome done = runner.run(USER, ARGS);
         assertThat(done.succeeded()).isTrue();
-        assertThat(done.message()).contains("2개를 했어요", "알림창은 닫았어요").doesNotContain("신청되었습니다");
+        assertThat(done.message()).contains("2개를 했어요", "알림창은 닫았어요", "아직 뜨는 중").doesNotContain("신청되었습니다");
 
         assertThat(runner.run(USER, ARGS).message()).as("마지막 단추를 넘길 때도 닫았다고 알린다")
             .contains("마지막 단추는 직접", "알림창은 닫았어요").doesNotContain("가격이 바뀌었습니다");

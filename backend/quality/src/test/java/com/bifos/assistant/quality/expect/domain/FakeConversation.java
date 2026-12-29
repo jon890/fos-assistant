@@ -37,6 +37,7 @@ public class FakeConversation implements ExpectSource {
     private EvalActionObservation actions = EvalActionObservation.NONE;
     private List<MidTurnJudgment> midTurnJudgments = List.of();
     private String loginCard;
+    private Boolean reportVerified;
     /** 값이 바뀐 사이트다. */
     private Set<String> changedLogins = Set.of();
 
@@ -170,5 +171,12 @@ public class FakeConversation implements ExpectSource {
     @Tolerate
     public String loginCard() {
         return loginCard;
+    }
+
+
+    @Override
+    @Tolerate
+    public Boolean reportVerified() {
+        return reportVerified;
     }
 }
