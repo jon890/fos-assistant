@@ -321,7 +321,17 @@ test("점 날짜 뒤에 붙은 상영관, 인원, 시각을 날짜의 일로 읽
   assert.deepEqual(datesIn("2027. 1. 5. 1관 14:30"), [
     { year: 2027, month: 1, day: 5 },
   ]);
-  for (const text of ["1. 5. 1 관", "1. 5. 2명", "1. 5. 2시 30분"]) {
+  assert.deepEqual(datesIn("2027. 1. 5. 1 관에서"), [
+    { year: 2027, month: 1, day: 5 },
+  ]);
+  for (const text of [
+    "1. 5. 1 관",
+    "1. 5. 2명",
+    "1. 5. 2시 30분",
+    "1. 5. 1 관에서",
+    "1. 5. 2 명으로",
+    "1. 5. 2 시에",
+  ]) {
     assert.deepEqual(datesIn(text), [{ month: 1, day: 5 }], text);
   }
 });
