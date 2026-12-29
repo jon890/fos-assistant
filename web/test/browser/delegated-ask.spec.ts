@@ -367,7 +367,7 @@ test("줄 안의 질문 카드는 왜 묻는지와 미리 고른 권장, 이유,
   expect(calls).toEqual([
     {
       path: `/api/chat/conversations/${conversationId}/works/88/asks/41/answer`,
-      body: { answers: chosen },
+      body: { answers: chosen, selectedOptionIndexes: [[0], [], [0, 2]] },
     },
   ]);
   // 답은 비서를 거치지 않아 대화에 내 메시지가 생기지 않는다(REQ4).
@@ -493,7 +493,9 @@ test("하위 작업이 하나인 일 카드의 질문은 고르면 바로 한 �
     "이미 답한 질문이에요.",
   );
   await expect.poll(() => reads.count).toBeGreaterThan(before);
-  expect(calls.map((call) => call.body)).toEqual([{ answers: [["국민카드"]] }]);
+  expect(calls.map((call) => call.body)).toEqual([
+    { answers: [["국민카드"]], selectedOptionIndexes: [[0]] },
+  ]);
 });
 
 test("저장 선택지는 저장할 긴 글을 줄바꿈까지 자르지 않고 보인다 @both", async ({
@@ -552,7 +554,7 @@ test("저장 선택지는 저장할 긴 글을 줄바꿈까지 자르지 않고 
   expect(shown.hidden).toBe(false);
 });
 
-test("아침 브리핑이 물은 일은 대화 끝에 질문 카드를 보이고 카드에서 답을 보낸다", async ({
+test("아침 브리핑의 질문 카드에서 선택지와 같은 글을 직접 입력하면 선택 번호 없이 보낸다", async ({
   page,
 }) => {
   const { conversationId } = await createConversation(
@@ -578,7 +580,11 @@ test("아침 브리핑이 물은 일은 대화 끝에 질문 카드를 보이고
   const question = card.getByTestId("delegated-ask");
   await expect(question).toBeVisible();
   await expectBefore(page.getByTestId("assistant-message").last(), card);
-  await question.getByRole("button", { name: /국민카드/ }).click();
+  await question.getByRole("button", { name: /직접 입력/ }).click();
+  await question
+    .getByRole("textbox", { name: "결제 카드 직접 입력" })
+    .fill("국민카드");
+  await question.getByTestId("ask-custom-submit").click();
   await expect(question.getByTestId("ask-answered")).toContainText("국민카드");
   expect(calls).toEqual([
     {

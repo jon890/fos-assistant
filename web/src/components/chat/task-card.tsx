@@ -65,6 +65,7 @@ export type TaskCardActions = PlanCardActions & {
     card: TaskCard,
     askId: number,
     answers: string[][],
+    selectedOptionIndexes: number[][],
   ) => Promise<AskAnswerOutcome>;
   /** 일 카드의 결과 답이 실패하거나 멈췄을 때 「결과 다시 전달」 이 부른다. 읽기 전용 대화는 주지 않는다 */
   onRetryDelivery?: (deliveryId: number) => void;

@@ -114,7 +114,7 @@ test("답 라우트는 고른 값을 서버의 답 경로로 넘기고 그 질�
   const calls: unknown[] = [];
   const response = await answer(
     { workId: "7", askId: "41" },
-    JSON.stringify({ answers: [["신한카드"]] }),
+    JSON.stringify({ answers: [["신한카드"]], selectedOptionIndexes: [[1]] }),
     OK,
     calls,
   );
@@ -128,7 +128,10 @@ test("답 라우트는 고른 값을 서버의 답 경로로 넘기고 그 질�
   assert.deepEqual(JSON.parse(JSON.stringify(calls)), [
     {
       path: `/api/v1/chat/conversations/${CONVERSATION}/works/7/asks/41/answer`,
-      init: { method: "POST", body: { answers: [["신한카드"]] } },
+      init: {
+        method: "POST",
+        body: { answers: [["신한카드"]], selectedOptionIndexes: [[1]] },
+      },
     },
   ]);
 });
@@ -141,6 +144,22 @@ test("답 라우트는 틀린 번호와 본문을 서버에 넘기지 않고 400
     ["7", "../41", good],
     ["7", "41", "{"],
     ["7", "41", JSON.stringify({ answers: [] })],
+    [
+      "7",
+      "41",
+      JSON.stringify({
+        answers: [["신한카드"]],
+        selectedOptionIndexes: [[1.5]],
+      }),
+    ],
+    [
+      "7",
+      "41",
+      JSON.stringify({
+        answers: [["신한카드"]],
+        selectedOptionIndexes: [[], [1]],
+      }),
+    ],
     ["7", "41", JSON.stringify({ answers: [[""]] })],
     ["7", "41", JSON.stringify({ answer: [["신한카드"]] })],
   ];

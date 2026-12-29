@@ -67,7 +67,7 @@ export function AskCard({
   /** 내 글에서 되찾은 질문별 답이다. `answered` 상태에서만 쓴다 */
   answered: string[][] | null;
   /** 질문마다 고른 선택지 이름이나 직접 입력한 글이다 */
-  onSubmit(answers: string[][]): void;
+  onSubmit(answers: string[][], selectedOptionIndexes: number[][]): void;
   /** 닫힌 카드 아래의 한 줄이다 */
   closedText?: string;
   /** 답을 보내는 중이다. 누를 수 없고 보내기 단추가 보내는 중으로 보인다 */
@@ -107,12 +107,21 @@ export function AskCard({
     if (!enabled) return;
     // 보내는 동안 누른 선택지가 고른 모양으로 남게 한다.
     setChoices([[label]]);
-    onSubmit([[label]]);
+    const index = ask.questions[0].options.findIndex(
+      (option) => option.label === label,
+    );
+    onSubmit([[label]], [[index]]);
   }
 
   function submit() {
     if (!enabled || !complete) return;
-    onSubmit(answers);
+    // 권장 순으로 다시 그리기 전의 번호를 쓴다. 직접 입력한 글은 선택지와 같아도 번호가 없다.
+    const selectedOptionIndexes = ask.questions.map((question, i) =>
+      question.options.flatMap((option, j) =>
+        choices[i].includes(option.label) ? [j] : [],
+      ),
+    );
+    onSubmit(answers, selectedOptionIndexes);
   }
 
   const onlyMultiple = ask.questions.length === 1 && ask.questions[0].multiple;

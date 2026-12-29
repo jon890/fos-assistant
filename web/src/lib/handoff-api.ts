@@ -96,10 +96,16 @@ export const answerDelegatedAsk = (
   workId: number,
   askId: number,
   answers: string[][],
+  selectedOptionIndexes: number[][],
 ) =>
   callConnectorApi<AskAnswer>(
     `/api/chat/conversations/${conversationId}/works/${workId}/asks/${askId}/answer`,
-    { method: "POST", body: { answers } },
+    {
+      method: "POST",
+      body: selectedOptionIndexes.some((row) => row.length)
+        ? { answers, selectedOptionIndexes }
+        : { answers },
+    },
   );
 
 /**
