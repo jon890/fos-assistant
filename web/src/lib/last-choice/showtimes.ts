@@ -9,7 +9,7 @@ export function unpriced(
 
 // "2 시사회"와 "14:30 : 12관"은 붙이지 않는다. 서버 ShowtimeName과 같은 규칙이다.
 const clock =
-  /(?<!\d)(\d{1,2})\s*(?::\s*(\d{2})|시(?:\s*(\d{1,2})\s*분)?)(?=(?:으로|로|에서|에|부터|까지|은|는|이|가|을|를|도|만)?(?![\p{L}\d]))/gu;
+  /(?<!\d)(\d{1,2})\s*(?::\s*(\d{2})|시(?:\s*(\d{1,2})\s*분)?)(?=(?:으로|로|에서|에|부터|까지|와|과|랑|하고|보다|이나|나|은|는|이|가|을|를|도|만|의|쯤|께)*(?![\p{L}\d]))/gu;
 const wordPattern = new RegExp("(?:" + clock.source + "|\\S)+", "gu");
 // 시각을 한 낱말로 읽되 제목에 남길 때는 원문을 쓴다.
 const split = (value: string) => value.match(wordPattern) ?? [];

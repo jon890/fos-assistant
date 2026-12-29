@@ -18,7 +18,7 @@ import lombok.NoArgsConstructor;
 final class ShowtimeName {
     private static final Pattern TIME = Pattern.compile("\\d:\\d\\d|\\d시");
     /** 시각 바로 뒤의 조사는 허용하되 "2 시사회"와 "14:30 : 12관"은 붙이지 않는다. */
-    private static final String END = "(?=(?:으로|로|에서|에|부터|까지|은|는|이|가|을|를|도|만)?(?![\\p{L}\\d]))";
+    private static final String END = "(?=(?:으로|로|에서|에|부터|까지|와|과|랑|하고|보다|이나|나|은|는|이|가|을|를|도|만|의|쯤|께)*(?![\\p{L}\\d]))";
     private static final Pattern CLOCK = Pattern.compile("(?<!\\d)(\\d{1,2})\\s*(?::\\s*(\\d{2})|시(?:\\s*(\\d{1,2})\\s*분)?)" + END);
     /** 영화 이름을 돌려줄 때는 원문을 쓰도록 시각 안의 공백을 간직한 채 낱말을 나눈다. */
     private static final Pattern WORD = Pattern.compile("(?:" + CLOCK.pattern() + "|\\S)++");
