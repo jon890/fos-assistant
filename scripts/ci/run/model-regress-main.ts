@@ -444,8 +444,19 @@ type OpenIssue = Post & {
   pull_request?: unknown;
 };
 
-/** 상태를 먼저 올리므로 이슈 등록이 실패했을 수 있다. 열린 이슈에 자동 실행이 남긴 실행 번호가 있어야만 이어 센다. */
-async function openNotices(
+/** 실패한 작업만 다시 돌려도 실행 번호는 같다. 같은 실행의 다른 시나리오나 원인은 따로 알린다. */
+function noticeKey(name: string, result: Result) {
+  const { notice, cause, count } = result.environment!;
+  const run = notice.split(":")[0];
+  return createHash("sha256")
+    .update(
+      JSON.stringify([run, name, result.value, cause, count === PAUSE_AFTER]),
+    )
+    .digest("hex");
+}
+
+/** 상태를 먼저 올리므로 이슈 등록이 실패했을 수 있다. 열린 이슈에 자동 실행이 남긴 표시가 있어야만 이어 센다. */
+export async function openNotices(
   api: ReturnType<typeof githubApi>,
   repository: string,
 ) {
@@ -457,8 +468,10 @@ async function openNotices(
   const notices = new Set<string>();
   const collect = (post: Post) => {
     if (post.user?.login !== "github-actions[bot]") return;
-    const run = /<!-- model-regress-run:(\d+:\d+) -->/.exec(post.body ?? "");
-    if (run) notices.add(run[1]);
+    for (const match of (post.body ?? "").matchAll(
+      /<!-- model-regress-environment:([0-9a-f]{64}) -->/g,
+    ))
+      notices.add(match[1]);
   };
   const marker = `<!-- model-regress-failure:${createHash("sha256").update("(실행)").digest("hex")} -->`;
   for (const issue of open) {
@@ -496,7 +509,10 @@ export async function pausedScenarios(
   );
   return names.filter((name) => {
     const { value, environment } = results[name];
-    if (value !== values.get(name) || !notices.has(environment!.notice)) {
+    if (
+      value !== values.get(name) ||
+      !notices.has(noticeKey(name, results[name]))
+    ) {
       delete results[name];
       return false;
     }
@@ -513,6 +529,7 @@ export function reportable(
   results: Results = {},
   queue: string[] = [],
   stateSaved = true,
+  sent: ReadonlySet<string> = new Set(),
 ): Failure[] {
   // 결과 없이 끝난 실행이다. 취소는 실패가 아니다
   if (!result && job === "cancelled") return [];
@@ -521,10 +538,16 @@ export function reportable(
   const repeated = new Set<string>();
   for (const name of attempted(queue, result)) {
     const env = results[name]?.environment;
-    if (!env || env.count === 1) continue;
+    if (!env) continue;
+    const key = noticeKey(name, results[name]);
+    if (env.count === 1 && !sent.has(key)) {
+      notices.push(`<!-- model-regress-environment:${key} -->`);
+      continue;
+    }
     repeated.add(name);
-    if (stateSaved && env.count === PAUSE_AFTER)
+    if (stateSaved && env.count === PAUSE_AFTER && !sent.has(key))
       notices.push(
+        `<!-- model-regress-environment:${key} -->`,
         `- ${name}: ${env.cause} 연속 ${PAUSE_AFTER}회로 자동 검사를 쉽니다. 입력이 달라지거나 이 이슈를 닫으면 다시 시작합니다.`,
       );
   }
@@ -756,12 +779,19 @@ async function issues(): Promise<void> {
     serverUrl: required("GITHUB_SERVER_URL"),
   };
   const commit = `- 커밋: \`${required("GITHUB_SHA")}\``;
+  const sent =
+    context.attempt === "1"
+      ? new Set<string>()
+      : await openNotices(api, context.repository).catch(
+          () => new Set<string>(),
+        );
   for (const { name, lines } of reportable(
     readResult(),
     required("JOB_RESULT"),
     readState()?.results,
     required("QUEUE").split(" "),
     process.env.STATE_SAVED === "true",
+    sent,
   ))
     await publishFailure(name, api, context, ISSUE, [commit, ...lines]);
 }

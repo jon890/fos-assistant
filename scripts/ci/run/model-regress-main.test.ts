@@ -24,6 +24,7 @@ import {
   nextQueue,
   parseState,
   previousRun,
+  openNotices,
   pausedScenarios,
   recordEnvironment,
   type Results,
@@ -558,17 +559,20 @@ test("같은 입력에서 같은 스택 오류가 세 번 이어지면 처음과
     user: { login: "github-actions[bot]" },
     body: `<!-- model-regress-failure:${createHash("sha256").update("(실행)").digest("hex")} -->\n<!-- model-regress-run:1:1 -->`,
   };
+  let comment = "";
   const read = async (method: string, route: string) => {
     assert.equal(method, "GET");
     assert.ok(route.startsWith("repos/owner/project/issues"));
     return route.includes("/comments")
-      ? [{ ...issue, body: "<!-- model-regress-run:3:1 -->" }]
+      ? [{ ...issue, body: comment }]
       : [issue];
   };
   for (const count of [1, 2, 3]) {
     results = recordEnvironment(results, values, [a, b], result, count + ":1");
     const notices = reportable(result, "failure", results, [a, b]);
     assert.equal(notices.length, count === 2 ? 0 : 1);
+    if (count === 1) issue.body += "\n" + notices[0].lines.join("\n");
+    if (count === 3) comment = notices[0].lines.join("\n");
     if (count === 3) assert.match(notices[0].lines.join(" "), /3회.*쉽니다/);
     results = parseState(
       JSON.stringify({ ...state(0, [a, b]), results }),
@@ -640,7 +644,10 @@ test("환경 문제는 시나리오마다 세고 다른 원인과 입력에서�
   const waiting = recordEnvironment(twice, values, [a, b], stack, "3:1");
   assert.deepEqual(waiting[b], twice[b]);
   assert.deepEqual(
-    reportable(stack, "failure", waiting, [a, b]),
+    reportable(stack, "failure", waiting, [a, b]).map((it) => ({
+      ...it,
+      lines: it.lines.filter((line) => !line.startsWith("<!--")),
+    })),
     reportable(stack, "failure"),
   );
   for (const stopped of [
@@ -682,11 +689,31 @@ test("첫 차례에서 환경 문제로 번갈아 멈춰도 뒤에서 기다린 
       stopped:
         "회귀 실행기가 멈췄다. 실행이 연이어 실패했거나 환경을 되돌리지 못했다. 모델 한도인지는 확인되지 않았다",
     };
+    const retry = recordEnvironment(
+      results,
+      values,
+      queue,
+      result,
+      turn + ":2",
+    );
     results = recordEnvironment(results, values, queue, result, turn + ":1");
     notices.push(
       ...reportable(result, "failure", results, queue).map((it) =>
         it.lines.join(" "),
       ),
+    );
+    const sent = new Set(
+      notices.flatMap((body) =>
+        [
+          ...body.matchAll(
+            /<!-- model-regress-environment:([0-9a-f]{64}) -->/g,
+          ),
+        ].map((match) => match[1]),
+      ),
+    );
+    assert.deepEqual(
+      reportable(result, "failure", retry, queue, false, sent),
+      [],
     );
     queue = leftover(queue, []).filter(
       (it) => results[it]?.environment?.count !== 3,
@@ -837,3 +864,86 @@ for (const [reason, stopped] of [
     assert.equal(alerts.filter((line) => line.includes("환경 문제")).length, 2);
   });
 }
+
+test("첫 환경 실패를 다시 돌리면 이미 알린 건만 빼고 게시 실패와 다른 원인은 다시 알린다", async () => {
+  const [a, b] = ALLOWED_SCENARIOS;
+  const values = new Map([
+    [a, "a".repeat(64)],
+    [b, "b".repeat(64)],
+  ]);
+  const posts: string[] = [];
+  let rejectPost = false;
+  const api = async (
+    method: string,
+    route: string,
+    data?: { body: string },
+  ) => {
+    if (route.includes("/labels")) return [{ name: ISSUE.label }];
+    if (method === "GET")
+      return posts
+        .filter((body) => body.includes("(실행)"))
+        .map((body, index) => ({
+          number: index + 1,
+          state: "open",
+          body,
+          user: { login: "github-actions[bot]" },
+        }));
+    if (rejectPost && data!.body.includes("스택을 띄우지 못했다"))
+      throw Error("게시 실패");
+    posts.push(data!.body);
+  };
+  const run = async (attempt: string, stage = "build-images", runId = "31") => {
+    const result = {
+      finished: [b],
+      passed: [],
+      failures: [{ scenario: b, lines: ["기준 미달"] }],
+      unjudged: [],
+      stopped: `스택을 띄우지 못했다(${stage})`,
+    };
+    const results = recordEnvironment(
+      {},
+      values,
+      [a, b],
+      result,
+      runId + ":" + attempt,
+    );
+    const sent = await openNotices(api, "owner/project");
+    for (const { name, lines } of reportable(
+      result,
+      "failure",
+      results,
+      [a, b],
+      attempt === "1",
+      sent,
+    ))
+      await publishFailure(
+        name,
+        api,
+        {
+          repository: "owner/project",
+          runId,
+          attempt,
+          serverUrl: "https://example.org",
+        },
+        ISSUE,
+        lines,
+      );
+  };
+  const count = () =>
+    posts.filter((body) => body.includes("스택을 띄우지 못했다")).length;
+  await run("1");
+  await run("2");
+  assert.equal(count(), 1);
+  assert.equal(posts.filter((body) => body.includes("기준 미달")).length, 2);
+  await run("3", "compose-up");
+  assert.equal(count(), 2);
+  await run("1", "build-images", "32");
+  assert.equal(count(), 3);
+  posts.length = 0;
+  rejectPost = true;
+  await assert.rejects(run("1"), /게시 실패/);
+  rejectPost = false;
+  await run("2");
+  await run("3");
+  assert.equal(count(), 1);
+});
