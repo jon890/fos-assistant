@@ -103,7 +103,8 @@ def gateway(root):
         with (profile / ".env").open("a") as env_file:
             env_file.writelines(f"{name}={value}\n" for name, value in profile_env.items())
     endpoint = f"http://127.0.0.1:{port}"
-    env = dict(os.environ, API_SERVER_ENABLED="true", API_SERVER_HOST="127.0.0.1",
+    # 이미지와 같이 기본 플러그인 자동 설치를 막아 구독 실패 중 외부 요청을 빠짐없이 검사한다.
+    env = dict(os.environ, HERMES_DISABLE_LAZY_INSTALLS="1", API_SERVER_ENABLED="true", API_SERVER_HOST="127.0.0.1",
                API_SERVER_PORT=str(port), GATEWAY_MULTIPLEX_PROFILES="true", **profile_env)
     log = root / "gateway.log"
     with log.open("w") as output, subprocess.Popen(

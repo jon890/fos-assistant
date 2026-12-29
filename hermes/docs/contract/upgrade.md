@@ -166,6 +166,9 @@ ADR-088 의 `test_hermes_contract.py` 는 상류 소스에서 이름·시그니�
 
 ### 보조 호출과 하위 에이전트의 provider
 
+Claude 구독 실측과 등록 검사는 gateway 에 이미지와 같은 `HERMES_DISABLE_LAZY_INSTALLS=1` 을 준다.
+기본 plugin 을 받는 GitHub 요청이 구독 실패 중의 외부 요청에 섞이지 않도록 설치 자체를 막는다.
+
 개인 구독 범주(Claude 구독)로 도는 실행의 보조 호출과 하위 에이전트가 다른 provider 나 Anthropic 직접 호출로 넘어가지 않는 근거다. 고정 버전(`hermes/tests/hermes_contract.py` 의 `HERMES_VERSION`)의 소스와 실측으로 확인했다. 결정은 [Claude 구독 설계](../../../docs/features/admin/claude-subscription/design.md) 의 "보조 호출과 하위 에이전트" 가 갖는다.
 
 | 사실 | 근거 |
