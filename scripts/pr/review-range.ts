@@ -19,6 +19,7 @@ export type Range = {
 
 // 빈 tree 의 SHA 는 git 이 정한 값이다. PR 이 고친 .gitattributes 대신 이 tree 의 속성을 읽어,
 // PR 이 글 파일을 이진 파일로 적어 바뀐 내용을 감추지 못하게 한다. 이미지 같은 이진 파일은 git 이 내용을 보고 안다.
+// --attr-source 는 git 2.41 부터 있다. 그보다 낮으면 모든 명령이 알 수 없는 옵션이라며 실패한다.
 const GIT_OPTIONS = [
   "--attr-source=4b825dc642cb6eb9a060e54bf8d69288fbee4904",
   "-c",
