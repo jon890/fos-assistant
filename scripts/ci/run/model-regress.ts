@@ -25,7 +25,7 @@ import {
   readdirSync,
   writeFileSync,
 } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 
 import { readQualityBundles } from "../../../infra/local/shared/quality-bundles.ts";
@@ -265,7 +265,7 @@ const MISSED: ReadonlyMap<string, MissedRule> = new Map([
 ]);
 
 /**
- * 기준 미달 하나가 어긴 기준의 이름이다. 코드 뒤에 붙은 기대한 말, 도구 이름, 판정 모델이 쓴 까닭은 버린다.
+ * 기준 미달 하나가 어긴 기준의 이름이다. 횟수에는 정해진 이름만 센다.
  * 서버는 뜻 판정의 미달을 늘 혼자 돌려준다. 그 까닭에는 모델의 글이 들어, 다른 코드처럼 보이는 말이 있어도 세지 않는다.
  */
 export function missedRules(failure: string): MissedRule[] {
@@ -277,6 +277,238 @@ export function missedRules(failure: string): MissedRule[] {
     (match) => MISSED.get(match[1]) ?? "그 밖",
   );
   return names.length > 0 ? [...new Set(names)] : ["그 밖"];
+}
+
+/** 공개 글 하나의 최대 길이. 이보다 길면 뒤를 자르고 잘렸다고 적는다. */
+export const PUBLIC_TEXT_LIMIT = 800;
+
+const TOOL_NAME = /^[A-Za-z][A-Za-z0-9_]*$/;
+const TOOL_CODES = new Set([
+  "MISSING_TOOL",
+  "FORBIDDEN_TOOL",
+  "TOOL_NOT_SUCCEEDED",
+  "TOO_FEW_CALLS",
+  "TOOL_MAX_CALLS",
+]);
+/** 문항 기대에서 도구 이름만 읽는 칸이다. 인자나 다른 칸은 읽지 않는다. */
+const TOOL_EXPECT_KEYS = [
+  "tools",
+  "noTools",
+  "toolsSucceeded",
+  "lastTurnNoTools",
+  "lastTurnToolsSucceeded",
+  "toolMaxCalls",
+  "lastTurnToolMinCalls",
+  "lastTurnMinCalls",
+];
+
+/**
+ * 모델이 쓴 글을 데이터로만 보여 준다. 워크플로 명령, 멘션, HTML 로 읽히지 않게 바꾸고 길면 자른다.
+ * 글이 아니거나 처리하지 못하면 null 이다. 없는 글을 만들지 않는다.
+ */
+export function showAsData(
+  value: unknown,
+  limit = PUBLIC_TEXT_LIMIT,
+): string | null {
+  try {
+    if (typeof value !== "string") return null;
+    if (!Number.isSafeInteger(limit) || limit < 1) throw new Error("길이");
+    const text = value.replaceAll("\u0000", "").replace(/\r\n?/g, "\n").trim();
+    if (!text) return null;
+    const safe = text
+      .replaceAll("&", "&amp;")
+      .replaceAll("<", "&lt;")
+      .replaceAll(">", "&gt;")
+      .replaceAll("::", ":\u200b:")
+      .replaceAll("##[", "##\u200b[")
+      .replace(/@(?=[A-Za-z0-9_])/g, "@\u200b");
+    const chars = [...safe];
+    return chars.length > limit
+      ? `${chars.slice(0, limit).join("")}…(잘림)`
+      : safe;
+  } catch {
+    return null;
+  }
+}
+
+function toolNamesOf(value: unknown, into: string[]): void {
+  if (Array.isArray(value)) {
+    for (const item of value)
+      if (typeof item === "string" && TOOL_NAME.test(item)) into.push(item);
+    return;
+  }
+  if (value && typeof value === "object")
+    for (const key of Object.keys(value))
+      if (TOOL_NAME.test(key)) into.push(key);
+}
+
+/** 문항 하나에서 공개할 질문, 답 기준, 도구 이름만 고른다. 시스템 글과 도구 인자는 읽지 않는다. */
+export function publicQuestion(question: unknown): {
+  text: string | null;
+  meaning: string | null;
+  tools: string[];
+} {
+  try {
+    if (!question || typeof question !== "object")
+      return { text: null, meaning: null, tools: [] };
+    const row = question as { turns?: unknown; expect?: unknown };
+    const texts: string[] = [];
+    if (Array.isArray(row.turns))
+      for (const turn of row.turns)
+        if (
+          turn &&
+          typeof turn === "object" &&
+          typeof (turn as { text?: unknown }).text === "string"
+        )
+          texts.push((turn as { text: string }).text);
+    const tools: string[] = [];
+    let meaning: string | null = null;
+    if (row.expect && typeof row.expect === "object") {
+      const expected = row.expect as Record<string, unknown>;
+      if (typeof expected.meaning === "string" && expected.meaning.trim())
+        meaning = expected.meaning;
+      for (const key of TOOL_EXPECT_KEYS) toolNamesOf(expected[key], tools);
+    }
+    return {
+      text: texts.length > 0 ? texts.join("\n") : null,
+      meaning,
+      tools: [...new Set(tools)],
+    };
+  } catch {
+    return { text: null, meaning: null, tools: [] };
+  }
+}
+
+/** 허용한 시나리오의 문항 원문이다. 허용하지 않은 이름은 빈 목록이다. */
+export function questionPublic(
+  name: string,
+  packs: ReturnType<typeof readQualityBundles>,
+): Map<string, ReturnType<typeof publicQuestion>> {
+  if (!ALLOWED_SCENARIOS.includes(name)) return new Map();
+  const found = packs.scenarios.get(name);
+  if (!found) return new Map();
+  try {
+    const raw = JSON.parse(found.text) as RawScenario;
+    const bundle =
+      raw.bundle ??
+      (JSON.parse(packs.files.get(`${raw.useBundle}.json`) ?? "null") as
+        | RawScenario["bundle"]
+        | null);
+    const map = new Map<string, ReturnType<typeof publicQuestion>>();
+    for (const question of bundle?.questions ?? []) {
+      if (!question || typeof question.id !== "string") continue;
+      map.set(question.id, publicQuestion(question));
+    }
+    return map;
+  } catch {
+    return new Map();
+  }
+}
+
+/** 통과한 답 파일에서 비서 글만 고른다. 시스템 글과 다른 역할은 넣지 않는다. */
+export function assistantAnswers(
+  raw: unknown,
+): { question: string; round: number; text: string }[] {
+  try {
+    if (!Array.isArray(raw)) return [];
+    const answers = [];
+    for (const item of raw) {
+      if (!item || typeof item !== "object") continue;
+      const row = item as {
+        question?: unknown;
+        round?: unknown;
+        messages?: unknown;
+      };
+      if (typeof row.question !== "string" || !Number.isInteger(row.round))
+        continue;
+      if ((row.round as number) < 0 || !Array.isArray(row.messages)) continue;
+      const parts: string[] = [];
+      for (const message of row.messages) {
+        if (!message || typeof message !== "object") continue;
+        const msg = message as { role?: unknown; content?: unknown };
+        if (msg.role !== "ASSISTANT" || typeof msg.content !== "string")
+          continue;
+        if (msg.content.trim()) parts.push(msg.content);
+      }
+      const text = showAsData(parts.join("\n"));
+      if (text)
+        answers.push({
+          question: row.question,
+          round: row.round as number,
+          text,
+        });
+    }
+    return answers;
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * 기준 미달 글에서 도구 이름과 실패 이유를 읽는다. 목록에 없는 코드의 뒷부분은 적지 않는다.
+ * 도구 이름 뒤에 붙은 인자는 버린다. 뜻 판정의 까닭은 모델의 글이라 데이터로만 적는다.
+ */
+export function readFailure(failure: string): {
+  tools: string[];
+  reason: string | null;
+} {
+  try {
+    if (typeof failure !== "string") return { tools: [], reason: null };
+    const judged = failure
+      .replace(/^실행 실패\([^)]*\), 판정 /, "")
+      .replace(/, 실행 오류\([^)]*\)$/, "");
+    if (judged.startsWith("MEANING:")) {
+      const reason = showAsData(judged.slice("MEANING:".length));
+      return {
+        tools: [],
+        reason: reason ? `뜻이 다름: ${reason}` : "뜻이 다름",
+      };
+    }
+    const marks = [...judged.matchAll(/(?:^|, )([A-Z][A-Z_]*)(?=[:,]|$)/g)];
+    const tools: string[] = [];
+    const reasons: string[] = [];
+    for (let index = 0; index < marks.length; index += 1) {
+      const code = marks[index][1];
+      const label = MISSED.get(code);
+      if (!label) continue;
+      const start = (marks[index].index ?? 0) + marks[index][0].length;
+      const end =
+        index + 1 < marks.length
+          ? (marks[index + 1].index ?? judged.length)
+          : judged.length;
+      const detail = judged
+        .slice(start, end)
+        .replace(/^:/, "")
+        .replace(/,\s*$/, "");
+      if (TOOL_CODES.has(code)) {
+        const parsed =
+          /^(?:lastTurn:)?([A-Za-z][A-Za-z0-9_]*(?:\|[A-Za-z][A-Za-z0-9_]*)*)(?::(\d+\/\d+))?$/.exec(
+            detail,
+          );
+        const loose =
+          /^(?:lastTurn:)?([A-Za-z][A-Za-z0-9_]*(?:\|[A-Za-z][A-Za-z0-9_]*)*)/.exec(
+            detail,
+          );
+        const name = parsed?.[1] ?? loose?.[1] ?? "";
+        for (const one of name.split("|"))
+          if (one && !tools.includes(one)) tools.push(one);
+        reasons.push(parsed?.[2] ? `${label} ${parsed[2]}` : label);
+      } else if (
+        (code === "MISSING_WORD" || code === "FORBIDDEN_WORD") &&
+        detail &&
+        detail !== "-"
+      ) {
+        const words = showAsData(detail);
+        reasons.push(words ? `${label}: ${words}` : label);
+      } else reasons.push(label);
+    }
+    return {
+      tools,
+      reason: reasons.length > 0 ? [...new Set(reasons)].join(", ") : null,
+    };
+  } catch {
+    return { tools: [], reason: null };
+  }
 }
 
 /** 스택은 Claude 구독으로만 돈다. 그 이름의 꼴이 아니면 적지 않는다. */
@@ -303,6 +535,26 @@ export type PublicCell = {
   failures: Partial<Record<FailureKind, number>>;
   /** 기준 미달이 어긴 기준마다의 횟수다. 한 번에 여러 기준을 어길 수 있다 */
   missed: Partial<Record<MissedRule, number>>;
+  /** 허용한 문항의 질문 원문. 근거가 없으면 없다 */
+  questionText?: string;
+  /** 문항이 정한 답의 뜻. 없는 문항은 없다 */
+  meaningText?: string;
+  /** 비서 답. 답 파일을 읽지 않았으면 없다 */
+  answers?: { round: number; text: string }[];
+  /** 이 칸의 문항 원문을 찾아 봤는지. 실행 칸은 보지 않는다 */
+  looked: boolean;
+  /** 문항이 적은 도구 이름 */
+  specTools: string[];
+  /** 실패 글에서 읽은 도구 이름. 인자는 없다 */
+  failedTools: string[];
+  /** 실패 이유. 횟수는 failures 와 missed 에 있다 */
+  reasons: string[];
+};
+
+/** 보고서가 문항 원문과 답 파일을 건넬 때 쓴다. 없으면 결과 파일만 본다. */
+export type PublicSource = {
+  questions?: ReadonlyMap<string, ReturnType<typeof publicQuestion>>;
+  answers?: unknown;
 };
 export type PublicResult = {
   outcome: "통과" | "실패" | "멈춤";
@@ -315,11 +567,12 @@ export type PublicResult = {
   cells: PublicCell[];
 };
 
-/** 회귀 결과(`result.json`)에서 공개할 칸만 골라 새로 만든다. 모르는 칸 이름과 자유로운 글은 옮기지 않는다. */
+/** 회귀 결과(`result.json`)에서 공개할 칸만 골라 새로 만든다. 허용한 문항의 원문과 도구 이름, 실패 이유만 더한다. */
 export function publicResult(
   record: unknown,
   { scenario, questions, repeat }: CheckedScenario & { scenario: string },
   commit: string,
+  source?: PublicSource,
 ): PublicResult {
   const raw = record as {
     commit?: unknown;
@@ -333,6 +586,10 @@ export function publicResult(
       missing: [],
       cells: [],
     };
+  const savedAnswers =
+    source && "answers" in source
+      ? assistantAnswers(source.answers)
+      : undefined;
   const cells = raw.cells.map((cell): PublicCell => {
     const question = String(cell.question);
     const known =
@@ -343,13 +600,25 @@ export function publicResult(
       throw new PublicError("결과에 모르는 칸이 있다");
     const failures: PublicCell["failures"] = {};
     const missed: PublicCell["missed"] = {};
+    const failedTools: string[] = [];
+    const reasons: string[] = [];
     for (const failure of cell.failures as unknown[]) {
       const kind = failureKind(question, String(failure));
       failures[kind] = (failures[kind] ?? 0) + 1;
-      if (kind === "기준 미달")
-        for (const rule of missedRules(String(failure)))
-          missed[rule] = (missed[rule] ?? 0) + 1;
+      if (kind !== "기준 미달") continue;
+      for (const rule of missedRules(String(failure)))
+        missed[rule] = (missed[rule] ?? 0) + 1;
+      const detail = readFailure(String(failure));
+      for (const name of detail.tools)
+        if (!failedTools.includes(name)) failedTools.push(name);
+      if (detail.reason && !reasons.includes(detail.reason))
+        reasons.push(detail.reason);
     }
+    const special = question === "(실행)" || question === "(칸 없음)";
+    const looked = source !== undefined && !special;
+    const spec = looked ? source?.questions?.get(question) : undefined;
+    const questionText = looked ? showAsData(spec?.text) : null;
+    const meaningText = looked ? showAsData(spec?.meaning) : null;
     return {
       name: `${scenario}/${question}`,
       passed: count(cell.passed),
@@ -358,6 +627,23 @@ export function publicResult(
       models: [...new Set((cell.models as unknown[]).map(publicModel))],
       failures,
       missed,
+      ...(questionText ? { questionText } : {}),
+      ...(meaningText ? { meaningText } : {}),
+      ...(savedAnswers
+        ? {
+            answers: savedAnswers.flatMap((answer) =>
+              answer.question === question
+                ? [{ round: answer.round, text: answer.text }]
+                : [],
+            ),
+          }
+        : {}),
+      looked,
+      specTools: looked
+        ? (spec?.tools ?? []).filter((name) => TOOL_NAME.test(name))
+        : [],
+      failedTools,
+      reasons,
     };
   });
   // 회귀 실행기는 건너뛴 문항을 세지 않는다. 정한 문항이 정한 횟수만큼 돌았는지는 여기서 본다
@@ -406,12 +692,53 @@ export function stoppedResult(
   record: unknown,
   checked: CheckedScenario & { scenario: string },
   commit: string,
+  source?: PublicSource,
 ): PublicResult {
   const { missing, cells } =
     record === undefined
       ? { missing: [], cells: [] }
-      : publicResult(record, checked, commit);
+      : publicResult(record, checked, commit, source);
   return { outcome: "실패", reason: publicStop(reason), missing, cells };
+}
+
+function asLines(label: string, text: string): string[] {
+  const parts = text.split("\n");
+  if (parts.length === 1) return [`- ${label}: ${parts[0]}`];
+  return [`- ${label}:`, ...parts.map((line) => `      ${line}`)];
+}
+
+/** 표 아래에 붙이는 원문이다. 근거가 없는 칸은 만들지 않는다. */
+function evidenceLines(cell: PublicCell): string[] {
+  try {
+    if (
+      !cell.looked &&
+      cell.failedTools.length === 0 &&
+      cell.reasons.length === 0
+    )
+      return [];
+    const lines: string[] = [];
+    if (cell.looked) {
+      lines.push(
+        ...(cell.questionText
+          ? asLines("질문", cell.questionText)
+          : ["- 질문: 원문 없음"]),
+      );
+      if (cell.meaningText) lines.push(...asLines("답 기준", cell.meaningText));
+      if (cell.answers && cell.answers.length === 0)
+        lines.push("- 답: 원문 없음");
+      for (const answer of cell.answers ?? [])
+        lines.push(...asLines(`답 ${answer.round}회`, answer.text));
+      if (cell.specTools.length > 0)
+        lines.push(`- 도구: ${cell.specTools.join(", ")}`);
+    }
+    if (cell.failedTools.length > 0)
+      lines.push(`- 실패 도구: ${cell.failedTools.join(", ")}`);
+    if (cell.reasons.length > 0)
+      lines.push(`- 실패 이유: ${cell.reasons.join(" / ")}`);
+    return lines;
+  } catch {
+    return ["- 원문을 표시하지 못했다"];
+  }
 }
 
 const failureText = (
@@ -456,6 +783,11 @@ export function renderPublic(
           `| ${cell.name} | ${cell.passed}/${cell.runs} | ${failureText(cell) || "-"} | ${cell.models.join(", ") || "-"} | ${cell.seconds} |`,
       ),
     );
+  for (const cell of result.cells) {
+    const extra = evidenceLines(cell);
+    if (extra.length === 0) continue;
+    lines.push("", `### ${cell.name}`, ...extra);
+  }
   return lines.join("\n") + "\n";
 }
 
@@ -491,6 +823,7 @@ function failureLines(result: PublicResult, limited = false): string[] {
       return kinds
         ? [
             `- ${cell.name}: 통과 ${cell.passed}/${cell.runs}, ${kinds} (${cell.models.join(", ") || "모델 모름"})`,
+            ...evidenceLines(cell).map((line) => `  ${line}`),
           ]
         : [];
     }),
@@ -506,6 +839,7 @@ export function mainResult(
   read: (scenario: string) => unknown,
   commit: string,
   stop?: string,
+  sourceFor?: (scenario: string) => PublicSource,
 ): MainResult & { results: [string, PublicResult][] } {
   const finished: string[] = [];
   const passed: MainResult["passed"] = [];
@@ -516,7 +850,13 @@ export function mainResult(
   for (const [scenario, it] of checked) {
     const record = read(scenario) as { stopped?: unknown } | undefined;
     if (record === undefined) break;
-    const result = publicResult(record, { ...it, scenario }, commit);
+    let source: PublicSource | undefined;
+    try {
+      source = sourceFor?.(scenario);
+    } catch {
+      source = undefined;
+    }
+    const result = publicResult(record, { ...it, scenario }, commit, source);
     results.push([scenario, result]);
     const kinds = result.cells.flatMap((cell) => Object.keys(cell.failures));
     const wrong = kinds.some((kind) => !UNJUDGED_KINDS.includes(kind));
@@ -816,18 +1156,26 @@ function run(): void {
     // 1 은 통과하지 못한 칸이 있다는 뜻이다. 결론은 report 가 낸다
     if (status !== 0 && status !== 1) stop(RUNNER_FAILED);
     // 한도나 연이은 실행 실패로 멈췄으면 다음 시나리오도 같은 까닭으로 실패한다
-    if (readRecord(scenario, FINISHED)?.stopped) break;
+    if (
+      (readRun(scenario, FINISHED).record as { stopped?: unknown } | undefined)
+        ?.stopped
+    )
+      break;
   }
   console.log("시나리오를 돌렸다");
 }
 
 const FINISHED = ["result.json"];
 
-/** 그 시나리오의 가장 최근 기록이다. 다 돌지 못한 것도 읽으려면 끝난 반복까지의 `progress.json` 을 함께 준다. */
-function readRecord(
+/**
+ * 그 시나리오의 가장 최근 기록과, 같은 자리의 답 파일이다.
+ * 다 돌지 못한 것도 읽으려면 끝난 반복까지의 `progress.json` 을 함께 준다.
+ * 답 파일을 읽지 못하면 빈 목록이다. 답을 만들지 않는다.
+ */
+function readRun(
   scenario: string,
   files: string[],
-): { stopped?: unknown } | undefined {
+): { record: unknown; answers: unknown } {
   const root = resultHome(scenario);
   const latest = existsSync(root)
     ? readdirSync(root)
@@ -836,7 +1184,25 @@ function readRecord(
         .filter((file) => existsSync(file))
         .at(-1)
     : undefined;
-  return latest ? JSON.parse(readFileSync(latest, "utf-8")) : undefined;
+  if (!latest) return { record: undefined, answers: [] };
+  const answersFile = join(dirname(latest), "answers.json");
+  let answers: unknown = [];
+  if (existsSync(answersFile)) {
+    try {
+      answers = JSON.parse(readFileSync(answersFile, "utf8"));
+    } catch {
+      answers = [];
+    }
+  }
+  return { record: JSON.parse(readFileSync(latest, "utf8")), answers };
+}
+
+function sourceOf(
+  scenario: string,
+  packs: ReturnType<typeof readQualityBundles>,
+  answers: unknown,
+): PublicSource {
+  return { questions: questionPublic(scenario, packs), answers };
 }
 
 function report(): number {
@@ -848,11 +1214,13 @@ function report(): number {
   if (fromMain()) return reportMain(checked, commit, stopped);
   const [[scenario, it]] = checked;
   const about = { ...it, scenario };
-  const record = readRecord(scenario, ["progress.json", ...FINISHED]);
+  const loaded = readRun(scenario, ["progress.json", ...FINISHED]);
+  const packs = readQualityBundles(required("MODEL_REGRESS_TARGET"));
+  const source = sourceOf(scenario, packs, loaded.answers);
   const result: PublicResult =
     stopped === undefined
-      ? publicResult(record, about, commit)
-      : stoppedResult(stopped, record, about, commit);
+      ? publicResult(loaded.record, about, commit, source)
+      : stoppedResult(stopped, loaded.record, about, commit, source);
   show(renderPublic(result, { commit, scenario, repeat: it.repeat }));
   if (result.outcome === "멈춤")
     console.log("::warning::모델 한도에 걸려 끝까지 돌지 못했다");
@@ -865,11 +1233,19 @@ function reportMain(
   commit: string,
   stop?: string,
 ): number {
+  const packs = readQualityBundles(required("MODEL_REGRESS_TARGET"));
+  const runs = new Map(
+    [...checked.keys()].map((scenario) => [
+      scenario,
+      readRun(scenario, FINISHED),
+    ]),
+  );
   const result = mainResult(
     checked,
-    (scenario) => readRecord(scenario, FINISHED),
+    (scenario) => runs.get(scenario)?.record,
     commit,
     stop,
+    (scenario) => sourceOf(scenario, packs, runs.get(scenario)?.answers ?? []),
   );
   show(renderMain(result, checked, commit));
   const { finished, passed, failures, unjudged, stopped } = result;

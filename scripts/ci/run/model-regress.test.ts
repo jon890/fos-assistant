@@ -29,12 +29,17 @@ import {
   mainCommit,
   mainResult,
   missedRules,
+  assistantAnswers,
   pinnedCommit,
+  publicQuestion,
   publicResult,
   publicStop,
   pullNumber,
+  questionPublic,
+  readFailure,
   renderPublic,
   saveToken,
+  showAsData,
   stackFailure,
 } from "./model-regress.ts";
 
@@ -277,7 +282,7 @@ test("실행 오류가 여러 개여도 채점 기준에 섞어 세지 않는다
   assert.deepEqual(missedRules("NO_ASK:-, 실행 오류(A, B, C)"), ["묻지 않음"]);
 });
 
-test("기준 미달의 이름을 표에 적어도 기대한 말, 도구 이름, 판정 모델의 까닭은 나가지 않는다", () => {
+test("기준 미달 표에는 횟수만 남고, 도구 이름과 실패 이유는 표 아래에 데이터로 남긴다", () => {
   const raw = record([
     {
       status: "FAILED",
@@ -294,14 +299,141 @@ test("기준 미달의 이름을 표에 적어도 기대한 말, 도구 이름, 
     out,
     /\| 0\/3 \| 기준 미달 3번\(빠진 말 1번, 성공한 도구 호출 없음 1번, 뜻이 다름 1번, 그 밖 1번\) \|/,
   );
-  for (const hidden of [
-    PRIVATE,
-    "secret_tool",
-    "숨긴말",
-    "BRAND_NEW_CODE",
-    "MISSING_WORD",
-  ])
+  assert.match(out, /실패 도구: secret_tool/);
+  assert.match(out, /실패 이유: .*빠진 말: 숨긴말/);
+  assert.match(out, new RegExp(`뜻이 다름: ${PRIVATE}`));
+  for (const hidden of ["BRAND_NEW_CODE", "MISSING_WORD", "111111", "222222"])
     assert.ok(!out.includes(hidden), hidden);
+});
+
+test("모델이 쓴 글은 워크플로 명령, 멘션, HTML 로 읽히지 않고 길면 자른다", () => {
+  const raw = "::warning::안녕 @alice <b>굵게</b> ##[error]";
+  const shown = showAsData(raw);
+  assert.ok(shown);
+  assert.equal(shown.includes("::"), false);
+  assert.equal(shown.includes("@alice"), false);
+  assert.equal(shown.includes("<b>"), false);
+  assert.equal(shown.includes("##["), false);
+  assert.match(shown, /안녕/);
+  assert.match(shown, /&lt;b&gt;/);
+  const long = showAsData("가".repeat(900));
+  assert.ok(long?.endsWith("…(잘림)"));
+  assert.equal([...long!.replace("…(잘림)", "")].length, 800);
+  assert.equal(showAsData("  "), null);
+  assert.equal(showAsData(12), null);
+  assert.equal(showAsData(raw, 0), null);
+});
+
+test("질문과 답 원문은 근거가 있을 때만 적고, 시스템 글과 도구 인자는 빠진다", () => {
+  const parsed = publicQuestion({
+    turns: [{ text: "오늘 날짜 알려 줘", system: "시스템 비밀" }],
+    expect: {
+      meaning: "날짜를 말한다",
+      tools: ["memory_read"],
+      toolsSucceeded: ['memory_read {"path":"/secret"}'],
+      note: "로그인 토큰",
+    },
+  });
+  assert.equal(parsed.text, "오늘 날짜 알려 줘");
+  assert.equal(parsed.meaning, "날짜를 말한다");
+  assert.deepEqual(parsed.tools, ["memory_read"]);
+  assert.equal(JSON.stringify(parsed).includes("시스템 비밀"), false);
+  assert.equal(JSON.stringify(parsed).includes("로그인 토큰"), false);
+  assert.equal(JSON.stringify(parsed).includes("/secret"), false);
+
+  const detail = readFailure(
+    'MISSING_TOOL:lastTurn:memory_read {"path":"/secret"}',
+  );
+  assert.deepEqual(detail.tools, ["memory_read"]);
+  assert.equal(detail.reason?.includes("/secret"), false);
+  assert.deepEqual(readFailure(`BRAND_NEW_CODE:${PRIVATE}`), {
+    tools: [],
+    reason: null,
+  });
+
+  const hostile = `::set-output name=x::\n@octocat\n<script>alert(1)</script>`;
+  const raw = record([{ status: "FAILED", failures: [`MEANING:${hostile}`] }]);
+  const out = renderPublic(
+    publicResult(
+      raw,
+      { scenario: "chat-today-date", questions: ["today-date"], repeat: 1 },
+      SHA,
+      {
+        questions: new Map([
+          [
+            "today-date",
+            {
+              text: "오늘 날짜 알려 줘",
+              meaning: "날짜를 말한다",
+              tools: ["memory_read"],
+            },
+          ],
+        ]),
+        answers: [
+          {
+            question: "today-date",
+            round: 1,
+            messages: [
+              { role: "SYSTEM", content: "시스템 비밀" },
+              { role: "TOOL", content: '{"path":"/secret"}' },
+              { role: "ASSISTANT", content: "오늘은 12월 29일입니다" },
+            ],
+          },
+        ],
+      },
+    ),
+    { commit: SHA, scenario: "chat-today-date", repeat: 1 },
+  );
+  assert.match(out, /질문: 오늘 날짜 알려 줘/);
+  assert.match(out, /답 기준: 날짜를 말한다/);
+  assert.match(out, /답 1회: 오늘은 12월 29일입니다/);
+  assert.match(out, /도구: memory_read/);
+  assert.equal(out.includes("시스템 비밀"), false);
+  assert.equal(out.includes("/secret"), false);
+  assert.equal(out.includes("::"), false);
+  assert.equal(out.includes("@octocat"), false);
+  assert.equal(out.includes("<script>"), false);
+
+  const missing = renderPublic(
+    publicResult(
+      record([{ status: "PASSED" }]),
+      { scenario: "chat-today-date", questions: ["today-date"], repeat: 3 },
+      SHA,
+      { questions: new Map(), answers: [] },
+    ),
+    { commit: SHA, scenario: "chat-today-date", repeat: 3 },
+  );
+  assert.match(missing, /질문: 원문 없음/);
+  assert.match(missing, /답: 원문 없음/);
+  assert.equal(missing.includes("만들어 둔 답"), false);
+});
+
+test("답 파일을 읽다 실패해도 원문을 만들지 않고, 허용한 문항의 질문만 고른다", () => {
+  const boom = new Proxy(
+    {},
+    {
+      get() {
+        throw new Error("boom");
+      },
+    },
+  );
+  assert.deepEqual(assistantAnswers([boom]), []);
+  assert.deepEqual(publicQuestion(boom), {
+    text: null,
+    meaning: null,
+    tools: [],
+  });
+  for (const name of ALLOWED_SCENARIOS) {
+    const found = questionPublic(name, bundles);
+    const { questions } = checkScenario(name, bundles);
+    assert.equal(found.size, questions.length, name);
+    for (const id of questions) assert.ok(found.get(id)?.text, `${name}/${id}`);
+  }
+  const blocked = [...bundles.scenarios.keys()].find(
+    (name) => !ALLOWED_SCENARIOS.includes(name),
+  );
+  assert.ok(blocked);
+  assert.equal(questionPublic(blocked!, bundles).size, 0);
 });
 
 test("모델 한도에 걸리면 실패가 아니라 멈춤이다", () => {
