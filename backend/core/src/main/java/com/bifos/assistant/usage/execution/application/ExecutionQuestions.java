@@ -74,8 +74,23 @@ public class ExecutionQuestions {
     /** 그 실행들을 함께 연 넘어온 말풍선의 메시지 번호다. */
     @Transactional(readOnly = true)
     public List<Long> carriedInto(List<Long> executionIds) {
-        return events.findByExecutionIdInAndEventTypeOrderByExecutionIdAscSequenceAsc(executionIds, ExecutionEventType.CARRIED_MESSAGE).stream()
-            .map(ExecutionEvent::detail).filter(Objects::nonNull).map(Long::valueOf).distinct().toList();
+        return messagesIn(executionIds, ExecutionEventType.CARRIED_MESSAGE);
+    }
+
+
+    /** 그 실행이 도는 동안 답은 두고 맡긴 일 하나만 그만둔 말풍선을 적는다. */
+    @Transactional
+    public void stoppedWork(Long executionId, Long messageId) {
+        if (executions.lockById(executionId).isPresent()) {
+            events.save(ExecutionEvent.workStopped(executionId, events.firstNegativeSequence(executionId) - 1, messageId, clock.instant()));
+        }
+    }
+
+
+    /** 그 실행들이 도는 동안 답은 두고 맡긴 일 하나만 그만둔 말풍선의 메시지 번호다. 실행 번호가 비어 있으면 부르지 않는다. */
+    @Transactional(readOnly = true)
+    public List<Long> workStopsDuring(List<Long> executionIds) {
+        return messagesIn(executionIds, ExecutionEventType.WORK_STOPPED);
     }
 
 
@@ -134,6 +149,12 @@ public class ExecutionQuestions {
     @Transactional(readOnly = true)
     public List<Long> runsWithoutQuestion(Long conversationId, Instant since) {
         return questions.findRunIdsWithoutQuestion(conversationId, since);
+    }
+
+
+    private List<Long> messagesIn(List<Long> executionIds, ExecutionEventType type) {
+        return events.findByExecutionIdInAndEventTypeOrderByExecutionIdAscSequenceAsc(executionIds, type).stream()
+            .map(ExecutionEvent::detail).filter(Objects::nonNull).map(Long::valueOf).distinct().toList();
     }
 
 

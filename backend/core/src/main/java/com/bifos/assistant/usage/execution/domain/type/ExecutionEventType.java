@@ -74,7 +74,13 @@ public enum ExecutionEventType {
      *
      * <p>모델 왕복 줄처럼 음수 {@code sequence} 를 쓴다. 작업 과정과 실행 트리 응답에는 넣지 않는다.
      */
-    WAITING_TOLD;
+    WAITING_TOLD,
+    /**
+     * 이 답이 도는 동안 사용자가 답은 두고 맡긴 일 하나만 그만둔 글이다. {@code detail} 은 그 메시지 번호다. 답을 멈춘 글과 말풍선 상태가 같아 따로 적는다.
+     *
+     * <p>모델 왕복 줄처럼 음수 {@code sequence} 를 쓴다. 작업 과정과 실행 트리 응답에는 넣지 않는다.
+     */
+    WORK_STOPPED;
 
 
     /** 도구 호출 사건인가. 도구 이름을 채울 사건을 고를 때 쓴다. */

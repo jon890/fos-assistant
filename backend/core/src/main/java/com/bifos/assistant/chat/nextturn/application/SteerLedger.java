@@ -15,6 +15,7 @@ import com.bifos.assistant.chat.turn.application.dto.ChatEvent;
 import com.bifos.assistant.chat.turn.application.dto.SteerSettlement;
 import com.bifos.assistant.chat.turn.application.dto.SteerView;
 import com.bifos.assistant.chat.turn.application.port.TurnSteerLedger;
+import com.bifos.assistant.usage.execution.application.ExecutionQuestions;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.usage.execution.infra.repository.RunningDelegationQueries;
@@ -24,6 +25,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -54,6 +56,7 @@ public class SteerLedger implements TurnSteerLedger {
     private final RunningDelegationQueries delegations;
     private final UnattendedOrigins origins;
     private final AgentExecutionRepository executions;
+    private final ExecutionQuestions questions;
 
 
     /**
@@ -147,6 +150,31 @@ public class SteerLedger implements TurnSteerLedger {
      */
     public Optional<SteerState> recordUnsent(
         Conversation conversation, Long pendingId, String text, Long userId, Long rootExecutionId, Function<PendingMessages, SteerState> decide) {
+        return saveUnsent(conversation, pendingId, text, userId, rootExecutionId, decide).map(ChatMessage::steerState);
+    }
+
+
+    /**
+     * 답은 두고 맡긴 일 하나만 그만둔 글을 「멈췄어요」 행으로 남기고, 그 글이 답을 멈춘 글이 아니라고 그때 돌던 실행에 적는다. 적지 못해도 행은 남는다.
+     *
+     * @param current 대기 줄의 그 글이 판단한 그대로인가. 아니면 남기지 않는다
+     */
+    Optional<SteerState> recordWorkStopped(Conversation conversation, PendingMessage item, Long userId, Predicate<PendingMessages> current) {
+        Optional<ChatMessage> saved = saveUnsent(conversation, item.id(), item.content(), userId, item.judgedExecutionId(),
+            queue -> current.test(queue) ? SteerState.STOPPED : null);
+        saved.ifPresent(message -> {
+            try {
+                questions.stoppedWork(item.judgedExecutionId(), message.id());
+            } catch (RuntimeException ex) {
+                log.warn("맡긴 일만 그만둔 글이라고 적지 못했다 executionId={} kind={}", item.judgedExecutionId(), ex.getClass().getSimpleName());
+            }
+        });
+        return saved.map(ChatMessage::steerState);
+    }
+
+
+    private Optional<ChatMessage> saveUnsent(
+        Conversation conversation, Long pendingId, String text, Long userId, Long rootExecutionId, Function<PendingMessages, SteerState> decide) {
         ChatMessage saved = transactions.execute(status -> {
             SteerState[] state = {null};
             pendingMessages.change(conversation.id(), queue -> {
@@ -163,7 +191,7 @@ public class SteerLedger implements TurnSteerLedger {
         }
         publishSteer(conversation, saved);
         hub.publish(conversation.id(), ChatEvent.pending(conversation.publicId()));
-        return Optional.of(saved.steerState());
+        return Optional.of(saved);
     }
 
 

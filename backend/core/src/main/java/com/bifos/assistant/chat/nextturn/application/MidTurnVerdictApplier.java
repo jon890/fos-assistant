@@ -183,8 +183,8 @@ class MidTurnVerdictApplier {
             stopped = false;
         }
         if (stopped && !verdict.followUp()) {
-            return ledger.recordUnsent(conversation, item.id(), item.content(), owner.id(), item.judgedExecutionId(),
-                queue -> sameJudgment(queue, item) ? SteerState.STOPPED : null).map(state -> MidTurnApplied.of(Step.STOP_WORK)).orElse(null);
+            return ledger.recordWorkStopped(conversation, item, owner.id(), queue -> sameJudgment(queue, item))
+                .map(state -> MidTurnApplied.of(Step.STOP_WORK)).orElse(null);
         }
         MidTurnApplied applied = apply(conversation, owner, item, new MidTurnVerdict(MidTurnVerdict.Intent.STEER, false, null, null, false, null));
         if (applied == null) {

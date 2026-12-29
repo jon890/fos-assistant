@@ -328,19 +328,20 @@ class ContinuedRunsTest {
     }
 
 
-    @ParameterizedTest(name = "그때 돌던 답 {0}, 표시 {1}")
-    @CsvSource({"SUCCEEDED,false", "RUNNING,false", "CANCELLED,true"})
-    @DisplayName("연결 준비를 기다리는 동안 답은 두고 맡긴 일만 그만둔 글에는 다른 답을 멈추려고 쓴 글이라고 적지 않고, 답을 멈춘 글에만 적는다")
-    void doesNotMarkStopOfDelegatedWork(ExecutionStatus status, boolean marked) {
+    @ParameterizedTest(name = "그때 돌던 답 {0}, 맡긴 일만 그만둠 {1}")
+    @CsvSource({"CANCELLED,false", "SUCCEEDED,false", "FAILED,false", "SUCCEEDED,true", "RUNNING,true", "CANCELLED,true"})
+    @DisplayName("다른 답을 멈춘 글에는 그 답이 중지와 엇갈려 성공이나 실패로 끝났어도 그렇다고 적고, 맡긴 일만 그만둔 글에는 그 답을 나중에 단추로 멈췄어도 적지 않는다")
+    void marksStopByRecordNotRunStatus(ExecutionStatus status, boolean workOnly) {
         run(1L, 1L, DAD);
         ChatMessage stop = lateStop(52L, 10L, CLOSED.plusSeconds(1));
         when(stop.steerState()).thenReturn(SteerState.STOPPED);
         AgentExecution running = executions.findById(10L).orElseThrow();
         when(running.status()).thenReturn(status);
         when(executionQuestions.wasToldWaiting(10L)).thenReturn(false);
+        when(executionQuestions.workStopsDuring(List.of(10L))).thenReturn(workOnly ? List.of(52L) : List.of());
         when(typed.since(DAD, ROOM, OPENED)).thenReturn(List.of(stop));
 
-        assertThat(runs.requestsAfterWaiting(1L, DAD, ROOM, OPENED, CLOSED)).containsExactly((marked ? ContinuedRuns.OTHER_STOP + " " : "") + "아니 됐어");
+        assertThat(runs.requestsAfterWaiting(1L, DAD, ROOM, OPENED, CLOSED)).containsExactly((workOnly ? "" : ContinuedRuns.OTHER_STOP + " ") + "아니 됐어");
     }
 
 
