@@ -7,6 +7,7 @@ import { main, reportMorningReadingError } from "../morning_reading_cli.js";
 import { canonicalizeReadingUrl, readingContentKey } from "../url_identity.js";
 import {
   collectAndIngestStudyLibrary,
+  INGESTION_BATCH_LIMIT,
   type StudyLibraryIngestionPayload,
 } from "./ingestion.js";
 import { CareerStoreError } from "../../lib/career-store/errors.ts";
@@ -39,18 +40,43 @@ class MockClient {
   };
   payloads: StudyLibraryIngestionPayload[] = [];
   failIngestion = false;
+  private readonly savedCursors = new Map<
+    string,
+    { cursor: Record<string, unknown> | null; version: number }
+  >();
 
   async getSourceCursor(sourceKey: string, mode: "recent" | "archive") {
+    const saved = this.savedCursors.get(`${sourceKey}:${mode}`);
+    if (saved) {
+      return {
+        sourceKey,
+        mode,
+        cursor: saved.cursor,
+        version: saved.version,
+      };
+    }
     return { ...this.cursor, sourceKey, mode };
   }
 
   async createIngestion(body: unknown) {
     if (this.failIngestion) throw new Error("API down");
-    this.payloads.push(body as StudyLibraryIngestionPayload);
+    const payload = body as StudyLibraryIngestionPayload;
+    const key = `${payload.sourceKey}:${payload.mode}`;
+    const previous = this.savedCursors.get(key);
+    const current = previous?.version ?? this.cursor.version;
+    if (payload.expectedCursorVersion !== current) {
+      throw new Error("cursor 버전이 현재 값과 다릅니다.");
+    }
+    this.payloads.push(payload);
+    const version = current + 1;
+    this.savedCursors.set(key, {
+      cursor: payload.cursor === null ? null : structuredClone(payload.cursor),
+      version,
+    });
     return {
-      idempotencyKey: (body as StudyLibraryIngestionPayload).idempotencyKey,
-      acceptedCount: (body as StudyLibraryIngestionPayload).items.length,
-      cursorVersion: this.cursor.version + this.payloads.length,
+      idempotencyKey: payload.idempotencyKey,
+      acceptedCount: payload.items.length,
+      cursorVersion: version,
     };
   }
 }
@@ -949,5 +975,75 @@ describe("공부 추천 수집의 실패한 소스 다시 읽기", () => {
     const limited: number[] = [];
     await collectWith([429], limited);
     expect(limited).toHaveLength(1);
+  });
+
+  test("지난 글을 처음부터 모을 때 첫 묶음을 저장한 뒤 둘째 묶음의 한 번 503 은 저장한 커서에서 이어 읽는다", async () => {
+    const mock = new MockClient();
+    // 사이트맵이 한도보다 길다. 다시 읽을 때 저장한 수를 빼지 않으면 한도를 넘겨 저장한다.
+    const total = INGESTION_BATCH_LIMIT + 20;
+    const maxItems = INGESTION_BATCH_LIMIT + 10;
+    const urls = Array.from(
+      { length: total },
+      (_, index) => `https://tech.kakao.com/posts/${index}`,
+    );
+    const xml = `<urlset>${urls
+      .map((url) => `<url><loc>${url}</loc></url>`)
+      .join("")}</urlset>`;
+    const calls: number[] = [];
+
+    const result = await collectAndIngestStudyLibrary({
+      client: mock as unknown as StudyLibraryClient,
+      sources: [{ ...feedSource, key: "kakao-tech" }],
+      mode: "archive",
+      sourceKey: "kakao-tech",
+      resetCursor: true,
+      maxItems,
+      timeoutMs: 1_000,
+      retryDelaysMs: [0],
+      fetchImpl: async () => {
+        const status = calls.length === 1 ? 503 : 200;
+        calls.push(status);
+        return response(status === 200 ? xml : "", { status });
+      },
+    });
+
+    const saved = mock.payloads.flatMap((payload) =>
+      payload.items.map((item) => item.canonicalUrl),
+    );
+    expect(calls).toEqual([200, 503, 200]);
+    expect(saved).toEqual(urls.slice(0, maxItems));
+    expect(new Set(saved).size).toBe(saved.length);
+    expect(mock.payloads.map((payload) => payload.items.length)).toEqual([
+      INGESTION_BATCH_LIMIT,
+      maxItems - INGESTION_BATCH_LIMIT,
+    ]);
+    expect(
+      mock.payloads.map((payload) => payload.expectedCursorVersion),
+    ).toEqual([0, 1]);
+    expect(mock.payloads[0]?.cursor).toMatchObject({
+      lastUrl: urls[INGESTION_BATCH_LIMIT - 1],
+      done: false,
+    });
+    expect(mock.payloads[1]?.cursor).toMatchObject({
+      lastUrl: urls[maxItems - 1],
+      done: false,
+    });
+    expect(result).toMatchObject({
+      acceptedCount: maxItems,
+      cursorUpdates: 2,
+      statuses: [
+        {
+          status: "ingested",
+          acceptedCount: maxItems,
+          cursorUpdated: true,
+        },
+      ],
+    });
+    expect(await mock.getSourceCursor("kakao-tech", "archive")).toEqual({
+      sourceKey: "kakao-tech",
+      mode: "archive",
+      version: 2,
+      cursor: mock.payloads[1]?.cursor,
+    });
   });
 });

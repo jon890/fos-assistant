@@ -1,0 +1,297 @@
+{
+  "tools": [
+    {
+      "name": "add_comment_reply",
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": true,
+        "readOnlyHint": false
+      },
+      "inputSchema": {
+        "type": "object"
+      }
+    },
+    {
+      "name": "copy_file",
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": true,
+        "readOnlyHint": false
+      },
+      "inputSchema": {
+        "type": "object"
+      }
+    },
+    {
+      "name": "create_file",
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": true,
+        "readOnlyHint": false
+      },
+      "inputSchema": {
+        "type": "object"
+      }
+    },
+    {
+      "name": "download_file_content",
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true
+      },
+      "inputSchema": {
+        "type": "object"
+      }
+    },
+    {
+      "name": "get_file_metadata",
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true
+      },
+      "inputSchema": {
+        "properties": {
+          "excludeContentSnippets": {
+            "type": "boolean"
+          },
+          "fileId": {
+            "type": "string"
+          },
+          "includeExternalityState": {
+            "type": "boolean"
+          },
+          "includeRichMetadata": {
+            "type": "boolean"
+          },
+          "snippetVerbosity": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "fileId"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "name": "get_file_permissions",
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true
+      },
+      "inputSchema": {
+        "type": "object"
+      }
+    },
+    {
+      "name": "get_shared_drive_metadata",
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true
+      },
+      "inputSchema": {
+        "type": "object"
+      }
+    },
+    {
+      "name": "list_file_revisions",
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true
+      },
+      "inputSchema": {
+        "type": "object"
+      }
+    },
+    {
+      "name": "list_recent_files",
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true
+      },
+      "inputSchema": {
+        "properties": {
+          "excludeContentSnippets": {
+            "type": "boolean"
+          },
+          "includeExternalityState": {
+            "type": "boolean"
+          },
+          "orderBy": {
+            "type": "string"
+          },
+          "pageSize": {
+            "type": "integer"
+          },
+          "pageToken": {
+            "type": "string"
+          },
+          "snippetVerbosity": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      }
+    },
+    {
+      "name": "list_shared_drives",
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true
+      },
+      "inputSchema": {
+        "type": "object"
+      }
+    },
+    {
+      "name": "read_file_content",
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true
+      },
+      "inputSchema": {
+        "properties": {
+          "fileId": {
+            "type": "string"
+          },
+          "includeComments": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "fileId"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "name": "request_access",
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": true,
+        "readOnlyHint": false
+      },
+      "inputSchema": {
+        "type": "object"
+      }
+    },
+    {
+      "name": "resolve_comment_thread",
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": true,
+        "readOnlyHint": false
+      },
+      "inputSchema": {
+        "type": "object"
+      }
+    },
+    {
+      "name": "search_files",
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true
+      },
+      "inputSchema": {
+        "properties": {
+          "excludeContentSnippets": {
+            "type": "boolean"
+          },
+          "includeExternalityState": {
+            "type": "boolean"
+          },
+          "includeRichMetadata": {
+            "type": "boolean"
+          },
+          "orderBy": {
+            "type": "string"
+          },
+          "pageSize": {
+            "type": "integer"
+          },
+          "pageToken": {
+            "type": "string"
+          },
+          "query": {
+            "type": "string"
+          },
+          "snippetVerbosity": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      }
+    },
+    {
+      "name": "share_file",
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": true,
+        "readOnlyHint": false
+      },
+      "inputSchema": {
+        "type": "object"
+      }
+    },
+    {
+      "name": "trash_file",
+      "annotations": {
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": false
+      },
+      "inputSchema": {
+        "type": "object"
+      }
+    },
+    {
+      "name": "update_file",
+      "annotations": {
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": true,
+        "readOnlyHint": false
+      },
+      "inputSchema": {
+        "type": "object"
+      }
+    },
+    {
+      "name": "upload_file_revision",
+      "annotations": {
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": true,
+        "readOnlyHint": false
+      },
+      "inputSchema": {
+        "type": "object"
+      }
+    }
+  ]
+}

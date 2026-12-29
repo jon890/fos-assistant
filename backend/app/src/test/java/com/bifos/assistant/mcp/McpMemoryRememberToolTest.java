@@ -248,6 +248,26 @@ class McpMemoryRememberToolTest {
 
 
     @Test
+    @DisplayName("고치며 준 change_note 는 한 줄로 다듬어 고친 기록에 두고, 상한을 넘거나 비밀값이 있으면 고치지 않는다")
+    void keepsChangeNoteOnUpdate() throws Exception {
+        askedInThisTurn();
+        call(remember("과일", "아빠는 사과를 좋아한다", null).put("change_note", "새로 남길 때는 쓰지 않는다"));
+        Memory original = onlyMemory();
+        ObjectNode arguments = remember("과일", "아빠는 배를 좋아한다", null).put("memory_id", original.id());
+
+        assertThat(text(call(arguments.deepCopy().put("change_note", "가".repeat(101))))).startsWith("saved=false status=invalid_arguments").contains("100자");
+        assertThat(text(call(arguments.deepCopy().put("change_note", "비밀번호는 abcd1234 예요")))).startsWith("saved=false status=secret_refused");
+        assertThat(onlyMemory().content()).isEqualTo("아빠는 사과를 좋아한다");
+
+        JsonNode result = call(arguments.deepCopy().put("change_note", " 좋아하는 과일을\n배로 바꿨어요 "));
+
+        assertThat(text(result)).startsWith("saved=true status=updated").contains("바뀐 본문을 길게 옮기지 않는다").doesNotContain("배로 바꿨어요");
+        assertThat(captureService.capturesOf(currentDad(), conversation.id())).extracting(CapturedMemory::changeNote)
+            .containsExactly(null, "좋아하는 과일을 배로 바꿨어요");
+    }
+
+
+    @Test
     @DisplayName("옛 인자 propose_only 도 boolean 이어야 한다")
     void rejectsNonBooleanProposeOnly() throws Exception {
         ObjectNode arguments = remember("과일", "아빠는 배를 좋아한다", null).put("propose_only", "true");

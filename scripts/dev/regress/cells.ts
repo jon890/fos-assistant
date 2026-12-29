@@ -87,6 +87,7 @@ export function addEval(
   scenario: string,
   view: Pick<EvalView, "items">,
   streak: FailureStreak = newStreak(),
+  pinned = false,
 ): void {
   for (const item of view.items) {
     if (item.status === "SKIPPED") continue;
@@ -106,13 +107,13 @@ export function addEval(
     };
     cell.runs += 1;
     const codes = [...(item.usage?.errorCodes ?? [])];
-    // 실행 오류 코드 없이 끝난 실패도 서버의 판정 까닭이 실행 실패면 답이 틀린 것이 아니다
-    if (codes.length === 0 && ["RUN_FAILED", "BUSY"].includes(item.reasonCode!))
-      codes.push(item.reasonCode!);
+    // 고정 모델의 근거가 없으면 서버가 실행 오류 코드를 주지 않아도 판정에서 뺀다.
+    const unjudged =
+      ["RUN_FAILED", "BUSY"].includes(item.reasonCode!) ||
+      (pinned && ["MODEL_MISMATCH", "JUDGE_FAILED"].includes(item.reasonCode!));
+    if (codes.length === 0 && unjudged) codes.push(item.reasonCode!);
     // 서버가 답을 판정한 문항(자식 실행만 실패)은 한도일 수 있는 코드일 때만 실행 실패다. 그 밖은 답이 틀린 것이다
-    const judged =
-      item.failures.length > 0 &&
-      !["RUN_FAILED", "BUSY"].includes(item.reasonCode!);
+    const judged = item.failures.length > 0 && !unjudged;
     const errored =
       item.status !== "PASSED" &&
       codes.length > 0 &&
@@ -150,7 +151,8 @@ export function addEval(
       cell.toolCalls += usage.toolCalls;
       cell.inputTokens += usage.inputTokens;
       cell.outputTokens += usage.outputTokens;
-      for (const served of usage.served) {
+      for (const served of usage.served ?? []) {
+        if (!served) continue;
         const model = [served.provider, served.model].filter(Boolean).join("/");
         if (model && !cell.models.includes(model)) cell.models.push(model);
       }

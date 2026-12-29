@@ -209,7 +209,7 @@ public record InstructionCatalog(List<InstructionDeclaration> declarations) {
      * {@code docs/features/proactive/next-step-habit/design.md} 가 갖는다.
      */
     public static final InstructionDeclaration NEXT_STEP_HABIT = new InstructionDeclaration(
-        new InstructionId("next-step-habit", 2),
+        new InstructionId("next-step-habit", 3),
         "이어서 할 일",
         Set.of(),
         Set.of(),

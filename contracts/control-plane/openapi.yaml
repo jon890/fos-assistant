@@ -327,6 +327,8 @@ paths:
     $ref: './memory/memory.yaml#/paths/~1api~1v1~1memories~1{id}~1restore'
   /api/v1/memory-captures/{id}/undo:
     $ref: './memory/memory.yaml#/paths/~1api~1v1~1memory-captures~1{id}~1undo'
+  /api/v1/memory-captures/{id}/changes:
+    $ref: './memory/memory.yaml#/paths/~1api~1v1~1memory-captures~1{id}~1changes'
   /api/v1/memory-collections:
     $ref: './memory/memory-document.yaml#/paths/~1api~1v1~1memory-collections'
   /api/v1/task-knowledge:

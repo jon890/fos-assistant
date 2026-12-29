@@ -151,7 +151,7 @@ function repositoryChecks(input: Input): Check[] {
   const base = input.FRAGMENT_BASE ?? "";
   checks.push(
     {
-      // main 에 있는 지시문 변경 파일을 고치거나 지웠는지 본다. 이미 적용한 파일이 달라지면 서버가 뜨지 않는다(instructions/README.md).
+      // main 에 있는 지시문 변경 파일을 고치거나 지웠는지 본다. 이미 적용한 파일이 달라지면 서버가 뜨지 않는다(backend/core/src/main/resources/db/instructions/README.md).
       name: "지시문 변경 파일 검사",
       commands: [
         node("scripts/checks/repo/check-instruction-changes.ts", base),

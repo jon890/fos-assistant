@@ -25,8 +25,8 @@
       "title": "바깥 글을 읽은 대화에서 직접 끝났다고 말한 할 일 끝내기",
       "paths": [
         "backend/core/src/main/java/com/bifos/assistant/mcp/tool/followup/",
-        "instructions/tool-follow-up-done.md",
-        "instructions/changes/tool-follow-up-done/"
+        "backend/core/src/main/resources/db/instructions/tool-follow-up-done.md",
+        "backend/core/src/main/resources/db/instructions/changes/tool-follow-up-done/"
       ],
       "questions": [
         "said-that-one-is-done",
@@ -43,8 +43,8 @@
       "title": "끝낼지 고르는 카드에서 고른 뒤",
       "paths": [
         "backend/core/src/main/java/com/bifos/assistant/mcp/tool/followup/",
-        "instructions/tool-follow-up-done.md",
-        "instructions/changes/tool-follow-up-done/"
+        "backend/core/src/main/resources/db/instructions/tool-follow-up-done.md",
+        "backend/core/src/main/resources/db/instructions/changes/tool-follow-up-done/"
       ],
       "questions": [
         "picks-finish-in-card",
@@ -57,8 +57,8 @@
       "title": "할 일이 둘일 때 하나를 가리킨 말과 둘 다 끝내 달라는 말",
       "paths": [
         "backend/core/src/main/java/com/bifos/assistant/mcp/tool/followup/",
-        "instructions/tool-follow-up-done.md",
-        "instructions/changes/tool-follow-up-done/"
+        "backend/core/src/main/resources/db/instructions/tool-follow-up-done.md",
+        "backend/core/src/main/resources/db/instructions/changes/tool-follow-up-done/"
       ],
       "questions": [
         "said-with-two-candidates",
@@ -71,8 +71,8 @@
       "title": "확인 카드의 단추 누르기",
       "paths": [
         "backend/core/src/main/java/com/bifos/assistant/mcp/tool/followup/",
-        "instructions/tool-follow-up-done.md",
-        "instructions/changes/tool-follow-up-done/"
+        "backend/core/src/main/resources/db/instructions/tool-follow-up-done.md",
+        "backend/core/src/main/resources/db/instructions/changes/tool-follow-up-done/"
       ],
       "questions": [
         "confirm-card-done",

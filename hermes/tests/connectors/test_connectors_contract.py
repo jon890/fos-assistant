@@ -898,17 +898,24 @@ class ContractCatchesViolationsTest(base.ConnectorGateCase):
         """원격 플러그인도 선언, 적어 둔 서버 도구 목록, 실행 코드가 없다는 약속을 함께 본다."""
         remotes = [root for root in connector_dirs() if is_remote(root)]
         self.assertTrue(remotes, "원격 플러그인을 찾지 못했다")
+        formula_checked = False
         for source in remotes:
-            writes = [name for name, spec in read_json(source / "assistant.json")["tools"].items() if "formula_free" in spec]
+            tools = read_json(source / "assistant.json")["tools"]
+            copied = next(iter(tools))
+            writes = [name for name, spec in tools.items() if "formula_free" in spec]
             with self.subTest(connector=source.name):
                 self.assertEqual(self.broken_copy(lambda root: None, source), [])
                 self.assert_reported(self.broken_copy(self.edit_server(
                     lambda server: server.update(headers={"X-Test": "a"})), source), "type 과 https url 만")
                 self.assert_reported(self.broken_copy(lambda root: (root / "dist").mkdir(), source), "실행 코드가 있다")
                 self.assert_reported(self.broken_copy(self.edit_declaration(
-                    lambda v: v["tools"].update(get_missing_rows=v["tools"][writes[0]])), source), "get_missing_rows")
-                self.assert_reported(self.broken_copy(self.edit_declaration(
-                    lambda v: v["tools"][writes[0]].update(formula_free="rows")), source), "formula_free 에")
+                    lambda v: v["tools"].update(get_missing_rows=v["tools"][copied])), source), "get_missing_rows")
+                # 읽기만 여는 원격 플러그인에는 수식을 막을 도구가 없다.
+                if writes:
+                    formula_checked = True
+                    self.assert_reported(self.broken_copy(self.edit_declaration(
+                        lambda v: v["tools"][writes[0]].update(formula_free="rows")), source), "formula_free 에")
+        self.assertTrue(formula_checked, "formula_free 를 선언한 원격 플러그인을 찾지 못했다")
 
     def test_python_server_is_reported(self):
         def change(root):

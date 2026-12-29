@@ -186,7 +186,7 @@ export const LONG_ACTIVITY_PROBE = "긴 작업 과정 검사";
 /**
  * Control Plane 이 먼저 살펴보기 입력의 첫 줄로 넣는 글이다. 입력에 이것이 있으면 살펴보기 실행으로 본다.
  *
- * <p>`instructions/changes/proactive-check/1.md` 의 `opening` 과 같아야 한다. 어긋나면 살펴보기 실행이 보통 실행으로 답을 받아 결과 블록이 없다.
+ * <p>`backend/core/src/main/resources/db/instructions/changes/proactive-check/1.md` 의 `opening` 과 같아야 한다. 어긋나면 살펴보기 실행이 보통 실행으로 답을 받아 결과 블록이 없다.
  */
 export const PROACTIVE_CHECK_CALL =
   "먼저 살펴보기를 시작한다. 아래 맥락을 보고 이번에 살펴볼 것을 골라 Control Plane 지시대로 살펴본다.";
@@ -524,7 +524,7 @@ export function withoutAskGuide(instructions: string): string {
   if (last < 0) {
     // 안내의 마지막 줄이 바뀐 것이다. 끝을 짐작해 뒤에 붙은 다시 생성 지시까지 지우지 말고 곧바로 드러낸다.
     throw new Error(
-      `묻는 형식 안내의 끝 줄 "${ASK_GUIDE_LAST_LINE}" 을 찾지 못했다. instructions/changes/ask-format 의 글과 맞춘다`,
+      `묻는 형식 안내의 끝 줄 "${ASK_GUIDE_LAST_LINE}" 을 찾지 못했다. backend/core/src/main/resources/db/instructions/changes/ask-format 의 글과 맞춘다`,
     );
   }
   const lineEnd = instructions.indexOf("\n", last);
@@ -541,7 +541,7 @@ export function withoutTaskStepsGuide(instructions: string): string {
   const last = instructions.indexOf(TASK_STEPS_GUIDE_LAST_LINE, start);
   if (last < 0) {
     throw new Error(
-      `단계 안내의 끝 줄 "${TASK_STEPS_GUIDE_LAST_LINE}" 을 찾지 못했다. instructions/changes/task-steps 의 글과 맞춘다`,
+      `단계 안내의 끝 줄 "${TASK_STEPS_GUIDE_LAST_LINE}" 을 찾지 못했다. backend/core/src/main/resources/db/instructions/changes/task-steps 의 글과 맞춘다`,
     );
   }
   const lineEnd = instructions.indexOf("\n", last);
@@ -555,7 +555,7 @@ export function withoutTaskStepsGuide(instructions: string): string {
  * Control Plane 이 instructions 맨 앞에 붙이는 모델 지침 절의 제목이다. 붙는 순서대로 둔다.
  * 「# 이 서비스의 기능」 은 모든 실행에, 「# 최신 정보와 출처」, 「# 확인을 마치고 답하기」, 「# 문제를 말하면 고치기」, 「# 선택을 바꿀 사실 알리기」 는 대화 실행에만 붙는다.
  * 「# 기억」, 「# 개인 지식」, 「# 작업 마무리」 는 `memory_remember` 를 받는 실행에만 붙는다. 「# 일정」 도 같은 실행에 붙는다. 「# 딸린 기록 맞추기」 와 「# 이어서 할 일」 은 사람이 시작한 일의 대화 답과 결과 답에만 붙는다. 절 본문의 빈 줄과 `##` 하위 제목은 그 절에 남는다.
- * 모든 절이 `InstructionCatalog` 의 선언이고 글은 `instructions/` 에 있다. 「# 작업 지식」 은 모든 실행에 붙으며, Control Plane 이 저장소 playbook 사이트 줄을 같은 단락 끝에 붙인다. 작업 지식 절은 승인 카드 뒤, 서비스 개념 목록 앞에 온다. 순서는 `SharedInstructions` 의 절 목록과 같아야 한다. 관리자가 고친 절은 대역이 아는 글과 다를 수 있다. 절이 늘었는데 여기 없으면 그 절부터 답에 섞여 저장된 답을
+ * 모든 절이 `InstructionCatalog` 의 선언이고 글은 `backend/core/src/main/resources/db/instructions/` 에 있다. 「# 작업 지식」 은 모든 실행에 붙으며, Control Plane 이 저장소 playbook 사이트 줄을 같은 단락 끝에 붙인다. 작업 지식 절은 승인 카드 뒤, 서비스 개념 목록 앞에 온다. 순서는 `SharedInstructions` 의 절 목록과 같아야 한다. 관리자가 고친 절은 대역이 아는 글과 다를 수 있다. 절이 늘었는데 여기 없으면 그 절부터 답에 섞여 저장된 답을
  * 비교하는 검사가 한꺼번에 깨진다. `test/e2e/unit/fake-hermes-controls.test.ts` 가 둘을 맞춰 본다.
  */
 export const MODEL_GUIDE_HEADERS = [

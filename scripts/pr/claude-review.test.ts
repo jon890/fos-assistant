@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import {
   existsSync,
   mkdirSync,
@@ -9,8 +9,8 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
-import test from "node:test";
+import { delimiter, join, resolve } from "node:path";
+import test, { type TestContext } from "node:test";
 import {
   REVIEW_MODEL,
   continuesFrom,
@@ -423,4 +423,107 @@ test("크기 라벨을 다는 게시 job 은 기본 브랜치의 코드만 받�
   assert.ok(labeled > 0);
   assert.ok(labeled < publish.indexOf('REVIEW_NEEDED === "false"'));
   assert.ok(labeled < publish.indexOf("readParts("));
+});
+
+/** 모델을 부르지 않은 실행의 게시 단계만 돌린다. gh 는 정한 응답을 돌려주는 가짜로 바꾼다. */
+function publishSkipped(t: TestContext, settled: number[], thread: object) {
+  const cwd = mkdtempSync(join(tmpdir(), "review-publish-"));
+  t.after(() => rmSync(cwd, { recursive: true, force: true }));
+  const git = (...args: string[]) =>
+    execFileSync(
+      "git",
+      ["-c", "user.name=t", "-c", "user.email=t@example.invalid", ...args],
+      { cwd, encoding: "utf8", stdio: "pipe" },
+    ).trim();
+  git("init", "-q");
+  git("remote", "add", "origin", cwd);
+  git("commit", "-q", "--allow-empty", "-m", "처음");
+  const head = git("rev-parse", "HEAD");
+  const mark = { reviewed: head, requested: REVIEW_MODEL, settled };
+  const answers = {
+    pull: {
+      title: "",
+      body: "",
+      labels: [],
+      head: { sha: head },
+      base: { sha: head },
+    },
+    reviews: [
+      [
+        {
+          user: { login: "github-actions[bot]" },
+          body: `<!-- claude-review ${JSON.stringify(mark)} -->`,
+        },
+      ],
+    ],
+    threads: [
+      {
+        data: {
+          repository: { pullRequest: { reviewThreads: { nodes: [thread] } } },
+        },
+      },
+    ],
+  };
+  writeFileSync(
+    join(cwd, "gh"),
+    `#!/usr/bin/env node
+const args = process.argv.slice(2).join(" ");
+const answers = ${JSON.stringify(answers)};
+const name = args.includes("graphql") ? "threads" : args.includes("/reviews?") ? "reviews" : /pulls\\/7$/.test(args) ? "pull" : "";
+console.log(JSON.stringify(answers[name] ?? {}));
+`,
+    { mode: 0o755 },
+  );
+  const run = spawnSync(
+    process.execPath,
+    [resolve("scripts/pr/claude-review.ts"), "publish", "result"],
+    {
+      cwd,
+      encoding: "utf8",
+      env: {
+        ...process.env,
+        PATH: `${cwd}${delimiter}${process.env.PATH}`,
+        GITHUB_REPOSITORY: "o/r",
+        GITHUB_STEP_SUMMARY: "",
+        PR_NUMBER: "7",
+        REVIEW_PREPARE: "success",
+        REVIEW_NEEDED: "false",
+        REVIEW_SKIPPED: "새로 볼 변경이 없다",
+        REVIEW_HEAD: head,
+      },
+    },
+  );
+  return { code: run.status, log: run.stdout };
+}
+
+test("모델을 부르지 않은 실행의 게시 단계만 다시 돌리면, 확인하지 않고 닫은 막는 지적이 있을 때 체크가 실패한다", (t) => {
+  const thread = (isResolved: boolean, first: string) => ({
+    isResolved,
+    path: "a.ts",
+    line: 1,
+    comments: {
+      nodes: [
+        {
+          databaseId: 9,
+          url: "",
+          body: first,
+          author: { login: "github-actions", __typename: "Bot" },
+          authorAssociation: "NONE",
+        },
+      ],
+    },
+  });
+  const p2 = "**🟠 P2 - 적극적으로 고려해주세요 (머지 전 반영 권장)**";
+  const p3 = "**🟡 P3 - 반영해 주세요 (반영 후 머지)**";
+  const unchecked = publishSkipped(t, [], thread(true, p2));
+  assert.equal(unchecked.code, 1, unchecked.log);
+  assert.match(unchecked.log, /확인하지 않은 지적이 1건.*실행 전체를 다시/);
+  for (const [name, settled, node] of [
+    ["확인이 끝난 지적", [9], thread(true, p2)],
+    ["닫힌 P3", [], thread(true, p3)],
+    ["열린 지적은 스레드가 머지를 막는다", [], thread(false, p2)],
+  ] as const) {
+    const { code, log } = publishSkipped(t, [...settled], node);
+    assert.equal(code, 0, `${name}: ${log}`);
+  }
 });
