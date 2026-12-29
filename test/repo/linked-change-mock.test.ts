@@ -209,7 +209,13 @@ test("문항의 작품 이름과 시각은 지시문에 없어 지시문의 예�
     "work-wrapup",
   ]
     .map((key) =>
-      readFileSync(join(ROOT, `instructions/changes/${key}/1.md`), "utf8"),
+      readFileSync(
+        join(
+          ROOT,
+          `backend/core/src/main/resources/db/instructions/changes/${key}/1.md`,
+        ),
+        "utf8",
+      ),
     )
     .join("\n");
   for (const item of questions)

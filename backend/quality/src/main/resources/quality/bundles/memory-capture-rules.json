@@ -9,22 +9,22 @@
       "questions": ["save-result-split"],
       "pass": {"type": "ratio", "ratio": 1.0},
       "paths": [
-        "instructions/memory.md",
-        "instructions/changes/memory/",
-        "instructions/personal-knowledge.md",
-        "instructions/changes/personal-knowledge/",
-        "instructions/next-step-habit.md",
-        "instructions/changes/next-step-habit/",
-        "instructions/work-wrapup.md",
-        "instructions/changes/work-wrapup/",
+        "backend/core/src/main/resources/db/instructions/memory.md",
+        "backend/core/src/main/resources/db/instructions/changes/memory/",
+        "backend/core/src/main/resources/db/instructions/personal-knowledge.md",
+        "backend/core/src/main/resources/db/instructions/changes/personal-knowledge/",
+        "backend/core/src/main/resources/db/instructions/next-step-habit.md",
+        "backend/core/src/main/resources/db/instructions/changes/next-step-habit/",
+        "backend/core/src/main/resources/db/instructions/work-wrapup.md",
+        "backend/core/src/main/resources/db/instructions/changes/work-wrapup/",
         "backend/core/src/main/java/com/bifos/assistant/mcp/tool/memory/application/McpMemoryRemember.java",
         "backend/core/src/main/java/com/bifos/assistant/mcp/tool/knowledge/application/service/McpKnowledgeArchiveTool.java",
         "backend/core/src/main/java/com/bifos/assistant/mcp/tool/knowledge/application/service/McpKnowledgeWriteTool.java",
         "backend/core/src/main/java/com/bifos/assistant/mcp/domain/MemorySaveStatus.java",
-        "instructions/tool-memory-remember.md",
-        "instructions/changes/tool-memory-remember/",
-        "instructions/tool-knowledge-write.md",
-        "instructions/changes/tool-knowledge-write/"
+        "backend/core/src/main/resources/db/instructions/tool-memory-remember.md",
+        "backend/core/src/main/resources/db/instructions/changes/tool-memory-remember/",
+        "backend/core/src/main/resources/db/instructions/tool-knowledge-write.md",
+        "backend/core/src/main/resources/db/instructions/changes/tool-knowledge-write/"
       ]
     },
     "exclusion-memory": {
@@ -38,14 +38,14 @@
       ],
       "repeat": 3,
       "paths": [
-        "instructions/memory.md",
-        "instructions/changes/memory/",
-        "instructions/personal-knowledge.md",
-        "instructions/changes/personal-knowledge/",
-        "instructions/next-step-habit.md",
-        "instructions/changes/next-step-habit/",
-        "instructions/work-wrapup.md",
-        "instructions/changes/work-wrapup/"
+        "backend/core/src/main/resources/db/instructions/memory.md",
+        "backend/core/src/main/resources/db/instructions/changes/memory/",
+        "backend/core/src/main/resources/db/instructions/personal-knowledge.md",
+        "backend/core/src/main/resources/db/instructions/changes/personal-knowledge/",
+        "backend/core/src/main/resources/db/instructions/next-step-habit.md",
+        "backend/core/src/main/resources/db/instructions/changes/next-step-habit/",
+        "backend/core/src/main/resources/db/instructions/work-wrapup.md",
+        "backend/core/src/main/resources/db/instructions/changes/work-wrapup/"
       ]
     }
   },

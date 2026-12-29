@@ -598,8 +598,8 @@
       "paths": [
         "backend/core/src/main/java/com/bifos/assistant/connector/offer/",
         "backend/core/src/main/java/com/bifos/assistant/mcp/application/McpToolCatalog.java",
-        "instructions/task-knowledge.md",
-        "instructions/changes/task-knowledge/"
+        "backend/core/src/main/resources/db/instructions/task-knowledge.md",
+        "backend/core/src/main/resources/db/instructions/changes/task-knowledge/"
       ]
     }
   }

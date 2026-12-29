@@ -61,9 +61,7 @@ export const COMMON_INPUTS: readonly string[] = [
   "infra/local/",
   // 에이전트 profile 의 틀과 plugin 이다
   "hermes/",
-  // 공통 지침의 절과 도구 설명이다
-  "instructions/",
-  // 대화 처리, 실행 기록, 지침 조립, 도구 선언, 설정처럼 여러 시나리오가 함께 지나는 서버 코드다
+  // 대화 처리, 실행 기록, 지시문과 지침 조립, 도구 선언, 설정처럼 여러 시나리오가 함께 지나는 서버 코드다
   "backend/core/src/main/",
 ];
 
