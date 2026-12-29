@@ -174,11 +174,11 @@ Java 파일 51개, 51,732자다.
 | `mcp/tool/conversation/application/McpConversationTools.java` | 771 | 도구 설명과 결과 | `conversation_read`, `conversation_search`, `searchedFrom` | 아니오 |
 | `mcp/tool/delegate/application/service/McpAskAnswerTool.java` | 416 | 도구 설명과 결과 | `agent_delegate_steps`, `work_id`, `ask_id` | 아니오 |
 | `mcp/tool/delegate/application/support/WorkLookupFailure.java` | 117 | 도구 설명과 결과 | `work_id`, `subtask_id`, `execution_id` 외 1 | 아니오 |
-| `mcp/tool/delegate/application/support/DelegationCalls.java` | 137 | 도구 설명과 결과 | `agent_status` | 일부 문장: 승인 |
+| `mcp/tool/delegate/application/support/DelegationCalls.java` | 137 | 도구 설명과 결과, 일을 만드는 맡기기가 거절된 뒤의 다음 행동 안내 | `agent_status`, `agent_stop`, `subtask_id` 외 8 | 일부 문장: 승인 |
 | `mcp/tool/delegate/application/support/PlannedWorks.java` | 392 | 도구 설명과 결과 | `work_id`, `execution_id`, `agent_status` 외 1 | 아니오 |
-| `instructions/changes/delegate-result/1.md`(옮김) | — | 맡기기와 상태 도구의 결과 | 없음 | 일부 문장: 사실 |
-| `mcp/tool/delegate/application/support/SingleDelegations.java` | — | 이미 보낸 결제와 할 일로 옮긴 결제의 결과 안내 | 없음 | 일부 문장: 결제 |
-| `mcp/tool/delegate/application/support/WorkStates.java` | — | 결과를 모르는 결제의 재시도 금지와 다음 행동 안내 | 없음 | 일부 문장: 결제 |
+| `instructions/changes/delegate-result/1.md`(옮김) | — | 맡기기와 상태 도구의 결과 | `waiting_for`, `questions` | 일부 문장: 사실 |
+| `mcp/tool/delegate/application/support/SingleDelegations.java` | — | 이미 보낸 결제와 할 일로 옮긴 결제의 결과 안내, 실행 하나를 맡기기가 거절된 뒤의 다음 행동 안내 | 없음 | 일부 문장: 결제 |
+| `mcp/tool/delegate/application/support/WorkStates.java` | — | 결과를 모르는 결제의 재시도 금지와 다음 행동 안내 | `agent_status`, `browser_holder`, `waiting_for` 외 1 | 일부 문장: 결제 |
 | `mcp/tool/file/application/McpFileSpacePut.java` | 479 | 도구 설명과 결과 | 없음 | 아니오 |
 | `mcp/tool/file/application/McpFileSpaceRead.java` | 695 | 도구 설명과 결과 | `next_offset`, `file_space_search` | 아니오 |
 | `mcp/tool/file/application/McpFileSpaceSearch.java` | 325 | 도구 설명과 결과 | `file_space_read` | 아니오 |
