@@ -99,13 +99,7 @@ class ConversationWaitingCardsTest {
         HumanCharge first = new HumanCharge(false, false, earlier, null, Set.of());
         HumanCharge second = new HumanCharge(true, false, later, null, Set.of());
         when(charge.cached(OWNER)).thenReturn(new HumanCharge(true, false, earlier, null, Set.of(), Map.of(1, first, 2, second)));
-        for (long execution : List.of(3L, 4L)) {
-            String work = "turn:" + execution;
-            when(keys.ofExecution(OWNER, execution)).thenReturn(Optional.of(new BrowserKey(OWNER, work)));
-            when(turns.blocking(OWNER, work)).thenReturn(Optional.of(work));
-        }
-        when(turns.seat(new BrowserKey(OWNER, "turn:3"))).thenReturn(new BrowserSeat(OWNER, 1));
-        when(turns.seat(new BrowserKey(OWNER, "turn:4"))).thenReturn(new BrowserSeat(OWNER, 2));
+        assignTwoSeats();
         ConnectorAction onFirst = approval(ControlPlaneActions.CONNECTOR_ID, ControlPlaneActions.BROWSER_PAGE_ACT);
         ConnectorAction onSecond = approval(ControlPlaneActions.CONNECTOR_ID, ControlPlaneActions.BROWSER_PAGE_ACT);
         when(onSecond.originExecutionId()).thenReturn(4L);
@@ -135,6 +129,59 @@ class ConversationWaitingCardsTest {
 
         assertThat(cards.open(OWNER, CONVERSATION)).extracting(WaitingCard::kind, WaitingCard::holdsBrowser).containsExactly(
             tuple(Kind.APPROVAL, true), tuple(Kind.APPROVAL, false), tuple(Kind.PURCHASE_CHOICE, true), tuple(Kind.PURCHASE_CHOICE, false));
+    }
+
+
+    @Test
+    @DisplayName("다른 자리를 사람이 쥐었다 놓아도 주문서는 제 화면에서만 브라우저를 잡고 상품 고르기는 잡지 않는다")
+    void judgesOffersByTheirOwnSeats() {
+        assignTwoSeats();
+        Instant earlier = NOW.minusSeconds(600);
+        Instant later = NOW.minusSeconds(60);
+        HumanCharge first = new HumanCharge(false, false, later, null, Set.of());
+        HumanCharge taken = new HumanCharge(true, false, earlier, null, Set.of());
+        HumanCharge released = new HumanCharge(false, false, earlier, null, Set.of());
+        when(charge.cached(OWNER)).thenReturn(
+            new HumanCharge(true, false, earlier, null, Set.of(), Map.of(1, first, 2, taken)),
+            new HumanCharge(false, false, earlier, null, Set.of(), Map.of(1, first, 2, released)));
+        ProductOffer sheet = offer();
+        ProductOffer old = offer();
+        ProductOffer pick = offer();
+        ProductOffer other = offer();
+        when(other.originExecutionId()).thenReturn(4L);
+        when(offers.waitingOf(OWNER, CONVERSATION)).thenReturn(List.of(sheet, old, pick, other));
+        when(offers.holdsSheet(sheet, later)).thenReturn(true);
+        when(offers.holdsSheet(old, earlier)).thenReturn(true);
+        when(offers.holdsSheet(other, earlier)).thenReturn(true);
+
+        assertThat(cards.open(OWNER, CONVERSATION)).extracting(WaitingCard::holdsBrowser).containsExactly(true, false, false, false);
+        assertThat(cards.open(OWNER, CONVERSATION)).extracting(WaitingCard::holdsBrowser).containsExactly(true, false, false, true);
+    }
+
+
+    @Test
+    @DisplayName("주문서의 원래 자리가 사라지면 다른 자리에 화면이 남아도 카드는 브라우저를 잡지 않는다")
+    void leavesSheetWithoutItsSeatListed() {
+        assignTwoSeats();
+        Instant started = NOW.minusSeconds(600);
+        HumanCharge second = new HumanCharge(false, false, started, null, Set.of());
+        when(charge.cached(OWNER)).thenReturn(new HumanCharge(false, false, started, null, Set.of(), Map.of(2, second)));
+        ProductOffer sheet = offer();
+        when(offers.waitingOf(OWNER, CONVERSATION)).thenReturn(List.of(sheet));
+        when(offers.holdsSheet(sheet, started)).thenReturn(true);
+
+        assertThat(cards.open(OWNER, CONVERSATION)).extracting(WaitingCard::holdsBrowser).containsExactly(false);
+    }
+
+
+    private void assignTwoSeats() {
+        for (long execution : List.of(3L, 4L)) {
+            String work = "turn:" + execution;
+            when(keys.ofExecution(OWNER, execution)).thenReturn(Optional.of(new BrowserKey(OWNER, work)));
+            when(turns.blocking(OWNER, work)).thenReturn(Optional.of(work));
+        }
+        when(turns.seat(new BrowserKey(OWNER, "turn:3"))).thenReturn(new BrowserSeat(OWNER, 1));
+        when(turns.seat(new BrowserKey(OWNER, "turn:4"))).thenReturn(new BrowserSeat(OWNER, 2));
     }
 
 
