@@ -12,7 +12,9 @@ import com.bifos.assistant.runtime.domain.RunWait;
 import com.bifos.assistant.runtime.domain.type.RuntimeKind;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.util.ModelAnswerJson;
+import com.bifos.assistant.task.directedwrite.application.dto.DirectedWriteQuestion;
 import com.bifos.assistant.task.directedwrite.config.DirectedWriteProperties;
+import com.bifos.assistant.task.domain.WriteTarget;
 import com.bifos.assistant.usage.execution.application.LoginJudgeExecutions;
 import com.bifos.assistant.usage.execution.application.ModelAskRuns;
 import com.bifos.assistant.usage.execution.application.dto.ModelAnswer;
@@ -76,13 +78,11 @@ class DirectedWriteJudge {
      *
      * <p>시간이 넘거나 답을 읽지 못하면 새 session 으로 한 번 더 묻는다. 도구를 부른 답은 바깥 글을 읽었을 수 있어 버리고 다시 묻지 않는다.
      *
-     * @param requests 대화에서 적은 지시면 그 근거가 되는, 사용자가 직접 쓴 글이다. 사용자가 화면에서 정한 지시면 빈 목록이다
      * @return 판단하지 못했으면 비어 있다
      */
-    Optional<List<String>> judge(CurrentUser owner, Long agentId, String instruction, List<String> requests, List<ScheduledWriteTool> open,
-        boolean evaluation) {
+    Optional<List<String>> judge(CurrentUser owner, Long agentId, DirectedWriteQuestion question, boolean evaluation) {
         for (int attempt = 1; attempt <= ATTEMPTS; attempt++) {
-            Attempt asked = ask(owner, agentId, instruction, requests, open, evaluation);
+            Attempt asked = ask(owner, agentId, question, evaluation);
             if (asked.writes() != null || asked.calledTool()) {
                 return Optional.ofNullable(asked.writes());
             }
@@ -100,15 +100,14 @@ class DirectedWriteJudge {
     }
 
 
-    private Attempt ask(CurrentUser owner, Long agentId, String instruction, List<String> requests, List<ScheduledWriteTool> open,
-        boolean evaluation) {
+    private Attempt ask(CurrentUser owner, Long agentId, DirectedWriteQuestion question, boolean evaluation) {
         Prepared prepared = profileChanges.locked(agentId, agent -> prepare(owner, agent, evaluation));
         AgentExecution execution = prepared.execution();
-        Set<String> names = open.stream().map(ScheduledWriteTool::name).collect(Collectors.toSet());
+        Set<String> names = question.open().stream().map(ScheduledWriteTool::name).collect(Collectors.toSet());
         ModelAnswer<List<String>> answer = asks.ask(
             new ModelQuestion(execution, prepared.agent(), prepared.resolved().choice(), RunWait.LOGIN_JUDGMENT, properties.judgeTimeout(),
                 UnfinishedRun.STOP, FAILED, FAILED),
-            () -> command(prepared, input(instruction, requests, open)),
+            () -> command(prepared, input(question)),
             runId -> {
             }, output -> parse(output, names));
         if (execution.hermesRunId() != null) {
@@ -179,15 +178,22 @@ class DirectedWriteJudge {
     }
 
 
-    static String input(String instruction, List<String> requests, List<ScheduledWriteTool> open) {
+    static String input(DirectedWriteQuestion question) {
         ObjectNode input = JSON.createObjectNode();
-        input.put("instruction", instruction);
-        if (!requests.isEmpty()) {
-            requests.forEach(input.putArray("requests")::add);
+        input.put("instruction", question.instruction());
+        if (!question.requests().isEmpty()) {
+            question.requests().forEach(input.putArray("requests")::add);
+        }
+        WriteTarget target = question.target();
+        if (target != null && question.open().stream().anyMatch(ScheduledWriteTool::targeted)) {
+            input.putObject("target").put("title", target.title()).put("tab", target.tab()).put("id", target.id());
         }
         ArrayNode tools = input.putArray("tools");
-        for (ScheduledWriteTool tool : open) {
-            tools.addObject().put("name", tool.name()).put("title", tool.title()).put("description", tool.description());
+        for (ScheduledWriteTool tool : question.open()) {
+            ObjectNode listed = tools.addObject().put("name", tool.name()).put("title", tool.title()).put("description", tool.description());
+            if (tool.targeted()) {
+                listed.put("writes_to_target", true);
+            }
         }
         return JSON.writeValueAsString(input);
     }

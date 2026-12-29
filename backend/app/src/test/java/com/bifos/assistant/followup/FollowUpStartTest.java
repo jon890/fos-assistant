@@ -1238,8 +1238,8 @@ class FollowUpStartTest {
 
 
     private Task task(String startText) {
-        return tasks.createWithStartText(owner, new TaskInput("명세서 알림", "명세서를 확인할 때가 되면 할 일을 남긴다",
-            new ScheduleInput(TriggerType.CRON, "0 9 1 * *", null, null), null, null, null, null), startText, List.of(), InstructionSource.ASSISTANT, false).task();
+        return tasks.createInConversation(owner, new TaskInput("명세서 알림", "명세서를 확인할 때가 되면 할 일을 남긴다",
+            new ScheduleInput(TriggerType.CRON, "0 9 1 * *", null, null), null, null, null, null), startText, null, List.of(), InstructionSource.ASSISTANT, false).task();
     }
 
 
