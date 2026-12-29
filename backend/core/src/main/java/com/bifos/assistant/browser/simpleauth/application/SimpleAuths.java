@@ -799,13 +799,15 @@ public class SimpleAuths {
         }
         SaveOutcome outcome;
         try {
-            outcome = identities.save(entry.userId, entry.site, entry.pending, offeredCarriers(entry.plan), entry.receivedAt);
+            outcome = identities.save(entry.userId, entry.site, entry.pending, offeredCarriers(entry.plan), entry.carrierOnce, entry.receivedAt);
         } catch (RuntimeException ex) {
             log.warn("identity save failed kind={}", ex.getClass().getSimpleName());
             outcome = SaveOutcome.UNAVAILABLE;
         }
         Target target = new Target(entry.userId, entry.site);
-        if (outcome.keptCarrier() || entry.carrierOnce) {
+        // 저장이 중단돼 합친 값을 확인하지 못한 경우에도 일회용 선택으로 기존 차단을 풀지 않는다.
+        boolean carrierUnchecked = entry.carrierOnce && !outcome.stored() && outcome != SaveOutcome.UNCHANGED;
+        if (outcome.keptCarrier() || carrierUnchecked) {
             // 이 사이트가 받지 않은 통신사일 수 있다. 다른 칸을 방금 저장했어도 저장값을 다시 보내지 않게 지금으로 미룬다
             doubted.computeIfPresent(target, (key, at) -> clock.instant());
         } else if (outcome != SaveOutcome.UNAVAILABLE) {
