@@ -155,6 +155,19 @@ class TaskControllerTest {
 
 
     @Test
+    @DisplayName("종료일을 보내면 응답의 시각에 실리고 끝나지 않았다고 답하며, 보내지 않으면 null 이다")
+    void returnsEndDate() throws Exception {
+        Map<String, Object> until = Map.of("type", "CRON", "cron", "0 9 * * *", "endDate", "2099-01-10");
+        JsonNode view = body(send(post("/api/v1/tasks"), request("약 먹기", until)), 200);
+        JsonNode endless = body(send(post("/api/v1/tasks"), request("계속 하기", cronSchedule("0 9 * * *"))), 200);
+
+        assertThat(view.path("schedule").path("endDate").asString()).isEqualTo("2099-01-10");
+        assertThat(view.path("ended").asBoolean()).isFalse();
+        assertThat(endless.path("schedule").path("endDate").isNull()).isTrue();
+    }
+
+
+    @Test
     @DisplayName("만들기에 modelTier 를 보내면 응답에 그 단계가 실리고, 보내지 않으면 null 이다")
     void returnsModelTierInTaskView() throws Exception {
         Map<String, Object> withTier = request("단계 작업", cronSchedule("0 9 1 * *"));

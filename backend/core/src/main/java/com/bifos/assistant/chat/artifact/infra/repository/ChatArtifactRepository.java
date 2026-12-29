@@ -409,20 +409,20 @@ public interface ChatArtifactRepository extends JpaRepository<ChatArtifact, Long
 
 
     /**
-     * 대화가 이미 지워졌거나 지울 차례인 보관본의 지우기 이력을 지운다. 그 대화에서는 자동 보관이 다시 돌지 않아 이력이 필요 없다.
+     * 그 지우기 이력이 지워졌거나 지울 차례인 대화의 것이면 1 이다. 그런 대화에서는 자동 보관이 다시 돌지 않아 이력이 필요 없다.
      *
-     * <p>트랜잭션은 {@code ArtifactVaultService} 가 연다.
+     * <p>잠그지 않는 조회다. 조건을 {@code delete} 문의 하위 조회로 두면 MySQL 이 대화 행에 공유 잠금을 건다. 읽은 뒤에 지워진 대화의 이력은
+     * 대화 정리의 {@link #deleteAllOf} 가 지운다.
      */
-    @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("""
-            delete from ChatArtifact a
+            select count(a.id) from ChatArtifact a
              where a.id = :id
                and a.vaultUserId = :userId
                and a.deletedAt is not null
                and not exists (
                    select c.id from Conversation c where c.id = a.conversationId and c.deletedAt is null)
             """)
-    int deleteForgottenOfGoneConversation(@Param("id") Long id, @Param("userId") Long userId);
+    long countForgottenOfGoneConversation(@Param("id") Long id, @Param("userId") Long userId);
 
 
     /**

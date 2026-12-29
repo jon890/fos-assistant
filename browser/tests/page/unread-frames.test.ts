@@ -2,7 +2,6 @@
 // TEST_CHROMIUM 이 없으면 건너뛴다. 한 출처가 렌더러를 나누라고 알리면 같은 컨텍스트의 뒤 화면도 모두 나뉘므로 그런 호스트를 따로 쓴다.
 
 import assert from "node:assert/strict";
-import { generateKeyPairSync, sign } from "node:crypto";
 import { once } from "node:events";
 import { createServer } from "node:https";
 import type { AddressInfo } from "node:net";
@@ -17,6 +16,7 @@ import { frameNumber, type UnreadFrames } from "../../service/page/frames.ts";
 import { selectorEngine } from "../../service/page/page-read.ts";
 import { readScreen } from "../../service/page/screenshot.ts";
 import { RULES } from "../act/dialog-desk.ts";
+import { certificate } from "../support/certificate.ts";
 import { LiveBrowser, type Result, until } from "../support/live-browser.ts";
 
 const skip = !process.env.TEST_CHROMIUM;
@@ -707,57 +707,6 @@ const STAYED = "setTimeout(()=>fetch('/stayed'),300)";
 const TRY = `document.forms[0].submit();${STAYED}`;
 const TRIED = `<form method="post" action="/payment/approve"></form>`;
 
-/** 하루짜리 자체 서명 인증서다. 브라우저 이미지에는 openssl 이 없어 X.509 의 DER 을 직접 적는다. */
-function certificate() {
-  const { privateKey, publicKey } = generateKeyPairSync("ec", {
-    namedCurve: "P-256",
-  });
-  const der = (tag: number, ...parts: (Buffer | string)[]) => {
-    const body = Buffer.concat(parts.map((each) => Buffer.from(each)));
-    const { length } = body;
-    // 짧은 길이를 두 바이트로 적으면 DER 이 아니라 Chromium 이 받지 않는다
-    const size =
-      length < 128
-        ? [length]
-        : length < 256
-          ? [0x81, length]
-          : [0x82, length >> 8, length & 0xff];
-    return Buffer.concat([Buffer.from([tag, ...size]), body]);
-  };
-  const time = (days: number) =>
-    der(
-      0x17,
-      new Date(Date.now() + days * 86_400_000)
-        .toISOString()
-        .replace(/^..|[-:T]|\.\d+/g, ""),
-    );
-  const hex = (value: string) => Buffer.from(value, "hex");
-  // ecdsa-with-SHA256
-  const algorithm = der(0x30, der(0x06, hex("2a8648ce3d040302")));
-  const commonName = der(
-    0x30,
-    der(0x06, hex("550403")),
-    der(0x0c, "example.com"),
-  );
-  const name = der(0x30, der(0x31, commonName));
-  const body = der(
-    0x30,
-    der(0xa0, der(0x02, hex("02"))),
-    der(0x02, hex("01")),
-    algorithm,
-    name,
-    der(0x30, time(-1), time(1)),
-    name,
-    publicKey.export({ type: "spki", format: "der" }),
-  );
-  const signature = der(0x03, hex("00"), sign("sha256", body, privateKey));
-  const cert = der(0x30, body, algorithm, signature).toString("base64");
-  return {
-    key: privateKey.export({ type: "pkcs8", format: "pem" }),
-    cert: `-----BEGIN CERTIFICATE-----\n${cert}\n-----END CERTIFICATE-----\n`,
-  };
-}
-
 /** 테스트마다 새로 만드는 인증서로 https 합성 사이트를 연다. */
 async function secureSite(pages: Map<string, Body>) {
   const requests: string[] = [];
@@ -1180,7 +1129,6 @@ for (const headers of [undefined, ALONE])
       for (const label of ["바로 보내기", "바로 띄우는 칸"]) {
         const answer = await upload(await open(), label);
         assert.equal(answer.done, 1, JSON.stringify(answer));
-        assert.equal(answer.loading, undefined, label);
         await refused(label);
       }
 

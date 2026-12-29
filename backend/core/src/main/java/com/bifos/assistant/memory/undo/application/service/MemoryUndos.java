@@ -88,10 +88,10 @@ public class MemoryUndos {
             if (ex.code() != ErrorCode.MEMORY_REVISION_CONFLICT) {
                 throw ex;
             }
-            return new MemoryUndoResult(Outcome.CHANGED, List.of(), currentIdOf(access, row.get()));
+            return new MemoryUndoResult(Outcome.CHANGED, List.of(), currentIdOf(access, row.get()), merge && merges.undoableAfterLater(capture, row.get()));
         }
-        return merge ? new MemoryUndoResult(Outcome.MERGE_UNDONE, olds.stream().map(Memory::id).sorted().toList(), null)
-            : new MemoryUndoResult(Outcome.FORGET_UNDONE, List.of(capture.memoryId()), null);
+        return merge ? new MemoryUndoResult(Outcome.MERGE_UNDONE, olds.stream().map(Memory::id).sorted().toList(), null, false)
+            : new MemoryUndoResult(Outcome.FORGET_UNDONE, List.of(capture.memoryId()), null, false);
     }
 
 

@@ -34,6 +34,7 @@ import com.bifos.assistant.mcp.tool.task.application.dto.TaskReadReply;
 import com.bifos.assistant.mcp.tool.task.application.dto.TaskRequestText;
 import com.bifos.assistant.mcp.tool.task.application.dto.TaskToolFailure;
 import com.bifos.assistant.mcp.tool.task.application.dto.TaskToolInput;
+import com.bifos.assistant.mcp.tool.task.application.dto.TaskToolItem;
 import com.bifos.assistant.mcp.tool.task.application.dto.TaskToolResult;
 import com.bifos.assistant.mcp.tool.task.application.dto.TaskToolStatus;
 import com.bifos.assistant.orchestration.subtask.application.dto.WorkStep;
@@ -76,6 +77,8 @@ import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.usage.quota.application.DailyQuotaService;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.ZoneId;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -253,6 +256,24 @@ class WatchTaskTest extends ProactiveTestSupport {
 
 
     @Test
+    @DisplayName("종료일까지 다 돈 지켜보기는 멈출 후보로 주지 않고, 한도가 찼어도 다시 켤 수 있다. 돌지 않아 하루 횟수를 쓰지 않는다")
+    void endedWatchUsesNoDailyRoom() {
+        Task ended = watch(TITLE, HOURLY);
+        ended.repeatUntil(HOURLY, LocalDate.ofInstant(clock.instant(), ZoneId.of("Asia/Seoul")).minusDays(1), null);
+        tasks.save(ended);
+        watch("다른 일", "0,30 * * * *");
+
+        TaskToolResult refused = create("새 일", HOURLY);
+        assertThat(refused.status()).isEqualTo(TaskToolStatus.DAILY_LIMIT);
+        assertThat(((TaskToolFailure)refused).room().watches()).extracting(TaskToolItem::title).containsExactly("다른 일");
+
+        service.pause(user, ended.publicId());
+        assertThat(service.resume(user, ended.publicId()).ended()).isTrue();
+        assertThat(state(ended)).isEqualTo(TaskState.ACTIVE);
+    }
+
+
+    @Test
     @DisplayName("조용한 확인을 열 번 해도 기본 대화와 알림에 줄이 없고 마지막 상태만 바뀌며, 다음 확인은 지난 상태를 바깥 자료로 받는다")
     void quietChecksLeaveNoLine() throws Exception {
         Task task = watch(TITLE, HOURLY);
@@ -311,7 +332,7 @@ class WatchTaskTest extends ProactiveTestSupport {
     @DisplayName("지켜보기는 할 일을 남기지 않으므로 시작 글을 함께 주면 만들지도 고치지도 않고 까닭을 알린다")
     void startTextIsRefusedOnWatch() {
         TaskToolResult refused = requests.create(user, origin(),
-            new TaskToolInput(TITLE, INSTRUCTION, HOURLY, null, null, "표를 예매해 줘", true, List.of(ASK), List.of(), null), false);
+            new TaskToolInput(TITLE, INSTRUCTION, HOURLY, null, null, "표를 예매해 줘", true, List.of(ASK), List.of(), null, null), false);
         assertThat(refused).isInstanceOf(TaskToolFailure.class);
         assertThat(refused.status()).isEqualTo(TaskToolStatus.START_TEXT_ON_WATCH);
         assertThat(tasks.findAll()).isEmpty();
@@ -989,12 +1010,12 @@ class WatchTaskTest extends ProactiveTestSupport {
 
 
     private static TaskToolInput changed(String instruction, List<String> quotes, List<Long> drops) {
-        return new TaskToolInput(null, instruction, null, null, null, null, false, quotes, drops, null);
+        return new TaskToolInput(null, instruction, null, null, null, null, false, quotes, drops, null, null);
     }
 
 
     private static TaskToolInput dropped(List<Long> drops) {
-        return new TaskToolInput(null, null, null, null, null, null, false, List.of(), drops, null);
+        return new TaskToolInput(null, null, null, null, null, null, false, List.of(), drops, null, null);
     }
 
 
@@ -1007,7 +1028,7 @@ class WatchTaskTest extends ProactiveTestSupport {
     private TaskToolInput based(TaskToolInput changes, String title) {
         TaskReadItem read = ((TaskReadReply)requests.read(user, title)).task();
         return new TaskToolInput(changes.title(), changes.instruction(), changes.cron(), changes.fireAt(), changes.notifyPolicy(), changes.startText(),
-            changes.watch(), changes.requestQuotes(), changes.dropRequestIds(), read.baseHash());
+            changes.watch(), changes.requestQuotes(), changes.dropRequestIds(), read.baseHash(), changes.endDate());
     }
 
 
@@ -1018,12 +1039,12 @@ class WatchTaskTest extends ProactiveTestSupport {
 
 
     private TaskToolResult create(String title, String cron, String... quotes) {
-        return requests.create(user, origin(), new TaskToolInput(title, INSTRUCTION, cron, null, null, null, true, List.of(quotes), List.of(), null), false);
+        return requests.create(user, origin(), new TaskToolInput(title, INSTRUCTION, cron, null, null, null, true, List.of(quotes), List.of(), null, null), false);
     }
 
 
     private static TaskToolInput watchInput() {
-        return new TaskToolInput(TITLE, INSTRUCTION, HOURLY, null, null, null, true, List.of(), List.of(), null);
+        return new TaskToolInput(TITLE, INSTRUCTION, HOURLY, null, null, null, true, List.of(), List.of(), null, null);
     }
 
 
@@ -1041,7 +1062,7 @@ class WatchTaskTest extends ProactiveTestSupport {
 
 
     private Task watch(String title, String cron) {
-        UUID id = service.createWatch(user, title, INSTRUCTION, new ScheduleInput(TriggerType.CRON, cron, null, null), List.of(say(ASK))).task().publicId();
+        UUID id = service.createWatch(user, title, INSTRUCTION, new ScheduleInput(TriggerType.CRON, cron, null, null), List.of(say(ASK)), false).task().publicId();
         return tasks.findByPublicIdAndOwnerUserIdAndKind(id, user.id(), TaskKind.WATCH).orElseThrow();
     }
 

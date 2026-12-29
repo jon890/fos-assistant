@@ -73,6 +73,7 @@ import org.springframework.test.context.event.RecordApplicationEvents;
 import com.bifos.assistant.chat.conversation.domain.ResumeRef;
 import com.bifos.assistant.chat.conversation.domain.type.TextSource;
 import com.bifos.assistant.chat.nextturn.application.dto.PendingResumeCancelled;
+import com.bifos.assistant.chat.reply.application.dto.AskAnswerMark;
 import org.springframework.data.domain.PageRequest;
 
 /**
@@ -664,7 +665,7 @@ class PendingMessageServiceTest {
             List<Thread> windows = new ArrayList<>();
             for (String answer : List.of("가게: 마트", "가게: 시장")) {
                 windows.add(Thread.ofVirtual().start(() -> pending.enqueue(dad, conversation.id(), answer, true, card.id(), PlanEdit.NONE,
-                    TextSource.PERSON, card.id())));
+                    TextSource.PERSON, AskAnswerMark.of(true, card.id()))));
             }
             for (Thread window : windows) {
                 window.join(WAIT_LIMIT.toMillis());

@@ -878,6 +878,7 @@ action 을 지우면 실행 내용도 지운다(`ON DELETE CASCADE`). 연결·�
 예약 작업, 매일 깨우기, 아침 브리핑, 조건 지켜보기 하나와 그 일정이 한 줄이다. 엔티티는 [`Task`](../core/src/main/java/com/bifos/assistant/task/domain/Task.java) 다.
 
 - `loop_enabled` 와 `snoozed_until` 은 `CHECK` 줄만 쓰던 매일 루프의 동의와 쉬기 끝 시각(UTC)이다. 매일 루프를 지워 읽는 곳이 없고 값만 남는다. 동의는 일정의 켜짐(`state`)과 다른 동의라 따로 둔다. 기본은 동의 없음이고 쉬기는 비어 있으면 쉬지 않는다
+- `end_date` 는 `CRON` 을 끝내는 날이다. UTC 가 아니라 서비스 시간대의 날짜이고 그날의 마지막 시각까지 발화한다. 끝이 없거나 `ONCE` 면 비어 있다
 - `conversation_id` 는 `SINGLE` 일 때 결과를 쌓는 대화다. 첫 발화가 만들기 전에는 비어 있고, `NEW_PER_RUN` 은 늘 비어 있다
 
 ### task_run
