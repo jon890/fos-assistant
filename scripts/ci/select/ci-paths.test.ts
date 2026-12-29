@@ -2650,7 +2650,7 @@ test("main 의 Gradle 캐시를 저장하는 job 은 저장 전에 서버 job �
     );
   }
   // 저장하는 backend job 의 조건과 받는 단계의 조건이 같은 값을 본다.
-  const backend = jobs.get("backend-core-chat") ?? "";
+  const backend = jobs.get("backend-common-chat") ?? "";
   assert.equal(
     [...backend.matchAll(/env\.BACKEND_SAVE_CACHE [!=]= 'true'/g)].length,
     2,
