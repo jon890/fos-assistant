@@ -4,6 +4,8 @@ Hermes 버전과 provider 를 바꿀 때의 순서와 확인 목록, 대시보�
 
 ## Hermes 를 올릴 때
 
+응답 가리기 계약 검사가 쓰는 CI 의 `ruamel.yaml` 버전은 상류 `pyproject.toml` 의 Python 버전별 고정값에 맞춘다.
+
 ### 올리는 순서
 
 1. 새 버전의 tag 로 `node scripts/checks/hermes/check-hermes-contract.ts <tag>` 를 돌린다. 실패마다 파일만 옮겨진 것인지 동작이 달라진 것인지 나눈다.
@@ -23,11 +25,11 @@ Hermes 버전과 provider 를 바꿀 때의 순서와 확인 목록, 대시보�
 
 #### 확인 목록
 
-| 볼 것 | 지금 기준(v1.0.8) | 달라지면 |
+| 볼 것 | 지금 기준(v1.1.2) | 달라지면 |
 | --- | --- | --- |
 | plugin 이 import 하는 옛 모듈 이름 | `hermes_agent/compat` 이 v0.27.0 까지 새 모듈로 연결한다. plugin 은 새 이름을 먼저 부르고, 계약 테스트는 옛 이름의 선언을 실패로 본다 | 새로 옮겨진 모듈은 plugin 의 import 와 계약 선언을 새 이름으로 바꾼다 |
-| 설정 버전과 session DB schema | 60, 35 | 이관 함수가 우리가 적는 칸을 바꾸는지 본다. 명시적으로 적은 허용 목록도 바꿀 수 있다 |
-| 새 기본값 | 아래 "v1.0.8 의 기본값 변화" | 새 기본값을 따를지 정한다. 지금 동작을 지키기로 하면 그 값을 profile 틀과 관리용 설정에 적는다 |
+| 설정 버전과 session DB schema | 61, 35 | 이관 함수가 우리가 적는 칸을 바꾸는지 본다. 명시적으로 적은 허용 목록도 바꿀 수 있다 |
+| 새 기본값 | 아래 "v1.1.2 의 기본값 변화" | 새 기본값을 따를지 정한다. 지금 동작을 지키기로 하면 그 값을 profile 틀과 관리용 설정에 적는다 |
 | 기본 plugin 자동 설치 | 이미지의 `HERMES_DISABLE_LAZY_INSTALLS=1` 이 막는다(`hermes_cli/default_plugins.py` 의 `fetch_policy`) | 모든 profile 에 고르지 않은 plugin 이 설치된다 |
 | plugin 의 Python 의존성 | dashboard plugin 은 `PyYAML==6.0.4` 를 선언한다. Hermes 는 plugin 을 찾을 때 누락을 경고만 하고 설치하지 않는다(`hermes_cli/plugins_loader.py` 의 `_warn_python_dependencies`) | 이미지에 미리 넣는다. PyYAML 이 없으면 plugin 이 적재를 멈춘다 |
 | 원격 칸 env 거절 목록 | `hermes_cli/profile_env.py` 의 `_GLOBAL_ENV_EXACT`, `_GLOBAL_ENV_PREFIXES` 와 `hermes_constants.py` 의 `LAUNCH_ONLY_ENV_KEYS` | 대시보드 `connector/transport/remote.py` 의 거절 목록과 테스트를 맞춘다 |
@@ -39,7 +41,7 @@ Hermes 버전과 provider 를 바꿀 때의 순서와 확인 목록, 대시보�
 하나라도 바뀌면 셸 계열 도구가 Hermes 컨테이너에서 돌거나 실행 공간이 동작하지 않는다.
 [실행 공간](sandbox.md#측정-결과) 의 "측정 결과" 테스트를 새 이미지에서 다시 돌린다.
 
-- 공유 listener 가 turn 마다 profile 의 `terminal.*` 를 scope 로 묶는다(`_profile_runtime_scope`, `install_and_reset_profile_terminal_scope`)
+- 공유 listener 가 turn 마다 profile 의 `terminal.*` 를 scope 로 묶는다(`_profile_runtime_scope`, `agent/runtime_scope.py` 의 `bind_state`)
 - `_get_file_ops` 와 `execute_code` 가 terminal 과 같은 환경을 쓴다
 - `docker_volumes`, `docker_extra_args`, `env_passthrough`, `credential_files` 의 이름과 뜻
 - 스킬 앞머리에서 환경 값과 파일을 실행 공간에 넣는 칸의 이름(`tools/skills_tool_setup.py` 의 `_get_required_environment_variables`, `required_credential_files`). 칸이 늘면 올린 스킬 저장 검사(`SkillFrontmatter`)와 대시보드 plugin 의 플러그인 스킬 검사(`_skill_name`)에 함께 더한다
@@ -48,7 +50,7 @@ Hermes 버전과 provider 를 바꿀 때의 순서와 확인 목록, 대시보�
 - gateway 가 `HERMES_EXEC_ASK` 를 켜고, 셸 위험 명령과 plugin 승인 요청이 ask 문맥에서 `approvals.unattended_mode` 를 보지 않는다. Docker profile 의 `approvals.mode: off` 가 승인 대기보다 먼저 적용되고 셸의 강제 차단은 그보다 앞에 있는지 계약 테스트로 확인한다. [실행 공간 승인 판정](sandbox.md#execute_code-의-승인-판정)을 다시 본다
 
 **올린 Hermes 이미지의 `mcp` SDK 버전을 본다.**
-Hermes 는 `mcp` 를 정확한 버전 하나로 고정하고 v1.0.8 은 2.3.0 이다. 대시보드 plugin 의 플러그인 도구 호출은 이 SDK 를 쓰고 지원 범위는 `mcp>=2.0,<3` 이다([플러그인 설치](../../../docs/features/connectors/connector/flow.md) 의 "MCP SDK 계약").
+Hermes 는 `mcp` 를 정확한 버전 하나로 고정하고 v1.1.2 는 2.3.0 이다. 대시보드 plugin 의 플러그인 도구 호출은 이 SDK 를 쓰고 지원 범위는 `mcp>=2.0,<3` 이다([플러그인 설치](../../../docs/features/connectors/connector/flow.md) 의 "MCP SDK 계약").
 아래가 하나라도 어긋나면 로컬 플러그인의 호출까지 모두 `unavailable` 이 된다.
 
 - `mcp_types.ToolAnnotations` 에 `read_only_hint` 가, `mcp_types.CallToolResult` 에 `structured_content` 와 `is_error` 가 있다
@@ -59,7 +61,17 @@ Hermes 는 `mcp` 를 정확한 버전 하나로 고정하고 v1.0.8 은 2.3.0 �
 버전이 어긋나면 plugin 이 올라올 때 버전과 까닭을 로그 한 줄로 남긴다. 확인 절차와 live 검사는 `fos-home-infra` 가 갖는다.
 원고 전달은 SDK 로거에 본문이 남지 않는지도 확인한다. 아래 "private snapshot SDK 진단" 을 본다.
 
-#### v1.0.8 의 기본값 변화
+#### v1.1.2 의 기본값 변화
+
+| 새로 켜진 기능 | 이 저장소의 설정 |
+| --- | --- |
+| 대화 중 반복 예약 제안 | `cron.proactive: false`. 예약은 Control Plane 이 다룬다 |
+| 승인자가 제한된 공유 대화에서 영구 승인 | `approvals.shared_chat_always: false`. 한 번이나 대화 동안의 승인만 적용한다 |
+| Hermes 자체 대시보드 재연결에서 답 조각 합치기 | `dashboard.replay_coalesce_deltas: false`. Control Plane 의 실행 SSE 와 별개다 |
+
+새 profile 은 틀에서 끄고, 기존 profile 과 기본 profile 은 대시보드 plugin 의 기동 처리에서 같은 값을 명시한다.
+
+#### v1.0.8 의 기본값 결정
 
 | 바뀐 기본값 | 이 저장소의 선택 |
 | --- | --- |
@@ -67,7 +79,7 @@ Hermes 는 `mcp` 를 정확한 버전 하나로 고정하고 v1.0.8 은 2.3.0 �
 | plugin 자동 업데이트가 켜졌다 | 새 기본값을 따른다(2026-12-24 결정) |
 | 기본 plugin 을 스스로 설치한다 | 막는다. 이미지의 `HERMES_DISABLE_LAZY_INSTALLS=1` 이 막으므로 설정은 고치지 않는다 |
 
-- 자동 업데이트는 Hermes 의 설치 기록과 `.git` 이 있는 plugin 을 대상으로 한다([plugins_provenance.py](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/hermes_cli/plugins_provenance.py)). fos-ctx, 연결 plugin, Claude 구독 provider 는 폴더를 복사해 두어 대상이 아니다.
+- 자동 업데이트는 Hermes 의 설치 기록과 `.git` 이 있는 plugin 을 대상으로 한다([plugins_provenance.py](https://github.com/NousResearch/hermes-agent/blob/v1.1.2/hermes_cli/plugins_provenance.py)). fos-ctx, 연결 plugin, Claude 구독 provider 는 폴더를 복사해 두어 대상이 아니다.
 
 #### 지금 코드에 남은 옛 버전의 까닭
 
@@ -84,6 +96,7 @@ Hermes 는 `mcp` 를 정확한 버전 하나로 고정하고 v1.0.8 은 2.3.0 �
 한 profile 을 골라 이관하려면 진단 API `POST /api/ops/config-migrate` 에 `profile` 을 준다.
 session DB 는 profile 마다 `SessionDB` 를 처음 열 때 schema 가 오른다. config 와 DB 의 적용 시점이 다르다.
 이미지를 올렸거나 되돌렸다는 사실만으로 저장된 설정과 DB 가 그 버전에 맞는다고 판정하지 않는다.
+v1.1.2 의 설정 이관은 쓰지 않는 GPT-Live 의 옛 기본 모델 명시값만 지운다. session DB schema 는 35 다.
 
 #### 배포한 뒤의 왕복
 
@@ -153,6 +166,9 @@ ADR-088 의 `test_hermes_contract.py` 는 상류 소스에서 이름·시그니�
 
 ### 보조 호출과 하위 에이전트의 provider
 
+Claude 구독 실측과 등록 검사는 gateway 에 이미지와 같은 `HERMES_DISABLE_LAZY_INSTALLS=1` 을 준다.
+기본 plugin 을 받는 GitHub 요청이 구독 실패 중의 외부 요청에 섞이지 않도록 설치 자체를 막는다.
+
 개인 구독 범주(Claude 구독)로 도는 실행의 보조 호출과 하위 에이전트가 다른 provider 나 Anthropic 직접 호출로 넘어가지 않는 근거다. 고정 버전(`hermes/tests/hermes_contract.py` 의 `HERMES_VERSION`)의 소스와 실측으로 확인했다. 결정은 [Claude 구독 설계](../../../docs/features/admin/claude-subscription/design.md) 의 "보조 호출과 하위 에이전트" 가 갖는다.
 
 | 사실 | 근거 |
@@ -189,7 +205,7 @@ ADR-088 의 `test_hermes_contract.py` 는 상류 소스에서 이름·시그니�
 
 지키는 검사는 셋이다. 틀 검사(`hermes/tests/test_claude_subscription_template.py`)가 넘김 설정이 빈 것을 본다. 계약 검사(`test_claude_subscription_routing_contract.py`)가 위 표의 함수와 상수를 본다. 실측(`hermes/tests/live/claude_subscription/run.py`)이 한도에 가까워도 요청을 보내고, 사용량 답이 없어도 요청을 보내고, 한도, 결제, 인증, 모델 거절, 쓸 수 없음의 글이 선언대로 나뉘고 실패 중 외부 요청이 없는 것, 위임 경로가 부모를 이어받는 것, 토큰을 쓴 profile 에서 공용 provider 의 압축 보조 호출이 공용 대역에 요청을 보내고 Anthropic 은 부르지 않는 것을 본다. gateway 의 공용 실행은 공용 대역이 실패하면 Hermes 가 몇 분 동안 스스로 다시 시도해 실측에 넣지 않는다. 위임은 가짜 CLI 로 위임 도구를 일으킬 수 없어 고정 Hermes 의 경로 함수(`agent/subagents/routes.py` 의 `resolve_task_routes`)를 직접 부른다. 과부하는 다시 시도 시간 때문에 실측에 넣지 않는다.
 
-겹친 조회가 provider 등록을 지우는 동작([확장 지점](extension-points.md) 의 "겹친 조회가 provider 등록을 지운다")은 `hermes/tests/live/claude_subscription/registration.py` 로 따로 잰다. CI 에 연결하지 않았으므로 Hermes 를 올릴 때 직접 돌린다. 인자는 차례로 provider 플러그인 원본 폴더, 상황마다 반복할 횟수(기본 3), 겹칠 조회 수(기본 2, 4 를 권한다), 쉼표로 나눈 상황 이름(기본 전체)이다. gateway 를 다시 띄우는 상황(`restarted`)은 이름을 줄 때만 돌고, 반복 횟수만큼 다시 띄운다.
+겹친 조회가 provider 등록을 지우지 않는지는 `hermes/tests/live/claude_subscription/registration.py` 로 따로 잰다. CI 에 연결하지 않았으므로 Hermes 를 올릴 때 직접 돌린다. 인자는 차례로 provider 플러그인 원본 폴더, 상황마다 반복할 횟수(기본 3), 겹칠 조회 수(기본 2, 4 를 권한다), 쉼표로 나눈 상황 이름(기본 전체)이다. gateway 를 다시 띄우는 상황(`restarted`)은 이름을 줄 때만 돌고, 반복 횟수만큼 다시 띄운다.
 
 ### 구독 provider 와 공용 로그인의 구분
 
@@ -213,6 +229,23 @@ ADR-088 의 `test_hermes_contract.py` 는 상류 소스에서 이름·시그니�
 `dashboard-profile-api` 는 공개 확장점이 아닌 Hermes 내부 지점에 기댄다.
 감싸는 미들웨어, import 하는 내부 함수, session 저장소의 칸, 감싸는 대시보드 경로가 여기 해당한다.
 목록은 [`hermes/tests/hermes_contract.py`](../../tests/hermes_contract.py) 가 갖고, 왜 공개 확장점으로 바꾸지 못하는지는 [ADR-088](../adr/ADR-088-대시보드-plugin-은-감싸는-경로의-바꿔-끼우기를-두고-기대는-hermes-내부-지점을-계약-테스트로-확인한다.md) 이 갖는다.
+
+#### 응답을 본 뒤에 하는 일
+
+대시보드의 미들웨어는 [InlineHTTPMiddleware](https://github.com/NousResearch/hermes-agent/blob/v1.1.2/hermes_cli/inline_http_middleware.py) 로 돈다.
+여기서 받는 `call_next` 는 안쪽 처리기의 응답을 이미 보낸 뒤 돌아오고, 돌려준 객체에는 상태와 헤더, 본문이 없다. 보낸 뒤 다른 응답을 돌려주면 `RuntimeError` 가 난다.
+Hermes 가 주는 `serve_with_headers` 는 헤더만 고칠 수 있어 상태를 500 으로 바꾸거나 본문을 고치지 못한다.
+
+그래서 응답을 보고 일하는 요청은 응답을 끝까지 모은 뒤 내보낸다(`inline_response.py`). 받은 `call_next` 를 부르지 않고, 같은 안쪽 앱을 보내기만 바꾼 `_InlineNext` 로 부른다.
+
+| 모으는 요청 | 응답을 내보내기 전에 하는 일 |
+| --- | --- |
+| `POST /api/profiles` | 안전한 설정 틀을 쓴다. 쓰지 못하면 profile 을 지우고 500 으로 바꾼다 |
+| plugin 이 설정을 먼저 쓰거나 API 도구 목록을 보정한 `PUT /api/config` | 400 이상이면 설정을 되돌린다. 성공이면 보정한 목록을 쓴다 |
+| `GET /api/skills` | 스킬마다 설치한 플러그인을 붙인다 |
+
+나머지 요청은 모으지 않고 `call_next` 가 돌려준 값을 읽지 않은 채 넘긴다.
+`test_inline_response_contract.py` 가 Hermes 소스의 실제 미들웨어로 위 동작을 확인한다.
 
 #### 바인딩 설치의 파일 복원과 소유 기록 복구
 

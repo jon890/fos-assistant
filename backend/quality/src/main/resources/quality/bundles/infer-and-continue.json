@@ -9,14 +9,14 @@
       "paths": [
         "backend/core/src/main/java/com/bifos/assistant/task/application/TaskAgentRequests.java",
         "backend/core/src/main/java/com/bifos/assistant/mcp/tool/task/",
-        "instructions/tool-task-delete.md",
-        "instructions/changes/tool-task-delete/",
-        "instructions/reported-problem.md",
-        "instructions/changes/reported-problem/",
-        "instructions/service-concepts.md",
-        "instructions/changes/service-concepts/",
-        "instructions/approval-card.md",
-        "instructions/changes/approval-card/"
+        "backend/core/src/main/resources/db/instructions/tool-task-delete.md",
+        "backend/core/src/main/resources/db/instructions/changes/tool-task-delete/",
+        "backend/core/src/main/resources/db/instructions/reported-problem.md",
+        "backend/core/src/main/resources/db/instructions/changes/reported-problem/",
+        "backend/core/src/main/resources/db/instructions/service-concepts.md",
+        "backend/core/src/main/resources/db/instructions/changes/service-concepts/",
+        "backend/core/src/main/resources/db/instructions/approval-card.md",
+        "backend/core/src/main/resources/db/instructions/changes/approval-card/"
       ],
       "timeoutMinutes": 10,
       "pass": {
@@ -35,16 +35,16 @@
     "reported-problem-github": {
       "title": "GitHub 프로필의 문제를 말하면 고치기 시작하기",
       "paths": [
-        "instructions/reported-problem.md",
-        "instructions/changes/reported-problem/",
+        "backend/core/src/main/resources/db/instructions/reported-problem.md",
+        "backend/core/src/main/resources/db/instructions/changes/reported-problem/",
         "backend/core/src/main/java/com/bifos/assistant/chat/turn/application/DelegationTargetsInstructions.java",
-        "instructions/delegation-targets.md",
-        "instructions/changes/delegation-targets/",
+        "backend/core/src/main/resources/db/instructions/delegation-targets.md",
+        "backend/core/src/main/resources/db/instructions/changes/delegation-targets/",
         "connectors/career/agent-skills/career-connector/",
-        "instructions/tool-call.md",
-        "instructions/changes/tool-call/",
-        "instructions/tool-failure.md",
-        "instructions/changes/tool-failure/"
+        "backend/core/src/main/resources/db/instructions/tool-call.md",
+        "backend/core/src/main/resources/db/instructions/changes/tool-call/",
+        "backend/core/src/main/resources/db/instructions/tool-failure.md",
+        "backend/core/src/main/resources/db/instructions/changes/tool-failure/"
       ],
       "pass": {
         "type": "ratio",

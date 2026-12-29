@@ -38,6 +38,7 @@ import com.bifos.assistant.connector.payment.domain.PaymentPhase;
 import com.bifos.assistant.connector.payment.infra.PaymentFlowCodec;
 import com.bifos.assistant.followup.application.FollowUpAgentRequests;
 import com.bifos.assistant.followup.application.FollowUpService;
+import com.bifos.assistant.followup.application.dto.ClosedPayment;
 import com.bifos.assistant.followup.application.dto.FollowUpFinish;
 import com.bifos.assistant.followup.application.dto.FollowUpSnapshot;
 import com.bifos.assistant.mcp.application.McpBrowserTabDefinitions;
@@ -285,6 +286,79 @@ class ReturnedPaymentTodoTest extends FinancialConnectorTestBase {
 
         assertThat(flow().phase()).isEqualTo(PaymentPhase.TODO_CLOSED);
         assertThat(waits.endedPayment(subtaskId, null).orElseThrow()).contains("사용자가 할 일을 닫았고 결제했는지는 모른다").doesNotContain("마쳤다고");
+    }
+
+
+    @Test
+    @DisplayName("비서의 끝내기 도구로 결제 할 일을 닫으면 그 구매를 맡긴 사용자의 글과 맡은 일을 주고, 그 일이 끝나지 않은 동안 남은 구매가 없다고 단정하지 않는다")
+    void tellsPurchaseEndedWithTodo() throws Exception {
+        deferred(true);
+
+        FollowUpFinish closed = todoRequests.finish(user, todo().publicId().toString());
+
+        Long question = jdbc.queryForObject("select purchase_question_id from delegated_subtask where id = ?", Long.class, subtaskId);
+        String request = purchaseMessages.findById(question).orElseThrow().content();
+        assertThat(request).isNotBlank();
+        assertThat(closed.payment()).isEqualTo(new ClosedPayment("컵", "가게", new ClosedPayment.Request(request, true), new ClosedPayment.ClosedWork("구매"), true, List.of(), List.of(), List.of(), true));
+    }
+
+
+    @Test
+    @DisplayName("결제 할 일을 닫은 뒤 아직 도는 구매 일의 상태에는 닫은 결제가 그 일의 것이고 함께 부탁한 다른 상품을 이어 갈 수 있다는 안내가 있다")
+    void statusTellsClosedPayment() throws Exception {
+        deferred(true);
+
+        todoRequests.finish(user, todo().publicId().toString());
+        background.awaitIdle(Duration.ofSeconds(20));
+
+        assertThat(subtaskStatus()).isEqualTo("RUNNING");
+        assertThat(note()).contains("사용자가 닫은 결제는 이 일의 것이고 더 진행하지 않는다", "진행 중으로 보이는 것만으로 구매가 남았다고 하지 않는다",
+            "함께 부탁한 다른 상품이 있으면 이 일이 이어 갈 수 있다", "결제했는지는 모른다").doesNotContain("정리하고 있다");
+    }
+
+
+    @Test
+    @DisplayName("구매 범위 없이 맡긴 일의 결제를 닫아도 구매 일과 같게, 맡은 일을 주고 상태에 다른 상품을 이어 갈 수 있다고 알린다")
+    void unscopedWorkMayGoOn() throws Exception {
+        deferred(false);
+
+        ClosedPayment closed = todoRequests.finish(user, todo().publicId().toString()).payment();
+        background.awaitIdle(Duration.ofSeconds(20));
+
+        assertThat(closed.openWorks()).isEmpty();
+        assertThat(closed.work()).isEqualTo(new ClosedPayment.ClosedWork("구매"));
+        assertThat(subtaskStatus()).isEqualTo("RUNNING");
+        assertThat(note()).contains("함께 부탁한 다른 상품이 있으면 이 일이 이어 갈 수 있다");
+    }
+
+
+    @Test
+    @DisplayName("구매 일의 결제를 닫을 때 구매 범위 없이 맡긴 다른 일이 돌고 있으면 그 이름을 주고 남은 구매가 없다고 하지 않는다")
+    void otherUnscopedWorkIsUnknown() throws Exception {
+        deferred(true);
+        otherWork("요금 두 건 내기", null, "RUNNING");
+
+        ClosedPayment closed = todoRequests.finish(user, todo().publicId().toString()).payment();
+
+        assertThat(closed.others()).isEmpty();
+        assertThat(closed.openWorks()).containsExactly(new ClosedPayment.OpenWork("요금 두 건 내기"));
+        assertThat(closed.nothingElseActive()).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("결제 할 일을 닫을 때 주문하라고 맡긴 다른 일이 끝나지 않았으면 그 일의 이름을 남은 구매로 주고, 조회만 맡긴 일과 끝난 일, 아직 시작하지 않은 계획은 넣지 않는다")
+    void tellsOtherPurchasesLeft() throws Exception {
+        deferred(true);
+        otherWork("세제 구매", "BUY", "RUNNING");
+        otherWork("휴지 가격 조회", "LOOKUP", "RUNNING");
+        otherWork("치약 구매", "BUY", "SUCCEEDED");
+        otherWork("비누 구매", "BUY", "PLANNED");
+
+        FollowUpFinish closed = todoRequests.finish(user, todo().publicId().toString());
+
+        assertThat(closed.payment().ended()).isTrue();
+        assertThat(closed.payment().others()).containsExactly(new ClosedPayment.OpenPurchase("세제 구매"));
     }
 
 
@@ -1070,5 +1144,17 @@ class ReturnedPaymentTodoTest extends FinancialConnectorTestBase {
         jdbc.update("update delegated_subtask set work_id = ? where id = ?", id, id);
         jdbc.update("update agent_execution set subtask_id = ?, delegation_key = ? where id = ?", id, "delegation-" + id, run.get("id"));
         return id;
+    }
+
+
+    /** 같은 사용자가 주문이나 조회로 맡긴 다른 일이다. */
+    private void otherWork(String name, String scope, String status) {
+        Timestamp at = Timestamp.from(clock.instant());
+        String key = "other-" + UUID.randomUUID();
+        jdbc.update("insert into delegated_subtask (work_id, seq, create_key, user_id, conversation_id, agent_id, name_text, task_text,"
+            + " depends_on, status, purchase_scope, queued_at, runtime_session_id, correlation_session_id, created_at, updated_at)"
+            + " select 0, 0, ?, user_id, conversation_id, agent_id, ?, '다른 일', '[]', ?, ?, ?, ?, ?, ?, ? from delegated_subtask where id = ?",
+            key, name, status, scope, at, key, key, at, at, subtaskId);
+        jdbc.update("update delegated_subtask set work_id = id where create_key = ?", key);
     }
 }

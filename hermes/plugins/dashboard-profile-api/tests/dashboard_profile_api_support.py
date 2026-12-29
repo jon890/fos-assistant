@@ -18,6 +18,7 @@ import unittest
 from unittest import mock
 
 import yaml
+from starlette.responses import Response
 
 import shared_path  # noqa: F401
 from plugin_loading import load_plugin, patch_plugin, set_plugin
@@ -119,6 +120,25 @@ def fake_platform_tools(config, platform):
     return enabled - set((config.get("agent") or {}).get("disabled_toolsets") or [])
 
 
+class FakeInlineNext:
+    """Hermes `InlineHTTPMiddleware` 가 주는 `call_next` 의 대역이다.
+
+    안쪽 앱의 응답은 받은 `send` 로 바로 나가고, 부른 쪽은 속성이 없는 객체만 돌려받는다. 실제 것으로 도는 검사는
+    `hermes/tests/contract/test_inline_response_contract.py` 가 갖는다.
+    """
+
+    SERVED = object()
+
+    def __init__(self, app, scope, receive, send):
+        self._app, self._scope, self._receive, self._send = app, scope, receive, send
+        self.called = False
+
+    async def __call__(self, request):
+        self.called = True
+        await self._app({**self._scope, "request": request}, self._receive, self._send)
+        return self.SERVED
+
+
 class StubModelReader:
     """설치된 Claude Code 대신 정한 목록을 내는 대역이다. 답의 칸은 `claude_code_models.Catalog` 와 같다."""
 
@@ -173,6 +193,10 @@ class ProfileApiRouteTest(unittest.TestCase):
         # 공유 gateway 가 떠 있지 않다. 기동 시각 검사는 이 함수를 바꿔 끼운다.
         cls.gateway_status.get_running_pid = lambda pid_path=None, cleanup_stale=True: None
         responses = types.ModuleType("starlette.responses")
+        # 모은 응답은 실제 Starlette `Response` 로 다룬다. 아래 `JSONResponse` 만 본문을 객체로 두는 대역이다.
+        responses.Response = Response
+        inline = types.ModuleType("hermes_cli.inline_http_middleware")
+        inline._InlineNext = FakeInlineNext
         hermes = types.ModuleType("hermes_cli")
         hermes.dashboard_auth = auth
         hermes.profiles = cls.profiles
@@ -183,6 +207,7 @@ class ProfileApiRouteTest(unittest.TestCase):
             "hermes_cli": hermes,
             "hermes_cli.dashboard_auth": auth,
             "hermes_cli.dashboard_auth.token_auth": seam,
+            "hermes_cli.inline_http_middleware": inline,
             "hermes_cli.profiles": cls.profiles,
             "hermes_cli.config": cls.config,
             "hermes_cli.tools_config": cls.tools,
@@ -744,16 +769,12 @@ class ProfileApiRouteTest(unittest.TestCase):
 
         request.json = read_json
 
-        async def call_next(current):
+        async def handle(current):
             authenticated = getattr(current.state, "token_authenticated", False)
             if not (authenticated or current.cookie):
                 return types.SimpleNamespace(status_code=401)
             if path == "/api/skills" and method == "GET" and skills_payload is not None:
-                async def body_iterator():
-                    yield json.dumps(skills_payload).encode("utf-8")
-
-                return types.SimpleNamespace(status_code=200, headers={}, body=skills_payload,
-                                             body_iterator=body_iterator())
+                return types.SimpleNamespace(status_code=200, body=skills_payload)
             if path == "/api/profiles" and method == "POST":
                 # 처리기 흉내. 실패 응답이면 아무것도 만들지 않는다.
                 if self.handler_status < 400:
@@ -787,7 +808,31 @@ class ProfileApiRouteTest(unittest.TestCase):
                 target.write_text("\n".join(lines) + "\n", encoding="utf-8")
             return types.SimpleNamespace(status_code=204 if authenticated else 200)
 
-        return await self.gate(request, call_next)
+        sent = []
+
+        async def app(scope, receive, send):
+            answer = await handle(scope["request"])
+            content = json.dumps(answer.body).encode("utf-8") if hasattr(answer, "body") else b""
+            await send({"type": "http.response.start", "status": answer.status_code,
+                        "headers": [(b"content-length", str(len(content)).encode())]})
+            await send({"type": "http.response.body", "body": content})
+
+        async def send(message):
+            sent.append(message)
+
+        call_next = FakeInlineNext(app, {"type": "http"}, None, send)
+        response = await self.gate(request, call_next)
+        if response is FakeInlineNext.SERVED:
+            response = Response(sent[1]["body"], status_code=sent[0]["status"])
+        elif call_next.called:
+            raise RuntimeError("응답을 보낸 뒤 다른 응답을 돌려줬다")
+        if isinstance(response, Response):
+            # 안쪽 앱의 응답이다. plugin 이 만든 `JSONResponse` 대역처럼 본문을 객체로 읽게 푼다.
+            answer = types.SimpleNamespace(status_code=response.status_code, headers=response.headers)
+            if response.body:
+                answer.body = json.loads(response.body)
+            return answer
+        return response
 
     def assert_rolled_back(self, status, deleted=("alice",)):
         self.assertEqual(status, 500)

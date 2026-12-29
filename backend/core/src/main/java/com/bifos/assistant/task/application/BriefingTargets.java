@@ -344,7 +344,7 @@ class BriefingTargets implements BriefingDelegateGuides {
                 log.warn("아침 브리핑 줄을 읽지 못했다 connectorId={} reason={}", manifest.id(), call.error());
                 return List.of();
             }
-            return readLines(call.result());
+            return readLines(call);
         } catch (InvalidLines ex) {
             log.warn("아침 브리핑 줄을 읽지 못했다 connectorId={} reason={}", manifest.id(), ex.getMessage());
             return List.of();
@@ -364,7 +364,8 @@ class BriefingTargets implements BriefingDelegateGuides {
     }
 
 
-    static List<Line> readLines(JsonNode result) {
+    static List<Line> readLines(CallResult call) {
+        JsonNode result = call.result();
         JsonNode rows = result == null ? null : result.get("lines");
         if (rows == null || !rows.isArray()) {
             throw new InvalidLines("invalid_lines");
@@ -372,7 +373,18 @@ class BriefingTargets implements BriefingDelegateGuides {
         List<Line> lines = new ArrayList<>();
         int chars = 0;
         for (JsonNode row : rows) {
-            Line line = line(row);
+            Line line;
+            if (row.isString()) {
+                line = new Line(normalize(row.asString()), false);
+            } else {
+                JsonNode text = row.get("text");
+                JsonNode reference = row.get("reference");
+                if (!row.isObject() || text == null || !text.isString()
+                    || (reference != null && !reference.isBoolean()) || row.size() > (reference == null ? 1 : 2)) {
+                    throw new InvalidLines("invalid_line");
+                }
+                line = new Line(normalize(text.asString()), reference != null && reference.asBoolean());
+            }
             if (line.text().isEmpty()) {
                 continue;
             }
@@ -383,20 +395,6 @@ class BriefingTargets implements BriefingDelegateGuides {
             lines.add(line);
         }
         return List.copyOf(lines);
-    }
-
-
-    private static Line line(JsonNode row) {
-        if (row.isString()) {
-            return new Line(normalize(row.asString()), false);
-        }
-        JsonNode text = row.get("text");
-        JsonNode reference = row.get("reference");
-        if (!row.isObject() || text == null || !text.isString()
-            || (reference != null && !reference.isBoolean()) || row.size() > (reference == null ? 1 : 2)) {
-            throw new InvalidLines("invalid_line");
-        }
-        return new Line(normalize(text.asString()), reference != null && reference.asBoolean());
     }
 
 

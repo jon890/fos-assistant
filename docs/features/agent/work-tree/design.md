@@ -286,7 +286,7 @@ PR1 전에 닫힌 `not_executable` 줄은 셋을 나누지 못해 다시 시도�
 **넣는 자리.** `ChatTurnLifecycle.turnInstructions` 가 비서의 루트 turn, 곧 `TurnIntent` 의 지침 범위가 대화(`CONVERSATION`)나 예약 작업(`SCHEDULED`)인 turn 에서 포트 `OpenWorkSection` 이 낸 글을 선택 카드 형식 안내와 turn 종류 지시, 사람이 보낸 turn 의 단계가 붙은 부탁 안내(`TaskStepsGuide`) 뒤, 오늘 날짜 줄 앞에 붙인다. 지침 지문(`instructions_hash`)을 뜬 뒤라 지문이 바뀌지 않는다. 지시 본문은 저장하지 않는 지금 규칙 그대로다. 포트는 그 turn 이 전하는 맡긴 실행 결과의 실행 번호도 받아 그 카드를 구역에서 뺀다(아래 "한 사실은 모델 입력의 한 곳에서만").
 스펙 REQ3 의 "매 실행" 을 "비서가 도는 매 실행" 으로 읽은 해석이다. 예약 작업 turn 도 비서가 돌고 `agent_delegate` 로 일을 맡길 수 있어 같은 일을 두 번 맡기지 않게 하려는 스펙 DECISION7 의 목적이 걸리므로 넣는다. 맡긴 실행(`AgentRunner`)은 다른 에이전트가 맡은 일 하나를 하는 실행이라 넣지 않는다. 먼저 살펴보기는 자기 입력(`ProactiveCheckInput`)에 할 일과 지난 결과를 따로 받으므로 넣지 않는다.
 
-**글.** 원본은 DB 의 지시문 `work-board` 이고, 처음 만든 글은 [`instructions/changes/work-board/`](../../../../instructions/changes/work-board/1.md) 에 있다. 아래는 모양만 보인다.
+**글.** 원본은 DB 의 지시문 `work-board` 이고, 처음 만든 글은 [`backend/core/src/main/resources/db/instructions/changes/work-board/`](../../../../backend/core/src/main/resources/db/instructions/changes/work-board/1.md) 에 있다. 아래는 모양만 보인다.
 
 ```text
 # 지금 맡았거나 챙기는 일

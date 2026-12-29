@@ -350,6 +350,28 @@ test("답이 도는 중에 지금 하기를 누르면 대기 말풍선 하나로
       },
     );
 
+    // 두 단언 사이에 붙었다가 바로 사라진 실패 안내도 놓치지 않는다.
+    const finishWatching = await page.evaluateHandle(() => {
+      const selector = '[data-testid="no-answer"]';
+      let appeared = false;
+      const observer = new MutationObserver((records) => {
+        for (const record of records) {
+          for (const node of record.addedNodes) {
+            if (
+              node instanceof Element &&
+              (node.matches(selector) || node.querySelector(selector))
+            ) {
+              appeared = true;
+            }
+          }
+        }
+      });
+      observer.observe(document, { childList: true, subtree: true });
+      return () => {
+        observer.disconnect();
+        return appeared;
+      };
+    });
     await startButton(page, title).click();
     await waitForHeldStart(page);
     await expect(page.getByTestId("user-message")).toHaveCount(4);
@@ -361,6 +383,10 @@ test("답이 도는 중에 지금 하기를 누르면 대기 말풍선 하나로
       timeout: 30_000,
     });
     await expect(noAnswer).toHaveCount(0);
+    expect(
+      await finishWatching.evaluate((finish) => finish()),
+      "지금 하기를 누른 뒤 답이 올 때까지 실패 안내가 한 번도 나타나지 않는다",
+    ).toBe(false);
   });
 });
 

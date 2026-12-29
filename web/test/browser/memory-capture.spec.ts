@@ -133,29 +133,6 @@ test("답 아래 기억 기록은 저장과 합침을 한 줄로 보이고 되�
     expect(undone[0]).toMatch(/\/api\/memory-captures\/1\/undo$/);
   });
 
-  await test.step("지식 문서를 고친 줄은 본문 없이 한 줄과 기억에서 보기 링크, 되돌리기만 보인다", async () => {
-    if (testInfo.project.name !== "desktop") return;
-    await page.unrouteAll({ behavior: "ignoreErrors" });
-    await open(page, "기억 기록 검사 지식 고침", [
-      capture(0, {
-        kind: "UPDATED",
-        document: true,
-        title: "아침 브리핑 편성표",
-        content: "## 평일\n- 일정을 먼저 알린다",
-      }),
-    ]);
-
-    const row = page.getByTestId("memory-capture");
-    await expect(row).toContainText("지식을 고쳤어요: 아침 브리핑 편성표");
-    await expect(page.getByTestId("memory-capture-content")).toHaveCount(0);
-    await expect(row).not.toContainText("일정을 먼저 알린다");
-    await expect(page.getByTestId("memory-capture-edit")).toHaveCount(0);
-    await expect(page.getByTestId("memory-capture-undo")).toBeVisible();
-    const link = page.getByTestId("memory-capture-open");
-    await expect(link).toHaveText("기억에서 보기");
-    await expect(link).toHaveAttribute("href", "/memory?memory=101");
-  });
-
   await test.step("남은 제안의 기록은 그리지 않고 받아들이기와 거절 단추도 없다", async () => {
     if (testInfo.project.name !== "desktop") return;
     await page.unrouteAll({ behavior: "ignoreErrors" });
@@ -210,6 +187,184 @@ test("답 아래 기억 기록은 저장과 합침을 한 줄로 보이고 되�
     );
     await expect(page.getByTestId("memory-capture-replaced")).toHaveCount(0);
   });
+});
+
+test("기억 버전이 바뀌면 펼친 비교를 닫고 늦게 온 이전 비교도 버린다 @both", async ({
+  page,
+}) => {
+  const { state } = await open(page, "기억 비교 갱신", [
+    capture(0, { kind: "UPDATED", content: "" }),
+    capture(0, { id: 2, kind: "UPDATED", content: "" }),
+    capture(0, { id: 3, memoryId: 103, title: "되돌릴 다른 기억" }),
+  ]);
+  await page.route("**/api/memory-captures/3/undo", (route) =>
+    route.fulfill({ status: 204 }),
+  );
+  const pending = Promise.withResolvers<Route>();
+  const previous = {
+    comparable: true,
+    before: "지운 문장",
+    after: "남은 문장",
+  };
+  await page.route("**/api/memory-captures/*/changes", (route) => {
+    if (route.request().url().endsWith("/2/changes")) {
+      pending.resolve(route);
+      return;
+    }
+    return route.fulfill({
+      json:
+        state.captures.length === 3
+          ? previous
+          : { comparable: false, before: "", after: "" },
+    });
+  });
+  const toggles = page.getByTestId("memory-capture-changes-toggle");
+  const panels = page.getByTestId("memory-capture-changes");
+  await toggles.first().click();
+  await expect(panels).toContainText("지운 문장");
+  await toggles.nth(1).click();
+  const delayed = await pending.promise;
+  await expect(toggles.nth(1)).toBeDisabled();
+
+  // 다른 기록을 되돌려 같은 기억을 가리키는 두 줄의 버전을 함께 갱신한다.
+  state.captures = state.captures.slice(0, 2).map((item) => ({
+    ...item,
+    revision: 2,
+    title: "일부 지운 기억",
+  }));
+  await clickAndWaitForResponse(
+    page,
+    page
+      .getByTestId("memory-capture")
+      .last()
+      .getByTestId("memory-capture-undo"),
+    "GET",
+    /\/memory-captures$/,
+  );
+  await expect(page.getByText(/일부 지운 기억/)).toHaveCount(2);
+  await expect(panels).toHaveCount(0);
+  await expect(toggles.nth(1)).toBeEnabled();
+  const response = page.waitForResponse("**/api/memory-captures/2/changes");
+  await delayed.fulfill({ json: previous });
+  await (await response).finished();
+  await toggles.first().click();
+  await expect(panels).toHaveText("지금은 바뀐 곳을 비교할 수 없어요.");
+  await expect(page.getByText("지운 문장")).toHaveCount(0);
+  await expect(toggles.nth(1)).toHaveAttribute("aria-expanded", "false");
+});
+
+test("고친 기억은 한 줄만 보이고 바뀐 곳을 누를 때만 읽어 문장 단위로 보인다 @both", async ({
+  page,
+}) => {
+  await page.emulateMedia({ colorScheme: "dark" });
+  await open(page, "기억 기록 검사 고침", [
+    capture(0, {
+      kind: "UPDATED",
+      title: "산책 습관",
+      content: "",
+      changeNote: "산책 시간을 <b>저녁</b>으로 바꿨어요.",
+    }),
+    capture(0, {
+      id: 2,
+      memoryId: 102,
+      kind: "UPDATED",
+      document: true,
+      title: "아침 브리핑 편성표",
+      content: "",
+    }),
+  ]);
+  const reads: string[] = [];
+  let comparable = true;
+  await page.route("**/api/memory-captures/*/changes", (route: Route) => {
+    reads.push(new URL(route.request().url()).pathname);
+    return route.fulfill({
+      json: comparable
+        ? {
+            comparable,
+            before: `물을 챙긴다.\n모자를 쓴다.\n아침에 걷는다. <b>${"길".repeat(80)}</b>을 간다.`,
+            after: `물을 챙긴다.\n모자를 쓴다.\n저녁에 걷는다. <b>${"길".repeat(80)}</b>을 간다.`,
+          }
+        : { comparable, before: "", after: "" },
+    });
+  });
+  const memory = page.getByTestId("memory-capture").nth(0);
+  const document = page.getByTestId("memory-capture").nth(1);
+
+  await test.step("줄에는 바뀐 점 한 줄만 평문으로 있고 본문과 고치기는 없으며 지식 문서만 기억에서 보기 링크를 둔다", async () => {
+    await expect(memory).toContainText("기억을 고쳤어요: 산책 습관");
+    await expect(
+      memory.getByText("기억을 고쳤어요", { exact: true }),
+    ).toHaveCSS("font-weight", "600");
+    await expect(memory.getByText("기억을 고쳤어요: 산책 습관")).toHaveCSS(
+      "font-weight",
+      "400",
+    );
+    await expect(document).toContainText("기억을 고쳤어요: 아침 브리핑 편성표");
+    await expect(page.getByTestId("memory-capture-content")).toHaveCount(0);
+    await expect(memory.getByTestId("memory-capture-note")).toHaveText(
+      "산책 시간을 <b>저녁</b>으로 바꿨어요.",
+    );
+    await expect(document.getByTestId("memory-capture-note")).toHaveCount(0);
+    await expect(page.getByTestId("memory-capture-edit")).toHaveCount(0);
+    await expect(page.getByTestId("memory-capture-undo")).toHaveCount(2);
+    await expect(memory.getByTestId("memory-capture-open")).toHaveCount(0);
+    const link = document.getByTestId("memory-capture-open");
+    await expect(link).toHaveText("기억에서 보기");
+    await expect(link).toHaveAttribute("href", "/memory?memory=102");
+    expect(reads).toEqual([]);
+  });
+
+  await test.step("펼치면 뺀 문장과 더한 문장을 평문으로 나누어 보이고 접으면 사라진다", async () => {
+    await memory.getByRole("button", { name: "바뀐 곳 보기" }).click();
+    const panel = memory.getByRole("region", { name: "바뀐 곳" });
+    await expect(panel).toContainText("바뀌지 않은 문단 2개");
+    await expect(panel).not.toContainText("모자를 쓴다");
+    await expect(panel.locator("del")).toHaveText("뺌: 아침에 걷는다.");
+    await expect(panel.locator("del")).toHaveCSS(
+      "text-decoration-line",
+      "line-through",
+    );
+    await expect(panel.locator("ins")).toHaveText("더함: 저녁에 걷는다.");
+    await expect(panel).toContainText("<b>길길");
+    await expect(panel.locator("b")).toHaveCount(0);
+    await expectNoHorizontalOverflow(page);
+    const overflow = await panel.evaluate(
+      (element) => element.scrollWidth - element.clientWidth,
+    );
+    expect(overflow).toBeLessThanOrEqual(0);
+    expect(reads).toEqual(["/api/memory-captures/1/changes"]);
+
+    await memory.getByRole("button", { name: "접기" }).click();
+    await expect(panel).toHaveCount(0);
+  });
+
+  await test.step("이전 버전이 지워졌으면 비교할 수 없다고 알린다", async () => {
+    comparable = false;
+    await memory.getByRole("button", { name: "바뀐 곳 보기" }).click();
+    await expect(memory.getByTestId("memory-capture-changes")).toHaveText(
+      "지금은 바뀐 곳을 비교할 수 없어요.",
+    );
+  });
+});
+
+test("새로 기억한 긴 본문은 두 줄까지 보이고 펼치기로 모두 보인다 @both", async ({
+  page,
+}) => {
+  await open(page, "기억 기록 검사 긴 본문", [
+    capture(0, { content: "첫째 줄\n둘째 줄\n셋째 줄\n넷째 줄" }),
+    capture(0, { id: 2, memoryId: 102, content: "짧은 본문" }),
+  ]);
+  const long = page.getByTestId("memory-capture").nth(0);
+  const content = long.getByTestId("memory-capture-content");
+  const height = () => content.evaluate((element) => element.clientHeight);
+  await expect(page.getByTestId("memory-capture-expand")).toHaveCount(1);
+  await expect(long.getByTestId("memory-capture-edit")).toBeVisible();
+  const folded = await height();
+
+  await long.getByRole("button", { name: "펼치기" }).click();
+  await expect.poll(height).toBe(folded * 2);
+  await long.getByRole("button", { name: "접기" }).click();
+  await expect.poll(height).toBe(folded);
 });
 
 test("카드에서 고쳐 저장하면 기억이 바뀌고 카드에 새 본문이 보인다", async ({
