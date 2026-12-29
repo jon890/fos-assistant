@@ -11,7 +11,11 @@ export type DocumentId = {
   loader: string;
 };
 export type Picked = { n: number; signature: string; identity: string };
-export type Field = Picked & { kind: string; options?: string[] };
+export type Field = Picked & {
+  kind: string;
+  options?: string[];
+  alternate?: Picked;
+};
 export type LoginRequest = {
   tabId: string;
   // payment 는 승인한 구매가 연 작업 탭의 결제 창에 본인 정보를 넣는 login.auth 에만 쓴다.
@@ -50,6 +54,7 @@ const authKinds = [
   "name",
   "birth",
   "gender_digit",
+  "gender",
   "rrn_back",
   "phone",
   "carrier",
@@ -226,7 +231,7 @@ export function validateLogin(op: Operation, caller: string, r: LoginRequest) {
   );
   requireLogin(
     Array.isArray(r.fields) &&
-      r.fields.length <= (auth ? 7 : 5) &&
+      r.fields.length <= (auth && !payment ? authKinds.length + 1 : 5) &&
       ((auth && !payment) || r.fields.length > 0) &&
       r.values &&
       typeof r.values === "object" &&
@@ -243,6 +248,21 @@ export function validateLogin(op: Operation, caller: string, r: LoginRequest) {
       (prefix || allowedKinds.includes(field.kind)) && !kinds.has(field.kind),
     );
     kinds.add(field.kind);
+    if (field.kind === "gender") {
+      if (field.options !== undefined) {
+        requireLogin(
+          field.options?.length === 2 && field.alternate === undefined,
+        );
+      } else {
+        requireLogin(
+          picked(field.alternate!) &&
+            !targets.has(field.alternate!.n) &&
+            field.signature !== field.alternate!.signature &&
+            ["MALE", "FEMALE"].includes(r.values.gender),
+        );
+        targets.add(field.alternate!.n);
+      }
+    } else requireLogin(field.alternate === undefined);
     if (field.options !== undefined)
       requireLogin(
         auth &&
@@ -302,6 +322,15 @@ export function validateLogin(op: Operation, caller: string, r: LoginRequest) {
   }
   if (auth) {
     requireLogin(!r.keep && !r.dialog && r.app?.n !== r.submit!.n);
+    const gender = r.fields.find((field) => field.kind === "gender");
+    if (gender)
+      for (const choice of [gender, gender.alternate])
+        requireLogin(
+          !choice ||
+            (choice.n !== r.app?.n &&
+              choice.n !== r.submit!.n &&
+              choice.n !== r.consent?.n),
+        );
     for (const field of r.fields) {
       if (!field.options) continue;
       const choice =

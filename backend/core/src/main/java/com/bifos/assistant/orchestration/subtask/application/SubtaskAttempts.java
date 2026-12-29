@@ -7,6 +7,7 @@ import com.bifos.assistant.orchestration.subtask.application.port.SubtaskWaits;
 import com.bifos.assistant.orchestration.subtask.application.port.UnconfirmedPayments;
 import com.bifos.assistant.orchestration.delegation.config.DelegationProperties;
 import com.bifos.assistant.orchestration.subtask.domain.DelegatedSubtask;
+import com.bifos.assistant.orchestration.subtask.domain.SubtaskReport;
 import com.bifos.assistant.orchestration.subtask.domain.type.SubtaskStatus;
 import com.bifos.assistant.orchestration.subtask.infra.repository.DelegatedSubtaskRepository;
 import com.bifos.assistant.shared.config.LiveProperties;
@@ -148,8 +149,9 @@ class SubtaskAttempts {
                         break;
                     }
                     // 실행이 답을 돌려줘도 맡은 목표를 이루지 못할 수 있다. 이어 가기 전의 보고는 쓰지 않는다. 상한 안이면 까닭을 주고 다시 한다.
+                    // 이미 제출하고 확인만 못 했다는 보고는 다시 하면 두 번 제출되므로 끝낸다(docs/features/agent/verify-before-done/design.md 의 「하위 작업의 보고와 끝 상태」).
                     if (views.report(subtask).filter(report -> current.id().equals(report.executionId()))
-                        .filter(report -> Boolean.FALSE.equals(report.achieved())).isPresent()) {
+                        .filter(SubtaskReport::undone).isPresent()) {
                         if (retryOrFail(userId, subtask, current, now)) {
                             return false;
                         }
@@ -214,7 +216,7 @@ class SubtaskAttempts {
 
     /**
      * 실패했거나 목표를 이루지 못한 시도를 상한 안에서 다시 줄 세우고, 아니면 실패로 끝낸다(설계 「실패한 하위 작업 다시 하기」). 다음 시도는 같은 session 에
-     * 앞 시도가 못 한 까닭을 받는다({@link WorkViews#failureOf}). 승인 거절과 만료, 구매 고르기나 승인 카드 취소, 가격 변경 거절, 실행한 금융 동작은 다시 하지 않는다(설계 DECISION6). 사이트가 막아 멈췄다고 보고한 시도, 결제 결과를 모르는 시도, 하루 한도를 다 써 시작하지 못한 시도도 다시 하지 않는다.
+     * 앞 시도가 못 한 까닭을 받는다({@link WorkViews#failureOf}). 승인 거절과 만료, 구매 고르기나 승인 카드 취소, 가격 변경 거절, 실행한 금융 동작은 다시 하지 않는다(설계 DECISION6). 사이트가 막아 멈췄다고 보고한 시도, 제출했지만 확인하지 못했다고 보고한 뒤 오류로 끝난 시도, 결제 결과를 모르는 시도, 하루 한도를 다 써 시작하지 못한 시도도 다시 하지 않는다.
      * 사용자 잠금 안에서 부른다.
      *
      * @return 다시 줄 세웠다. 부르는 쪽이 차례 정하기를 부른다
@@ -222,7 +224,7 @@ class SubtaskAttempts {
     private boolean retryOrFail(Long userId, DelegatedSubtask subtask, AgentExecution attempt, Instant now) {
         int max = properties.current().subtaskMaxRetries();
         boolean quotaExhausted = ErrorCode.SHARED_QUOTA_EXHAUSTED.name().equals(attempt.errorCode());
-        if (max > 0 && !quotaExhausted && !views.siteBlocked(subtask) && repeatable(subtask)
+        if (max > 0 && !quotaExhausted && !views.siteBlocked(subtask) && !views.unverified(subtask) && repeatable(subtask)
             && subtasks.retry(subtask.id(), subtask.updatedAt(), now, max) == 1) {
             log.info("실패한 하위 작업을 까닭과 함께 다시 줄 세운다 subtaskId={} retry={}", subtask.id(), subtask.retryCount() + 1);
             return true;

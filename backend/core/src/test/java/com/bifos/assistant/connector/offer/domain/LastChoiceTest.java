@@ -676,16 +676,33 @@ class LastChoiceTest {
 
 
     @Test
-    @DisplayName("금액을 하나도 읽지 못했거나 수량이나 옵션이 다른 금액, 예산을 넘는 금액은 다 읽지 못한 조건으로 승인하지 못하고 주문서 준비도 맡기지 못한다")
+    @DisplayName("금액을 하나도 읽지 못했거나 수량이나 옵션이 다른 금액, 예산을 넘는 금액은 다 읽지 못한 조건으로 승인하지도 주문서 준비를 맡기지도 못한다")
     void refusesPartWithoutUsablePrice() {
+        var prepare = new Listing(1L, 2L, 3L, null, null, null, "PREPARE", 18900L, 2, LISTING.candidates(), null, List.of());
         for (var terms : List.of(part(null, 2, null, List.of(CARD)), part(0L, 2, null, List.of()), part(17000L, 1, null, List.of()), part(17000L, null, null, List.of()),
             part(17000L, 2, List.of("색 빨강"), List.of()), part(18901L, 2, null, List.of()))) {
             var read = reported(LISTING, terms);
             assertThat(read.selectable(LISTING)).as(terms.toString()).isFalse();
             assertThatThrownBy(() -> read.choose(LISTING, item(0, null), "BUY", NOW)).isInstanceOf(IllegalArgumentException.class);
+            assertThat(reported(prepare, terms).selectable(prepare)).as("준비: " + terms).isFalse();
         }
+    }
+
+
+    @Test
+    @DisplayName("주문서 준비만 맡긴 일은 합계를 다 읽지 못해도 읽은 금액으로 준비를 맡기지만, 구매 승인이나 카드와 포인트로는 바뀌지 않는다")
+    void preparesWithPartlyReadPrice() {
         var prepare = new Listing(1L, 2L, 3L, null, null, null, "PREPARE", 18900L, 2, LISTING.candidates(), null, List.of());
-        assertThat(reported(prepare, part(17000L, 2, null, List.of())).selectable(prepare)).isFalse();
+        var read = reported(prepare, part(17000L, 2, null, List.of(CARD)));
+        assertThat(read.selectable(prepare)).isTrue();
+        assertThat(read.price()).isEqualTo(new Price(17000, 17000));
+        assertThatThrownBy(() -> read.choose(prepare, item(0, null), "BUY", NOW)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> read.choose(prepare, item(0, CARD.id()), "PREPARE", NOW)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> read.choose(prepare, item(1000, null), "PREPARE", NOW)).isInstanceOf(IllegalArgumentException.class);
+
+        var chosen = read.choose(prepare, item(0, null), "PREPARE", NOW);
+        assertThat(chosen.intent()).isEqualTo("PREPARE");
+        assertThatThrownBy(() -> chosen.compare(new Price(17000, 17000))).as("결제 제출의 금액 비교를 받지 않는다").isInstanceOf(IllegalArgumentException.class);
     }
 
 

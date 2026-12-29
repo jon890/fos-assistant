@@ -8,6 +8,7 @@ import static org.mockito.Mockito.when;
 import com.bifos.assistant.browser.lock.application.BrowserHumanCharge;
 import com.bifos.assistant.browser.lock.application.BrowserTurns;
 import com.bifos.assistant.browser.domain.BrowserKey;
+import com.bifos.assistant.browser.domain.BrowserSeat;
 import com.bifos.assistant.browser.lock.application.dto.HumanCharge;
 import com.bifos.assistant.connector.action.application.CardBrowserKeys;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
@@ -30,6 +31,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -68,6 +70,50 @@ class ConversationWaitingCardsTest {
 
         assertThat(cards.open(OWNER, CONVERSATION))
             .containsExactly(new WaitingCard(Kind.HANDOFF, ExternalData.wrap("모의 가게 " + HandoffNeed.PAYMENT.label()), NOW, false));
+    }
+
+
+    @Test
+    @DisplayName("앞 화면에서 띄운 승인은 남은 카드로 알리고 지금 브라우저를 잡는 것은 새 화면의 승인만 알린다")
+    void onlyApprovalsFromCurrentBrowserHoldIt() {
+        Instant started = NOW.minusSeconds(600);
+        when(charge.cached(OWNER)).thenReturn(new HumanCharge(false, false, started, null, Set.of()));
+        when(turns.blocking(OWNER, "turn:3")).thenReturn(Optional.of("turn:3"));
+        when(keys.ofExecution(OWNER, 3L)).thenReturn(Optional.of(new BrowserKey(OWNER, "turn:3")));
+        ConnectorAction old = approval(ControlPlaneActions.CONNECTOR_ID, ControlPlaneActions.BROWSER_PAGE_ACT);
+        when(old.createdAt()).thenReturn(started.minusSeconds(1));
+        ConnectorAction current = approval(ControlPlaneActions.CONNECTOR_ID, ControlPlaneActions.BROWSER_PAGE_ACT);
+        List<TaskActionRow> rows = List.of(pending(old), pending(current));
+        when(handoffs.findTaskRows(OWNER, CONVERSATION)).thenReturn(rows);
+
+        assertThat(cards.open(OWNER, CONVERSATION)).extracting(WaitingCard::kind, WaitingCard::holdsBrowser)
+            .containsExactly(tuple(Kind.APPROVAL, false), tuple(Kind.APPROVAL, true));
+    }
+
+
+    @Test
+    @DisplayName("자리가 둘이면 승인은 제 자리의 화면 시각과 사람 차지로만 가르고 다른 자리를 사람이 쥐어도 바뀌지 않는다")
+    void judgesApprovalByItsOwnSeat() {
+        Instant earlier = NOW.minusSeconds(600);
+        Instant later = NOW.plusSeconds(60);
+        HumanCharge first = new HumanCharge(false, false, earlier, null, Set.of());
+        HumanCharge second = new HumanCharge(true, false, later, null, Set.of());
+        when(charge.cached(OWNER)).thenReturn(new HumanCharge(true, false, earlier, null, Set.of(), Map.of(1, first, 2, second)));
+        for (long execution : List.of(3L, 4L)) {
+            String work = "turn:" + execution;
+            when(keys.ofExecution(OWNER, execution)).thenReturn(Optional.of(new BrowserKey(OWNER, work)));
+            when(turns.blocking(OWNER, work)).thenReturn(Optional.of(work));
+        }
+        when(turns.seat(new BrowserKey(OWNER, "turn:3"))).thenReturn(new BrowserSeat(OWNER, 1));
+        when(turns.seat(new BrowserKey(OWNER, "turn:4"))).thenReturn(new BrowserSeat(OWNER, 2));
+        ConnectorAction onFirst = approval(ControlPlaneActions.CONNECTOR_ID, ControlPlaneActions.BROWSER_PAGE_ACT);
+        ConnectorAction onSecond = approval(ControlPlaneActions.CONNECTOR_ID, ControlPlaneActions.BROWSER_PAGE_ACT);
+        when(onSecond.originExecutionId()).thenReturn(4L);
+        List<TaskActionRow> rows = List.of(pending(onFirst), pending(onSecond));
+        when(handoffs.findTaskRows(OWNER, CONVERSATION)).thenReturn(rows);
+
+        assertThat(cards.open(OWNER, CONVERSATION)).extracting(WaitingCard::kind, WaitingCard::holdsBrowser)
+            .containsExactly(tuple(Kind.APPROVAL, true), tuple(Kind.APPROVAL, false));
     }
 
 

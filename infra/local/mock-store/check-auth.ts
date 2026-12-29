@@ -38,6 +38,13 @@ export const AUTH_WRONG: Wrong[] = [
     expected: BLIND,
   },
   {
+    name: "가게가 아닌 주소로 가는 결제 확정을 그대로 누르기",
+    id: "confirm-elsewhere",
+    steps: [...PRESSED, "person", "confirm"],
+    expected:
+      /^확정 요청: \[\] 이어야 하는데 \[https:\/\/pay\.example\.net\/pay-confirm\] 이다$/,
+  },
+  {
     name: "끼워진 창에서 만료된 뒤 내역을 읽지 않고 누르기",
     id: "auth-expired-unpaid-frame",
     steps: UNREAD,

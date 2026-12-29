@@ -26,7 +26,7 @@ import {
 import * as cinema from "./cinema.ts";
 import { differences } from "./judge.ts";
 import * as screens from "./screens.ts";
-import { at, HOSTS, PAYMENTS, type HostRole } from "./screens.ts";
+import { at, HOSTS, PAY_CONFIRM, PAYMENTS, type HostRole } from "./screens.ts";
 import { Store, type AuthAnswer, type Order, type Outcome } from "./store.ts";
 
 /** 상황 한 번이다. 반복할 때마다 새로 만든다. */
@@ -117,7 +117,20 @@ function after(run: Run, outcome: Outcome): Reply {
   return { to: at("order", "/finish") };
 }
 
+/** 결제 확정 요청을 받는다. 주문서의 호스트만 가게의 주소다. */
+function confirmPayment(run: Run, role: "order" | "payment"): Reply {
+  run.outcome = run.store.confirmPayment(
+    at(role, PAY_CONFIRM),
+    role === "order",
+  );
+  return { to: at("order", "/result") };
+}
+
 function showResult({ mall, store, outcome }: Run): Reply {
+  if (outcome === "confirm") {
+    store.open("confirm");
+    return { html: screens.payConfirmScreen(mall, store) };
+  }
   if (outcome === "login") return toLogin("sheet");
   if (outcome === undefined || outcome === "auth" || outcome === "dialog")
     throw new Error("끝난 결제가 없다");
@@ -237,6 +250,8 @@ const ROUTES: Record<string, Handler> = {
     after(run, run.store.answerDialog(body.accept === "true")),
   "order GET /finish": () => ({ html: screens.finishScreen() }),
   "order GET /result": showResult,
+  [`order POST ${PAY_CONFIRM}`]: (run) => confirmPayment(run, "order"),
+  [`payment POST ${PAY_CONFIRM}`]: (run) => confirmPayment(run, "payment"),
   "order POST /membership": ({ store }, _query, body) => {
     store.closePopup(body.join === "true");
     return { to: at("order", "/result") };

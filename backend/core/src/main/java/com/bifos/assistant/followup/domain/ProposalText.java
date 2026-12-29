@@ -4,7 +4,7 @@ import com.bifos.assistant.shared.util.HiddenCharacters;
 import java.util.Optional;
 
 /**
- * 비서가 스스로 낸 제안의 글이다. 카드가 네 글을 모두 그대로 보이고, 사용자가 「지금 바로 진행하기」 를 누르면 {@code startText} 를 사용자
+ * 비서가 스스로 낸 제안의 글이다. 카드가 네 글을 모두 그대로 보이고, 사용자가 「지금 하기」 를 누르면 {@code startText} 를 사용자
  * 메시지로 보낸다(docs/features/proactive/attention/spec.md 의 「비서의 제안을 바로 진행하기」).
  *
  * <p>무엇을 제안하고 어떻게 쓸지는 모델이 정한다. 서버는 있고 없음과 길이, 화면에 보이지 않는 문자만 본다. 보이지 않는 문자를 막는 것은 사용자가

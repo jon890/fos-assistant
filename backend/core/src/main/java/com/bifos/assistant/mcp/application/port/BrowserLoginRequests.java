@@ -50,6 +50,10 @@ public interface BrowserLoginRequests {
     LoginCardResult requestLogin(CurrentUser user, Long originExecutionId, String tabId, String guide);
 
 
+    /** 비서가 작업 탭에서 직접 로그인하다 사람에게 넘길 때, 그 탭의 로그인 카드를 띄운다. */
+    LoginCardResult requestAssistantLogin(CurrentUser user, Long originExecutionId, String tabId, String guide);
+
+
     /**
      * 이미 화면에서 로그인이 필요하다고 판단한 호출임을 재로그인 판단까지 전달한다.
      *

@@ -75,6 +75,21 @@ export function partlyBuyable(choice: LastChoice): boolean {
   );
 }
 
+/** 주문서까지만 맡긴 일에서 주문서를 열지 못할 때 사용자가 할 일이다. 비서는 바로 결제될 수 있는 단추를 누르지 않는다 */
+export const PREPARE_LEFT =
+  "바로 결제될 수 있는 단추는 비서가 누르지 않아요. 주문서를 열지 못하면 상품 화면에서 직접 주문하거나, 결제까지 맡기려면 사 달라고 다시 부탁해 주세요.";
+
+/** 다 읽지 못했지만 맡길 수 있는 카드에서 못 읽은 까닭과 맡기면 어떻게 되는지를 알리는 글이다. 맡길 수 없으면 단추 위의 까닭이 대신한다 */
+export function partlyNote(choice: LastChoice): string | null {
+  if (!partlyRead(choice) || choice.stage !== "READY" || !choice.canCommit)
+    return null;
+  const next =
+    choice.intent === "BUY"
+      ? "모르는 값이 있어도 구매를 맡길 수 있어요. 누르기 전에 더 큰 금액을 보면 다시 물어봐요."
+      : `모르는 값이 있어도 주문서 준비를 맡길 수 있어요. ${PREPARE_LEFT}`;
+  return [choice.conditions?.failureReason, next].filter(Boolean).join(" ");
+}
+
 /** 배송비가 있을 수 있는데 읽지 못했을 때의 안내다. 예산이 있으면 배송비를 더해 넘을 수 있다고 함께 알린다 */
 export function shippingWarning(
   choice: Pick<
@@ -196,9 +211,11 @@ function blockedReason(choice: LastChoice): string | null {
       ? null
       : overBudgetReason(choice, choice.orderTotalKrw);
   const terms = choice.conditions;
-  return terms?.ready
-    ? over
-    : (over ?? terms?.failureReason ?? "결제 조건을 다 읽지 못했어요.");
+  if (terms?.ready || over !== null) return over;
+  const reason = terms?.failureReason ?? "결제 조건을 다 읽지 못했어요.";
+  return choice.intent === "PREPARE"
+    ? `${reason} 결제 조건을 다시 읽거나 상품 화면에서 직접 주문해 주세요.`
+    : reason;
 }
 
 /** 마지막 단추의 글이다. 금액과 동작을 함께 적는다(스펙 REQ4, REQ8) */

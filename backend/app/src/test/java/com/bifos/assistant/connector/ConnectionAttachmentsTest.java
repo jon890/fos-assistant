@@ -26,6 +26,7 @@ import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.connector.approval.application.ConnectorPolicyService;
 import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
 import com.bifos.assistant.connector.connection.application.ConnectorBindingService;
+import com.bifos.assistant.connector.connection.application.ConnectorBindingApplier;
 import com.bifos.assistant.connector.connection.application.ConnectorConnectionService;
 import com.bifos.assistant.connector.connection.application.ConnectorListings;
 import com.bifos.assistant.connector.connection.application.ConnectionAttachments;
@@ -53,6 +54,7 @@ import com.bifos.assistant.hermes.application.dto.SoulDocument;
 import com.bifos.assistant.hermes.application.port.ConnectorInstallConflict;
 import com.bifos.assistant.hermes.application.port.ConnectorProfileRejected;
 import com.bifos.assistant.hermes.application.port.ConnectorSandboxUnavailable;
+import com.bifos.assistant.hermes.application.port.DashboardCallFailed;
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient;
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient.ConnectorState;
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient.InstallResult;
@@ -67,6 +69,7 @@ import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.ConnectorCatalogTimes;
+import com.bifos.assistant.testsupport.TestClock;
 import com.bifos.assistant.testsupport.TestPrimaryAgents;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
@@ -75,6 +78,7 @@ import com.bifos.assistant.connector.connection.application.dto.AdminConnectionS
 import com.bifos.assistant.connector.connection.application.dto.AgentConnectionView;
 import com.bifos.assistant.connector.connection.application.dto.BoundAgentSummary;
 import com.bifos.assistant.connector.connection.application.dto.ConnectionAttachment;
+import com.bifos.assistant.connector.connection.application.dto.ResyncOutcome;
 import com.bifos.assistant.connector.connection.application.dto.ConnectionAttachment.Status;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
@@ -96,6 +100,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -187,6 +192,12 @@ class ConnectionAttachmentsTest {
 
     @Autowired
     ConnectorBindingService bindingService;
+
+    @Autowired
+    ConnectorBindingApplier applier;
+
+    @Autowired
+    TestClock clock;
 
     @Autowired
     ConnectorConnectionService connectionService;
@@ -409,6 +420,48 @@ class ConnectionAttachmentsTest {
     }
 
 
+    @ParameterizedTest
+    @EnumSource(value = ResyncOutcome.class, names = {"READY", "APPLY_SCHEDULED", "PROBE_FAILED"})
+    @DisplayName("관리자 설치가 받아들여지면 준비 완료, 반영 대기, 도구 확인 실패 뒤에도 동반 연결을 다시 붙일 수 있다")
+    void restoredCompanionCanAttachAgainAfterHostReconnects(ResyncOutcome outcome) {
+        companionCatalog();
+        CurrentUser owner = member();
+        primary(owner);
+        Agent specialist = connectSpecialist(owner);
+        when(connector.bindConnector(eq(specialist.hermesProfile()), eq(DEMO), anyString(), anyString()))
+            .thenThrow(new IllegalStateException("응답이 끊겼다"));
+        connectAndAttach(owner, DEMO);
+        attachments.retryMissing();
+        attachments.retryMissing();
+        assertThat(companionView(owner, specialist).installStalled()).isTrue();
+
+        boolean reloadPending = outcome == ResyncOutcome.APPLY_SCHEDULED;
+        doReturn(new InstallResult(false, false, reloadPending)).when(connector)
+            .bindConnector(eq(specialist.hermesProfile()), eq(DEMO), anyString(), anyString());
+        if (outcome == ResyncOutcome.PROBE_FAILED) {
+            when(connector.probe(specialist.hermesProfile(), "demo")).thenReturn(new ProbeResult(false, List.of()));
+        }
+        CurrentUser administrator = admin();
+        if (outcome == ResyncOutcome.READY) {
+            assertThat(bindingService.confirmApplied(administrator, specialist.code(), DEMO, null).status())
+                .isEqualTo(BindingStatus.READY);
+        } else {
+            ErrorCode expected = reloadPending ? ErrorCode.CONNECTOR_APPLY_SCHEDULED : ErrorCode.CONNECTOR_TOOLS_UNVERIFIED;
+            assertThatThrownBy(() -> bindingService.confirmApplied(administrator, specialist.code(), DEMO, null))
+                .isInstanceOfSatisfying(ApiException.class, error -> assertThat(error.code()).isEqualTo(expected));
+            assertThat(companionOf(specialist).status()).isEqualTo(BindingStatus.PENDING);
+        }
+        Long restored = companionOf(specialist).id();
+
+        connectionService.disconnect(owner, SHELL);
+        attachments.retryMissing();
+        assertThat(bindingsOf(specialist)).isEmpty();
+
+        connectAndAttach(owner, SHELL);
+        assertThat(companionOf(specialist).id()).isNotEqualTo(restored);
+    }
+
+
     @Test
     @DisplayName("동반 연결의 첫 설치 응답이 끊겨도 이미 반영됐다면 재시도에서 준비 상태로 바꾼다")
     void companionRetryConfirmsAlreadyInstalledBinding() {
@@ -461,6 +514,41 @@ class ConnectionAttachmentsTest {
 
         assertThatThrownBy(() -> bindingService.bind(owner, specialist.code(), DEMO)).isInstanceOf(ApiException.class);
 
+        assertThat(companionOf(specialist).origin()).isEqualTo(BindingOrigin.MANUAL);
+        assertThat(detachedCompanions.existsById(pair)).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("직접 다시 붙인 연결은 뗀 기록을 지우고 예약 확인이 끊겨도 자동으로 복구한다")
+    void clearsDetachPreferenceAndRetriesScheduledCheck() {
+        companionCatalog();
+        CurrentUser owner = member();
+        primary(owner);
+        Agent specialist = connectSpecialist(owner);
+        connectAndAttach(owner, DEMO);
+        DetachedCompanionId pair = new DetachedCompanionId(companionOf(specialist).connection().id(), specialist.id());
+        bindingService.unbind(owner, specialist.code(), DEMO);
+        assertThat(detachedCompanions.existsById(pair)).isTrue();
+        when(connector.bindConnector(eq(specialist.hermesProfile()), eq(DEMO), anyString(), anyString()))
+            .thenReturn(new InstallResult(false, false, true))
+            .thenThrow(DashboardCallFailed.timeout())
+            .thenReturn(new InstallResult(false, false));
+
+        bindingService.bind(owner, specialist.code(), DEMO);
+
+        assertThat(detachedCompanions.existsById(pair)).isFalse();
+        Instant scheduledAt = companionOf(specialist).applyDueAt();
+        assertThat(scheduledAt).isNotNull();
+        clock.set(scheduledAt);
+        applier.applyDue();
+
+        ConnectorBinding retrying = companionOf(specialist);
+        assertThat(retrying.preparing(clock.instant())).isTrue();
+        assertThat(retrying.applyDueAt()).isAfter(scheduledAt);
+        clock.set(retrying.applyDueAt());
+        applier.applyDue();
+        assertThat(companionOf(specialist).status()).isEqualTo(BindingStatus.READY);
         assertThat(companionOf(specialist).origin()).isEqualTo(BindingOrigin.MANUAL);
         assertThat(detachedCompanions.existsById(pair)).isFalse();
     }

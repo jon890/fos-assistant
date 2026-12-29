@@ -26,6 +26,8 @@ import tools.jackson.databind.json.JsonMapper;
 @BackendIntegrationTest
 class McpProtocolHttpTest {
 
+    private static final HttpClient HTTP = HttpClient.newHttpClient();
+
     @LocalServerPort
     int port;
 
@@ -38,7 +40,6 @@ class McpProtocolHttpTest {
     @Autowired
     BuildProperties build;
 
-    private final HttpClient client = HttpClient.newHttpClient();
     private final JsonMapper json = JsonMapper.builder().build();
     private String token;
 
@@ -143,7 +144,7 @@ class McpProtocolHttpTest {
 
 
     private HttpResponse<String> post(String body) throws Exception {
-        return client.send(HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/mcp"))
+        return HTTP.send(HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/mcp"))
             .header("Content-Type", "application/json").header("Accept", "application/json, text/event-stream").header("Authorization", "Bearer " + token)
             .POST(HttpRequest.BodyPublishers.ofString(body)).build(), HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
     }

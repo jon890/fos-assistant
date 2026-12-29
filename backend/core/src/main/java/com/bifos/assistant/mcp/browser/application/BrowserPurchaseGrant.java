@@ -71,6 +71,9 @@ public class BrowserPurchaseGrant {
     private static final String HANDED_OVER_REOPENING = "이 카드를 띄운 뒤 주문서를 사람에게 넘겼으므로 이 승인으로 누르지 않는다. purchase 없이 browser_page_open 으로 주문서를 다시 연다. ";
     /** 상품을 담은 장바구니를 주문서까지 온 것으로 보고 넘기지 않게 한다. 어느 화면인지는 비서가 화면 글로 판단한다. */
     private static final String CART_NOT_TAKEN = "화면 글로 보아 장바구니나 상품 화면이면 상품을 담았어도 아직 잡지 않은 것으로 본다. ";
+    /** 산 상품은 결제한 뒤에도 장바구니에 남을 수 있다. 한 번 더 사 달라고 했는지는 비서가 사용자의 글로 판단한다. */
+    private static final String BOUGHT = "이 대화에서 이미 산 상품이 있다: %s. 산 뒤에도 장바구니에 남아 있을 수 있다. 사용자가 그 상품을 한 번 더 사 달라고 하지 않았으면 "
+        + "그 상품을 다시 살지 묻거나 구매를 맡기지 않고 물은 것만 답한다. 한 번 더 사 달라고 했으면 새로 부탁받은 구매로 본다. ";
     private static final JsonMapper JSON = JsonMapper.builder().build();
     /**
      * 한 단계도 하지 못했다는 답과 함께 오면 제출 단추를 누르지 않은 것이 확실한 상태다. 조작을 보내기 전에 멈췄거나 브라우저 서비스가 아무것도 하지 않고 거절했을
@@ -182,7 +185,7 @@ public class BrowserPurchaseGrant {
     private String notPurchaseNext(McpCaller caller) {
         String settled = submissions.confirmedSheets(caller.originExecution())
             .map(names -> "이 일에서 이미 확인한 결제가 있다: " + names + ". 앞에 확인한 결제와 같은 주문이면 넘기지 않는다. ").orElse("") + closedPayments(caller);
-        String next = settled + "구매로 맡은 일이 아니다. 조회만 부탁받았으면 읽은 내용으로 답한다. ";
+        String next = settled + boughtPayments(caller).map(BOUGHT::formatted).orElse("") + "구매로 맡은 일이 아니다. 조회만 부탁받았으면 읽은 내용으로 답한다. ";
         if (!settled.isEmpty()) {
             return next + "사용자가 구매나 예매를 부탁했으면 " + handPayment();
         }
@@ -195,6 +198,13 @@ public class BrowserPurchaseGrant {
                 : "여기서 멈추고, 읽은 사이트 주소와 상품, 옵션, 수량, 금액을 결과에 적는다(장바구니에 담긴 상품이면 그 사실도). "
                     + "구매를 맡겨야 선택과 승인을 카드로 받을 수 있다는 것도 적는다. ")
             + "그 밖의 결제 화면이고 사용자가 구매나 예매를 부탁했으면 " + handPayment();
+    }
+
+
+    /** 이 대화에서 이미 산 상품이다. 구매를 맡은 일은 사용자가 사 달라고 해 시작했으므로 주지 않는다. 그 일의 후보 카드가 사람에게 알린다. */
+    public Optional<String> boughtPayments(McpCaller caller) {
+        return preparation.progress(caller.originExecution()).filter(progress -> progress == ChoiceProgress.NOT_PURCHASE || progress == ChoiceProgress.LOOKUP)
+            .flatMap(progress -> submissions.boughtPayments(caller.originExecution()));
     }
 
 
@@ -861,7 +871,7 @@ public class BrowserPurchaseGrant {
     /** 일반 읽기와 구매용 읽기의 같은 번호가 같은 요소인가. 두 읽기는 요소에 붙는 표시만 다르다. */
     private static boolean sameTargets(PageRead one, PageRead other, List<String> refs) {
         return refs.stream().allMatch(ref -> one.element(ref).flatMap(before -> other.element(ref)
-            .filter(now -> Stream.of("kind", "label", "toggle", "checked").allMatch(field -> Objects.equals(before.get(field), now.get(field))))).isPresent());
+            .filter(now -> Stream.of("kind", "label", "toggle", "checked", "expanded").allMatch(field -> Objects.equals(before.get(field), now.get(field))))).isPresent());
     }
 
 
@@ -907,10 +917,14 @@ public class BrowserPurchaseGrant {
                 var matchesNow = namesNow.stream().filter(row -> target.clickKey().equals(ObservedElement.clickKeyOf(row))).toList();
                 long matchesBefore = seen.elements().values().stream().filter(target::sameClick).count();
                 if (matchesBefore == 1 && matchesNow.size() == 1 && namesNow.size() <= namesBefore) {
-                    String current = matchesNow.getFirst().get("ref").toString();
-                    return Optional.of(new ObservedClick(current, true));
+                    var current = matchesNow.getFirst();
+                    if (Objects.equals(target.expanded(), current.get("expanded"))) {
+                        return Optional.of(new ObservedClick(current.get("ref").toString(), true));
+                    }
+                    changed = "expanded";
+                } else {
+                    changed = namesNow.isEmpty() ? "kind,label" : namesNow.size() > namesBefore ? "name_count" : "click_key";
                 }
-                changed = namesNow.isEmpty() ? "kind,label" : namesNow.size() > namesBefore ? "name_count" : "click_key";
             }
         }
         refused(caller, "click_observation", changed);
@@ -957,19 +971,19 @@ public class BrowserPurchaseGrant {
     }
 
     /** 화면에서 읽은 글은 두지 않고 대조에 필요한 해시만 기억한다. */
-    private record ObservedElement(String exact, String name, String clickKey, String shown, boolean link,
+    private record ObservedElement(String exact, String name, String clickKey, String shown, boolean link, Boolean expanded,
         int[] marks) {
 
 
         /** 어느 칸이 달라졌는지 알리는 이름이다. 요소 번호({@code ref})는 찾은 자리라 비교하지 않는다. */
-        private static final List<String> FIELDS = List.of("kind", "label", "href", PageRead.DESTINATION, "toggle", "radio", "checked", "disabled", "readonly", "human_only",
+        private static final List<String> FIELDS = List.of("kind", "label", "href", PageRead.DESTINATION, "toggle", "radio", "checked", "expanded", "disabled", "readonly", "human_only",
             "reason", "effect", "delegatable", "free_click", "input_type", "selected", "options", "options_truncated");
         /** 이름이 같아도 이 앞쪽 칸이 다르면 다른 대상이거나 켜짐 상태가 바뀐 것이다. */
         private static final int TARGET_FIELDS = FIELDS.indexOf("disabled");
 
         private static ObservedElement of(Map<String, Object> row) {
             return new ObservedElement(exactOf(row), nameOf(row), clickKeyOf(row), shownOf(row.get("kind"), row.get("label")),
-                "link".equals(row.get("kind")), marksOf(row));
+                "link".equals(row.get("kind")), (Boolean)row.get("expanded"), marksOf(row));
         }
 
 

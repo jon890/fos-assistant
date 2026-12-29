@@ -107,7 +107,8 @@ export function parseKurlyPosting(url: string, html: string): Posting | null {
       "Kurly official GreetingHR detail page is public and shows apply guidance",
     openedAt: "",
     ...closeWindow(""),
-    category: "기술",
+    // 읽는 응답에 직무 분류가 없어 비운다. 회사마다 고정한 값은 비개발 공고에도 붙는다.
+    category: "",
     summary: "컬리 공식 GreetingHR 공고",
     tags: classify(fullText),
     skills: skillsFromText(fullText),

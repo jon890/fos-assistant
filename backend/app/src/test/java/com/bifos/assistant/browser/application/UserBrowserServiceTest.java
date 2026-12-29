@@ -977,6 +977,31 @@ class UserBrowserServiceTest {
 
 
     @Test
+    @DisplayName("켜려던 브라우저가 잠금 안에서 사라지면 같은 자리의 새 브라우저를 켜 그 주소를 준다")
+    void ensureRunningStartsReplacementAfterRead() {
+        UserBrowserService replacing = service(true, 1);
+        Long removed = replacing.create(101L).id();
+        UserBrowserRepository racing = mock(UserBrowserRepository.class, delegatesTo(repository));
+        AtomicBoolean raced = new AtomicBoolean(false);
+        doAnswer(call -> {
+            if (raced.compareAndSet(false, true)) {
+                replacing.deleteById(removed);
+                replacing.create(101L);
+            }
+            return repository.findById(call.getArgument(0));
+        }).when(racing).findById(removed);
+        UserBrowserService service = service(true, 1, racing, fixedClock());
+
+        BrowserEndpoint endpoint = service.ensureRunning(BrowserKeys.browser(101L));
+
+        var saved = repository.findByUserIdAndSeatNo(101L, 1).orElseThrow();
+        assertThat(saved.id()).isNotEqualTo(removed);
+        assertThat(endpoint).isEqualTo(new BrowserEndpoint(saved.id(), saved.browserRef()));
+        assertThat(saved.status()).isEqualTo(UserBrowserStatus.RUNNING);
+    }
+
+
+    @Test
     @DisplayName("STARTING 저장이 마감까지 걸려 BROWSER_BUSY 가 나도 다시 읽어 RUNNING 이면 그 주소를 준다")
     void ensureRunningReadsAgainAfterBusySave() {
         TestClock clock = fixedClock();

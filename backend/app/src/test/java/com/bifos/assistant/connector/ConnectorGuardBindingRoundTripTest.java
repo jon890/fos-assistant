@@ -108,6 +108,9 @@ class ConnectorGuardBindingRoundTripTest {
     ConnectorInstallAttempts attempts;
     @Autowired
     ConnectorBindingInstalls installs;
+
+    @Autowired
+    ConnectorAttachRetries retries;
     @Autowired
     ConnectorBindingService bindingService;
     @Autowired
@@ -292,7 +295,7 @@ class ConnectorGuardBindingRoundTripTest {
         remote.entered.set(entered);
         remote.release.set(new CountDownLatch(1));
         var result = new ConnectorInstallResult(null, failure ? ResyncOutcome.CALL_FAILED : ResyncOutcome.READY, null);
-        var recreated = new ConnectorInstallAttempts(bindings, agents, users, installs, access,
+        var recreated = new ConnectorInstallAttempts(bindings, agents, users, installs, retries, access,
             new TransactionTemplate(manager), new ConnectorExecutionGuard(), mock(ApplicationEventPublisher.class));
         try (var pool = Executors.newSingleThreadExecutor()) {
             var first = pool.submit(() -> attempts.execute(previous));

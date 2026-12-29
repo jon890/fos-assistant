@@ -15,6 +15,7 @@ import {
   orderShipping,
   cardWarning,
   partlyBuyable,
+  partlyNote,
   partlyRead,
   changedTotals,
   changeWarning,
@@ -395,6 +396,42 @@ test("합계나 결제수단을 다 읽지 못해도 서버가 단추를 켰으�
   );
 });
 
+test("주문서까지만 맡긴 일은 합계를 읽지 못해도 서버가 단추를 켰으면 준비를 맡기고, 꺼졌으면 사용자가 할 일을 알린다", () => {
+  const none = { pointsKrw: 0, cardId: null };
+  const prepare = (rest = {}) =>
+    parsed({
+      intent: "PREPARE",
+      orderTotalKrw: 17000,
+      chargeKrw: 17000,
+      conditions: {
+        pointsSupported: false,
+        cardsSupported: true,
+        cards: [{ id: CARD, label: "합성카드 •••• 1234" }],
+        ready: false,
+        failureReason: "주문서를 열지 못했어요.",
+      },
+      ...rest,
+    });
+  const open = prepare();
+  assert.equal(commitBlocked(open, none), null);
+  assert.equal(partlyBuyable(open), false);
+  assert.match(
+    partlyNote(open) ?? "",
+    /^주문서를 열지 못했어요\. .*주문서 준비를 맡길 수 있어요\. .*직접 주문/,
+  );
+  const off = prepare({
+    canCommit: false,
+    orderTotalKrw: undefined,
+    chargeKrw: undefined,
+  });
+  assert.equal(partlyNote(off), null);
+  assert.equal(
+    commitBlocked(off, none),
+    "주문서를 열지 못했어요. 결제 조건을 다시 읽거나 상품 화면에서 직접 주문해 주세요.",
+  );
+  assert.equal(partlyNote(parsed({ intent: "PREPARE" })), null);
+});
+
 test("다 읽지 못한 카드는 맡길 수 있는지와 상관없이 모르는 배송비와 결제수단, 예산을 넘을 수 있음을 알린다", () => {
   const read = (conditions: Record<string, unknown>, rest = {}) =>
     parsed({
@@ -687,7 +724,7 @@ test("아직 고르지 않은 옵션 묶음의 이름을 알맞은 조사로 알
   assert.equal(missingOptionText(sizes, {}), "크기를 골라 주세요");
 });
 
-test("후보 카드의 배송비는 배송 없음이면 없고, 0원이면 무료배송, 모르면 주문서에서 확인한다고 알린다", () => {
+test("후보 카드의 배송비는 배송 없음이면 없고, 0원이면 무료배송, 모르면 아직 모른다고 알린다", () => {
   const fee = (shipping: Record<string, unknown>) => {
     const { shippingKrw: _, ...row } = view().candidates[0];
     return candidateShipping(
@@ -697,7 +734,7 @@ test("후보 카드의 배송비는 배송 없음이면 없고, 0원이면 무�
   assert.equal(fee({ noShipping: true }), null);
   assert.equal(fee({ noShipping: true, shippingKrw: 0 }), null);
   assert.equal(fee({ shippingKrw: 0 }), "무료배송");
-  assert.equal(fee({}), "배송비는 주문서에서 확인돼요");
+  assert.equal(fee({}), "배송비는 아직 몰라요. 고르면 주문서에서 확인해요.");
   assert.equal(fee({ shippingKrw: 3000 }), "배송비 3,000원 포함");
 });
 

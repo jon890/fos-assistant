@@ -67,9 +67,7 @@ function candidateRow(
     keepsCouponNotice:
       comparison === null &&
       Boolean(candidateCoupon(choice, candidate, configuration.optionIds)),
-    shipping: unknownShipping(candidate)
-      ? "배송비는 아직 몰라요. 고르면 주문서에서 확인해요."
-      : candidateShipping(candidate),
+    shipping: candidateShipping(candidate),
     reason,
   };
 }
