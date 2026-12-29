@@ -213,6 +213,15 @@ public class HttpHermesRunsClient implements HermesRunsClient {
      * 예외를 올리지 않고 로그만 남긴다.
      */
     @Override
+    public SessionRuntime readRunRuntime(String apiBaseUrl, String profileName, String runId) {
+        JsonNode run = fetch(apiBaseUrl, runId, keyStore.resolve(profileName));
+        // 최상위 model 은 요청값이고, 같은 세션의 마지막 모델은 앞 실행의 값일 수 있다.
+        JsonNode runtime = run.path("runtime");
+        return new SessionRuntime(text(runtime, "model"), text(runtime, "provider"));
+    }
+
+
+    @Override
     public SessionRuntime readSessionRuntime(String apiBaseUrl, String profileName, String sessionId) {
         if (sessionId == null || sessionId.isBlank()) {
             return null;

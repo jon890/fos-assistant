@@ -1,5 +1,9 @@
 package com.bifos.assistant.quality.application;
 
+import com.bifos.assistant.agent.application.AgentService;
+import com.bifos.assistant.runtime.application.AgentRuntimes;
+import com.bifos.assistant.runtime.application.dto.SessionRuntime;
+import com.bifos.assistant.runtime.domain.RuntimeTarget;
 import com.bifos.assistant.quality.application.dto.QuestionUsage;
 import com.bifos.assistant.quality.domain.EvalResult.ItemUsage;
 import com.bifos.assistant.quality.domain.EvalResult.ModelUsage;
@@ -25,7 +29,7 @@ import org.springframework.stereotype.Component;
 
 /**
  * 평가 문항 하나가 쓴 실행을 센다(docs/features/admin/agent-quality/design.md 의 「모델을 고정한 평가」). 모델별 비교표의 도구 호출 수, 토큰, 금액과
- * 실제로 돈 모델이 여기서 온다. 실행 줄과 사건만 읽는다.
+ * 실제로 돈 모델이 여기서 온다. 고정 평가에서 열린 위임은 실행 번호로 실제 모델을 조회한다.
  */
 @Component
 @RequiredArgsConstructor
@@ -36,6 +40,8 @@ class EvalUsageReader {
 
     private final DeployCheckObserver observer;
     private final ExecutionEventRepository events;
+    private final AgentService agents;
+    private final AgentRuntimes runtimes;
 
 
     /**
@@ -43,16 +49,47 @@ class EvalUsageReader {
      *
      * @param judgeRunIds 답의 뜻을 채점한 실행의 번호. 묻지 않은 문항이면 비어 있다
      */
-    QuestionUsage read(List<Long> setupConversationIds, Long judgedConversationId, List<Long> judgeRunIds) {
+    QuestionUsage read(List<Long> setupConversationIds, Long judgedConversationId, List<Long> judgeRunIds, boolean pinned) {
         List<AgentExecution> executions = executions(setupConversationIds, judgedConversationId);
         List<Long> ids = executions.stream().map(AgentExecution::id).toList();
         List<ExecutionEvent> found = ids.isEmpty() ? List.of() : events.findByExecutionIdInOrderByExecutionIdAscSequenceAsc(ids);
-        List<ModelUsage> byModel = new ArrayList<>(byModel(executions, false));
-        List<AgentExecution> judges = observer.executions(judgeRunIds);
-        byModel.addAll(byModel(judges, true));
         Set<Long> internal = observer.judgeIds(ids);
-        boolean answersConfirmed = executions.stream().filter(run -> !internal.contains(run.id())).allMatch(AgentExecution::modelConfirmed);
-        return new QuestionUsage(count(executions, found, internal), byModel, answersConfirmed, judges.stream().allMatch(AgentExecution::modelConfirmed));
+        Map<Long, SessionRuntime> open = new LinkedHashMap<>();
+        if (pinned) {
+            for (AgentExecution run : executions) {
+                if (run.status() == ExecutionStatus.RUNNING && run.parentExecutionId() != null && !internal.contains(run.id())) {
+                    open.put(run.id(), runningModel(run));
+                }
+            }
+        }
+        List<ModelUsage> byModel = new ArrayList<>(byModel(executions, false, open));
+        List<AgentExecution> judges = observer.executions(judgeRunIds);
+        byModel.addAll(byModel(judges, true, Map.of()));
+        boolean answersConfirmed = executions.stream().filter(run -> !internal.contains(run.id()))
+            .allMatch(run -> modelOf(run, open).confirmed());
+        return new QuestionUsage(count(executions, found, internal, open), byModel, answersConfirmed, judges.stream().allMatch(AgentExecution::modelConfirmed));
+    }
+
+
+    /** 로그인 등을 기다리는 위임은 끝나기 전에 판정한다. 실행 번호로 한 번만 확인하고 저장된 실행과 비용은 건드리지 않는다. */
+    private SessionRuntime runningModel(AgentExecution run) {
+        SessionRuntime unknown = new SessionRuntime(null, null);
+        if (run.hermesRunId() == null || run.hermesRunId().isBlank()) {
+            return unknown;
+        }
+        try {
+            return agents.findById(run.agentId()).map(agent -> {
+                RuntimeTarget target = agent.runtimeTargetOf(run.runtime(), run.profileName());
+                return runtimes.of(target).readRunRuntime(target, run.hermesRunId());
+            }).filter(SessionRuntime::confirmed).orElse(unknown);
+        } catch (RuntimeException ex) {
+            return unknown;
+        }
+    }
+
+
+    private static SessionRuntime modelOf(AgentExecution execution, Map<Long, SessionRuntime> open) {
+        return open.getOrDefault(execution.id(), new SessionRuntime(execution.model(), execution.provider(), execution.modelConfirmed()));
     }
 
 
@@ -83,6 +120,11 @@ class EvalUsageReader {
 
     /** 실행 줄과 사건으로 합을 낸다. 금액은 실제 청구액이 있는 줄은 그 값, 없으면 환산액이다. 확정되지 않은 줄이 있으면 합을 모르므로 비운다. {@code judgeIds} 의 판단 실행은 합에는 넣고 실제로 돈 모델에서만 뺀다. */
     static ItemUsage count(List<AgentExecution> executions, List<ExecutionEvent> found, Set<Long> judgeIds) {
+        return count(executions, found, judgeIds, Map.of());
+    }
+
+
+    private static ItemUsage count(List<AgentExecution> executions, List<ExecutionEvent> found, Set<Long> judgeIds, Map<Long, SessionRuntime> open) {
         int toolCalls = (int)found.stream().filter(event -> event.eventType() == ExecutionEventType.TOOL_COMPLETED).count();
         long input = 0;
         long output = 0;
@@ -97,8 +139,9 @@ class EvalUsageReader {
             cost = plus(cost, micros);
             currency = micros != null && currency == null ? execution.costCurrency() : currency;
             // Control Plane 이 부른 화면 판단(로그인, 결제, 주문)과 답 중 글 판단은 고정 모델과 상관없이 판단 단계로 돌아 실제로 돈 모델에 넣지 않는다
-            if (!judgeIds.contains(execution.id()) && (execution.provider() != null || execution.model() != null)) {
-                served.add(new ServedModel(execution.provider(), execution.model(), execution.reasoningEffort()));
+            SessionRuntime model = modelOf(execution, open);
+            if (!judgeIds.contains(execution.id()) && (model.provider() != null || model.model() != null)) {
+                served.add(new ServedModel(model.provider(), model.model(), execution.reasoningEffort()));
             }
             if (execution.status() == ExecutionStatus.FAILED && execution.errorCode() != null) {
                 errors.add(execution.errorCode());
@@ -113,9 +156,12 @@ class EvalUsageReader {
 
 
     /** 실행을 provider 와 모델마다 나눠 더한다. 처음 나온 순서다. 모델이 적히지 않은 실행도 한 줄로 두어 줄을 모두 더하면 전체 합과 같다. */
-    static List<ModelUsage> byModel(List<AgentExecution> executions, boolean judge) {
+    private static List<ModelUsage> byModel(List<AgentExecution> executions, boolean judge, Map<Long, SessionRuntime> open) {
         Map<ServedModel, List<AgentExecution>> byModel = executions.stream().collect(Collectors.groupingBy(
-            execution -> new ServedModel(execution.provider(), execution.model(), null), LinkedHashMap::new, Collectors.toList()));
+            execution -> {
+                SessionRuntime model = modelOf(execution, open);
+                return new ServedModel(model.provider(), model.model(), null);
+            }, LinkedHashMap::new, Collectors.toList()));
         List<ModelUsage> lines = new ArrayList<>();
         byModel.forEach((model, runs) -> {
             long input = 0;

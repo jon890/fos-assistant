@@ -298,7 +298,7 @@ class EvalRunner {
         QuestionUsage usage = QuestionUsage.UNKNOWN;
         try {
             // 비우기의 카드 거절이 다시 돌리는 turn 은 문항의 답이 아니라 세기 전에 센다
-            usage = readUsage(opened.setupIds(), conversationId, judgeRuns);
+            usage = readUsage(opened.setupIds(), conversationId, judgeRuns, pick.model() != null);
             List<AgentExecution> roots = observer.roots(conversationId);
             executionIds = roots.stream().map(AgentExecution::id).toList();
             String unjudged = EvalUsageReader.unjudgedReason(status, reason, roots, pick.pinned(), usage,
@@ -344,11 +344,11 @@ class EvalRunner {
 
 
     /** 금액이 확정되기를 기다렸다 센다. 결과는 한 번만 저장하므로 확정 전 금액을 적으면 고칠 수 없다. 끝내 확정되지 않으면 금액만 비운다. */
-    private QuestionUsage readUsage(List<Long> setupIds, Long conversationId, List<Long> judgeRuns) {
+    private QuestionUsage readUsage(List<Long> setupIds, Long conversationId, List<Long> judgeRuns, boolean pinned) {
         if (!driver.waitUntil(clock.instant().plus(COST_WAIT), () -> usageReader.costSettled(setupIds, conversationId, judgeRuns))) {
             log.warn("평가 문항의 금액이 확정되지 않아 비워 둔다 conversationId={}", conversationId);
         }
-        return usageReader.read(setupIds, conversationId, judgeRuns);
+        return usageReader.read(setupIds, conversationId, judgeRuns, pinned);
     }
 
 
