@@ -81,8 +81,14 @@ public record AskContent(int version, List<Question> questions, List<List<String
 
 
     /** 사용자가 카드에서 직접 고른 답이라고 적은 것이다. 비서가 넘긴 답에는 부르지 않는다. */
-    public AskContent pickedOnCard() {
-        return doubt == null ? this : new AskContent(version, questions, answers, saves, doubt.picked(answers.get(doubt.question())));
+    public AskContent pickedOnCard(List<List<Integer>> selectedOptionIndexes) {
+        if (doubt == null) {
+            return this;
+        }
+        int question = doubt.question();
+        List<Integer> selected = selectedOptionIndexes != null && selectedOptionIndexes.size() == questions.size()
+            ? selectedOptionIndexes.get(question) : null;
+        return new AskContent(version, questions, answers, saves, doubt.picked(answers.get(question), selected));
     }
 
 

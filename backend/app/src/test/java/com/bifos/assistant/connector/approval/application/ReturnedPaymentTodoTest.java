@@ -543,7 +543,7 @@ class ReturnedPaymentTodoTest extends FinancialConnectorTestBase {
             .execute(status -> askOpening.open(caller.id(), ORDER_QUESTION.doubting(OrderDoubt.asked(0, doubt.checkId()), doubt.orders())));
         assertThat(opened).isTrue();
         endRun("SUCCEEDED", null);
-        askAnswers.answer(user.id(), conversation, subtaskId, caller.id(), List.of(List.of(answer.label())));
+        askAnswers.answer(user.id(), conversation, subtaskId, caller.id(), List.of(List.of(answer.label())), List.of(List.of(answer.ordinal())));
         background.awaitIdle(Duration.ofSeconds(20));
         assertThat(currentRun()).as("답을 받고 이어 가는 실행").isNotEqualTo(caller.id());
         allowPurchase();

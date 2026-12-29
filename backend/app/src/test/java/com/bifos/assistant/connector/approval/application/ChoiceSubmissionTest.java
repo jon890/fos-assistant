@@ -2291,7 +2291,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
 
 
     void answersDoubt(OrderDoubt.Answer answer) {
-        askAnswers.answer(user.id(), conversationId(), subtaskId, caller.id(), List.of(List.of(answer.label())));
+        askAnswers.answer(user.id(), conversationId(), subtaskId, caller.id(), List.of(List.of(answer.label())), List.of(List.of(answer.ordinal())));
         continuesAfterAnswer();
     }
 

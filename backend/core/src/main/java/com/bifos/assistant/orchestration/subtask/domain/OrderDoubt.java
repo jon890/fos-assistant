@@ -56,8 +56,12 @@ public record OrderDoubt(int question, UUID checkId, Answer picked) {
     }
 
 
-    OrderDoubt picked(List<String> values) {
-        return new OrderDoubt(question, checkId,
-            List.of(Answer.values()).stream().filter(answer -> values.equals(List.of(answer.label()))).findFirst().orElse(null));
+    OrderDoubt picked(List<String> values, List<Integer> selected) {
+        Integer index = selected != null && selected.size() == 1 ? selected.getFirst() : null;
+        Answer[] options = Answer.values();
+        if (index == null || index < 0 || index >= options.length || !values.equals(List.of(options[index].label()))) {
+            return asked(question, checkId);
+        }
+        return new OrderDoubt(question, checkId, options[index]);
     }
 }

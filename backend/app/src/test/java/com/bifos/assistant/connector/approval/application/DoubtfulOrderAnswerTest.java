@@ -25,6 +25,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import tools.jackson.databind.node.ObjectNode;
@@ -118,12 +119,13 @@ class DoubtfulOrderAnswerTest extends ChoiceSubmissionTest {
     }
 
 
-    @Test
+    @ParameterizedTest
+    @ValueSource(strings = {"그건 다른 거야", "모두 다른 주문이에요"})
     @DisplayName("선택지를 고르지 않고 글로 답하면 새 카드를 열지 않고 다시 묻게 하며, 다시 물어 고르면 연다")
-    void typedAnswerIsAskedAgain() {
+    void typedAnswerIsAskedAgain(String text) {
         doubtful(line("one", 18900L));
         asksDoubt();
-        askAnswers.answer(user.id(), conversationId(), subtaskId, caller.id(), List.of(List.of("그건 다른 거야")));
+        askAnswers.answer(user.id(), conversationId(), subtaskId, caller.id(), List.of(List.of(text)));
         continuesAfterAnswer();
 
         assertThat(candidates.receive(caller, cupListing())).contains("새 카드를 만들지 않았다", "한 번 더 물어 고르게 한다");
@@ -131,6 +133,25 @@ class DoubtfulOrderAnswerTest extends ChoiceSubmissionTest {
         picksDoubt(Answer.OTHER);
         approvesAgain();
         assertThat(pay()).as(refusal).isTrue();
+    }
+
+
+    static Stream<List<List<Integer>>> wrongSelections() {
+        return Stream.of(List.of(List.of()), List.of(List.of(-1)), List.of(List.of(3)), List.of(List.of(0, 1)), List.of(List.of(0)), List.of(List.of(1), List.of()));
+    }
+
+
+    @ParameterizedTest
+    @MethodSource("wrongSelections")
+    @DisplayName("주문 질문의 선택 번호가 없거나 범위 밖이거나 여러 개이거나 문구와 다르면 주문을 진행하지 않는다")
+    void invalidSelectionIsAskedAgain(List<List<Integer>> selected) {
+        doubtful(line("one", 18900L));
+        asksDoubt();
+        askAnswers.answer(user.id(), conversationId(), subtaskId, caller.id(), List.of(List.of(Answer.OTHER.label())), selected);
+        continuesAfterAnswer();
+
+        assertThat(candidates.receive(caller, cupListing())).contains("새 카드를 만들지 않았다", "한 번 더 물어 고르게 한다");
+        assertThat(clicks).hasValue(1);
     }
 
 
