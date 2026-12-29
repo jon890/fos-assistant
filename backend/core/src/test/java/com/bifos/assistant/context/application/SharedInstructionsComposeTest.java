@@ -120,9 +120,17 @@ class SharedInstructionsComposeTest {
             .doesNotContain("카드에서 고르게");
         assertThat(nextStep).contains("한 번 시킨 것으로 충분하다", "다음 일까지 정한 기준",
             "앞 건에서 고른 값으로 채우지 않고, 같은 카드에 질문을 하나 더 두어 고르게 한다",
+            "분류를 스스로 정해 예 또는 아니요로 묻지 않는다", "분류 후보를 선택지로",
             "정해지지 않은 값이 있어도 그 까닭으로 묻지 않는다")
             .doesNotContain(rule, "다음에도 쓸 기준");
         assertThat(moved.body(InstructionCatalog.WORK_WRAPUP)).doesNotContain(rule, "그 기준을 쓸 상황");
+    }
+
+
+    @Test
+    @DisplayName("이어서 할 일에 필요한 서비스가 목록에 없는 때와 연결만 안 된 때를 구분해 이름과 함께 안내한다")
+    void distinguishesMissingServiceFromMissingConnection() {
+        assertThat(nextStep).contains("습관에 적힌 서비스 이름", "연결할 수 있는 서비스 목록에 없으면", "목록에 있지만 연결하지 않았거나 연결이 끊겼으면", "연결이 필요하다고 알린다");
     }
 
 
