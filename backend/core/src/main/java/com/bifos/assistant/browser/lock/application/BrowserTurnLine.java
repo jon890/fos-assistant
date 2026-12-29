@@ -177,6 +177,17 @@ final class BrowserTurnLine {
     }
 
 
+    /** 다른 자리를 넘겨받은 일은 이미 이 줄에서 빠졌어도 옛 자리로 돌아오지 않는다. */
+    void leaveForHandOver(String key) {
+        if (inLine(key)) {
+            leave(key);
+        }
+        if (key.equals(lastReceived)) {
+            lastReceived = null;
+        }
+    }
+
+
     /** 그 열쇠에 손댄 차례 번호를 적는다. 훑기가 묻는 동안 손댄 열쇠의 답을 버리는 데 쓴다. */
     void touch(String key) {
         touched.put(key, ++changes);
