@@ -16,4 +16,8 @@ public interface TaskContentOpener {
 
     /** 시작 글만 풀지 못하면 null 이다. 사용자 메시지로 보낼 글이라 대신할 글을 내지 않는다. */
     String openStartText(Task task);
+
+
+    /** 저장한 쓸 곳을 푼다. 정하지 않았거나 풀지 못하면 null 이다. 받는 쪽은 쓰기를 열지 않는다. */
+    WriteTarget openWriteTarget(Task task);
 }

@@ -27,6 +27,7 @@ MySQL 에 둔다. 운영과 CI 의 MySQL 버전은 `scripts/checks/migrations/ch
 아침 브리핑이 짚은 멈춘 일도 브리핑 줄과 1:N 이지만 `proactive_check.resume_items` 의 JSON 컬럼에 둔다. 답을 남긴 브리핑만 짚은 것으로 친다는 규칙이 브리핑 줄의 끝 저장과 한 번에 맞고, 항목은 결과 블록 상한(50)으로 묶인다([어제 멈춘 일 설계](../../docs/features/proactive/resume-yesterday/design.md) DECISION1).
 
 아침 브리핑의 서비스 지침과 웹 서비스 목록도 사용자와 1:N 이지만 `task.briefing_items` 의 봉인 JSON 컬럼에 둔다. 브리핑 줄과 수명이 같아 사용자 정리가 함께 지우고, 사용자마다 몇 개뿐이며 SQL 로 안을 찾을 일이 없다([브리핑 맞춤 지침 설계](../../docs/features/proactive/briefing-personalization/design.md) DECISION1).
+보통 예약 작업(`TURN`)의 묻지 않고 써도 되는 곳도 같은 칸을 쓴다. 작업마다 하나이고 브리핑 줄과 겹치지 않아 칸을 늘리지 않았다([정한 곳에만 쓰기](../../docs/features/proactive/scheduled-write-permission/design.md#정한-곳에만-쓰기)).
 
 ### 마이그레이션 작성 규칙
 
@@ -149,7 +150,7 @@ H2 용 `*MigrationTest` 가 데이터베이스를 만드는 메서드를 열어 
 | `follow_up` | `detail_json` | 함. 옆 칸 `detail_key_id`. AAD 는 `follow_up_detail:user:<user_id>:id:<public_id>` 다. KEK 가 없는 설치의 줄은 평문이다 |
 | `task` | `title`, `instruction` | 함. 옆 칸은 각각 `title_key_id`, `instruction_key_id`. 점검 작업의 지시문은 없어 옆 칸도 비어 있다. 이 결정 앞의 줄과 KEK 가 없는 설치의 줄은 평문이다. 앞의 것은 옛 줄 배치가 암호화한다 |
 | `task` | `start_text` | 함. 옆 칸 `start_text_key_id`. 시작 글이 없으면 두 칸이 모두 비어 있다. KEK 가 없는 설치의 줄은 평문이고, 옛 줄 배치가 제목, 지시문과 함께 암호화한다 |
-| `task` | `briefing_items` | 함. 옆 칸 `briefing_items_key_id`. AAD 는 `task:<id>:briefing_items:user:<owner_user_id>` 다. `BRIEFING` 줄만 쓰고, KEK 가 없는 설치의 줄은 평문이다. 사용자가 쓴 서비스 지침이 있어 운영 조회 계정에서 뺀다([브리핑 맞춤 지침 설계](../../docs/features/proactive/briefing-personalization/design.md) "저장") |
+| `task` | `briefing_items` | 함. 옆 칸 `briefing_items_key_id`. AAD 는 `task:<id>:<칸>:user:<owner_user_id>` 이고 칸은 `TURN` 줄이 `write_target`, 나머지는 `briefing_items` 다. KEK 가 없으면 평문이다. 운영 조회에서 뺀다([브리핑 지침 설계](../../docs/features/proactive/briefing-personalization/design.md) "저장") |
 | `proactive_check` | `report_json` | 함. 옆 칸 `report_key_id`. AAD 는 `proactive_check:<id>:report:user:<user_id>` 다. KEK 가 없는 설치의 줄은 평문이다. 봉인하지 못하면 저장하지 않는다. 메일에서 읽은 사실이 들 수 있어 운영 조회 계정에서 뺀다 |
 | `proactive_check` | `result_text` | 함. 옆 칸 `result_key_id`. AAD 는 `proactive_check:<id>:result:user:<user_id>` 다. KEK 가 없는 설치의 줄은 평문이다 |
 | `memory`, `memory_revision` | `title`, `content` | 함. 옆 칸 `data_key_id`([ADR-20261103 / memory-encryption](adr/ADR-20261103-memory-encryption.md)). KEK 가 없는 설치의 줄과 암호화 전에 만들고 고치지 않은 줄은 평문이다 |
