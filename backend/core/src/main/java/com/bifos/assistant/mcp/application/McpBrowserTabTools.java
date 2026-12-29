@@ -840,7 +840,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
                 var outcome = purchase.submit(caller, view, steps, actLog, order,
                     next -> readAfterAct(caller, sites.get(), next, new LinkedHashMap<>(), false), new SubmitJudge((before, after) -> moneyGate.onlyOpened(caller, before, after),
                         (before, step) -> moneyGate.opensOnly(caller, before, step, money,
-                            () -> readPage(caller, sites.get(), null, new LinkedHashMap<>(), false, null, delegated, Asked.NONE))));
+                            () -> readBeforeSubmit(caller, sites.get()))));
                 return actPlan.purchaseResult(requests, caller, tabId, outcome);
             }
             // 결제 뒤 정리 중인 묶음의 넘긴 탭이면 팝업 거절 단추만 받는다. 결제 뒤 팝업은 주문서 주소에 남는 일이 많아 구매 탭 허락보다 앞에서 본다
@@ -1082,6 +1082,13 @@ public class McpBrowserTabTools implements BrowserClickReplies {
             }
             return ScreenRead.failed(PageReadStatus.PAGE_CHANGED);
         }
+    }
+
+
+    /** 판단 뒤의 읽기 실패는 화면 변경으로만 전하므로 사람이 가져간 화면의 차례를 다시 청하지 않는다. */
+    private ScreenRead readBeforeSubmit(McpCaller caller, List<OwnedSite> sites) {
+        return accept(caller, sites, null, new LinkedHashMap<>(), false, null,
+            () -> unlessTaken(() -> assignedRead(caller, tabs.read(caller.browserKey(), caller.browserTabScope(), sites), sites, null)));
     }
 
 
