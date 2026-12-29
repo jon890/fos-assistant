@@ -1,72 +1,8 @@
 import { decodeHTML } from "entities";
+import { htmlToText } from "../../core/runtime/mail-text.ts";
 
-export function plainHtml(value: string) {
-  const hidden: string[] = [];
-  const pieces: string[] = [];
-  let rawTextElement: "script" | "style" | undefined;
-  const voidElements = new Set([
-    "area",
-    "base",
-    "br",
-    "col",
-    "embed",
-    "hr",
-    "img",
-    "input",
-    "link",
-    "meta",
-    "param",
-    "source",
-    "track",
-    "wbr",
-  ]);
-  for (const token of value.match(
-    /<!--[\s\S]*?-->|<(?:"[^"]*"|'[^']*'|[^'">])*>|[^<]+/g,
-  ) ?? []) {
-    if (!token.startsWith("<")) {
-      if (!rawTextElement && !hidden.length) pieces.push(token);
-      continue;
-    }
-    const closing = /^<\//.test(token);
-    const name = /^<\/?\s*([a-z0-9]+)/i.exec(token)?.[1]?.toLowerCase();
-    if (!name) continue;
-
-    // script/style 안의 `<...>`는 태그가 아닌 원문이다. 실제 닫는 태그만 처리한다.
-    if (rawTextElement && (!closing || name !== rawTextElement)) continue;
-    if (closing) {
-      const index = hidden.lastIndexOf(name);
-      if (index >= 0) hidden.splice(index, 1);
-      if (name === rawTextElement) rawTextElement = undefined;
-      else if (/^(br|p|div|tr|li|h[1-6]|blockquote)$/.test(name))
-        pieces.push("\n");
-      continue;
-    }
-    if (name === "body" && hidden.length === 1 && hidden[0] === "head")
-      hidden.length = 0;
-    const attributes = token.slice(token.indexOf(name) + name.length);
-    const attributeNames = attributes.replace(/"[^"]*"|'[^']*'/g, '""');
-    const hiddenAttribute = /(?:^|\s)hidden(?:\s|=|>|\/)/i.test(attributeNames);
-    const canContainText = !voidElements.has(name) && !/\/\s*>$/.test(token);
-    if (canContainText && (name === "script" || name === "style")) {
-      rawTextElement = name;
-    }
-    if (hidden.length && canContainText) {
-      hidden.push(name);
-    } else if (
-      canContainText &&
-      (/^(script|style|title|head|template|noscript)$/.test(name) ||
-        hiddenAttribute)
-    ) {
-      hidden.push(name);
-    } else if (/^(br|p|div|tr|li|h[1-6]|blockquote)$/.test(name))
-      pieces.push("\n");
-  }
-  return decodeHtmlEntities(pieces.join(""))
-    .split(/\r?\n/)
-    .map((line) => line.replace(/\s+/g, " ").trim())
-    .filter(Boolean)
-    .join("\n");
-}
+export const plainHtml = (value: string) =>
+  htmlToText(value, decodeHtmlEntities);
 
 /** HTML5 문자 참조는 한 번만 풀어 이중 해석을 막는다. */
 const HTML_CHARACTER_REFERENCE =

@@ -6,7 +6,8 @@ import {
   INVISIBLE_MARKS,
 } from "./constants.ts";
 import { GmailError } from "./errors.ts";
-import { decodeHeader, encodeSubjectHeader } from "./message.ts";
+import { decodeHeader } from "../../core/runtime/mail-text.ts";
+import { encodeSubjectHeader } from "./message.ts";
 
 /** 조립한 메일을 다시 읽어 승인 카드의 수신자와 제목이 바뀌지 않았는지 확인한다. */
 export function confirmComposedMessage(

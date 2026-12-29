@@ -101,6 +101,7 @@ MCP 서버의 시작 코드와 오류 처리, HTTP 요청도 복사하지 않고
 | [`service-call.ts`](core/connector/service-call.ts) | 도구 호출 하나의 HTTP 요청 | 허용 목록, 토큰 읽기, 상한, 던질 오류 |
 | [`mcp-runtime.ts`](core/runtime/mcp-runtime.ts) | Bun 실행 하한 확인, 프록시 없이 다시 시작, 시작 실패의 종료 코드 | 오류 코드의 접두어, `MINIMUM_BUN_VERSION`, 서버를 여는 함수 |
 | [`mcp-errors.ts`](core/runtime/mcp-errors.ts) | 도구 결과와 오류의 모양, 진단 줄, 연결 칸 넘기기 결과 | 오류 코드의 접두어, 예외 클래스, 오류에 붙일 칸, 연결 넘기기의 코드와 문장 |
+| [`mail-text.ts`](core/runtime/mail-text.ts) | 메일 머리의 인코딩 풀기, HTML 메일에서 볼 글만 꺼내기 | 문자 참조를 푸는 함수 |
 | [`retry.ts`](core/runtime/retry.ts) | GET 의 일시 실패를 한 번 더 읽기 | 요청과 제한 시간 |
 
 - 서비스마다 다른 것은 인자로 넘긴다. 공통 파일에 서비스 이름으로 나뉘는 조건을 넣지 않는다
