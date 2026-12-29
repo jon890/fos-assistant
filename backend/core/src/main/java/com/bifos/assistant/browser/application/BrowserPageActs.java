@@ -340,7 +340,7 @@ public class BrowserPageActs {
                 return null;
             }
             return new ActStep(BrowserScreenLink.CLICK, step.target(), null, null, null, false, false, confirm ? "payment-confirm" : "payment-dismiss",
-                List.of(), confirm ? (String)row.get(PageRead.SUBMITS) : null);
+                List.of(), confirm ? (BrowserScreenLink.Submission)row.get(PageRead.SUBMITS) : null);
         }
         if (authority == Authority.SHOPPING) {
             if (seen.read().paymentScreen() || seen.read().authenticationRequired() || !PageRead.delegatable(row)) {

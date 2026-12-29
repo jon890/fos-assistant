@@ -16,7 +16,11 @@ import {
 } from "../../service/act/document-guard.ts";
 import { gotoThrough } from "../../service/act/navigation.ts";
 import { submittableAddress } from "../../service/page/page-address.ts";
-import { PaymentWatch } from "../../service/payment/payment-watch.ts";
+import { pageExpression } from "../../service/page/page-read.ts";
+import {
+  PaymentWatch,
+  PaymentWatches,
+} from "../../service/payment/payment-watch.ts";
 import { desk, RULES } from "./dialog-desk.ts";
 import {
   CARD,
@@ -300,12 +304,37 @@ test(
     const guard = await fetchGuard(slow, noWindows, (request) =>
       payment.allowed(request),
     );
-    await payment.click(guard, async () => {
-      const box = (await page.getByRole("button").boundingBox())!;
-      await page.mouse.click(box.x + 5, box.y + 5);
-      await until(async () => sent.length === 1, 5000, "결제 제출");
-      return "ok";
+    const { frameTree } = await session.send("Page.getFrameTree");
+    const { executionContextId } = await session.send(
+      "Page.createIsolatedWorld",
+      { frameId: frameTree.frame.id, worldName: "fos-read" },
+    );
+    const { result } = await session.send("Runtime.evaluate", {
+      contextId: executionContextId,
+      expression: pageExpression(),
+      returnByValue: true,
     });
+    const raw = result.value;
+    const row = raw.elements[0];
+    const command = {
+      ref: row.ref,
+      kind: row.kind,
+      label: row.label,
+      effect: "payment-confirm",
+      payment: { url: raw.url, human: !!row.human_only },
+      seen: { document: raw.document, state: "" as const, same: 1 },
+    };
+    await payment.click(
+      guard,
+      async () => {
+        const box = (await page.getByRole("button").boundingBox())!;
+        await page.mouse.click(box.x + 5, box.y + 5);
+        await until(async () => sent.length === 1, 5000, "결제 제출");
+        return "ok";
+      },
+      undefined,
+      { command, form: row.submits.form },
+    );
     await guard.stop();
     const next = await fetchGuard(slow, noWindows, () => false);
     await until(
@@ -490,10 +519,35 @@ test(
   },
 );
 
-test("결제 확정을 누르기 직전에 끝내라는 요청이 와도 누르는 동안의 요청은 확인하고, 누른 뒤에 끝난다", async () => {
-  const session = Object.assign(new EventEmitter(), {
-    send: async () => ({ frameTree: { frame: { id: "top" } } }),
+const source = {
+  command: {
+    ref: "e1",
+    label: "결제",
+    kind: "button",
+    seen: { document: "doc", state: "" as const, same: 1 },
+  },
+  form: "a".repeat(32),
+};
+
+function paymentSession() {
+  const events = new EventEmitter();
+  let name = "";
+  const session = Object.assign(events, {
+    send: async (op: string, params: { name: string }) => {
+      if (op === "Runtime.addBinding") name = params.name;
+      return { frameTree: { frame: { id: "top" } }, result: { value: true } };
+    },
   }) as unknown as CDPSession;
+  return {
+    events,
+    session,
+    original: () =>
+      events.emit("Runtime.bindingCalled", { name, payload: "original" }),
+  };
+}
+
+test("결제 확정을 누르기 직전에 끝내라는 요청이 와도 누르는 동안만 허용하고 후속 조작에서 다시 보내지 않는다", async () => {
+  const { session, original } = paymentSession();
   let released = 0;
   const guard = {
     retain: () => {},
@@ -508,23 +562,68 @@ test("결제 확정을 누르기 직전에 끝내라는 요청이 와도 누르�
       frameId: "top",
       requestId: url,
     });
-  const pressing = watch.click(guard, async () => {
-    assert.equal(post(OTHER), false);
-    assert.equal(post(SUBMIT), true);
-    assert.equal(post(SUBMIT), false);
-    return "ok";
-  });
+  const pressing = watch.click(
+    guard,
+    async () => {
+      assert.equal(post(OTHER), false);
+      original();
+      assert.equal(post(SUBMIT), true);
+      watch.yielding++;
+      original();
+      assert.equal(post(SUBMIT), false);
+      return "ok";
+    },
+    undefined,
+    source,
+  );
   watch.end();
   await pressing;
   assert.equal(released, 1);
   assert.equal(watch.refused, 2);
 });
 
+test("결제 확정 뒤 다른 조작을 하는 중에도 쓴 승인은 되살아나지 않고 같은 주소의 새 승인은 한 번만 쓴다", async () => {
+  const { session, original } = paymentSession();
+  const guard = { retain: () => {}, release: () => {} } as unknown as Awaited<
+    ReturnType<typeof fetchGuard>
+  >;
+  const tabs = new PaymentWatches();
+  const approve = async (id: string) => {
+    const watch = new PaymentWatch(session, { ownedSites: [] }, SUBMIT);
+    tabs.add("tab", id, watch, ["tab"]);
+    await watch.click(guard, async () => "ok", undefined, {
+      ...source,
+      form: id.repeat(32),
+    });
+    return watch;
+  };
+  const post = {
+    method: "POST",
+    url: SUBMIT,
+    top: true,
+    frameId: "top",
+    requestId: "first",
+  };
+  const first = await approve("a");
+  original();
+  assert.equal(first.allowed(post), true);
+  await tabs.during("tab", async () => {
+    original();
+    assert.equal(first.matches(post), true);
+    assert.equal(first.allowed({ ...post, requestId: "again" }), false);
+  });
+  original();
+  const next = await approve("b");
+  assert.equal(next.allowed({ ...post, requestId: "old" }), false);
+  original();
+  assert.equal(next.allowed({ ...post, requestId: "next" }), true);
+  original();
+  assert.equal(next.allowed({ ...post, requestId: "repeat" }), false);
+  assert.equal(tabs.finish("b"), 2);
+});
+
 test("끼운 화면을 치운 것은 결제의 끝으로 보지 않고, 다음 화면이 열린 것은 끝으로 본다", async () => {
-  const events = new EventEmitter();
-  const session = Object.assign(events, {
-    send: async () => ({ frameTree: { frame: { id: "top" } } }),
-  }) as unknown as CDPSession;
+  const { events, session, original } = paymentSession();
   const guard = { retain: () => {}, release: () => {} } as unknown as Awaited<
     ReturnType<typeof fetchGuard>
   >;
@@ -537,7 +636,8 @@ test("끼운 화면을 치운 것은 결제의 끝으로 보지 않고, 다음 �
       frameId,
       requestId: url,
     });
-  await watch.click(guard, async () => "ok", "pane");
+  await watch.click(guard, async () => "ok", "pane", source);
+  original();
   assert.equal(post(SUBMIT, "pane"), true);
   events.emit("Page.frameDetached", { frameId: "pane", reason: "remove" });
   assert.equal(post(OTHER, "top"), false);

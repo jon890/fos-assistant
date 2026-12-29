@@ -462,7 +462,11 @@ test(
         `<h2>결제 수단</h2><label><input type="radio" checked>카드</label>${form}`,
       );
       const { elements } = await run(session, pageExpression(), form);
-      return elements.at(-1).submits;
+      const submission = elements.at(-1).submits;
+      if (!submission) return;
+      const { form: identity, ...details } = submission;
+      assert.match(identity, /^[a-f0-9]{32}$/);
+      return details;
     };
     for (const name of ["plain", "action", "method", "target"])
       assert.deepEqual(

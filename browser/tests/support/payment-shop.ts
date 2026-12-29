@@ -21,7 +21,7 @@ interface Row {
   kind: string;
   label: string;
   human_only?: boolean;
-  submits?: { url: string; method: string; target: string };
+  submits?: { form: string; url: string; method: string; target: string };
 }
 
 export async function paymentShop(t: TestContext) {
@@ -131,9 +131,7 @@ export async function paymentShop(t: TestContext) {
               human: row.human_only === true,
               state: "",
             },
-            ...(effect === "payment-confirm"
-              ? { submit: row.submits?.url }
-              : {}),
+            ...(effect === "payment-confirm" ? { submit: row.submits } : {}),
           },
         ],
       },

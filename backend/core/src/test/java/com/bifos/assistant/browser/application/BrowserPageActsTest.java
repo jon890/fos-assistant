@@ -1123,24 +1123,25 @@ class BrowserPageActsTest {
 
 
     @Test
-    @DisplayName("결제 확정은 읽은 화면에서 양식을 보낼 주소와 결제 번호를 함께 보내고, 그 번호로 확정 뒤의 요청 확인을 끝낸다")
+    @DisplayName("결제 확정은 읽은 화면에서 양식의 식별자와 보낼 주소와 결제 번호를 함께 보내고, 그 번호로 확정 뒤의 요청 확인을 끝낸다")
     void confirmSendsApprovedAddressAndEnds() {
         allowPurchaseTab();
         when(checkoutPages.blocked()).thenReturn(url -> true);
-        String form = "{\"ref\":\"e%d\",\"kind\":\"button\",\"label\":\"결제 %d\",\"effect\":\"locked\",\"submits\":{\"url\":\"%s\",\"method\":\"%s\",\"target\":\"%s\"}}";
+        String form = "{\"ref\":\"e%d\",\"kind\":\"button\",\"label\":\"결제 %d\",\"effect\":\"locked\",\"submits\":{\"form\":\"0123456789abcdef0123456789abcdef\",\"url\":\"%s\",\"method\":\"%s\",\"target\":\"%s\"}}";
         String url = "https://shop.example.org/submit";
         String elements = "[" + String.join(",", form.formatted(1, 1, url, "post", ""), form.formatted(2, 2, url, "get", ""),
             form.formatted(3, 3, url, "post", "_top"), form.formatted(4, 4, "http://shop.example.org/submit", "post", ""),
             form.formatted(5, 5, "https://127.0.0.1/submit", "post", "")) + "]";
         cdp.responses.put("Runtime.evaluate", read(elements).replace("\"title\"", "\"payment_screen\":true,\"title\""));
         ScreenRead seen = tabs.read(browser(OWNER), PURCHASE_SCOPE, List.of());
-        assertThat(seen.read().elements()).extracting(each -> each.get(PageRead.SUBMITS)).containsExactly(url, null, null, null, null);
+        var approved = new BrowserScreenLink.Submission(url, "0123456789abcdef0123456789abcdef");
+        assertThat(seen.read().elements()).extracting(each -> each.get(PageRead.SUBMITS)).containsExactly(approved, null, null, null, null);
         assertThat(seen.read().modelElements()).noneMatch(each -> each.containsKey(PageRead.SUBMITS));
 
         assertThat(acts.confirmPayment(browser(OWNER), seen, "e1", seen.read().screen(List.of("e1")), LOG, PURCHASE_SCOPE, PAYMENT).done()).isOne();
         assertThat(service.acts).singleElement().satisfies(act -> {
             assertThat(act.actId()).isEqualTo(PAYMENT.toString());
-            assertThat(act.steps()).extracting(ActStep::submit).containsExactly(url);
+            assertThat(act.steps()).extracting(ActStep::submit).containsExactly(approved);
         });
 
         service.refused = 2;

@@ -1048,7 +1048,11 @@ export class ScreenService {
               const confirmation =
                 act.steps.length === 1 &&
                 act.steps[0].effect === "payment-confirm"
-                  ? new PaymentWatch(session, siteRules, act.steps[0].submit)
+                  ? new PaymentWatch(
+                      session,
+                      siteRules,
+                      act.steps[0].submit?.url,
+                    )
                   : null;
               const dismissing = act.steps.some(
                 (step) => step.effect === "payment-dismiss",
@@ -1102,10 +1106,16 @@ export class ScreenService {
                     confirmation,
                     windows.order.order,
                   );
+                  const framedCommand = driver.framed?.(command);
+                  const submission = act.steps[0].submit;
                   return confirmation.click(
                     guard,
                     () => click(command, timeout),
-                    driver.framed?.(command)?.frameId,
+                    framedCommand?.frameId,
+                    submission && {
+                      command: framedCommand?.command ?? command,
+                      form: submission.form,
+                    },
                   );
                 }
                 // 일반 쓰기의 누르기와 고르기에서만 양식 전송을 허용하고 목적지는 계속 검사한다.

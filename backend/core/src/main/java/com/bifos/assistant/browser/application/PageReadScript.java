@@ -241,8 +241,10 @@ final class PageReadScript {
                 element.put(PageRead.DESTINATION, href);
             }
             JsonNode form = row.path(PageRead.SUBMITS);
+            String identity = form.path("form").asString("");
             submits(form.path("method").asString(""), form.path("target").asString(""), form.path("url").asString(""))
-                .filter(allowed).ifPresent(url -> element.put(PageRead.SUBMITS, url));
+                .filter(allowed).filter(url -> identity.matches("[0-9a-f]{32}"))
+                .ifPresent(url -> element.put(PageRead.SUBMITS, new BrowserScreenLink.Submission(url, identity)));
             String clickKey = row.path(PageRead.CLICK_KEY).asString("");
             if ("button".equals(kind) && !clickKey.isEmpty() && clickKey.length() <= 8192) {
                 element.put(PageRead.CLICK_KEY, clickKey);

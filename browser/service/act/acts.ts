@@ -122,8 +122,8 @@ export interface ActStep {
   /** 올릴 사본의 번호다. upload 에만 있고, 그 단계는 요청에 혼자 온다. */
   files?: string[];
   effect?: string;
-  /** 결제 확정이 양식을 보내도 되는 주소다. */
-  submit?: string;
+  /** 결제 확정이 보내도 되는 양식의 주소와 식별자다. */
+  submit?: { url: string; form: string };
   free: boolean;
   allowHuman: boolean;
 }
@@ -273,8 +273,17 @@ export function parseAct(body: Record<string, unknown>): ActRequest | null {
     const target = parseTarget(step.target);
     const action = ACTIONS.find((each) => each === step.action);
     if (!target || !action) return null;
-    for (const name of ["text", "option", "href", "effect", "submit"])
+    for (const name of ["text", "option", "href", "effect"])
       if (step[name] !== undefined && !isString(step[name])) return null;
+    const submit = step.submit as ActStep["submit"];
+    if (
+      submit !== undefined &&
+      (!submit ||
+        !isString(submit.url) ||
+        !isString(submit.form) ||
+        !/^[a-f0-9]{32}$/.test(submit.form))
+    )
+      return null;
     for (const name of ["free", "allowHuman"])
       if (step[name] !== undefined && typeof step[name] !== "boolean")
         return null;
@@ -314,7 +323,7 @@ export function parseAct(body: Record<string, unknown>): ActRequest | null {
       href: step.href as string | undefined,
       ...(files ? { files: files as string[] } : {}),
       effect: step.effect as string | undefined,
-      submit: step.submit as string | undefined,
+      submit,
       free: step.free === true,
       allowHuman: step.allowHuman === true,
     });

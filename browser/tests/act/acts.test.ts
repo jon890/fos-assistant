@@ -887,6 +887,7 @@ function fakeWindows(
     /** 읽기가 답하기 전에 기다릴 것이다. */
     held?: () => Promise<void> | undefined;
     events?: EventEmitter;
+    onBinding?: (name: string) => void;
   } = {},
 ) {
   // hang 이 참이면 답하지 않는 렌더러처럼 읽기가 끝나지 않는다
@@ -901,10 +902,12 @@ function fakeWindows(
     send: async (
       method: string,
       params?: {
+        name: string;
         requestId: string;
         patterns?: { urlPattern: string }[];
       },
     ) => {
+      if (method === "Runtime.addBinding") hooks.onBinding?.(params!.name);
       if (method.startsWith("Fetch."))
         // 문서 요청을 멈춰 세우는 켜기와, 아무 주소도 멈추지 않는 끄기를 나눠 적는다
         calls.push(
@@ -3619,7 +3622,12 @@ test(
               target: targetRow(row),
               effect:
                 effect ?? raw.elements.find((el) => el.ref === row.ref)?.effect,
-              ...(effect === "payment-confirm" ? { submit } : {}),
+              ...(effect === "payment-confirm"
+                ? {
+                    submit: raw.elements.find((e) => e.ref === row.ref)
+                      ?.submits,
+                  }
+                : {}),
             },
           ],
         });
@@ -3638,17 +3646,35 @@ test(
         const dismiss = await action(label, "payment-dismiss");
         await dismiss();
       }
-      // 확정 양식의 제출을 취소하고 다른 주소로 보내면 거절한다.
+      // 주소가 같거나 달라도 누른 단추가 속하지 않은 양식에는 승인하지 않는다.
       await page.goto(checkout);
-      await page.setContent(`<form method="post" action="${submit}" onsubmit="new FormData(this);event.preventDefault();document.forms[1].submit()">
-        <button>결제 확정</button></form><form method="post" action="${submit}-other"></form>`);
-      const replaced = await action("결제 확정", "payment-confirm");
-      await replaced();
+      for (const destination of [submit, submit + "-other"]) {
+        await page.setContent(`<form method="post" action="${submit}" onsubmit="new FormData(this);event.preventDefault();document.forms[1].submit()">
+          <button>결제 확정</button></form><form method="post" action="${destination}"></form>`);
+        const replaced = await action("결제 확정", "payment-confirm");
+        await replaced();
+        assert.equal(denied.at(-1), "POST " + destination);
+        assert.equal(sent.length, 2);
+      }
       assert.deepEqual(denied, [
         "POST " + submit,
         "GET " + receipt,
+        "POST " + submit,
         `POST ${submit}-other`,
       ]);
+      // 읽은 뒤 양식을 같은 모양으로 바꿔도 처음의 승인은 옮겨 가지 않는다.
+      await page.setContent(html);
+      const stale = await action("결제 확정", "payment-confirm");
+      await page.setContent(html);
+      assert.equal((await stale()).done, 0);
+      assert.equal(sent.length, 2);
+      // 같은 양식의 주문 번호가 누르는 중에 바뀌어도 앞 주문의 승인을 쓸 수 없다.
+      await page.setContent(`<form method="post" action="${submit}" onsubmit="this.elements.order.value='next'">
+        <input type="hidden" name="order" value="original"><button>결제 확정</button></form>`);
+      const altered = await action("결제 확정", "payment-confirm");
+      await altered();
+      assert.equal(denied.length, 5);
+      assert.equal(denied.at(-1), "POST " + submit);
       assert.equal(sent.length, 2);
       // 확정 단추가 끼운 화면에 있으면 그 화면의 양식 제출과 리다이렉트만 보내고 바깥 화면은 두고 온다
       const pane = "https://shop.example.org/pane";
@@ -3695,7 +3721,11 @@ test(
                 action: "click",
                 target: targetRow(row),
                 effect,
-                submit: address,
+                submit: {
+                  ...seen.frames[0].page.elements.find((e) => e.ref === row.ref)
+                    ?.submits,
+                  url: address,
+                },
               },
             ],
           }),
@@ -3819,6 +3849,7 @@ test("화면 서비스는 같은 탭과 문서의 제출 하나와 연결된 GET
   const events = new EventEmitter();
   const url = "https://shop.example.org/payment/submit";
   const result = "https://shop.example.org/payment/result";
+  let binding = "";
   const request = (
     requestId: string,
     method: string,
@@ -3846,9 +3877,14 @@ test("화면 서비스는 같은 탭과 문서의 제출 하나와 연결된 GET
     calls,
     {
       events,
+      onBinding: (name) => (binding = name),
       onClick: () => {
         request("iframe", "POST", url, undefined, "child");
         request("other", "POST", url + "-other");
+        events.emit("Runtime.bindingCalled", {
+          name: binding,
+          payload: "original",
+        });
         request("submit", "POST", url);
         request("replay", "POST", url);
         request("repost", "POST", url, "submit");
@@ -3865,7 +3901,7 @@ test("화면 서비스는 같은 탭과 문서의 제출 하나와 연결된 GET
         action: "click",
         target: target("e1", "button", "결제 확정", { human: true }),
         effect: "payment-confirm",
-        submit: url,
+        submit: { url, form: "a".repeat(32) },
       },
     ],
   });

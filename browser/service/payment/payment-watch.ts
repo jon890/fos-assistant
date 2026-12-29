@@ -1,5 +1,6 @@
 import type { CDPSession } from "playwright-core";
-import type { Outcome } from "../act/acts.ts";
+import { observeForm } from "./payment-form.ts";
+import type { ElementCommand, Outcome } from "../act/acts.ts";
 import type {
   NavigationGuard,
   NavigationRequest,
@@ -11,7 +12,7 @@ import { allowSite, type SiteRules } from "../server/sites.ts";
 const LATE_MS = 1000;
 
 /**
- * 결제 확정 단추를 누른 탭에서 나가는 제출을 결과가 정해질 때까지 본다. 서버가 승인한 주소로 내는 제출 한 번(확정 단추가 든 화면의 것)과
+ * 결제 확정 단추를 누른 탭에서 나가는 제출을 결과가 정해질 때까지 본다. 서버가 승인한 양식과 주문의 제출 한 번과
  * 그 응답에서 이어지는 GET 리다이렉트만 보내고, 다른 제출은 끊고 센다. 어느 주소가 맞는지는 서버가 정한다.
  * 누르기의 답은 이 감시를 기다리지 않는다.
  */
@@ -20,8 +21,11 @@ export class PaymentWatch {
   refused = 0;
   private readonly session: CDPSession;
   private readonly rules: SiteRules;
-  /** 아직 쓰지 않은 승인한 주소다. */
-  private approved?: string;
+  /** 한 번 쓴 뒤에도 같은 주소의 재전송을 가려내려고 남긴다. */
+  private readonly approved?: string;
+  private consumed = false;
+  private proof = "";
+  private unobserve?: () => void;
   private guard?: NavigationGuard;
   /** 방금 보낸 제출이나 리다이렉트의 요청이다. */
   private previous?: string;
@@ -30,7 +34,7 @@ export class PaymentWatch {
   private own?: string;
   /** 누르는 동안이다. */
   pressing = false;
-  /** 이 탭을 쓰고 있는 다른 조작의 수다. 그동안의 요청은 그 조작의 것이라 막지 않는다. */
+  /** 이 탭을 쓰고 있는 다른 조작의 수다. 승인한 주소나 양식의 요청은 이때도 확인한다. */
   yielding = 0;
   private ending = false;
   private over = false;
@@ -45,7 +49,8 @@ export class PaymentWatch {
   async click(
     guard: NavigationGuard,
     work: () => Promise<Outcome>,
-    inside?: string,
+    inside: string | undefined,
+    source: { command: ElementCommand; form: string } | undefined,
   ): Promise<Outcome> {
     this.pressing = true;
     let outcome: Outcome = "changed";
@@ -55,6 +60,18 @@ export class PaymentWatch {
       this.own = inside ?? this.top;
       this.guard = guard;
       const watching = guardSession(this.session);
+      if (source) {
+        this.unobserve = await observeForm(
+          this.session,
+          this.own,
+          source.command,
+          source.form,
+          (proof) => {
+            this.proof = proof;
+          },
+        );
+        if (!this.unobserve) return "changed";
+      }
       watching.on("Page.frameNavigated", this.moved);
       watching.on("Page.frameDetached", this.detached);
       // 감시 세션은 렌더러의 답을 기다리지 않는다
@@ -74,6 +91,7 @@ export class PaymentWatch {
     this.ending = true;
     if (this.over || this.pressing) return;
     this.over = true;
+    this.unobserve?.();
     const watching = guardSession(this.session);
     watching.off("Page.frameNavigated", this.moved);
     watching.off("Page.frameDetached", this.detached);
@@ -91,16 +109,24 @@ export class PaymentWatch {
     if (this.over && !follows) return true;
     // 결제 요청이 아닌 이동은 누르는 동안에만 막는다. 다음 화면과 다른 조작을 막지 않는다
     if (!submits && !follows) return !this.pressing;
-    if (this.yielding && !follows && !this.matches(request)) return true;
+    const ours = this.matches(request);
+    const proof = this.proof;
+    if (submits && !follows && request.frameId === this.own) this.proof = "";
+    if (this.yielding && !follows && !ours) return true;
     if (
       follows
         ? submits || !this.reachable(request)
-        : redirectedRequestId !== undefined || !this.matches(request)
+        : redirectedRequestId !== undefined ||
+          this.consumed ||
+          proof !== "original" ||
+          request.method !== "POST" ||
+          request.url !== this.approved ||
+          !this.reachable(request)
     ) {
       this.refused++;
       return false;
     }
-    if (!follows) this.approved = undefined;
+    if (!follows) this.consumed = true;
     this.previous = requestId;
     return true;
   };
@@ -108,9 +134,10 @@ export class PaymentWatch {
   /** 다른 조작의 장치가 켜져 있어도 이 감시가 맡는 요청인가. */
   matches(request: NavigationRequest): boolean {
     return (
-      request.method === "POST" &&
-      request.url === this.approved &&
-      this.reachable(request)
+      sends(request) &&
+      (request.url === this.approved ||
+        (request.frameId === this.own &&
+          (this.proof === "original" || this.proof === "changed")))
     );
   }
 
