@@ -378,6 +378,33 @@ test("보이는데 읽지 못한 끼워진 화면을 알린다", { skip }, async
       [],
     ],
     [
+      "숨긴 부모 안에서 다시 보인 slot 기본 글은 읽지 못했다고 알린다",
+      shadowed(
+        `<div style="visibility:hidden"><slot style="visibility:visible">${"지급 명세 본문입니다. ".repeat(8)}</slot></div>`,
+      ),
+      {},
+      ["바깥"],
+      [{ reason: "unsupported", count: 1 }],
+    ],
+    [
+      "숨김을 물려받은 slot 기본 글은 알리지 않는다",
+      shadowed(
+        `<div style="visibility:hidden"><slot>${"지급 명세 본문입니다. ".repeat(8)}</slot></div>`,
+      ),
+      {},
+      ["바깥"],
+      [],
+    ],
+    [
+      "보이지 않는 부모 안에서 visibility 를 다시 정한 slot 기본 글은 알리지 않는다",
+      shadowed(
+        `<div style="display:none"><slot style="visibility:visible">${"지급 명세 본문입니다. ".repeat(8)}</slot></div>`,
+      ),
+      {},
+      ["바깥"],
+      [],
+    ],
+    [
       "숨긴 글과 이미 채운 slot 의 기본 글은 알리지 않는다",
       `<div style="height:900px"><template shadowrootmode="open"><div style="display:none"><span style="display:contents">${"숨긴 본문입니다. ".repeat(20)}</span></div><slot>${"기본 본문입니다. ".repeat(20)}</slot></template><p>${"바깥에서 받은 본문입니다. ".repeat(2)}</p></div>`,
       {},

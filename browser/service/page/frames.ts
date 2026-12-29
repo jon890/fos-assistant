@@ -239,8 +239,9 @@ function shownOwner(
 /**
  * 웹 컴포넌트(shadow DOM) 안에 글을 그려 읽기에서 빠진 큰 영역의 수다. 버튼이나 아이콘 같은 작은 부품은 세지 않는다. 겹친 것은 바깥 하나만
  * 센다. 바깥의 글을 slot 으로 받아 그리는 것은 그 글을 읽으므로, 안에만 있는 글이 더 길 때만 센다. 열린 shadow root 바로
- * 아래의 글, 상자가 없는 요소에 직접 그린 글, 바깥에서 받지 않아 화면에 보이는 slot 의 기본 글도 센다. slot 자신이나
- * 조상이 숨겨 기본 글이 화면에 없으면 세지 않는다. 닫힌(closed) shadow root 는 알아볼 수 없다.
+ * 아래의 글, 상자가 없는 요소에 직접 그린 글, 바깥에서 받지 않아 화면에 보이는 slot 의 기본 글도 센다. slot 자신의
+ * 계산된 visibility 가 hidden 이거나, slot 이나 조상의 display 가 none 이면 기본 글을 세지 않는다. visibility 는
+ * 물려받은 뒤 자식이 visible 로 다시 정할 수 있어 조상 값을 그대로 쓰지 않는다. 닫힌(closed) shadow root 는 알아볼 수 없다.
  */
 function shadowedAreas(): { count: number } {
   // @ts-expect-error 이 자리에 공통 판정 함수의 글을 끼워 넣는다
@@ -254,11 +255,10 @@ function shadowedAreas(): { count: number } {
     Array.from(dom.get(node, "childNodes") as NodeListOf<Node>)
       .filter((child) => dom.type(child) === 3)
       .reduce((sum, child) => sum + length(child), 0);
+  // display:none 은 자식이 다시 정해도 그려지지 않는다. visibility 는 요소의 계산값이 상속과 재지정을 이미 반영한다.
   const hiddenUp = (el: Element) => {
     for (let up = dom.parent(el); up; up = dom.parent(up)) {
-      const style = getComputedStyle(up);
-      if (style.display === "none" || style.visibility === "hidden")
-        return true;
+      if (getComputedStyle(up).display === "none") return true;
     }
     return false;
   };
