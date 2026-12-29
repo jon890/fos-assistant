@@ -73,7 +73,7 @@ class McpAgentDelegateToolTest {
         when(waiter.awaitWork(parent, 1L)).thenReturn(new WorkWait(List.of(failure), true, true, false, true));
 
         assertThat(delegate()).containsSubsequence("구매 단추 앞에서 멈춘 것이면 읽은 데까지 답하고", "그 까닭으로는 새 일로 다시 맡기거나",
-            "purchase_scope 를 적어 맡긴 단계가 하나도 없으면 agent_delegate_steps 의 단계에", "이미 있거나 다시 시도한 답이면 새로 맡기지 않고 구매를 다시 부탁해 달라고", "다른 까닭으로 실패했으면", "한 번만 다시 맡기거나 직접");
+            "purchase_scope 를 적어 맡긴 단계가 하나도 없으면 agent_delegate_steps 의 단계에", "이미 있거나 맡긴 일의 결과를 전하는 답이거나 다시 시도한 답이면 새로 맡기지 않고 구매를 다시 부탁해 달라고", "다른 까닭으로 실패했으면", "한 번만 다시 맡기거나 직접");
     }
 
 
