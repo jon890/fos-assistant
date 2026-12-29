@@ -51,6 +51,14 @@ public interface DelegatedSubtaskRepository extends JpaRepository<DelegatedSubta
     List<DelegatedSubtask> findByWorkIdOrderBySeqAsc(Long workId);
 
 
+    /** 한 부탁을 여러 줄로 나누면 구매 범위는 한 줄에만 있다. 나머지 줄에서 이미 끝난 결제도 같은 부탁으로 본다. */
+    @Query("""
+        select s.id from DelegatedSubtask s where s.userId = :userId and s.conversationId = :conversationId
+        and (s.purchaseQuestionId = :questionId or s.questionMessageId = :questionId)
+        """)
+    List<Long> findIdsForPurchaseQuestion(@Param("userId") Long userId, @Param("conversationId") Long conversationId, @Param("questionId") Long questionId);
+
+
     /** 그 사용자의 그 대화의 줄이다. 카드 조회가 읽는다. */
     List<DelegatedSubtask> findByUserIdAndConversationIdOrderByWorkIdAscSeqAsc(Long userId, Long conversationId);
 

@@ -31,6 +31,7 @@ import com.bifos.assistant.orchestration.subtask.domain.type.PurchaseScope;
 import com.bifos.assistant.orchestration.subtask.domain.type.SubtaskStatus;
 import com.bifos.assistant.orchestration.subtask.infra.SubtaskTexts;
 import com.bifos.assistant.orchestration.subtask.infra.repository.DelegatedSubtaskRepository;
+import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import java.time.Instant;
 import java.util.List;
@@ -51,8 +52,9 @@ class ClosedPaymentReaderTest {
     private final ChatMessageRepository messages = mock(ChatMessageRepository.class);
     private final SubtaskOfferWaits offers = mock(SubtaskOfferWaits.class);
     private final PurchaseOrderTitles titles = mock(PurchaseOrderTitles.class);
+    private final AgentExecutionRepository executions = mock(AgentExecutionRepository.class);
     private final ClosedPaymentReader reader = new ClosedPaymentReader(actions, codec, subtasks, mock(SubtaskTexts.class),
-        mock(AgentExecutionRepository.class), offers, titles, messages);
+        executions, offers, titles, messages);
     private ConnectorAction closed;
 
 
@@ -145,12 +147,79 @@ class ClosedPaymentReaderTest {
 
 
     @Test
+    @DisplayName("두 구매를 잇달아 닫으면 먼저 닫은 결제의 작업이 아직 진행 중이어도 그 구매가 남았다고 하지 않는다")
+    void anotherClosedPaymentStillReporting() {
+        otherPurchase();
+        ConnectorAction previous = bundle(12L, handed(32L, "세제").todoClosed(NOW));
+        when(actions.findPaymentRootsOfUser(USER)).thenReturn(List.of(closed, previous));
+
+        ClosedPayment result = reader.of(USER, 11L).orElseThrow();
+
+        assertThat(result.others()).isEmpty();
+        assertThat(result.workPayments()).isEmpty();
+        assertThat(result.openWorks()).hasSize(1);
+        assertThat(result.nothingElseActive()).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("한 부탁을 여러 작업으로 나눴으면 이미 끝난 다른 줄의 결제도 주고 다른 부탁의 결제는 빼 둔다")
+    void finishedLineOfSameQuestion() {
+        DelegatedSubtask task = own(PurchaseScope.BUY, SubtaskStatus.RUNNING);
+        when(task.purchaseQuestionId()).thenReturn(41L);
+        when(subtasks.findIdsForPurchaseQuestion(USER, CONVERSATION, 41L)).thenReturn(List.of(OWN, 32L));
+        ConnectorAction paid = bundle(12L, handed(32L, "세제").withPhase(PaymentPhase.PAYMENT_CONFIRMED));
+        ConnectorAction unrelated = bundle(13L, handed(33L, "수건").withPhase(PaymentPhase.DONE));
+        when(actions.findPaymentRootsOfUser(USER)).thenReturn(List.of(closed, paid, unrelated));
+
+        ClosedPayment result = reader.of(USER, 11L).orElseThrow();
+
+        assertThat(result.workPayments()).containsExactly(new WorkPayment("세제", PaymentState.CONFIRMED));
+        assertThat(result.others()).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("다른 작업의 결제가 하나 끝나도 아직 열려 있는 결제와 승인 카드는 상품 이름으로 남긴다")
+    void unfinishedPaymentAndApprovalRemain() {
+        otherPurchase();
+        ConnectorAction paid = bundle(12L, handed(32L, "세제").withPhase(PaymentPhase.PAYMENT_CONFIRMED));
+        ConnectorAction open = bundle(13L, handed(32L, "비누"));
+        when(actions.findPaymentRootsOfUser(USER)).thenReturn(List.of(closed, open, paid));
+        ConnectorAction approval = mock(ConnectorAction.class);
+        when(approval.productOfferId()).thenReturn(21L);
+        when(approval.originExecutionId()).thenReturn(51L);
+        AgentExecution execution = mock(AgentExecution.class);
+        when(execution.subtaskId()).thenReturn(32L);
+        when(executions.findById(51L)).thenReturn(Optional.of(execution));
+        when(actions.findByUserIdAndStatusAndRiskIn(USER, ActionStatus.PENDING, List.of(ToolRisk.PURCHASE))).thenReturn(List.of(approval));
+        when(titles.title(USER, 21L)).thenReturn(Optional.of("수건"));
+
+        assertThat(reader.of(USER, 11L).orElseThrow().others()).containsExactly(new OpenPurchase("비누"), new OpenPurchase("수건"));
+    }
+
+
+    @Test
+    @DisplayName("다른 구매의 결제 기록을 읽지 못하면 작업이 진행 중이어도 그 구매가 남았다고 하지 않는다")
+    void unreadPaymentDoesNotProvePurchaseRemains() {
+        otherPurchase();
+        ConnectorAction unread = bundle(12L, handed(32L, "세제"));
+        when(codec.open(unread)).thenReturn(Optional.empty());
+        when(actions.findPaymentRootsOfUser(USER)).thenReturn(List.of(closed, unread));
+
+        ClosedPayment result = reader.of(USER, 11L).orElseThrow();
+
+        assertThat(result.others()).isEmpty();
+        assertThat(result.openWorks()).hasSize(1);
+        assertThat(result.readAll()).isFalse();
+    }
+
+
+    @Test
     @DisplayName("부탁한 글이 길어 앞부분만 주면 잘렸다고 표시하고, 다 주면 전체라고 표시한다")
     void marksCutRequest() {
         DelegatedSubtask task = own(PurchaseScope.BUY, SubtaskStatus.RUNNING);
         when(task.purchaseQuestionId()).thenReturn(41L);
-        when(task.userId()).thenReturn(USER);
-        when(task.conversationId()).thenReturn(CONVERSATION);
         ChatMessage message = mock(ChatMessage.class);
         when(message.role()).thenReturn(MessageRole.USER);
         when(message.senderUserId()).thenReturn(USER);
@@ -186,10 +255,21 @@ class ClosedPaymentReaderTest {
     private DelegatedSubtask own(PurchaseScope scope, SubtaskStatus status) {
         DelegatedSubtask task = mock(DelegatedSubtask.class);
         when(task.id()).thenReturn(OWN);
+        when(task.userId()).thenReturn(USER);
+        when(task.conversationId()).thenReturn(CONVERSATION);
         when(task.status()).thenReturn(status);
         when(task.purchaseScope()).thenReturn(scope);
         when(subtasks.findById(OWN)).thenReturn(Optional.of(task));
         return task;
+    }
+
+
+    private void otherPurchase() {
+        DelegatedSubtask task = mock(DelegatedSubtask.class);
+        when(task.id()).thenReturn(32L);
+        when(task.status()).thenReturn(SubtaskStatus.RUNNING);
+        when(task.purchaseScope()).thenReturn(PurchaseScope.BUY);
+        when(subtasks.findByUserIdAndWorkFinishedAtIsNull(USER)).thenReturn(List.of(task));
     }
 
 
@@ -205,6 +285,11 @@ class ClosedPaymentReaderTest {
 
 
     private static PaymentFlow handed(String product) {
-        return PaymentFlow.orderSheet(new PaymentFlow.Scope(OWN, CONVERSATION), NOW, new PaymentSheet("샘물장터", product, List.of(), 1, 1000L));
+        return handed(OWN, product);
+    }
+
+
+    private static PaymentFlow handed(long taskId, String product) {
+        return PaymentFlow.orderSheet(new PaymentFlow.Scope(taskId, CONVERSATION), NOW, new PaymentSheet("샘물장터", product, List.of(), 1, 1000L));
     }
 }

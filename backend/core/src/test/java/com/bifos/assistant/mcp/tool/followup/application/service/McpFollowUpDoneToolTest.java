@@ -103,8 +103,22 @@ class McpFollowUpDoneToolTest {
     void tellsUnknownForOpenWork() {
         String reply = reply(new ClosedPayment("물티슈", null, null, null, true, List.of(), List.of(), List.of(new OpenWork("요금 두 건 내기"), new OpenWork(null)), true));
 
-        assertThat(reply).contains("\"other_open_works\":[{\"title\":\"요금 두 건 내기\"},{\"title\":\"이름을 읽지 못한 일\"}]", "구매가 있는지는 서버 기록으로 알 수 없다")
+        assertThat(reply).contains("\"other_open_works\":[{\"title\":\"요금 두 건 내기\"},{\"title\":\"이름을 읽지 못한 일\"}]", "구매가 있는지는 서버 기록으로 알 수 없다",
+            "그 일의 이름만 보고 남은 구매로 안내하지 않는다")
             .doesNotContain("다른 구매는 없다", "other_open_purchases");
+    }
+
+
+    @Test
+    @DisplayName("닫은 구매나 열려 있는 다른 구매의 이름을 읽지 못하면 부탁에서 어느 상품이 남았는지 단정하지 않는다")
+    void unnamedPurchasePreventsInferringRemainingProducts() {
+        var work = new ClosedWork("두 건 구매");
+        var request = new Request("물티슈와 세제를 사 줘", true);
+        for (ClosedPayment payment : List.of(
+            new ClosedPayment(null, null, request, work, true, List.of(), List.of(), List.of(), true),
+            new ClosedPayment("물티슈", null, request, work, true, List.of(), List.of(new OpenPurchase(null)), List.of(), true))) {
+            assertThat(reply(payment)).contains("없다고 하지 않고 모른다고 답한다").doesNotContain("그 상품의 이름과 함께 알린다");
+        }
     }
 
 

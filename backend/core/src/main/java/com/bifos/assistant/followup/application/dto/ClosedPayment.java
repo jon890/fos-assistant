@@ -11,9 +11,9 @@ import org.jspecify.annotations.Nullable;
  * @param request 그 구매를 맡긴 사용자의 메시지. 비서가 대화의 어느 부탁을 닫은 것인지 이 글로 안다. 읽지 못했으면 null
  * @param work 그 구매를 맡은 일. 아직 끝나지 않았을 때만 준다. 함께 부탁한 다른 상품을 이어 갈 수 있다
  * @param ended 할 일과 함께 그 구매도 끝났는가. 사람이 결제 화면이나 새 승인 카드를 쥐고 있거나, 묶음을 끝내는 처리가 실패했으면 거짓이다
- * @param workPayments 그 일의 다른 결제 가운데 끝난 것
+ * @param workPayments 같은 부탁에서 끝난 다른 결제
  * @param others 그 구매 말고 아직 끝나지 않은 그 사용자의 구매
- * @param openWorks 구매 범위 없이 맡겨 아직 끝나지 않은 다른 일. 구매가 들었는지 기록으로 알 수 없다
+ * @param openWorks 아직 끝나지 않은 다른 일 가운데 구매가 더 있는지 기록으로 알 수 없는 것
  * @param readAll 다른 구매를 기록에서 빠짐없이 찾아봤는가. 읽지 못한 결제가 있거나 비서가 대화에서 직접 하던 결제라 함께 부탁한 것을 모르면 거짓이다
  */
 public record ClosedPayment(@Nullable String product, @Nullable String site, @Nullable Request request, @Nullable ClosedWork work, boolean ended,
@@ -36,7 +36,8 @@ public record ClosedPayment(@Nullable String product, @Nullable String site, @Nu
      * 그 일에 다른 상품이 남았는지 비서가 부탁을 보고 답할 수 있는가. 부탁을 다 주지 못했거나 이름을 읽지 못한 결제가 있으면 이미 산 것을 남았다고 할 수 있어 거짓이다.
      */
     public boolean requestTells() {
-        return readAll && request != null && request.whole() && workPayments.stream().allMatch(payment -> payment.product() != null);
+        return readAll && product != null && request != null && request.whole() && workPayments.stream().allMatch(payment -> payment.product() != null)
+            && others.stream().allMatch(other -> other.title() != null);
     }
 
 

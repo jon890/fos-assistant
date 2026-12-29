@@ -55,7 +55,7 @@ public class McpFollowUpDoneTool implements McpTool<FollowUpDoneArguments> {
     static final String PURCHASE_ENDED = " closed_purchase 가 이 할 일에 딸린 구매이고, 할 일과 함께 닫혀 비서가 더 진행하지 않는다.";
     static final String PURCHASE_REQUEST = " closed_purchase 의 request 가 이 구매를 맡긴 사용자의 메시지다.";
     static final String WORK_OPEN = " closed_purchase 의 work 는 이 구매를 맡은 일이다. 이 일이 진행 중으로 보이는 것만으로 구매가 남았다고 하지 않는다.";
-    static final String WORK_PAYMENTS = " work_payments 는 같은 일의 다른 결제다. CONFIRMED 는 결제를 확인한 것이고, UNKNOWN 과 CLOSED 는 결제됐는지 모른다. "
+    static final String WORK_PAYMENTS = " work_payments 는 같은 부탁에서 끝난 다른 결제다. CONFIRMED 는 결제를 확인한 것이고, UNKNOWN 과 CLOSED 는 결제됐는지 모른다. "
         + "이 결제들을 남은 구매라고 하거나 다시 사자고 하지 않는다.";
     /** 부탁의 글은 비서가 읽고 판단한다. 서버는 그 글에서 상품을 가르지 않는다. */
     static final String REQUEST_TELLS = " 이 일에 남은 구매가 있는지는 request 와 그 대화에서 함께 부탁한 것을 보고 답한다. closed_purchase 말고 다른 상품을 부탁했고 "
@@ -66,7 +66,8 @@ public class McpFollowUpDoneTool implements McpTool<FollowUpDoneArguments> {
     static final String NO_OTHER_ACTIVE = " 이 대화와 사용자가 맡긴 일에서 진행 중이거나 기다리는 다른 구매는 없다. 함께 부탁한 다른 상품을 샀다는 뜻은 아니다.";
     static final String NO_ACTIVE_ELSEWHERE = " 이 일 말고는 이 대화와 사용자가 맡긴 일에서 진행 중이거나 기다리는 구매가 없다.";
     static final String OTHER_PURCHASES = " other_open_purchases 는 이것과 다른 구매이고 닫지 않아 그대로 남아 있다. 답에 그 이름도 알린다.";
-    static final String OPEN_WORKS = " other_open_works 는 아직 끝나지 않은 다른 일이고, 그 일에 구매가 있는지는 서버 기록으로 알 수 없다.";
+    static final String OPEN_WORKS = " other_open_works 는 아직 끝나지 않은 다른 일이고, 그 일에 구매가 있는지는 서버 기록으로 알 수 없다. "
+        + "결제가 끝난 뒤에도 그 일이 진행 중으로 보일 수 있어, 그 일의 이름만 보고 남은 구매로 안내하지 않는다.";
     static final String OTHERS_UNKNOWN = " 이것 말고 남은 구매가 더 있는지는 서버 기록으로 알 수 없다.";
     private static final String UNNAMED_PURCHASE = "이름을 읽지 못한 구매";
     private static final String UNNAMED_WORK = "이름을 읽지 못한 일";

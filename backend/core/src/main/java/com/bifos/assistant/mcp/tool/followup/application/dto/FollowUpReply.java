@@ -11,7 +11,7 @@ import org.jspecify.annotations.Nullable;
  *
  * @param link 끝낸 할 일을 볼 화면. 카드를 띄웠으면 없다
  * @param closedPurchase 닫은 결제 할 일에 딸린 구매. 결제 할 일이 아니거나 사실을 읽지 못했으면 없다
- * @param workPayments 그 구매를 맡은 일의 다른 결제 가운데 끝난 것. 없으면 뺀다
+ * @param workPayments 같은 부탁에서 끝난 다른 결제. 없으면 뺀다
  * @param otherOpenPurchases 그 구매 말고 끝나지 않은 구매. 남은 것이 없으면 빈 목록이고, 사실을 읽지 못했으면 없다
  * @param otherOpenWorks 구매가 들었는지 모르는 끝나지 않은 다른 일. 없으면 뺀다
  */
