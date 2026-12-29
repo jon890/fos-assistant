@@ -33,7 +33,11 @@ import {
   reusableForPull,
   settledResults,
 } from "./model-regress-main.ts";
-import { ALLOWED_SCENARIOS, type MainResult } from "./model-regress.ts";
+import {
+  ALLOWED_SCENARIOS,
+  mainResult,
+  type MainResult,
+} from "./model-regress.ts";
 
 const SHA = "a".repeat(40);
 const NOW = Date.parse("2026-12-28T12:00:00Z");
@@ -562,14 +566,7 @@ test("같은 입력에서 같은 스택 오류가 세 번 이어지면 처음과
       : [issue];
   };
   for (const count of [1, 2, 3]) {
-    results = recordEnvironment(
-      results,
-      values,
-      [a, b],
-      result,
-      "failure",
-      count + ":1",
-    );
+    results = recordEnvironment(results, values, [a, b], result, count + ":1");
     const notices = reportable(result, "failure", results, [a, b]);
     assert.equal(notices.length, count === 2 ? 0 : 1);
     if (count === 3) assert.match(notices[0].lines.join(" "), /3회.*쉽니다/);
@@ -622,11 +619,8 @@ test("환경 문제는 시나리오마다 세고 다른 원인과 입력에서�
     failures: [{ scenario: a, lines: ["기준 미달"] }],
     unjudged: [`- ${b}/q: 통과 0/3, 환경 문제 1번 (모델 모름)`],
   };
-  const record = (
-    before: Results,
-    raw: MainResult | null = result,
-    job = "failure",
-  ) => recordEnvironment(before, values, [a, b], raw, job, "1:1");
+  const record = (before: Results, raw: MainResult | null = result) =>
+    recordEnvironment(before, values, [a, b], raw, "1:1");
   const twice = record(record({}));
   assert.equal(twice[b].environment?.count, 2);
   assert.deepEqual(reportable(result, "failure", twice, [a, b]), [
@@ -640,18 +634,10 @@ test("환경 문제는 시나리오마다 세고 다른 원인과 입력에서�
     stopped: "스택을 띄우지 못했다(compose-up)",
   };
   assert.equal(
-    recordEnvironment(twice, values, [b], stack, "failure", "2:1")[b]
-      .environment?.count,
+    recordEnvironment(twice, values, [b], stack, "2:1")[b].environment?.count,
     1,
   );
-  const waiting = recordEnvironment(
-    twice,
-    values,
-    [a, b],
-    stack,
-    "failure",
-    "3:1",
-  );
+  const waiting = recordEnvironment(twice, values, [a, b], stack, "3:1");
   assert.deepEqual(waiting[b], twice[b]);
   assert.deepEqual(
     reportable(stack, "failure", waiting, [a, b]),
@@ -666,7 +652,7 @@ test("환경 문제는 시나리오마다 세고 다른 원인과 입력에서�
     assert.deepEqual(recorded, twice);
     assert.ok(!JSON.stringify(recorded).includes("비공개 원문"));
   }
-  assert.deepEqual(record(twice, null, "cancelled"), twice);
+  assert.deepEqual(record(twice, null), twice);
   assert.ok(
     !record(twice, {
       ...result,
@@ -696,14 +682,7 @@ test("첫 차례에서 환경 문제로 번갈아 멈춰도 뒤에서 기다린 
       stopped:
         "회귀 실행기가 멈췄다. 실행이 연이어 실패했거나 환경을 되돌리지 못했다. 모델 한도인지는 확인되지 않았다",
     };
-    results = recordEnvironment(
-      results,
-      values,
-      queue,
-      result,
-      "failure",
-      turn + ":1",
-    );
+    results = recordEnvironment(results, values, queue, result, turn + ":1");
     notices.push(
       ...reportable(result, "failure", results, queue).map((it) =>
         it.lines.join(" "),
@@ -790,15 +769,71 @@ for (const [reason, stopped] of [
       unjudged: [`- ${b}/q: 통과 0/3, 환경 문제 1번 (모델 모름)`],
     };
     const fail = (before: Results) =>
-      recordEnvironment(before, values, [b], failure, "failure", "1:1");
+      recordEnvironment(before, values, [b], failure, "1:1");
     const twice = fail(fail({}));
     const result = stopped
       ? { ...failure, finished: [a], unjudged: [], stopped }
       : null;
     const job = stopped ? "success" : "cancelled";
-    const next = recordEnvironment(twice, values, [a, b], result, job, "2:1");
+    const next = recordEnvironment(twice, values, [a, b], result, "2:1");
     assert.deepEqual(next, twice);
     assert.deepEqual(reportable(result, job, next, [a, b]), []);
     assert.equal(fail(next)[b].environment?.count, 3);
+  });
+  test(`${reason} 뒤 차례에서 멈춰도 먼저 확인한 환경 오류는 세 번 누적해 한 번만 중단을 알린다`, () => {
+    const [a, b] = ALLOWED_SCENARIOS;
+    const values = new Map([
+      [a, "a".repeat(64)],
+      [b, "b".repeat(64)],
+    ]);
+    const queue = [a, b];
+    const result = mainResult(
+      new Map(queue.map((name) => [name, { questions: ["q"], repeat: 1 }])),
+      (name) =>
+        name === a
+          ? {
+              commit: SHA,
+              cells: [
+                {
+                  scenario: a,
+                  question: "q",
+                  passed: 0,
+                  runs: 1,
+                  elapsedMs: 10,
+                  models: [],
+                  failures: ["ENVIRONMENT"],
+                },
+              ],
+            }
+          : undefined,
+      SHA,
+      stopped ?? undefined,
+    );
+    const job = stopped ? "failure" : "cancelled";
+    let results: Results = {};
+    const alerts: string[] = [];
+    for (const turn of [1, 2, 3]) {
+      const before = recordEnvironment(
+        results,
+        values,
+        queue,
+        result,
+        turn + ":1",
+      );
+      results = settledResults(
+        before,
+        values,
+        result,
+        SHA,
+        new Date(NOW).toISOString(),
+      );
+      assert.equal(results[a]?.environment?.count, turn);
+      assert.equal(results[b], undefined);
+      alerts.push(
+        ...reportable(result, job, results, queue).flatMap((it) => it.lines),
+      );
+    }
+    assert.equal(alerts.filter((line) => line.includes("쉽니다")).length, 1);
+    assert.equal(alerts.filter((line) => line.includes("환경 문제")).length, 2);
   });
 }

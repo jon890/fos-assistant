@@ -407,7 +407,6 @@ export function recordEnvironment(
   values: ReadonlyMap<string, string>,
   queue: string[],
   result: MainResult | null,
-  job: string,
   run: string,
 ): Results {
   const results = { ...before };
@@ -417,14 +416,8 @@ export function recordEnvironment(
     const old = before[name];
     if (old?.environment) delete results[name];
     const value = values.get(name);
-    if (
-      !value ||
-      !result ||
-      job === "cancelled" ||
-      result.finished.includes(name) ||
-      (result.stopped && isPause(result.stopped))
-    )
-      continue;
+    // 뒤 차례의 한도나 취소는 이미 확인한 환경 오류를 무효로 만들지 않는다.
+    if (!value || !result || result.finished.includes(name)) continue;
     const cause = stack ?? (affected.has(name) ? "환경 문제" : undefined);
     if (!cause) continue;
     const prior =
@@ -735,7 +728,6 @@ function settle(): void {
     values,
     queue,
     result,
-    process.env.JOB_RESULT ?? "",
     `${process.env.GITHUB_RUN_ID}:${process.env.GITHUB_RUN_ATTEMPT}`,
   );
   const state: State = {

@@ -204,7 +204,6 @@ jobs:
           package-manager-cache: false
       - name: 확인한 커밋과 남은 시나리오, 결과 적기
         env:
-          JOB_RESULT: ${{ needs.regress.result }}
           QUEUE: ${{ needs.plan.outputs.queue }}
           WAITING: ${{ needs.plan.outputs.waiting }}
           RESULTS: ${{ needs.plan.outputs.results }}
