@@ -33,6 +33,8 @@ export type FakeOptions = {
   /** 명령의 첫 낱말마다 정해 둔 답이다. `TAG` 는 그 명령의 번호로 바꾼다. null 이면 답하지 않는다. */
   replies?: Record<string, string | null>;
   validity?: string;
+  /** 메일을 준 뒤 덧붙일 응답이다. */
+  afterFetch?: string;
 };
 
 const literal = (value: string | Buffer) => {
@@ -94,7 +96,7 @@ export async function fakeImap(options: FakeOptions = {}) {
           );
         out.push(")\r\n");
       }
-      return [...out, "TAG OK done\r\n"];
+      return [...out, options.afterFetch ?? "", "TAG OK done\r\n"];
     }
     return ["TAG BAD unknown\r\n"];
   };

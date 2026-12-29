@@ -263,3 +263,34 @@ test("없는 메일과 메일함, 새로 만든 메일함의 옛 번호는 찾�
     },
   );
 });
+
+test("읽는 사이 다른 화면에서 메일을 열어 표시만 담은 응답이 와도 내용을 잃지 않는다", async () => {
+  await withNaverMail(
+    { mails: [mail(5)], afterFetch: "* 1 FETCH (UID 5 FLAGS (\\Seen))\r\n" },
+    async ({ call }) => {
+      const { value } = await call("read_naver_mail", { message_id: id(5) });
+      expect(value.subject).toBe("예약 확인 5");
+      expect(value.body).toBe("7월 20일 2박 예약이 확정됐습니다.");
+    },
+  );
+});
+
+test("머리나 구조가 빠진 응답은 빈 메일로 주지 않고 실패로 끝낸다", async () => {
+  await withNaverMail(
+    {
+      mails: [mail(5)],
+      replies: {
+        FETCH: "* 1 FETCH (UID 5 FLAGS (\\Seen))\r\nTAG OK done\r\n",
+      },
+    },
+    async ({ call }) => {
+      for (const [name, input] of [
+        ["search_naver_mail", { from: "stay" }],
+        ["read_naver_mail", { message_id: id(5) }],
+      ] as const)
+        expect((await call(name, input)).value.error.code).toBe(
+          "NAVER_MAIL_UNAVAILABLE",
+        );
+    },
+  );
+});

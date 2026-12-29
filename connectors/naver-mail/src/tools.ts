@@ -74,7 +74,9 @@ function parseId(value: string) {
 
 function envelope(mail: FetchedMail) {
   const raw = mail.get("BODY[HEADER.FIELDS (FROM TO CC SUBJECT DATE)]");
-  const fields = headerFields(typeof raw === "string" ? raw : "");
+  // 빈 메일로 보이지 않게, 받지 못한 칸은 실패로 끝낸다.
+  if (typeof raw !== "string") throw unavailable("fetch", "missing_headers");
+  const fields = headerFields(raw);
   const field = (name: string) => fields.get(name) ?? "";
   return {
     from: field("from"),
@@ -189,7 +191,10 @@ export function registerTools(register: RegisterTool<NaverMail>) {
         if ((await openFolder(session, name)) !== validity) throw notFound();
         const mail = await session.structure(uid);
         if (!mail) throw notFound();
-        const structure = mailPart(mail.get("BODYSTRUCTURE"));
+        const described = mail.get("BODYSTRUCTURE");
+        if (!Array.isArray(described))
+          throw unavailable("fetch", "missing_structure");
+        const structure = mailPart(described);
         const wanted = bodyParts(structure);
         const raws = wanted.parts.length
           ? await session.parts(

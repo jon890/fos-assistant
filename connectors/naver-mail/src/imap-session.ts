@@ -187,11 +187,13 @@ export class ImapSession {
       const [, , kind, values] = parseValues(line);
       if (String(kind).toUpperCase() !== "FETCH" || !Array.isArray(values))
         continue;
+      // 다른 화면에서 메일을 열면 서버가 같은 메일의 표시만 담은 줄을 덧붙인다. 앞에서 받은 칸을 지우지 않고 합친다.
       const mail: FetchedMail = new Map();
       for (let index = 0; index + 1 < values.length; index += 2)
         mail.set(String(values[index]).toUpperCase(), values[index + 1]!);
       const uid = Number(mail.get("UID"));
-      if (uids.includes(uid)) found.set(uid, mail);
+      if (uids.includes(uid))
+        found.set(uid, new Map([...(found.get(uid) ?? []), ...mail]));
     }
     return found;
   }
