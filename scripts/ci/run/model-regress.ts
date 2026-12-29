@@ -269,7 +269,9 @@ const MISSED: ReadonlyMap<string, MissedRule> = new Map([
  * 서버는 뜻 판정의 미달을 늘 혼자 돌려준다. 그 까닭에는 모델의 글이 들어, 다른 코드처럼 보이는 말이 있어도 세지 않는다.
  */
 export function missedRules(failure: string): MissedRule[] {
-  const judged = failure.replace(/^실행 실패\([^)]*\), 판정 /, "");
+  const judged = failure
+    .replace(/^실행 실패\([^)]*\), 판정 /, "")
+    .replace(/, 실행 오류\([^)]*\)$/, "");
   if (judged.startsWith("MEANING:")) return ["뜻이 다름"];
   const names = [...judged.matchAll(/(?:^|, )([A-Z][A-Z_]*)(?=[:,]|$)/g)].map(
     (match) => MISSED.get(match[1]) ?? "그 밖",

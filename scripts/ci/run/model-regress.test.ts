@@ -273,6 +273,10 @@ test("기준 미달은 어긴 기준의 정해진 이름만 남기고, 목록에
     assert.deepEqual(missedRules(failure), rules, failure);
 });
 
+test("실행 오류가 여러 개여도 채점 기준에 섞어 세지 않는다", () => {
+  assert.deepEqual(missedRules("NO_ASK:-, 실행 오류(A, B, C)"), ["묻지 않음"]);
+});
+
 test("기준 미달의 이름을 표에 적어도 기대한 말, 도구 이름, 판정 모델의 까닭은 나가지 않는다", () => {
   const raw = record([
     {
