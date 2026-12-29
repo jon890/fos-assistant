@@ -286,7 +286,7 @@ class ReturnedPaymentTodoTest extends FinancialConnectorTestBase {
 
 
     @Test
-    @DisplayName("비서의 끝내기 도구로 결제 할 일을 닫으면 그 구매를 맡긴 사용자의 글과 함께, 그 구매가 닫혔고 남은 다른 구매가 없다는 사실을 준다")
+    @DisplayName("비서의 끝내기 도구로 결제 할 일을 닫으면 그 구매를 맡긴 사용자의 글과 맡은 일을 주고, 그 일이 끝나지 않은 동안 남은 구매가 없다고 단정하지 않는다")
     void tellsPurchaseEndedWithTodo() throws Exception {
         deferred(true);
 
@@ -295,36 +295,36 @@ class ReturnedPaymentTodoTest extends FinancialConnectorTestBase {
         Long question = jdbc.queryForObject("select purchase_question_id from delegated_subtask where id = ?", Long.class, subtaskId);
         String request = purchaseMessages.findById(question).orElseThrow().content();
         assertThat(request).isNotBlank();
-        assertThat(closed.payment()).isEqualTo(new ClosedPayment("컵", "가게", request, new ClosedPayment.ClosedWork("구매", true), true, List.of(), List.of(), true));
+        assertThat(closed.payment()).isEqualTo(new ClosedPayment("컵", "가게", new ClosedPayment.Request(request, true), new ClosedPayment.ClosedWork("구매"), true, List.of(), List.of(), List.of(), true));
     }
 
 
     @Test
-    @DisplayName("결제 할 일을 닫은 뒤 결과를 정리하는 일의 상태에는 방금 닫은 구매와 같은 일이라는 안내가 있다")
-    void statusTellsWrappingUp() throws Exception {
+    @DisplayName("결제 할 일을 닫은 뒤 아직 도는 구매 일의 상태에는 닫은 결제가 그 일의 것이고 함께 부탁한 다른 상품을 이어 갈 수 있다는 안내가 있다")
+    void statusTellsClosedPayment() throws Exception {
         deferred(true);
 
         todoRequests.finish(user, todo().publicId().toString());
         background.awaitIdle(Duration.ofSeconds(20));
 
         assertThat(subtaskStatus()).isEqualTo("RUNNING");
-        assertThat(note()).contains("그 구매는 더 진행하지 않고", "방금 닫은 구매와 같은 일이고 따로 맡긴 구매가 아니다", "결제했는지는 모른다");
+        assertThat(note()).contains("사용자가 닫은 결제는 이 일의 것이고 더 진행하지 않는다", "진행 중으로 보이는 것만으로 구매가 남았다고 하지 않는다",
+            "함께 부탁한 다른 상품이 있으면 이 일이 이어 갈 수 있다", "결제했는지는 모른다").doesNotContain("정리하고 있다");
     }
 
 
     @Test
-    @DisplayName("구매 범위 없이 맡긴 일의 결제를 닫으면 그 일이 아직 도는 동안 남은 구매가 없다고 하지 않고, 상태에도 다른 상품을 이어 갈 수 있다고 알린다")
+    @DisplayName("구매 범위 없이 맡긴 일의 결제를 닫아도 구매 일과 같게, 맡은 일을 주고 상태에 다른 상품을 이어 갈 수 있다고 알린다")
     void unscopedWorkMayGoOn() throws Exception {
         deferred(false);
 
         ClosedPayment closed = todoRequests.finish(user, todo().publicId().toString()).payment();
         background.awaitIdle(Duration.ofSeconds(20));
 
-        assertThat(closed.nothingElseLeft()).isFalse();
-        assertThat(closed.openWorks()).containsExactly(new ClosedPayment.OpenWork("구매"));
-        assertThat(closed.work()).isEqualTo(new ClosedPayment.ClosedWork("구매", false));
+        assertThat(closed.openWorks()).isEmpty();
+        assertThat(closed.work()).isEqualTo(new ClosedPayment.ClosedWork("구매"));
         assertThat(subtaskStatus()).isEqualTo("RUNNING");
-        assertThat(note()).contains("함께 부탁한 다른 상품은 이 일이 이어 갈 수 있다").doesNotContain("결과를 정리하고 있다");
+        assertThat(note()).contains("함께 부탁한 다른 상품이 있으면 이 일이 이어 갈 수 있다");
     }
 
 
@@ -338,7 +338,7 @@ class ReturnedPaymentTodoTest extends FinancialConnectorTestBase {
 
         assertThat(closed.others()).isEmpty();
         assertThat(closed.openWorks()).containsExactly(new ClosedPayment.OpenWork("요금 두 건 내기"));
-        assertThat(closed.nothingElseLeft()).isFalse();
+        assertThat(closed.nothingElseActive()).isFalse();
     }
 
 

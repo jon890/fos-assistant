@@ -13,6 +13,9 @@ import com.bifos.assistant.followup.application.FollowUpConfirmCards;
 import com.bifos.assistant.followup.application.dto.ClosedPayment.ClosedWork;
 import com.bifos.assistant.followup.application.dto.ClosedPayment.OpenPurchase;
 import com.bifos.assistant.followup.application.dto.ClosedPayment.OpenWork;
+import com.bifos.assistant.followup.application.dto.ClosedPayment.PaymentState;
+import com.bifos.assistant.followup.application.dto.ClosedPayment.Request;
+import com.bifos.assistant.followup.application.dto.ClosedPayment.WorkPayment;
 import com.bifos.assistant.followup.application.dto.ClosedPayment;
 import com.bifos.assistant.followup.application.dto.FollowUpFinish;
 import com.bifos.assistant.followup.application.dto.FollowUpSnapshot;
@@ -37,58 +40,99 @@ class McpFollowUpDoneToolTest {
 
 
     @Test
-    @DisplayName("닫은 결제 할 일의 구매가 함께 끝났고 남은 구매가 없으면 도구 답이 둘을 모두 알린다")
-    void tellsEndedPurchaseAndNothingLeft() {
-        String reply = reply(new ClosedPayment("물티슈", "샘물장터", "라벤더 물티슈를 따로 새로 사 줘", new ClosedWork("물티슈 구매", true), true, List.of(), List.of(), true));
+    @DisplayName("구매를 맡은 일이 끝나지 않았으면 남은 구매가 없다고 단정하지 않고, 사용자의 부탁을 보고 답하게 한다")
+    void letsAssistantReadRequest() {
+        String reply = reply(new ClosedPayment("물티슈", "샘물장터", new Request("라벤더 물티슈를 따로 새로 사 줘", true), new ClosedWork("물티슈 구매"), true, List.of(), List.of(), List.of(), true));
 
         assertThat(reply).contains("\"closed_purchase\":{\"product\":\"물티슈\",\"site\":\"샘물장터\",\"request\":\"라벤더 물티슈를 따로 새로 사 줘\",\"work\":\"물티슈 구매\",\"closed\":true}", "\"other_open_purchases\":[]",
-            "할 일과 함께 닫혀 비서가 더 진행하지 않는다", "이 구매를 맡긴 사용자의 메시지다", "정리하는 동안 진행 중으로 보이고, 따로 맡긴 구매가 아니다", "남은 구매는 없다");
+            "할 일과 함께 닫혀 비서가 더 진행하지 않는다", "진행 중으로 보이는 것만으로 구매가 남았다고 하지 않는다", "이 일 말고는", "request 와 그 대화에서 함께 부탁한 것을 보고 답한다",
+            "무엇을 부탁했는지 알 수 없으면 더 있는지 모른다고 답한다").doesNotContain("다른 구매는 없다", "정리하", "work_payments\":");
+    }
+
+
+    @Test
+    @DisplayName("같은 일에 이미 확인된 다른 결제가 있으면 그 이름과 상태를 주고 남은 구매로 말하지 않게 한다")
+    void tellsPaidInSameWork() {
+        String reply = reply(new ClosedPayment("물티슈", null, new Request("물티슈와 세제를 사 줘", true), new ClosedWork("두 건 구매"), true,
+            List.of(new WorkPayment("세제", PaymentState.CONFIRMED)), List.of(), List.of(), true));
+
+        assertThat(reply).contains("\"work_payments\":[{\"product\":\"세제\",\"state\":\"CONFIRMED\"}]", "이 결제들을 남은 구매라고 하거나 다시 사자고 하지 않는다", "request 와 그 대화에서");
+    }
+
+
+    @Test
+    @DisplayName("부탁이 잘렸거나 읽지 못했거나 같은 일의 결제 이름을 읽지 못했으면 더 있는지 모른다고 하고, 부탁을 보고 없다고 하게 하지 않는다")
+    void tellsUnknownWithoutWholeRequest() {
+        var work = new ClosedWork(null);
+        for (ClosedPayment payment : List.of(new ClosedPayment("물티슈", null, new Request("물티슈와…", false), work, true, List.of(), List.of(), List.of(), true),
+            new ClosedPayment("물티슈", null, null, work, true, List.of(), List.of(), List.of(), true),
+            new ClosedPayment("물티슈", null, new Request("둘 다 사 줘", true), work, true, List.of(new WorkPayment(null, PaymentState.UNKNOWN)), List.of(), List.of(), true))) {
+            assertThat(reply(payment)).contains("없다고 하지 않고 모른다고 답한다", "\"work\":\"이름을 읽지 못한 일\"").doesNotContain("남은 구매는 없다", "다른 구매는 없다");
+        }
+    }
+
+
+    @Test
+    @DisplayName("구매를 맡은 일이 이미 끝났으면 진행 중이거나 기다리는 다른 구매가 없다고만 하고, 함께 부탁한 상품을 샀다고 읽히지 않게 한다")
+    void tellsNothingActive() {
+        assertThat(reply(new ClosedPayment("물티슈", null, new Request("물티슈와 세제를 사 줘", true), null, true, List.of(), List.of(), List.of(), true)))
+            .contains("진행 중이거나 기다리는 다른 구매는 없다", "샀다는 뜻은 아니다").doesNotContain("남은 구매는 없다", "이 일이 이어 갈 수 있다");
     }
 
 
     @Test
     @DisplayName("다른 구매가 남아 있으면 그 이름을 주고 그대로 남아 있다고 알린다")
     void tellsOtherPurchaseLeft() {
-        String reply = reply(new ClosedPayment("물티슈", "샘물장터", null, null, true, List.of(new OpenPurchase("세제 구매"), new OpenPurchase(null)), List.of(), true));
+        String reply = reply(new ClosedPayment("물티슈", "샘물장터", null, null, true, List.of(), List.of(new OpenPurchase("세제 구매"), new OpenPurchase(null)), List.of(), true));
 
-        assertThat(reply).contains("\"other_open_purchases\":[{\"title\":\"세제 구매\"},{\"title\":\"이름을 읽지 못한 구매\"}]", "닫지 않아 그대로 남아 있다")
-            .doesNotContain("남은 구매는 없다", "정리하는 동안");
+        assertThat(reply).contains("\"other_open_purchases\":[{\"title\":\"세제 구매\"},{\"title\":\"이름을 읽지 못한 구매\"}]", "닫지 않아 그대로 남아 있다", "답에 그 이름도 알린다")
+            .doesNotContain("다른 구매는 없다");
     }
 
 
     @Test
     @DisplayName("구매가 아직 닫히지 않았으면 닫혔다고 하지 않고 까닭을 짐작해 말하지 않는다")
     void tellsPurchaseStillOpen() {
-        assertThat(reply(new ClosedPayment("물티슈", null, null, new ClosedWork("물티슈 구매", true), false, List.of(), List.of(), true))).contains("\"closed\":false", "아직 닫히지 않았다").doesNotContain("함께 닫혀", "정리하는 동안", "열어 두어");
+        assertThat(reply(new ClosedPayment("물티슈", null, null, new ClosedWork("물티슈 구매"), false, List.of(), List.of(), List.of(), true)))
+            .contains("\"closed\":false", "아직 닫히지 않았다").doesNotContain("함께 닫혀", "열어 두어");
     }
 
 
     @Test
-    @DisplayName("구매 범위 없이 맡긴 일이 남았으면 그 이름과 구매가 더 있는지 모른다는 사실을 주고, 남은 구매가 없다거나 일이 끝나 간다고 하지 않는다")
+    @DisplayName("구매 범위 없이 맡긴 다른 일이 남았으면 그 이름과 구매가 있는지 모른다는 사실을 준다")
     void tellsUnknownForOpenWork() {
-        String reply = reply(new ClosedPayment("전기 요금", "요금 사이트", null, new ClosedWork("요금 두 건 내기", false), true, List.of(),
-            List.of(new OpenWork("요금 두 건 내기"), new OpenWork(null)), false));
+        String reply = reply(new ClosedPayment("물티슈", null, null, null, true, List.of(), List.of(), List.of(new OpenWork("요금 두 건 내기"), new OpenWork(null)), true));
 
-        assertThat(reply).contains("\"other_open_works\":[{\"title\":\"요금 두 건 내기\"},{\"title\":\"이름을 읽지 못한 일\"}]", "구매가 더 있는지는 서버 기록으로 알 수 없다",
-            "함께 부탁한 다른 상품은 그 일이 이어 갈 수 있다").doesNotContain("남은 구매는 없다", "정리하는 동안", "other_open_purchases");
+        assertThat(reply).contains("\"other_open_works\":[{\"title\":\"요금 두 건 내기\"},{\"title\":\"이름을 읽지 못한 일\"}]", "구매가 있는지는 서버 기록으로 알 수 없다")
+            .doesNotContain("다른 구매는 없다", "other_open_purchases");
+    }
+
+
+    @Test
+    @DisplayName("같은 일의 부탁이 온전해도 다른 결제를 읽지 못하면 이미 산 상품을 남은 구매로 안내하지 않는다")
+    void unreadPaymentPreventsInferringRemainingProducts() {
+        String reply = reply(new ClosedPayment("물티슈", null, new Request("물티슈와 세제를 사 줘", true), new ClosedWork("두 건 구매"), true,
+            List.of(), List.of(), List.of(), false));
+
+        assertThat(reply).contains("없다고 하지 않고 모른다고 답한다").doesNotContain("그 상품의 이름과 함께 알린다", "남은 구매는 없다");
     }
 
 
     @Test
     @DisplayName("다른 결제 하나를 읽지 못했으면 읽은 구매는 그대로 주고, 더 있는지는 모른다고 알린다")
     void tellsUnknownForUnreadPayment() {
-        String none = reply(new ClosedPayment("물티슈", null, null, null, true, List.of(), List.of(), false));
-        String some = reply(new ClosedPayment("물티슈", null, null, null, true, List.of(new OpenPurchase("세제 구매")), List.of(), false));
+        String none = reply(new ClosedPayment("물티슈", null, null, null, true, List.of(), List.of(), List.of(), false));
+        String some = reply(new ClosedPayment("물티슈", null, null, null, true, List.of(), List.of(new OpenPurchase("세제 구매")), List.of(), false));
 
-        assertThat(none).contains("이것 말고 남은 구매가 더 있는지는 서버 기록으로 알 수 없다").doesNotContain("남은 구매는 없다", "other_open_purchases");
-        assertThat(some).contains("\"title\":\"세제 구매\"", "이것 말고 남은 구매가 더 있는지는 서버 기록으로 알 수 없다").doesNotContain("남은 구매는 없다");
+        assertThat(none).contains("이것 말고 남은 구매가 더 있는지는 서버 기록으로 알 수 없다").doesNotContain("다른 구매는 없다", "other_open_purchases");
+        assertThat(some).contains("\"title\":\"세제 구매\"", "이것 말고 남은 구매가 더 있는지는 서버 기록으로 알 수 없다").doesNotContain("다른 구매는 없다");
     }
 
 
     @Test
     @DisplayName("구매의 사실을 읽지 못했으면 끝났다거나 남은 구매가 없다고 하지 않고 할 일을 닫았다고만 알린다")
     void saysNothingAboutUnreadPurchase() {
-        assertThat(reply(null)).contains("할 일을 닫았고").doesNotContain("closed_purchase", "other_open_purchases", "남은 구매는 없다");
+        assertThat(reply(null)).contains("할 일을 닫았고").doesNotContain("closed_purchase", "other_open_purchases", "다른 구매는 없다");
     }
 
 

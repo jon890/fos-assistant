@@ -4,6 +4,15 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.connector.payment.domain.PaymentPhase;
+import com.bifos.assistant.followup.application.dto.ClosedPayment.PaymentState;
+import com.bifos.assistant.followup.application.dto.ClosedPayment.Request;
+import com.bifos.assistant.followup.application.dto.ClosedPayment.WorkPayment;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.NullSource;
+import com.bifos.assistant.chat.conversation.domain.ChatMessage;
+import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.type.ActionStatus;
@@ -39,10 +48,11 @@ class ClosedPaymentReaderTest {
     private final ConnectorActionRepository actions = mock(ConnectorActionRepository.class);
     private final PaymentFlowCodec codec = mock(PaymentFlowCodec.class);
     private final DelegatedSubtaskRepository subtasks = mock(DelegatedSubtaskRepository.class);
+    private final ChatMessageRepository messages = mock(ChatMessageRepository.class);
     private final SubtaskOfferWaits offers = mock(SubtaskOfferWaits.class);
     private final PurchaseOrderTitles titles = mock(PurchaseOrderTitles.class);
     private final ClosedPaymentReader reader = new ClosedPaymentReader(actions, codec, subtasks, mock(SubtaskTexts.class),
-        mock(AgentExecutionRepository.class), offers, titles, mock(ChatMessageRepository.class));
+        mock(AgentExecutionRepository.class), offers, titles, messages);
     private ConnectorAction closed;
 
 
@@ -50,14 +60,14 @@ class ClosedPaymentReaderTest {
     void closeTodo() {
         closed = bundle(11L, handed("물티슈").todoClosed(NOW));
         when(actions.findPaymentRootsOfUser(USER)).thenReturn(List.of(closed));
-        own(PurchaseScope.BUY);
+        own(PurchaseScope.BUY, SubtaskStatus.SUCCEEDED);
     }
 
 
     @Test
-    @DisplayName("닫은 구매만 있으면 끝났다고 하고 남은 구매는 비운다")
+    @DisplayName("닫은 구매만 있고 맡은 일도 끝났으면 다른 구매와 그 일을 비운다")
     void nothingLeft() {
-        assertThat(reader.of(USER, 11L)).contains(new ClosedPayment("물티슈", "샘물장터", null, null, true, List.of(), List.of(), true));
+        assertThat(reader.of(USER, 11L)).contains(new ClosedPayment("물티슈", "샘물장터", null, null, true, List.of(), List.of(), List.of(), true));
     }
 
 
@@ -98,7 +108,7 @@ class ClosedPaymentReaderTest {
         when(actions.findPaymentRootsOfUser(USER)).thenReturn(List.of(closed, unread));
 
         assertThat(reader.of(USER, 11L).orElseThrow().others()).isEmpty();
-        assertThat(reader.of(USER, 11L).orElseThrow().nothingElseLeft()).isFalse();
+        assertThat(reader.of(USER, 11L).orElseThrow().nothingElseActive()).isFalse();
 
         ConnectorAction open = bundle(13L, handed("휴지"));
         when(actions.findPaymentRootsOfUser(USER)).thenReturn(List.of(closed, unread, open));
@@ -107,12 +117,51 @@ class ClosedPaymentReaderTest {
     }
 
 
-    @Test
-    @DisplayName("구매 범위 없이 맡긴 일의 결제를 닫았으면 그 일이 이미 끝났어도 남은 구매가 없다고 하지 않는다")
-    void unscopedWorkIsNotNothingLeft() {
-        own(null);
+    @ParameterizedTest(name = "구매 범위={0}")
+    @NullSource
+    @EnumSource(value = PurchaseScope.class, names = {"PREPARE", "BUY"})
+    @DisplayName("닫은 결제를 맡은 일이 끝나지 않았으면 구매 범위와 상관없이 그 일을 준다")
+    void openWorkIsGiven(PurchaseScope scope) {
+        own(scope, SubtaskStatus.RUNNING);
 
-        assertThat(reader.of(USER, 11L).orElseThrow().nothingElseLeft()).isFalse();
+        assertThat(reader.of(USER, 11L).orElseThrow().work()).isNotNull();
+    }
+
+
+    @Test
+    @DisplayName("같은 일의 끝난 다른 결제는 확인됨, 결과 모름, 닫힘으로 나눠 주고, 다른 일의 결제와 보내지 않은 결제는 넣지 않는다")
+    void paymentsOfSameWork() {
+        ConnectorAction confirmed = bundle(12L, handed("세제").withPhase(PaymentPhase.PAYMENT_CONFIRMED));
+        ConnectorAction unknown = bundle(13L, handed("휴지").withPhase(PaymentPhase.UNKNOWN));
+        ConnectorAction dropped = bundle(14L, handed("치약").todoClosed(NOW));
+        ConnectorAction unsent = bundle(15L, handed("비누").withPhase(PaymentPhase.NOT_SENT));
+        ConnectorAction elsewhere = bundle(16L, PaymentFlow.orderSheet(new PaymentFlow.Scope(99L, CONVERSATION), NOW,
+            new PaymentSheet("샘물장터", "컵", List.of(), 1, 1000L)).withPhase(PaymentPhase.DONE));
+        when(actions.findPaymentRootsOfUser(USER)).thenReturn(List.of(closed, confirmed, unknown, dropped, unsent, elsewhere));
+
+        assertThat(reader.of(USER, 11L).orElseThrow().workPayments()).containsExactly(new WorkPayment("세제", PaymentState.CONFIRMED),
+            new WorkPayment("휴지", PaymentState.UNKNOWN), new WorkPayment("치약", PaymentState.CLOSED));
+    }
+
+
+    @Test
+    @DisplayName("부탁한 글이 길어 앞부분만 주면 잘렸다고 표시하고, 다 주면 전체라고 표시한다")
+    void marksCutRequest() {
+        DelegatedSubtask task = own(PurchaseScope.BUY, SubtaskStatus.RUNNING);
+        when(task.purchaseQuestionId()).thenReturn(41L);
+        when(task.userId()).thenReturn(USER);
+        when(task.conversationId()).thenReturn(CONVERSATION);
+        ChatMessage message = mock(ChatMessage.class);
+        when(message.role()).thenReturn(MessageRole.USER);
+        when(message.senderUserId()).thenReturn(USER);
+        when(message.conversationId()).thenReturn(CONVERSATION);
+        when(messages.findById(41L)).thenReturn(Optional.of(message));
+
+        when(message.content()).thenReturn("가".repeat(300));
+        assertThat(reader.of(USER, 11L).orElseThrow().request()).isEqualTo(new Request("가".repeat(300), true));
+        when(message.content()).thenReturn("가".repeat(301));
+        assertThat(reader.of(USER, 11L).orElseThrow().request()).isEqualTo(new Request("가".repeat(300) + "…", false));
+        assertThat(reader.of(USER, 11L).orElseThrow().requestTells()).isFalse();
     }
 
 
@@ -121,7 +170,7 @@ class ClosedPaymentReaderTest {
     void directPaymentIsNotNothingLeft() {
         when(codec.open(closed)).thenReturn(Optional.of(PaymentFlow.orderSheet(new PaymentFlow.Scope(null, CONVERSATION), NOW, null).todoClosed(NOW)));
 
-        assertThat(reader.of(USER, 11L).orElseThrow().nothingElseLeft()).isFalse();
+        assertThat(reader.of(USER, 11L).orElseThrow().nothingElseActive()).isFalse();
     }
 
 
@@ -134,12 +183,13 @@ class ClosedPaymentReaderTest {
     }
 
 
-    private void own(PurchaseScope scope) {
+    private DelegatedSubtask own(PurchaseScope scope, SubtaskStatus status) {
         DelegatedSubtask task = mock(DelegatedSubtask.class);
         when(task.id()).thenReturn(OWN);
-        when(task.status()).thenReturn(SubtaskStatus.SUCCEEDED);
+        when(task.status()).thenReturn(status);
         when(task.purchaseScope()).thenReturn(scope);
         when(subtasks.findById(OWN)).thenReturn(Optional.of(task));
+        return task;
     }
 
 
