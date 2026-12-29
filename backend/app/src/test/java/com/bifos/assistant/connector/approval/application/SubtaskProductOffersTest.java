@@ -2243,6 +2243,32 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
 
 
     @Test
+    @DisplayName("주문서를 띄운 실행이 끝난 뒤 사람이 그 주문서를 정했으면, 그 실행이 끝난 때 기다리던 카드로 본다. 실행이 끝나기 전의 시각에는 기다린 것이 아니다")
+    void sheetDecidedAfterRunCountsAsWaited() throws Exception {
+        useFinalPurchase();
+        showCard(UUID.randomUUID().toString());
+        UUID offerId = onlyCard().offerId();
+        offers.choose(user, offerId, new OfferChoice(0, Map.of("색상", "빨강"), 2), true);
+        background.awaitIdle(Duration.ofSeconds(10));
+        answerPreparation();
+        var caller = owners.resolve(profile, session, session);
+        resumes.resume(user, caller, null, false, offerId);
+        resumes.resume(user, caller, null, false, offerId);
+        Instant failedAt = clock.instant().plusSeconds(60);
+        jdbc.update("update agent_execution set status = 'FAILED', finished_at = ? where hermes_session_id = ?", Timestamp.from(failedAt), session);
+        clock.set(failedAt.plusSeconds(60));
+        assertThat(waits.waitedAt(subtaskId, failedAt)).as("아직 정하지 않았다").isFalse();
+
+        offers.decidePurchase(user, offerId, new PurchaseApprovalDecision(offers.list(user, conversationId()).getLast().purchaseApproval().revision(),
+            PurchaseApprovalDecision.Decision.MANUAL, null, null));
+        background.awaitIdle(Duration.ofSeconds(10));
+
+        assertThat(waits.waitedAt(subtaskId, failedAt)).isTrue();
+        assertThat(waits.waitedAt(subtaskId, failedAt.minusSeconds(30))).as("그때는 주문서를 띄운 실행이 돌고 있었다").isFalse();
+    }
+
+
+    @Test
     @DisplayName("카드 번호 없는 이어 가기는 다른 하위 작업이 고른 카드로 승인 줄을 열지 않고 자기 하위 작업의 고른 카드만 잡는다")
     void resumeWithoutOfferStaysInOwnSubtask() throws Exception {
         showCard(UUID.randomUUID().toString());

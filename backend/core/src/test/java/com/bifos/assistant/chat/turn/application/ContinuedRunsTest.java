@@ -301,20 +301,47 @@ class ContinuedRunsTest {
 
 
     @Test
-    @DisplayName("맡긴 결과를 전하는 답이나 카드가 남긴 글의 답을 멈추려 한 글은 늦은 중지가 아니다. 기다리던 일을 안내받지 않은 답이다")
-    void lateStopOfUnaskedRunIsIgnored() {
-        ChatMessage ofResults = lateStop(47L, 9L, CLOSED.plusSeconds(1));
-        ChatMessage ofCard = lateStop(48L, 10L, CLOSED.plusSeconds(1));
-        ChatMessage chosen = said(49L, ROOM, CLOSED.plusSeconds(1), "");
-        when(chosen.typed()).thenReturn(List.of());
-        AgentExecution results = executions.findById(9L).orElseThrow();
-        AgentExecution card = executions.findById(10L).orElseThrow();
-        when(results.questionMessageId()).thenReturn(null);
-        when(card.questionMessageId()).thenReturn(49L);
-        when(typed.since(DAD, ROOM, CLOSED)).thenReturn(List.of(ofResults), List.of(ofCard));
+    @DisplayName("맡긴 결과를 전하는 답이나 다른 로그인 카드를 이어 간 답처럼 기다리던 일을 안내받지 않은 답을 멈추려 한 글은 늦은 중지가 아니다")
+    void lateStopOfUntoldRunIsIgnored() {
+        ChatMessage stop = lateStop(47L, 9L, CLOSED.plusSeconds(1));
+        when(executionQuestions.wasToldWaiting(9L)).thenReturn(false);
+        when(typed.since(DAD, ROOM, CLOSED)).thenReturn(List.of(stop));
 
-        assertThat(runs.stoppedLate(DAD, ROOM, CLOSED)).as("질문 없이 열린 답").isFalse();
-        assertThat(runs.stoppedLate(DAD, ROOM, CLOSED)).as("카드가 남긴 글의 답").isFalse();
+        assertThat(runs.stoppedLate(DAD, ROOM, CLOSED)).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("연결 준비를 기다리는 동안 다른 답을 멈추려고 쓴 글에는 그렇다고 적는다. 기다리던 일을 안내받은 답이나 카드를 닫을 때 이미 돌던 답을 멈추려 한 글에는 적지 않는다")
+    void marksStopOfOtherAnswer() {
+        run(1L, 1L, DAD);
+        ChatMessage before = lateStop(48L, 9L, CLOSED.minusSeconds(1));
+        ChatMessage other = lateStop(49L, 10L, CLOSED.plusSeconds(1));
+        ChatMessage told = lateStop(50L, 11L, CLOSED.plusSeconds(1));
+        ChatMessage plain = said(51L, ROOM, CLOSED.plusSeconds(3), "서울로 해 줘");
+        when(executionQuestions.wasToldWaiting(9L)).thenReturn(false);
+        when(executionQuestions.wasToldWaiting(10L)).thenReturn(false);
+        when(typed.since(DAD, ROOM, OPENED)).thenReturn(List.of(before, other, told, plain));
+
+        assertThat(runs.requestsAfterWaiting(1L, DAD, ROOM, OPENED, CLOSED))
+            .containsExactly("아니 됐어", ContinuedRuns.OTHER_STOP + " 아니 됐어", "아니 됐어", "서울로 해 줘");
+    }
+
+
+    @ParameterizedTest(name = "그때 돌던 답 {0}, 맡긴 일만 그만둠 {1}")
+    @CsvSource({"CANCELLED,false", "SUCCEEDED,false", "FAILED,false", "SUCCEEDED,true", "RUNNING,true", "CANCELLED,true"})
+    @DisplayName("다른 답을 멈춘 글에는 그 답이 중지와 엇갈려 성공이나 실패로 끝났어도 그렇다고 적고, 맡긴 일만 그만둔 글에는 그 답을 나중에 단추로 멈췄어도 적지 않는다")
+    void marksStopByRecordNotRunStatus(ExecutionStatus status, boolean workOnly) {
+        run(1L, 1L, DAD);
+        ChatMessage stop = lateStop(52L, 10L, CLOSED.plusSeconds(1));
+        when(stop.steerState()).thenReturn(SteerState.STOPPED);
+        AgentExecution running = executions.findById(10L).orElseThrow();
+        when(running.status()).thenReturn(status);
+        when(executionQuestions.wasToldWaiting(10L)).thenReturn(false);
+        when(executionQuestions.workStopsDuring(List.of(10L))).thenReturn(workOnly ? List.of(52L) : List.of());
+        when(typed.since(DAD, ROOM, OPENED)).thenReturn(List.of(stop));
+
+        assertThat(runs.requestsAfterWaiting(1L, DAD, ROOM, OPENED, CLOSED)).containsExactly((workOnly ? "" : ContinuedRuns.OTHER_STOP + " ") + "아니 됐어");
     }
 
 
@@ -323,9 +350,9 @@ class ContinuedRunsTest {
         when(stop.steerState()).thenReturn(SteerState.ALREADY_DONE);
         when(stop.steerExecutionId()).thenReturn(executionId);
         AgentExecution run = mock(AgentExecution.class);
+        when(run.id()).thenReturn(executionId);
         when(run.startedAt()).thenReturn(startedAt);
-        said(40L, ROOM, startedAt, "그대로 이어서 해 줘");
-        when(run.questionMessageId()).thenReturn(40L);
+        when(executionQuestions.wasToldWaiting(executionId)).thenReturn(true);
         when(executions.findById(executionId)).thenReturn(Optional.of(run));
         return stop;
     }

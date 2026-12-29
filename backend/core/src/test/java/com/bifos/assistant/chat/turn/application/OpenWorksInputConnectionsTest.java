@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
@@ -15,6 +17,7 @@ import com.bifos.assistant.chat.turn.application.port.WaitingAsksSource;
 import com.bifos.assistant.chat.turn.application.port.WaitingConnectionsSource;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
+import com.bifos.assistant.usage.execution.application.ExecutionQuestions;
 import java.util.List;
 import java.time.Instant;
 import java.util.Optional;
@@ -30,6 +33,7 @@ class OpenWorksInputConnectionsTest {
     private static final TurnIntent FRESH = new TurnIntent.Fresh(List.of(), List.of(), "질문", null, null, null);
     private static final WaitingNotice NOTICE = new WaitingNotice("기다리던 일", List.of(new UUID(0, 1)), List.of(new UUID(0, 1)));
     private final WaitingConnectionsSource source = mock(WaitingConnectionsSource.class);
+    private final ExecutionQuestions questions = mock(ExecutionQuestions.class);
     private final OpenWorksInput input = input();
 
 
@@ -37,7 +41,7 @@ class OpenWorksInputConnectionsTest {
         StaticListableBeanFactory beans = new StaticListableBeanFactory();
         beans.addBean("connections", source);
         return new OpenWorksInput(mock(MidTurnSwitch.class), new StaticListableBeanFactory().getBeanProvider(OpenWorksSource.class), mock(WaitingAsksSource.class),
-            beans.getBeanProvider(WaitingConnectionsSource.class));
+            beans.getBeanProvider(WaitingConnectionsSource.class), questions);
     }
 
 
@@ -84,6 +88,30 @@ class OpenWorksInputConnectionsTest {
         assertThatCode(() -> input.failedAfterTold(Optional.of(NOTICE))).doesNotThrowAnyException();
         doThrow(new IllegalStateException("db")).when(source).finished(9L, true);
         assertThatCode(() -> input.finished(Optional.of(NOTICE), 9L, true)).doesNotThrowAnyException();
+    }
+
+
+    @Test
+    @DisplayName("기다리던 일을 안내받은 실행만 적어 둔다. 알릴 것이 없던 실행은 적지 않는다")
+    void recordsToldRun() {
+        input.told(Optional.empty(), 8L);
+        input.told(Optional.of(NOTICE), 9L);
+
+        verify(source).told(NOTICE, 9L);
+        verify(questions).toldWaiting(9L);
+        verify(questions, never()).toldWaiting(8L);
+    }
+
+
+    @Test
+    @DisplayName("기다림을 끝내지 못해도 안내받은 실행은 적어 두고, 적지 못해도 답을 막지 않는다")
+    void recordsToldRunApartFromWaiting() {
+        doThrow(new IllegalStateException("db")).when(source).told(NOTICE, 9L);
+        doThrow(new IllegalStateException("db")).when(questions).toldWaiting(9L);
+
+        assertThatCode(() -> input.told(Optional.of(NOTICE), 9L)).doesNotThrowAnyException();
+
+        verify(questions).toldWaiting(9L);
     }
 
 

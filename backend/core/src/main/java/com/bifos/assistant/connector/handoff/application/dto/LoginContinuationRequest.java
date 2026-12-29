@@ -3,6 +3,7 @@ package com.bifos.assistant.connector.handoff.application.dto;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import java.util.UUID;
 import java.util.function.BooleanSupplier;
+import java.util.function.LongConsumer;
 import java.util.function.Supplier;
 
 /**
@@ -16,9 +17,10 @@ import java.util.function.Supplier;
  * @param card 마친 카드의 번호. 같은 카드의 이어 가기를 두 번 미루지 않게 한다. 카드 없이 이어 가면 null
  * @param giveBack 닫은 뒤 이어 가는 실행이 생기기 전에 실패하면 할 일. 되돌리지 않으면 null
  * @param failedNotice 이어 가는 실행이 실패했을 때 대화에 남길 글이다. 카드를 되돌렸으면 그 안내가 대신 남는다. 기본 글을 쓰면 null
+ * @param started 이어 가는 실행이 생기면 그 번호를 받는다. 알 필요가 없으면 null
  */
 public record LoginContinuationRequest(CurrentUser user, Long conversationId, Long originExecutionId, Supplier<String> input, BooleanSupplier close,
-    UUID card, GiveBack giveBack, String failedNotice) {
+    UUID card, GiveBack giveBack, String failedNotice, LongConsumer started) {
 
     /**
      * 닫은 카드를 되돌려 사용자가 다시 하게 하는 일이다.
@@ -31,13 +33,13 @@ public record LoginContinuationRequest(CurrentUser user, Long conversationId, Lo
 
 
     public LoginContinuationRequest(CurrentUser user, Long conversationId, Long originExecutionId, String text, BooleanSupplier close) {
-        this(user, conversationId, originExecutionId, () -> text, close, null, null, null);
+        this(user, conversationId, originExecutionId, () -> text, close, null, null, null, null);
     }
 
 
     public LoginContinuationRequest(CurrentUser user, Long conversationId, Long originExecutionId, String text, BooleanSupplier close,
         UUID card, GiveBack giveBack) {
-        this(user, conversationId, originExecutionId, () -> text, close, card, giveBack, null);
+        this(user, conversationId, originExecutionId, () -> text, close, card, giveBack, null, null);
     }
 
 
@@ -47,6 +49,11 @@ public record LoginContinuationRequest(CurrentUser user, Long conversationId, Lo
 
 
     public LoginContinuationRequest withFailedNotice(String notice) {
-        return new LoginContinuationRequest(user, conversationId, originExecutionId, input, close, card, giveBack, notice);
+        return new LoginContinuationRequest(user, conversationId, originExecutionId, input, close, card, giveBack, notice, started);
+    }
+
+
+    public LoginContinuationRequest whenStarted(LongConsumer listener) {
+        return new LoginContinuationRequest(user, conversationId, originExecutionId, input, close, card, giveBack, failedNotice, listener);
     }
 }

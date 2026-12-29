@@ -127,6 +127,23 @@ class PaymentOrderMatchTest {
 
 
     @Test
+    @DisplayName("다른 주문이라고 답한 줄을 모두 뺀 내역은 줄을 읽은 것이라 비었다고 본 근거를 묻지 않는다. 처음부터 줄이 없던 내역은 답을 받았어도 근거가 있어야 한다")
+    void answeredLinesDoNotMakeEmptyHistory() {
+        var answers = OrderAnswers.NONE.asking(1L, List.of(LINE), List.of(LINE), SINCE, ZONE).differentOrders(2L);
+        var bothAsked = new PaymentOrderReport(true, List.of(LINE), null, null, List.of());
+        var grounded = new PaymentOrderReport(true, List.of(LINE), null, null, PaymentReports.GROUNDS);
+
+        assertThat(judgedNone(sheet(39_000L), answers.without(bothAsked.ordersOnly()))).isEqualTo(Result.NONE);
+        assertThat(answers.without(bothAsked.ordersOnly()).otherOrders()).as("답한 줄을 뺀 수").isEqualTo(1);
+        assertThat(answers.without(new PaymentOrderReport(true, List.of()).ordersOnly()).otherOrders()).as("읽은 줄이 없다").isZero();
+        assertThat(judgedNone(AUTH, answers.without(bothAsked))).as("결제 내역은 줄도 근거도 없다").isEqualTo(Result.UNREADABLE);
+        assertThat(judgedNone(AUTH, answers.without(grounded))).isEqualTo(Result.NONE);
+        assertThat(judgedNone(sheet(39_000L), answers.without(new PaymentOrderReport(true, List.of()).ordersOnly()))).as("답한 줄이 보고에서 빠졌다").isEqualTo(Result.UNREADABLE);
+        assertThat(judgedNone(sheet(39_000L), answers.without(new PaymentOrderReport(true, List.of(LINE, LINE)).ordersOnly()))).as("같은 줄이 하나 더 생겼다").isEqualTo(Result.AMBIGUOUS);
+    }
+
+
+    @Test
     @DisplayName("줄의 가장 늦은 시각은 화면이 보인 단위까지만 넓힌다. 보낸 때와 같은 초나 분의 줄은 앞서지 않고, 앞 초나 앞 분의 줄은 지금처럼 앞선 주문이다")
     void latestTimeStaysWithinShownUnit() {
         Instant sent = SINCE.plusSeconds(15).plusMillis(198);
@@ -227,6 +244,24 @@ class PaymentOrderMatchTest {
     private static Result foundOption(List<String> approved, Line... lines) {
         return PaymentOrderMatch.accepted(AUTH, List.of(new PaymentApproval("제주 삼다수 2L x12", approved, 1, 39_000, 42_000)),
             PaymentReports.read(true, List.of(lines), true, true), Result.FOUND, 1, 1, SINCE.plusSeconds(120), ZONE);
+    }
+
+
+    @Test
+    @DisplayName("같은 때 똑같은 주문이 둘이어도 사용자가 하나를 다른 주문이라고 답했으면 남은 주문으로 확정하고, 답을 받기 전에는 확정하지 않는다")
+    void answeredTwinIsNotCounted() {
+        Instant at = SINCE.plusSeconds(15);
+        var one = twin(at, "one", 16_900L);
+        var report = PaymentReports.read(true, List.of(one, twin(at, "two", 16_900L)), true, true);
+        var answers = OrderAnswers.NONE.asking(1L, List.of(one), List.of(one), SINCE, ZONE).differentOrders(2L);
+
+        assertThat(judgedFound(report)).as("답을 받기 전").isEqualTo(Result.AMBIGUOUS);
+        assertThat(judgedFound(answers.without(report))).as("하나를 다른 주문이라고 답함").isEqualTo(Result.FOUND);
+    }
+
+
+    private static Result judgedFound(PaymentOrderReport report) {
+        return PaymentOrderMatch.accepted(AUTH, List.of(FIRST), report, Result.FOUND, 1, 1, SINCE.plusSeconds(120), ZONE);
     }
 
 

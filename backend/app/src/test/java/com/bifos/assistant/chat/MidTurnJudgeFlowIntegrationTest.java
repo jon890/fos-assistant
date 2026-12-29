@@ -49,6 +49,7 @@ import com.bifos.assistant.usage.execution.domain.ExecutionEvent;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionEventType;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
+import com.bifos.assistant.usage.execution.application.ExecutionQuestions;
 import com.bifos.assistant.usage.execution.infra.ExecutionEventRepository;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
@@ -123,6 +124,8 @@ class MidTurnJudgeFlowIntegrationTest {
     AgentExecutionRepository executions;
     @Autowired
     ExecutionEventRepository executionEvents;
+    @Autowired
+    ExecutionQuestions executionQuestions;
     @Autowired
     MemoryRepository memories;
     @Autowired
@@ -1188,7 +1191,7 @@ class MidTurnJudgeFlowIntegrationTest {
 
 
     @Test
-    @DisplayName("맡긴 일을 멈추라는 판단이면 그 일만 그만두고 지금 답은 계속하며 그 글은 멈췄어요 행으로 남는다")
+    @DisplayName("맡긴 일을 멈추라는 판단이면 그 일만 그만두고 지금 답은 계속하며 그 글은 멈췄어요 행으로 남고, 답을 멈춘 글이 아니라고 적힌다")
     void workStopStopsOnlyThatWork() throws InterruptedException {
         openWorks.use(List.of(new OpenWork("work:12", "운동화 찾기", "RUNNING", List.of())), true);
         stub().willJudge("{\"intent\":\"stop\",\"ambiguous\":false,\"stop\":{\"target\":\"work\",\"card\":\"work:12\"},\"followUp\":false}");
@@ -1199,7 +1202,9 @@ class MidTurnJudgeFlowIntegrationTest {
 
         assertThat(openWorks.stopped()).containsExactly("work:12");
         assertThat(stub().stopped()).as("지금 답은 멈추지 않는다").isEmpty();
-        assertThat(messages.findByConversationIdOrderByIdAsc(conversation.id()).getLast().steerState()).isEqualTo(SteerState.STOPPED);
+        ChatMessage stop = messages.findByConversationIdOrderByIdAsc(conversation.id()).getLast();
+        assertThat(stop.steerState()).isEqualTo(SteerState.STOPPED);
+        assertThat(executionQuestions.workStopsDuring(List.of(stop.steerExecutionId()))).containsExactly(stop.id());
         assertThat(pendingRows.read(conversation.id()).isEmpty()).isTrue();
         assertThat(stub().judged().getFirst().input()).contains("work:12", "운동화 찾기");
     }

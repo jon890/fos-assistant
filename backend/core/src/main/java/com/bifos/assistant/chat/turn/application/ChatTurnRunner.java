@@ -5,6 +5,7 @@ import com.bifos.assistant.chat.modelchoice.application.SharedQuotaGate;
 import com.bifos.assistant.chat.modelchoice.application.dto.SharedQuotaDecision;
 import com.bifos.assistant.chat.modelchoice.application.service.TurnModels;
 import com.bifos.assistant.chat.modelchoice.application.dto.StartKind;
+import com.bifos.assistant.chat.turn.application.port.PaymentQuestionSection;
 import com.bifos.assistant.usage.tree.application.UnattendedOrigins;
 import com.bifos.assistant.chat.turn.application.dto.CardTurnInput;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
@@ -104,6 +105,7 @@ public class ChatTurnRunner {
     private final DelegationTargetsInstructions delegationTargets;
     private final WaitingAsksInstructions waitingAsks;
     private final OpenWorksInput openWorks;
+    private final PaymentQuestionSection paymentQuestions;
     private final ChangedPlaybookNotice changedPlaybooks;
     private final AssistantNameInstructions assistantName;
     private final MentionInputs mentionInputs;
@@ -218,6 +220,7 @@ public class ChatTurnRunner {
             lead = openWorks.prependTo(carried.prependTo(lead), user, conversation.id(), intent, set);
             Optional<WaitingNotice> waiting = openWorks.waitingConnections(user, conversation.id(), text, intent);
             lead = OpenWorksInput.prepend(waiting, lead);
+            lead = withSection(paymentQuestions.section(user.id(), conversation.id(), intent), lead);
             // 날이 바뀌면 위의 roomLead 가 session 을 먼저 바꾸므로 새 session 이 읽은 것만 본다
             String session = RunSession.ofConversation(conversation.hermesSessionId(), conversation.hermesRootSessionId()).correlationSessionId();
             lead = withNotice(changedPlaybooks.text(conversation.id(), session), lead, carriesRequest(intent));
@@ -542,6 +545,12 @@ public class ChatTurnRunner {
             return context.inputWithTurnMemory(lead + text);
         }
         return context.inputWithTurnMemory(lead + MentionInputs.USER_MESSAGE_LABEL + text);
+    }
+
+
+    /** 다른 단락 앞에 구역을 둔다. 뒤에 붙일 단락이 없으면 사용자 메시지 머리를 붙인다. */
+    private static String withSection(String section, String lead) {
+        return section.isEmpty() || !lead.isEmpty() ? section + lead : section + MentionInputs.USER_MESSAGE_LABEL;
     }
 
 

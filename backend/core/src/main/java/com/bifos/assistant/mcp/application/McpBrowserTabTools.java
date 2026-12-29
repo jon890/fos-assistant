@@ -873,7 +873,9 @@ public class McpBrowserTabTools implements BrowserClickReplies {
                 return purchase.checkingOrders(caller).map(checking -> actPlan.purchaseResult(requests, caller, tabId, checking)).orElse(checked.refusal());
             }
             // 방금 읽은 결과를 조작에 넘겨 다시 읽지 않게 한다. 구매 단추를 판단했으면 그 뒤에 다시 읽은 화면이다
-            PageActScreen view = PageActScreen.seen(checked.screen(), sites.get());
+            PageActScreen seen = PageActScreen.seen(checked.screen(), sites.get());
+            // 비서가 떠난 만료된 결제 화면의 탭에서도 구매 단추는 탭 보호에 막히게 둔다
+            PageActScreen view = MoneyPressGate.buys(steps, handoff, money) ? seen : seen.by(caller.browserTabScope());
             // 승인한 주문서 채우기가 비서를 기다리는 탭이면 구매 탭 허락으로 카드 없이 한다(purchase-flow 설계 「PR1 구매 탭 허락」)
             var actLog = actLog(caller);
             if (order != null) {
