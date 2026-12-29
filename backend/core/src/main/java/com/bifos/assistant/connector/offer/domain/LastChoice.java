@@ -280,7 +280,6 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
         }
     }
 
-
     /** 모델이 추천한 후보와 옵션, 표시할 이유 한 줄이다. 사람의 선택과 별도로 저장한다. */
     public record Recommendation(String candidateId, List<String> optionIds, String reason) {
         public Recommendation {
@@ -289,6 +288,7 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
             optionIds = List.copyOf(optionIds);
         }
     }
+
 
     /**
      * 실제로 읽은 서로 다른 구성의 비교 결과다. 빠진 수치는 미확인이고 추천이나 승인 권한을 만들지 않는다.
@@ -337,7 +337,6 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
             return expectedTotalKrw == total || discountKrw != null && expectedTotalKrw == total - discountKrw;
         }
     }
-
 
     /**
      * 비서가 화면에서 읽은 구매 후보다.
