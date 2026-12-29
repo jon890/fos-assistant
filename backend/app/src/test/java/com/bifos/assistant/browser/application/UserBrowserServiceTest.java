@@ -873,6 +873,23 @@ class UserBrowserServiceTest {
 
 
     @Test
+    @DisplayName("중지가 끝날 때까지 기다린 뒤 기능이 꺼져 있으면 브라우저를 다시 켜지 않고 BROWSER_DISABLED 로 거절한다")
+    void awaitEndpointRejectsStartWhenDisabledAfterStop() {
+        service(true, 2).create(101L);
+        markStatus(101L, "STOPPING", null);
+        profileCalls.clear();
+        UserBrowserService service = service(false, 2, repository, fixedClock());
+        service.sleeper = pause -> markStatus(101L, "STOPPED", null);
+
+        assertCode(() -> service.awaitEndpoint(BrowserKeys.browser(101L)), ErrorCode.BROWSER_DISABLED);
+
+        assertThat(repository.findByUserIdAndSeatNo(101L, 1).orElseThrow().status()).isEqualTo(UserBrowserStatus.STOPPED);
+        assertThat(profileCalls).isEmpty();
+        assertThat(runtime.containers()).isEmpty();
+    }
+
+
+    @Test
     @DisplayName("자기 줄이 켜는 중인 채로 시간이 지나면 동시 수가 차 있어도 BROWSER_CAPACITY 가 아니라 BROWSER_BUSY 다")
     void ensureRunningReportsBusyWhenOwnStartNeverFinishes() {
         TestClock clock = fixedClock();

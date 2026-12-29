@@ -41,7 +41,7 @@ public class BrowserSeats {
      * @param opened 이미 준 자리의 번호
      */
     public Optional<Integer> next(Long userId, Set<Integer> opened) {
-        // 상한이 하나인 동안은 DB 를 읽지 않는다
+        // 이미 연 자리가 한 사람의 상한이면 DB 를 읽지 않는다. 아니면 평가 전용 여부와 그 몫의 사용량을 읽는다
         if (opened.size() >= seats.current().maxPerUser() || !hasRoom(userId)) {
             return Optional.empty();
         }
