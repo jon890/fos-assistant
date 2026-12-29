@@ -1,9 +1,10 @@
 /**
  * 구독형 바인딩의 실행도 API 가격으로 환산해 기록하고 합계를 내는지 본다.
  *
- * <p>건수는 시나리오가 돌기 전에 고정한 시각 이후로 센다. 자정을 넘기면 기본 대화
- * 요약이 하나 더 남으므로, 그 요약을 빼고 시나리오 실행만 기대 건수와 비교한다.
- * 월 합계는 서비스 시간대의 그 달에 끝난 실행만 본다.
+ * <p>건수는 시나리오가 돌기 전에 고정한 시각 이후로 센다. 추천과 날짜 변경 요약은
+ * 사용량 API 에 입력이 없어, 합성 실행기가 받은 입력 표지로 수를 센다. 순서만으로
+ * 어느 행이 요약인지 정하지 않는다. 월 합계는 서비스 시간대에 그 달에 시작했고
+ * 아직 실행 중이 아닌 실행과 비교한다.
  */
 import {
   call,
@@ -13,10 +14,17 @@ import {
   type Response,
   type Scenario,
 } from "../harness.ts";
+import {
+  ROOM_SUMMARY_MARK,
+  STARTER_MARK,
+} from "../fake-hermes/scenario-fixtures.ts";
 import { DAD_BINDING } from "./binding.ts";
 import {
+  countMarks,
+  detachedAccountingError,
   finishedInMonth,
-  splitUsageWindow,
+  inCountedWindow,
+  serviceMonth,
   USAGE_SERVICE_ZONE,
 } from "./usage-window.ts";
 import { ADDRESS_TURNS, agentAddressScenario } from "./agent-address.ts";
@@ -40,6 +48,9 @@ import { STARTER_RUNS, startersScenario } from "./starters.ts";
  */
 const MICROS_PER_RUN = 1440;
 const HELD_RUN_TIMEOUT_MS = 5_000;
+/** 사용량 목록을 한 번에 읽는 건수다. 이 수에 닿으면 앞선 실행이 잘렸을 수 있다. */
+const EXECUTION_PAGE = 50;
+const USAGE_MARKS = { starter: STARTER_MARK, summary: ROOM_SUMMARY_MARK };
 /** 추천 질문을 만든 실행도 같은 바인딩으로 돌아 같은 금액이 남는다. */
 const COMPLETED_TURNS =
   CHAT_TURNS +
@@ -90,26 +101,31 @@ export const usageCostScenario: Scenario = {
   async run(context) {
     step("실행마다 바인딩의 provider 와 모델이 남는다");
     const executions = expectStatus(
-      await call(context, "/usage/executions?limit=50", {
+      await call(context, `/usage/executions?limit=${EXECUTION_PAGE}`, {
         token: context.tokens.dad,
       }),
       200,
       "사용량 조회",
     ).json<ExecutionView[]>();
-    // 시작에 고정한 구간으로 센다. 자정을 넘기면 기본 대화 요약이 하나 더 남는다.
-    const split = splitUsageWindow(
-      executions,
-      context.countedFrom,
-      STARTER_RUNS,
-      USAGE_SERVICE_ZONE,
-    );
-    const counted = [...split.scenario, ...split.dayRollSummaries];
-
+    // 목록이 한 페이지에 다 담겨야 월 합계와 같은 실행을 본다. 잘리면 앞선 실행이 빠진다.
     expect(
-      split.scenario.length === COMPLETED_TURNS,
-      `실행 ${COMPLETED_TURNS}건을 기대했는데 시나리오 실행 ${split.scenario.length}건, 날 바뀜 요약 ${split.dayRollSummaries.length}건, 목록 ${executions.length}건이다`,
+      executions.length < EXECUTION_PAGE,
+      `사용량 목록이 ${EXECUTION_PAGE}건이라 이번 달의 앞선 실행이 잘렸을 수 있다: ${executions.length}`,
     );
-    for (const execution of counted) {
+    // 시작에 고정한 구간만 시나리오 건수에 넣는다. 추천과 요약 수는 입력 표지로 센다.
+    const windowed = inCountedWindow(executions, context.countedFrom);
+    const marks = countMarks(context.hermes.runInputs(), USAGE_MARKS);
+    const detached = windowed.filter(
+      (execution) => execution.conversationId === null,
+    ).length;
+    const accounting = detachedAccountingError(detached, marks, STARTER_RUNS);
+    expect(accounting === null, accounting ?? "추천과 요약 수가 맞다");
+    const scenarioCount = windowed.length - marks.summaries;
+    expect(
+      scenarioCount === COMPLETED_TURNS,
+      `실행 ${COMPLETED_TURNS}건을 기대했는데 시나리오 실행 ${scenarioCount}건, 날 바뀜 요약 ${marks.summaries}건, 목록 ${executions.length}건이다`,
+    );
+    for (const execution of windowed) {
       expect(
         execution.agentCode === "dad" && execution.agentName === "Dad",
         `사용량에 에이전트가 담기지 않았다: ${execution.agentCode} / ${execution.agentName}`,
@@ -126,7 +142,7 @@ export const usageCostScenario: Scenario = {
     }
 
     step("구독형 바인딩의 실행도 API 가격으로 환산해 적는다");
-    for (const execution of counted) {
+    for (const execution of windowed) {
       expect(
         execution.costMode === "SUBSCRIPTION",
         `구독형 바인딩이 아니다: ${execution.costMode}`,
@@ -144,22 +160,28 @@ export const usageCostScenario: Scenario = {
         `가격표를 적지 않았다: ${execution.pricingVersion}`,
       );
     }
-    const scenarioMicros = split.scenario.reduce(
+    const windowMicros = windowed.reduce(
       (sum, execution) => sum + (execution.estimatedCostMicros ?? 0),
       0,
     );
+    const scenarioMicros = windowMicros - marks.summaries * MICROS_PER_RUN;
     expect(
       scenarioMicros === MICROS_PER_RUN * COMPLETED_TURNS,
       `시나리오 합계가 ${MICROS_PER_RUN * COMPLETED_TURNS} 이 아니다: ${scenarioMicros}`,
     );
 
-    step("이번 달 합계는 그 달에 끝난 실행의 저장된 금액을 더한 값이다");
+    step(
+      "이번 달 합계는 그 달에 시작했고 아직 실행 중이 아닌 실행의 저장된 금액을 더한 값이다",
+    );
+    const askedAt = new Date().toISOString();
     const monthly = expectStatus(
       await call(context, "/usage/monthly-cost", { token: context.tokens.dad }),
       200,
       "합계 조회",
     ).json<MonthlyCostView>();
-    expectMonthly(monthly, counted);
+    expectServiceMonth(monthly.month, askedAt, new Date().toISOString());
+    // 월 API 는 검사 시작 전의 같은 달 실행도 포함한다. 목록에 보이면 기준에 넣는다.
+    expectMonthly(monthly, executions);
 
     step("이 시나리오의 실행은 전부 구독 경로라 실제 청구액이 없다");
     expect(
@@ -183,27 +205,18 @@ export const usageCostScenario: Scenario = {
       await waitForHeldRun(context);
 
       const running = expectStatus(
-        await call(context, "/usage/executions?limit=50", {
+        await call(context, `/usage/executions?limit=${EXECUTION_PAGE}`, {
           token: context.tokens.dad,
         }),
         200,
         "실행 중 사용량 조회",
       ).json<ExecutionView[]>();
-      const runningSplit = splitUsageWindow(
-        running,
-        context.countedFrom,
-        STARTER_RUNS,
-        USAGE_SERVICE_ZONE,
-      );
-      const runningCounted = [
-        ...runningSplit.scenario,
-        ...runningSplit.dayRollSummaries,
-      ];
       expect(
-        runningCounted.some((execution) => execution.status === "RUNNING"),
+        running.some((execution) => execution.status === "RUNNING"),
         "RUNNING 실행이 목록에 없다",
       );
 
+      const runningAskedAt = new Date().toISOString();
       const whileRunning = expectStatus(
         await call(context, "/usage/monthly-cost", {
           token: context.tokens.dad,
@@ -211,11 +224,16 @@ export const usageCostScenario: Scenario = {
         200,
         "실행 중 합계 조회",
       ).json<MonthlyCostView>();
+      expectServiceMonth(
+        whileRunning.month,
+        runningAskedAt,
+        new Date().toISOString(),
+      );
       expect(
         whileRunning.unpricedExecutions === 0,
         `RUNNING 실행이 가격 미확인으로 세어졌다: ${JSON.stringify(whileRunning)}`,
       );
-      expectMonthly(whileRunning, runningCounted);
+      expectMonthly(whileRunning, running);
     } finally {
       context.hermes.releaseHeldRun();
       if (pendingTurn !== undefined) {
@@ -229,7 +247,24 @@ export const usageCostScenario: Scenario = {
   },
 };
 
-/** 이번 달 합계가 그 달에 끝난 실행의 건수, 합계, 구독 경로와 같은지 본다. */
+/** 합계의 달이 요청을 보내기 전이나 받은 뒤의 서비스 달인지 본다. */
+function expectServiceMonth(
+  month: string,
+  askedAt: string,
+  answeredAt: string,
+): void {
+  const allowed = new Set([
+    serviceMonth(askedAt, USAGE_SERVICE_ZONE),
+    serviceMonth(answeredAt, USAGE_SERVICE_ZONE),
+  ]);
+  expect(allowed.has(month), `합계의 달이 요청 전후 달이 아니다: ${month}`);
+}
+
+/**
+ * 이번 달 합계가, 그 달에 시작했고 아직 실행 중이 아닌 실행의 건수와 금액과 같은지 본다.
+ *
+ * <p>목록에 있는 실행만 기준에 넣는다. 이 시나리오는 자식 실행의 별도 금액이 없다.
+ */
 function expectMonthly(
   monthly: MonthlyCostView,
   executions: readonly ExecutionView[],

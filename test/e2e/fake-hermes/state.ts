@@ -413,6 +413,11 @@ export type FakeHermes = {
   lastSubmittedOutput(): string | undefined;
   /** 마지막 실행 요청의 입력 글. 목록 입력이면 마지막 항목의 첫 글 파트다. Control Plane 이 사용자가 쓴 글 앞에 덧붙인 것까지 담는다 */
   lastSubmittedInput(): string | undefined;
+  /**
+   * 대역이 받은 실행의 입력이다. 추천과 날짜 변경 요약처럼 마지막 제출을 덮어쓰지 않는 실행도 포함한다.
+   * 받은 순서가 아니라 들어 있는 실행 전체다.
+   */
+  runInputs(): readonly string[];
   /** 마지막 실행 요청의 마지막 항목에 실린 이미지다. 이름표 글과 주소를 파트 순서대로 담는다 */
   lastSubmittedImages(): readonly { label: string; url: string }[];
   /** 모델 목록 조회를 받은 횟수다. 들고 있는 동안 다시 묻지 않는 것을 이 수로 본다. */
