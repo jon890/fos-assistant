@@ -46,6 +46,7 @@ import java.util.Arrays;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import com.bifos.assistant.browser.domain.BrowserWindow;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
@@ -558,7 +559,7 @@ class BriefingBrowserToolsTest {
         assertThat(text(call("browser_secret_fill", json.valueToTree(loginPicks())))).contains("submitted");
         clock.advance(Duration.ofSeconds(1));
         card.finish(loginCards, dad.id(), clock.instant(), () -> {
-            if (card == BriefingLoginCard.RESAVED) {
+            if (card == BriefingLoginCard.RESAVED || card == BriefingLoginCard.STORED_RESAVED) {
                 // 두 값이 같아도 제출 뒤 저장 기록이 바뀌면 앞 카드로 재개할 수 없다.
                 saveLogin("synthetic-user", "synthetic-password");
             } else {
@@ -577,12 +578,14 @@ class BriefingBrowserToolsTest {
 
         boolean resume = card == BriefingLoginCard.PASSWORD_ONLY || card == BriefingLoginCard.STORED;
         assertThat(savedLogins.hint(dad.id(), "example.com", "next").orElseThrow().neededHuman()).isEqualTo(!resume);
-        nextBriefing();
+        AtomicInteger submissions = new AtomicInteger();
         cdp.onSavedValueFill = request -> {
-            assertThat(resume).as("중단된 계정에는 브라우저로 값을 보내지 않는다").isTrue();
+            submissions.incrementAndGet();
             return "submitted";
         };
+        nextBriefing();
         assertThat(text(call("browser_secret_fill", json.valueToTree(loginPicks())))).contains(resume ? "submitted" : "needs_person");
+        assertThat(submissions.get()).as("다음 브리핑에서 브라우저로 값을 보낸 횟수").isEqualTo(resume ? 1 : 0);
     }
 
 

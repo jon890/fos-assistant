@@ -19,6 +19,7 @@ public enum BriefingLoginCard {
     PASSWORD_ONLY,
     STORED,
     STORED_CODE,
+    STORED_RESAVED,
     OTHER_TAB,
     APPROVAL,
     CODE,
@@ -47,7 +48,7 @@ public enum BriefingLoginCard {
         cards.beginCard(entry);
         String name = this == OTHER_ACCOUNT ? "another-user" : "synthetic-user";
         String password = this == OTHER_PASSWORD ? "another-password" : "synthetic-password";
-        if (this == STORED || this == STORED_CODE) {
+        if (this == STORED || this == STORED_CODE || this == STORED_RESAVED) {
             entry.savedUsername = name.getBytes(StandardCharsets.UTF_8);
             entry.savedFilledOn(entry.site);
             entry.savedPasswordSent = true;
@@ -61,7 +62,7 @@ public enum BriefingLoginCard {
             case STORED_CODE -> entry.judgedForBriefing(judgment(JudgeStage.CODE), true);
             case REMOTE -> entry.screenOpened();
             case UNKNOWN -> entry.judgedForBriefing(null, true);
-            case RESAVED, CHANGED -> change.run();
+            case RESAVED, STORED_RESAVED, CHANGED -> change.run();
             default -> {
             }
         }
