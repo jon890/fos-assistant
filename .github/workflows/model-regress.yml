@@ -225,6 +225,7 @@ jobs:
           retention-days: 90
       - name: 실패 이슈
         env:
+          STATE_SAVED: ${{ needs.plan.outputs.attempt == github.run_attempt }}
           STATE_FILE: ${{ runner.temp }}/state/state.json
           QUEUE: ${{ needs.plan.outputs.queue }}
           RESULT: ${{ needs.regress.outputs.result }}

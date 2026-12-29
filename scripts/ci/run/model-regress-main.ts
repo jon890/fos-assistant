@@ -387,6 +387,21 @@ const environmentName = (line: string) =>
     line,
   )?.[1];
 
+const belongsTo = (line: string, name: string) =>
+  line.startsWith(`- ${name}/`) || line.startsWith(`- 못 돌린 문항: ${name}/`);
+
+/** 실행기가 멈추면 마지막으로 결과를 남긴 차례 뒤의 시나리오는 시작하지 못했다. */
+function attempted(queue: string[], result: MainResult | null) {
+  if (stackCause(result?.stopped)) return queue.slice(0, 1);
+  if (!result?.stopped?.startsWith("회귀 실행기가 멈췄다.")) return queue;
+  const last = queue.findLastIndex(
+    (name) =>
+      result.finished.includes(name) ||
+      result.unjudged.some((line) => belongsTo(line, name)),
+  );
+  return queue.slice(0, last + 1);
+}
+
 /** 스택이 시작되지 않으면 첫 차례에만 실패를 센다. 뒤에서 기다리던 시나리오까지 쉬게 하지 않는다. */
 export function recordEnvironment(
   before: Results,
@@ -399,7 +414,7 @@ export function recordEnvironment(
   const results = { ...before };
   const stack = stackCause(result?.stopped);
   const affected = new Set(result?.unjudged?.map(environmentName));
-  for (const name of stack ? queue.slice(0, 1) : queue) {
+  for (const name of attempted(queue, result)) {
     const old = before[name];
     if (old?.environment) delete results[name];
     const value = values.get(name);
@@ -505,29 +520,24 @@ export function reportable(
   job: string,
   results: Results = {},
   queue: string[] = [],
+  stateSaved = true,
 ): Failure[] {
   // 결과 없이 끝난 실행이다. 취소는 실패가 아니다
   if (!result && job === "cancelled") return [];
   const stopped = result ? result.stopped : publicStop("");
   const notices: string[] = [];
   const repeated = new Set<string>();
-  for (const name of queue) {
+  for (const name of attempted(queue, result)) {
     const env = results[name]?.environment;
-    if (!env || env.count === 1 || (stackCause(stopped) && name !== queue[0]))
-      continue;
+    if (!env || env.count === 1) continue;
     repeated.add(name);
-    if (env.count === PAUSE_AFTER)
+    if (stateSaved && env.count === PAUSE_AFTER)
       notices.push(
         `- ${name}: ${env.cause} 연속 ${PAUSE_AFTER}회로 자동 검사를 쉽니다. 입력이 달라지거나 이 이슈를 닫으면 다시 시작합니다.`,
       );
   }
   const remaining = (result?.unjudged ?? []).filter(
-    (line) =>
-      ![...repeated].some(
-        (name) =>
-          line.startsWith(`- ${name}/`) ||
-          line.startsWith(`- 못 돌린 문항: ${name}/`),
-      ),
+    (line) => ![...repeated].some((name) => belongsTo(line, name)),
   );
   const duplicate =
     repeated.size > 0 &&
@@ -760,6 +770,7 @@ async function issues(): Promise<void> {
     required("JOB_RESULT"),
     readState()?.results,
     required("QUEUE").split(" "),
+    process.env.STATE_SAVED === "true",
   ))
     await publishFailure(name, api, context, ISSUE, [commit, ...lines]);
 }

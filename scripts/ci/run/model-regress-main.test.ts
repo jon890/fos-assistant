@@ -8,10 +8,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 
+import { publishFailure } from "../browser/e2e-ci.mjs";
 import { readQualityBundles } from "../../../infra/local/shared/quality-bundles.ts";
 import { parseScenario, type Scenario } from "../../dev/regress/scenario.ts";
 import {
   COMMON_INPUTS,
+  ISSUE,
   INTERVAL_MS,
   RECHECK_MS,
   chooseQueue,
@@ -673,4 +675,99 @@ test("환경 문제는 시나리오마다 세고 다른 원인과 입력에서�
   );
   values.set(b, "c".repeat(64));
   assert.equal(record(twice)[b].environment?.count, 1);
+});
+
+test("첫 차례에서 환경 문제로 번갈아 멈춰도 뒤에서 기다린 횟수를 지우지 않고 각각 세 번째에 쉰다", () => {
+  const [a, b] = ALLOWED_SCENARIOS;
+  const values = new Map([
+    [a, "a".repeat(64)],
+    [b, "b".repeat(64)],
+  ]);
+  let results: Results = {};
+  let queue = [a, b];
+  const notices: string[] = [];
+  for (let turn = 1; turn <= 6; turn++) {
+    const name = queue[0];
+    const result = {
+      finished: [],
+      passed: [],
+      failures: [],
+      unjudged: [`- ${name}/(실행): 통과 0/1, 환경 문제 1번 (모델 모름)`],
+      stopped:
+        "회귀 실행기가 멈췄다. 실행이 연이어 실패했거나 환경을 되돌리지 못했다. 모델 한도인지는 확인되지 않았다",
+    };
+    results = recordEnvironment(
+      results,
+      values,
+      queue,
+      result,
+      "failure",
+      turn + ":1",
+    );
+    notices.push(
+      ...reportable(result, "failure", results, queue).map((it) =>
+        it.lines.join(" "),
+      ),
+    );
+    queue = leftover(queue, []).filter(
+      (it) => results[it]?.environment?.count !== 3,
+    );
+  }
+  assert.deepEqual(queue, []);
+  assert.equal(notices.length, 4);
+  assert.equal(notices.filter((line) => line.includes("쉽니다")).length, 2);
+});
+
+test("세 번째 실패 뒤 상태를 올리지 않는 재실행은 쉬는 알림을 되풀이하지 않고 답변 실패를 알린다", async () => {
+  const [a, b] = ALLOWED_SCENARIOS;
+  const result = {
+    finished: [b],
+    passed: [],
+    failures: [{ scenario: b, lines: ["기준 미달"] }],
+    unjudged: [],
+    stopped: "스택을 띄우지 못했다(build-images)",
+  };
+  const posts: string[] = [];
+  const api = async (
+    method: string,
+    route: string,
+    data?: { body: string },
+  ) => {
+    if (route.includes("/labels")) return [{ name: ISSUE.label }];
+    if (method === "GET") return [];
+    posts.push(data!.body);
+  };
+  for (const attempt of ["1", "2"]) {
+    const results = {
+      [a]: {
+        value: "a".repeat(64),
+        environment: {
+          cause: result.stopped,
+          count: 3,
+          notice: "9:" + attempt,
+        },
+      },
+    };
+    for (const { name, lines } of reportable(
+      result,
+      "failure",
+      results,
+      [a, b],
+      attempt === "1",
+    ))
+      await publishFailure(
+        name,
+        api,
+        {
+          repository: "owner/project",
+          runId: "9",
+          attempt,
+          serverUrl: "https://example.org",
+        },
+        ISSUE,
+        lines,
+      );
+  }
+  assert.equal(posts.filter((body) => body.includes("쉽니다")).length, 1);
+  assert.equal(posts.filter((body) => body.includes("기준 미달")).length, 2);
 });
