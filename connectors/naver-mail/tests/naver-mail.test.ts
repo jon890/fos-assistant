@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { expect, spyOn, test } from "bun:test";
 import { decodeFolderName, encodeFolderName } from "../src/folder-name.ts";
 import {
   PASSWORD,
@@ -144,6 +144,65 @@ test("한글 검색을 받지 않는 서버면 다시 찾지 않고 까닭을 �
       expect(fake.connections).toBe(1);
     },
   );
+});
+
+test("본인 주소로 받은 메일을 찾고 읽어도 연결 아이디와 비밀번호는 결과에 없고 다른 주소는 남는다", async () => {
+  const own = `${USERNAME}@naver.com`;
+  const ownUpper = `${USERNAME.toUpperCase()}@naver.com`;
+  const other = "stay@example.com";
+  const desk = "front-desk@hotel.example";
+  const subject = `예약 확인 ${PASSWORD}`;
+  const body = `아이디는 ${USERNAME} 이고 비밀번호는 ${PASSWORD} 입니다. 체크인 15:00 문의는 ${desk}`;
+  const rawHeaders = [
+    `From: Hotel <${other}>`,
+    `To: ${own}, ${ownUpper}`,
+    `Cc: ${other}, ${desk}`,
+    `Subject: ${encodedWord(subject)}`,
+    "Date: Fri, 17 Jul 2026 02:44:20 +0900",
+    "",
+    "",
+  ].join("\r\n");
+  const written: string[] = [];
+  const stderr = spyOn(process.stderr, "write").mockImplementation((chunk) => {
+    written.push(String(chunk));
+    return true;
+  });
+  try {
+    await withNaverMail(
+      {
+        mails: [
+          mail(7, {
+            headers: rawHeaders,
+            structure: textPart("PLAIN"),
+            parts: { "1": base64(body) },
+          }),
+        ],
+      },
+      async ({ call }) => {
+        const found = await call("search_naver_mail", { from: other });
+        const read = await call("read_naver_mail", {
+          message_id: found.value.messages[0]!.id,
+        });
+        for (const result of [found, read]) {
+          expect(result.isError).toBe(false);
+          for (const secret of [USERNAME, USERNAME.toUpperCase(), PASSWORD])
+            expect(result.text).not.toContain(secret);
+          expect(result.text).toContain(other);
+          expect(result.text).toContain(desk);
+        }
+        expect(JSON.parse(found.text).messages[0].subject).toContain(
+          "예약 확인",
+        );
+        expect(read.value.body).toContain("체크인 15:00");
+        expect(read.value.body).toContain(desk);
+      },
+    );
+  } finally {
+    stderr.mockRestore();
+  }
+  const log = written.join("");
+  for (const secret of [USERNAME, USERNAME.toUpperCase(), PASSWORD])
+    expect(log).not.toContain(secret);
 });
 
 test("메일 한 통의 본문과 첨부 이름을 읽고 첨부 내용과 읽음 표시는 건드리지 않는다", async () => {

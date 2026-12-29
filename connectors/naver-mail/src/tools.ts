@@ -105,11 +105,11 @@ export function registerTools(register: RegisterTool<NaverMail>) {
     const names = await naver.use(FOLDERS_TIMEOUT_MS, (session) =>
       session.folders(),
     );
-    return {
+    return naver.hideSecrets({
       folders: names.slice(0, FOLDERS_MAX).map(decodeFolderName),
       folders_truncated: names.length > FOLDERS_MAX,
       notice: MAIL_NOTICE,
-    };
+    });
   });
 
   register(
@@ -146,31 +146,33 @@ export function registerTools(register: RegisterTool<NaverMail>) {
       const pageToken = input.page_token.trim();
       const page = pageToken ? parseId(pageToken) : undefined;
 
-      return naver.use(MAIL_TIMEOUT_MS, async (session) => {
-        const validity = await openFolder(session, folder);
-        if (page && page.validity !== validity) throw notFound();
-        const matched = await session.search(criteria);
-        const rest = page ? matched.filter((uid) => uid < page.uid) : matched;
-        const uids = rest.slice(0, input.max_results);
-        const mails = uids.length
-          ? await session.summaries(uids)
-          : new Map<number, FetchedMail>();
-        return {
-          folder,
-          since: since || null,
-          before: before || null,
-          total_matched: matched.length,
-          messages: uids.flatMap((uid) => {
-            const mail = mails.get(uid);
-            return mail
-              ? [{ id: mailId(validity, uid), ...envelope(mail) }]
-              : [];
-          }),
-          next_page_token:
-            rest.length > uids.length ? mailId(validity, uids.at(-1)!) : null,
-          notice: MAIL_NOTICE,
-        };
-      });
+      return naver.hideSecrets(
+        await naver.use(MAIL_TIMEOUT_MS, async (session) => {
+          const validity = await openFolder(session, folder);
+          if (page && page.validity !== validity) throw notFound();
+          const matched = await session.search(criteria);
+          const rest = page ? matched.filter((uid) => uid < page.uid) : matched;
+          const uids = rest.slice(0, input.max_results);
+          const mails = uids.length
+            ? await session.summaries(uids)
+            : new Map<number, FetchedMail>();
+          return {
+            folder,
+            since: since || null,
+            before: before || null,
+            total_matched: matched.length,
+            messages: uids.flatMap((uid) => {
+              const mail = mails.get(uid);
+              return mail
+                ? [{ id: mailId(validity, uid), ...envelope(mail) }]
+                : [];
+            }),
+            next_page_token:
+              rest.length > uids.length ? mailId(validity, uids.at(-1)!) : null,
+            notice: MAIL_NOTICE,
+          };
+        }),
+      );
     },
   );
 
@@ -187,50 +189,52 @@ export function registerTools(register: RegisterTool<NaverMail>) {
       const readLimit = BODY_CHUNK_CHARS * BODY_CHUNKS_MAX;
       if (body_start < 0 || body_start >= readLimit) throw invalidInput();
 
-      return naver.use(MAIL_TIMEOUT_MS, async (session) => {
-        if ((await openFolder(session, name)) !== validity) throw notFound();
-        const mail = await session.structure(uid);
-        if (!mail) throw notFound();
-        const described = mail.get("BODYSTRUCTURE");
-        if (!Array.isArray(described))
-          throw unavailable("fetch", "missing_structure");
-        const structure = mailPart(described);
-        const wanted = bodyParts(structure);
-        const raws = wanted.parts.length
-          ? await session.parts(
-              uid,
-              wanted.parts.map((part) => part.section),
-              BODY_PART_MAX_BYTES,
+      return naver.hideSecrets(
+        await naver.use(MAIL_TIMEOUT_MS, async (session) => {
+          if ((await openFolder(session, name)) !== validity) throw notFound();
+          const mail = await session.structure(uid);
+          if (!mail) throw notFound();
+          const described = mail.get("BODYSTRUCTURE");
+          if (!Array.isArray(described))
+            throw unavailable("fetch", "missing_structure");
+          const structure = mailPart(described);
+          const wanted = bodyParts(structure);
+          const raws = wanted.parts.length
+            ? await session.parts(
+                uid,
+                wanted.parts.map((part) => part.section),
+                BODY_PART_MAX_BYTES,
+              )
+            : [];
+          // 받지 못한 조각이 있으면 온전한 본문처럼 주지 않는다.
+          if (
+            wanted.parts.some(
+              (part, index) => part.size > 0 && raws[index] === undefined,
             )
-          : [];
-        // 받지 못한 조각이 있으면 온전한 본문처럼 주지 않는다.
-        if (
-          wanted.parts.some(
-            (part, index) => part.size > 0 && raws[index] === undefined,
           )
-        )
-          throw unavailable("fetch", "missing_body");
-        const received = new Map(
-          wanted.parts.map((part, index) => [part, raws[index] ?? ""]),
-        );
-        const body = Array.from(bodyText(structure, received));
-        if (body_start > 0 && body_start >= body.length) throw invalidInput();
-        const end = body_start + BODY_CHUNK_CHARS;
-        const hasMore = body.length > end;
-        return {
-          id: mailId(validity, uid),
-          folder: name,
-          ...envelope(mail),
-          body: body.slice(body_start, Math.min(end, readLimit)).join(""),
-          next_body_start: hasMore && end < readLimit ? end : null,
-          body_cut:
-            body.length > readLimit ||
-            wanted.cut ||
-            wanted.parts.some((part) => part.size > BODY_PART_MAX_BYTES),
-          attachments: attachments(structure),
-          notice: MAIL_NOTICE,
-        };
-      });
+            throw unavailable("fetch", "missing_body");
+          const received = new Map(
+            wanted.parts.map((part, index) => [part, raws[index] ?? ""]),
+          );
+          const body = Array.from(bodyText(structure, received));
+          if (body_start > 0 && body_start >= body.length) throw invalidInput();
+          const end = body_start + BODY_CHUNK_CHARS;
+          const hasMore = body.length > end;
+          return {
+            id: mailId(validity, uid),
+            folder: name,
+            ...envelope(mail),
+            body: body.slice(body_start, Math.min(end, readLimit)).join(""),
+            next_body_start: hasMore && end < readLimit ? end : null,
+            body_cut:
+              body.length > readLimit ||
+              wanted.cut ||
+              wanted.parts.some((part) => part.size > BODY_PART_MAX_BYTES),
+            attachments: attachments(structure),
+            notice: MAIL_NOTICE,
+          };
+        }),
+      );
     },
   );
 }

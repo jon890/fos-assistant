@@ -9,6 +9,7 @@ import {
   STOP_MS,
 } from "./constants.ts";
 import { NaverMailError, waiting } from "./errors.ts";
+import { hideConnectionSecrets } from "./hide-secrets.ts";
 import { ImapSession } from "./imap-session.ts";
 
 export type NaverMailOptions = {
@@ -42,6 +43,14 @@ export class NaverMail {
     this.env = options.env ?? process.env;
     this.connect = options.connect ?? connectNaver;
     this.now = options.now ?? Date.now;
+  }
+
+  /** 성공 응답을 내보내기 전에 연결 아이디와 애플리케이션 비밀번호를 `[가림]`으로 바꾼다. */
+  hideSecrets<T>(value: T) {
+    return hideConnectionSecrets(value, {
+      username: this.env.NAVER_MAIL_USERNAME?.trim() ?? "",
+      password: this.env.NAVER_MAIL_APP_PASSWORD?.trim() ?? "",
+    });
   }
 
   use<T>(timeoutMs: number, work: (session: ImapSession) => Promise<T>) {
