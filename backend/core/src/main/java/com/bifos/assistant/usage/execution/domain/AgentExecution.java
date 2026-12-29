@@ -110,6 +110,7 @@ public class AgentExecution {
     @Column(name = "model", length = 128)
     private String model;
 
+    @ColumnDefault("false")
     @Column(name = "model_confirmed", nullable = false)
     private boolean modelConfirmed;
 
