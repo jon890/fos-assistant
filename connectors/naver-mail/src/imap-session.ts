@@ -27,9 +27,9 @@ type Part = string | { literal: Buffer };
 
 const HEADERS = "BODY.PEEK[HEADER.FIELDS (FROM TO CC SUBJECT DATE)]";
 /** 서버가 잠시 답하지 못한다는 코드다. 계정을 막은 것이 아니다. */
-const TEMPORARY = new Set(["UNAVAILABLE", "SERVERBUG"]);
+const TEMPORARY = new Set(["UNAVAILABLE", "SERVERBUG", "INUSE"]);
 /** 계정이나 접속을 서버가 막았다는 코드다. */
-const REFUSED = new Set(["CONTACTADMIN", "LIMIT", "INUSE", "NOPERM"]);
+const REFUSED = new Set(["CONTACTADMIN", "LIMIT"]);
 
 /** 따옴표 글로 보낼 수 있는 값만 받는다. 줄바꿈이 섞여 다른 명령이 되는 것을 막는다. */
 function quoted(value: string) {
@@ -69,12 +69,10 @@ export class ImapSession {
     this.stopIfWarned(greeting);
     if (greeting?.status !== "OK") throw unavailable("greeting", "bad_status");
     this.stage = "login";
-    const { status, code } = await this.command([
+    const { status } = await this.command([
       `LOGIN ${quoted(username)} ${quoted(password)}`,
     ]);
     if (status === "OK") return;
-    if (code && TEMPORARY.has(code)) throw unavailable("login", "temporary");
-    if (code && REFUSED.has(code)) throw blocked("login", "server_refused");
     throw new NaverMailError("NAVER_MAIL_UNAUTHORIZED", { stage: "login" });
   }
 
@@ -230,10 +228,19 @@ export class ImapSession {
       if (continuation && line.texts[0]!.startsWith("+")) return undefined;
       const status = statusOf(line);
       this.stopIfWarned(status);
-      if (status?.tag === tag)
+      if (status?.tag === tag) {
+        this.stopIfRefused(status);
         return { status: status.status, code: status.code, lines };
+      }
       lines.push(line);
     }
+  }
+
+  /** 계정을 막았거나 잠시 답하지 못한다는 거절은 어느 명령에서 와도, 없는 메일함이나 받지 않는 검색으로 읽지 않는다. */
+  private stopIfRefused({ status, code }: { status: string; code?: string }) {
+    if (status === "OK" || !code) return;
+    if (TEMPORARY.has(code)) throw unavailable(this.stage, "temporary");
+    if (REFUSED.has(code)) throw blocked(this.stage, "server_refused");
   }
 
   /** 서버가 사람에게 꼭 보이라는 경고(`ALERT`)를 주거나 먼저 끊으면 까닭을 가리지 않고 멈춘다. */
