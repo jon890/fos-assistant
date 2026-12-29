@@ -1,7 +1,7 @@
 package com.bifos.assistant.mcp.presentation;
 
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import com.bifos.assistant.mcp.application.McpToolService;
+import com.bifos.assistant.mcp.registry.application.dto.McpToolResult;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
 import static org.mockito.ArgumentMatchers.any;
@@ -255,7 +255,7 @@ class McpPaymentCallsTest {
         var request = json.createObjectNode().put("readable", true).put("userAnswer", answer);
         request.putArray("orders");
 
-        when(tools.answered(null, samePayment)).thenReturn(McpToolService.success("답을 받았다"));
+        when(tools.answered(null, samePayment)).thenReturn(McpToolResult.text("답을 받았다"));
 
         var reply = new McpPaymentCalls(tools, SEOUL).report(null, request);
 

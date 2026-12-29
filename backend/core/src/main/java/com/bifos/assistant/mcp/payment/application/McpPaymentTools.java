@@ -1,6 +1,8 @@
 package com.bifos.assistant.mcp.payment.application;
 
+import com.bifos.assistant.mcp.browser.application.BrowserToolAccess;
 import com.bifos.assistant.mcp.browser.application.dto.TakeoverVerdict;
+import com.bifos.assistant.mcp.registry.application.dto.McpToolResult;
 import com.bifos.assistant.shared.domain.type.McpToolName;
 import tools.jackson.databind.json.JsonMapper;
 import com.bifos.assistant.mcp.application.port.BrowserTabRequests;
@@ -230,11 +232,11 @@ public class McpPaymentTools {
     }
 
 
-    public Map<String, Object> answered(McpCaller caller, boolean samePayment) {
+    public McpToolResult answered(McpCaller caller, boolean samePayment) {
         if (unattended(caller)) {
-            return refused(UNATTENDED);
+            return BrowserToolAccess.typed(refused(UNATTENDED));
         }
-        return McpToolService.success(handoffs.answered(caller.user().id(), caller.executionId(), samePayment));
+        return McpToolResult.text(handoffs.answered(caller.user().id(), caller.executionId(), samePayment));
     }
 
 

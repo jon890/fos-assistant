@@ -125,7 +125,7 @@ public class McpPaymentCalls {
             if (!Set.of(McpPaymentTools.SAME_PAYMENT, McpPaymentTools.OTHER_ORDER).contains(told) || !orders.isEmpty()) {
                 throw new McpArgumentsRejected();
             }
-            return tools.answered(caller, McpPaymentTools.SAME_PAYMENT.equals(told));
+            return McpToolService.result(tools.answered(caller, McpPaymentTools.SAME_PAYMENT.equals(told)));
         }
         Optional<UUID> lookupId = Optional.empty();
         JsonNode raw = arguments.get("lookupId");
