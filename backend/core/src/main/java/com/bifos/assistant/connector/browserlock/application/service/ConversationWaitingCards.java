@@ -25,6 +25,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.function.Predicate;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
@@ -62,7 +63,7 @@ public class ConversationWaitingCards implements WaitingCards {
             .forEach(found::add);
         offers.waitingOf(userId, conversationId)
             .forEach(offer -> found.add(card(Kind.PURCHASE_CHOICE, PICK, offer.createdAt(),
-                human.startedAt() != null && offers.holdsSheet(offer, human.startedAt()) && holds(userId, offer.originExecutionId(), human))));
+                holds(userId, offer.originExecutionId(), human, started -> offers.holdsSheet(offer, started)))));
         return List.copyOf(found);
     }
 
@@ -88,17 +89,16 @@ public class ConversationWaitingCards implements WaitingCards {
     /** 차례 판정과 같이 지금 화면을 켠 뒤에 만든 승인만 센다. */
     private boolean holdsApproval(ConnectorAction card, HumanCharge human) {
         return BrowserApprovalCards.usesBrowser(card, catalog)
-            && keys.ofExecution(card.userId(), card.originExecutionId()).filter(key -> {
-                // 사람 차지와 화면을 켠 시각은 그 일이 쓰는 자리의 것만 본다. 다른 자리의 판정은 섞지 않는다.
-                HumanCharge seat = human.seats().isEmpty() ? human : human.seat(turns.seat(key).no());
-                return !seat.human() && seat.startedAt() != null && !card.createdAt().isBefore(seat.startedAt()) && holdsOwnSeat(key);
-            }).isPresent();
+            && holds(card.userId(), card.originExecutionId(), human, started -> !card.createdAt().isBefore(started));
     }
 
 
-    /** 그 카드를 띄운 일이 지금 제 자리의 브라우저를 쥐었거나 자리를 맡아 두었는가. */
-    private boolean holds(Long userId, Long originExecutionId, HumanCharge human) {
-        return !human.human() && keys.ofExecution(userId, originExecutionId).filter(this::holdsOwnSeat).isPresent();
+    /** 카드가 속한 자리에서 이번에 화면을 켠 뒤의 승인과 주문서만 센다. */
+    private boolean holds(Long userId, Long originExecutionId, HumanCharge human, Predicate<Instant> onCurrentScreen) {
+        return keys.ofExecution(userId, originExecutionId).filter(key -> {
+            HumanCharge seat = human.seats().isEmpty() ? human : human.seat(turns.seat(key).no());
+            return !seat.human() && seat.startedAt() != null && onCurrentScreen.test(seat.startedAt()) && holdsOwnSeat(key);
+        }).isPresent();
     }
 
 
