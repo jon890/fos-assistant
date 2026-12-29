@@ -69,6 +69,80 @@ const base = {
 };
 const executablePath = process.env.TEST_CHROMIUM;
 
+test(
+  "간편인증에서 어느 쪽을 골라도 로그인 판단에 같은 글과 요소 번호를 보낸다",
+  { skip: !executablePath },
+  async (t) => {
+    const browser = await chromium.launch({ executablePath });
+    t.after(() => browser.close());
+    const page = await browser.newPage({ offline: true });
+    const read = (options = {}) =>
+      page.evaluate(loginScreenExpression({ op: "digest", ...options }));
+    for (const state of [
+      "disabled",
+      "aria-disabled",
+      "aria-checked",
+      "checked",
+    ]) {
+      await t.test(
+        `고른 쪽에만 ${state} 표시가 남아도 동의 상태와 도움말은 유지한다`,
+        async () => {
+          const choices = ["누리", "가온"].map((name) =>
+            state === "checked"
+              ? `<label><input type="radio" name="choice">${name}</label>`
+              : `<button ${state === "aria-checked" ? 'role="radio"' : ""}>${name}</button>`,
+          );
+          await page.setContent(`<p>인증 안내</p><form>${choices.join("")}
+          <label><input type="checkbox" checked>약관 동의</label>
+          <button>도움말</button>${"<button>기타</button>".repeat(198)}</form>`);
+          await page.evaluate(
+            loginScreenExpression({
+              op: "markIdentity",
+              simpleAuth: true,
+              gender: ["가온", "누리"],
+            }),
+          );
+          const pick = async (index: number) => {
+            await page.evaluate(
+              ({ state, index }) => {
+                for (const [i, el] of Array.from(
+                  document.querySelectorAll("button, input"),
+                )
+                  .slice(0, 2)
+                  .entries()) {
+                  if (i === index) el.setAttribute(state, "true");
+                  else el.removeAttribute(state);
+                }
+              },
+              { state, index },
+            );
+            return read();
+          };
+          const first = await pick(0);
+          const second = await pick(1);
+          assert.deepEqual(first, second);
+          assert.equal(first.elements[0].n, 2);
+          assert.equal(first.elements[0].checked, true);
+          assert.equal(first.elements[1].label, "도움말");
+          assert.equal(first.elements.at(-1).n, 201);
+          assert.ok(first.texts.some((row) => row.text === "인증 안내"));
+          const internal = await read({
+            verifying: true,
+            anchorNumbers: [0, 1, 3],
+          });
+          const other = internal.elements.find((row) => row.n === 0);
+          assert.equal(other.label, "누리");
+          const selected = internal.elements.find((row) => row.n === 1);
+          if (state === "disabled") assert.equal(selected, undefined);
+          else if (state === "aria-disabled")
+            assert.equal(selected.disabled, true);
+          else assert.equal(selected.checked, true);
+        },
+      );
+    }
+  },
+);
+
 test("결과에서 입력값을 찾을 때 브라우저가 붙인 번호와 시각은 빼고, 글과 짧은 숫자에 남은 값은 찾는다", () => {
   const code = samples[1];
   const id = code.padEnd(32, "A");

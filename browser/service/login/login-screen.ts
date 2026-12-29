@@ -593,10 +593,6 @@ export const loginScreen = (command, parts) => {
     const entry = (n, el) => {
       const form = dom.get(el, "form");
       const label = labelOf(el);
-      const withheld =
-        !order.anchorNumbers &&
-        parts.privateChoice(el, label) &&
-        !parts.shownChoiceNames(el, label).length;
       return {
         n,
         ...(order.pin
@@ -609,13 +605,12 @@ export const loginScreen = (command, parts) => {
         tag: dom.tag(el).toLowerCase(),
         ...attrs(el),
         role: dom.attr(el, "role") || "",
-        label: withheld ? "가린 선택지" : label,
+        label,
         form: form ? forms.indexOf(form) : -1,
         href: el.tagName === "A" ? host(dom.attr(el, "href")) : "",
         disabled:
-          !withheld &&
-          (Boolean(dom.get(el, "disabled")) ||
-            dom.attr(el, "aria-disabled") === "true"),
+          Boolean(dom.get(el, "disabled")) ||
+          dom.attr(el, "aria-disabled") === "true",
         // 숨은 체크 상자는 누르기가 그 label 을 누른다
         pressable: !parts.blockOf(visible(el) ? el : labelBox(el) || el),
         ...(toggle(el) ? { checked: on(el) } : {}),
@@ -662,9 +657,15 @@ export const loginScreen = (command, parts) => {
         (target) =>
           target === el || dom.contains(target, el) || dom.contains(el, target),
       );
-    let chosen = visibleAll;
-    if (visibleAll.length > 200) {
-      const ranked = visibleAll
+    // 조작 직전의 재확인에는 실제 상태가 필요하다. 판단 요약에서는 순위를 매기기 전에
+    // 두 선택지를 함께 빼야 비활성화된 쪽에 따라 다른 요소가 상한 밖으로 밀리지 않는다.
+    const maskChoices = !order.verifying && parts.identityFilled();
+    const include = (el) =>
+      !maskChoices ||
+      (!parts.insidePrivateChoice(el) && !parts.privateChoice(el, labelOf(el)));
+    let chosen = visibleAll.filter(([, el]) => include(el));
+    if (chosen.length > 200) {
+      const ranked = chosen
         .map(([n, el]) => ({ n, el, rank: (floating(el) ? 0 : 4) + kind(el) }))
         .sort((a, b) => a.rank - b.rank || a.n - b.n);
       const picked = ranked.slice(0, 200);
@@ -685,7 +686,8 @@ export const loginScreen = (command, parts) => {
     for (const [n, el] of chosen) elements.push(entry(n, el));
     let pictures = 0;
     for (const [n, el] of pics.entries()) {
-      if (pictures >= 20 || !shown(el) || !pictureFits(el)) continue;
+      if (pictures >= 20 || !shown(el) || !pictureFits(el) || !include(el))
+        continue;
       pictures += 1;
       elements.push(entry(PICTURES + n, el));
     }
