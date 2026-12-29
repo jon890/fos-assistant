@@ -3985,6 +3985,7 @@ test("간편인증과 결제의 본인 정보는 비서의 누르기가 남긴 �
       exclusive: (_, run) => run(),
       snapshot: async () => ({ tabs: [{ id: "A", url }] }),
       isLogin: () => false,
+      payments: new PaymentWatches(),
       kept: (id) => ({ release: () => calls.push("release " + id) }),
       session: async (id) => void calls.push("session " + id),
     });
