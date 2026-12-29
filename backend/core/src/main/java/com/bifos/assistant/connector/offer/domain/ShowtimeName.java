@@ -19,9 +19,11 @@ final class ShowtimeName {
     private static final Pattern TIME = Pattern.compile("\\d:\\d\\d|\\d시");
     /** 시각 바로 뒤의 조사는 허용하되 "2 시사회"와 "14:30 : 12관"은 붙이지 않는다. */
     private static final String END = "(?=(?:으로|로|에서|에|부터|까지|와|과|랑|하고|보다|이나|나|은|는|이|가|을|를|도|만|의|쯤|께)*(?![\\p{L}\\d]))";
-    private static final Pattern CLOCK = Pattern.compile("(?<!\\d)(\\d{1,2})\\s*(?::\\s*(\\d{2})|시(?:\\s*(\\d{1,2})\\s*분)?)" + END);
+    /** 웹 정규식의 공백과 맞춰 줄바꿈 없는 공백과 전각 공백도 읽는다. */
+    private static final String SPACE = "[\\s\\p{Z}\\x{FEFF}]";
+    private static final Pattern CLOCK = Pattern.compile("(?<!\\d)(\\d{1,2})%1$s*(?::%1$s*(\\d{2})|시(?:%1$s*(\\d{1,2})%1$s*분)?)".formatted(SPACE) + END);
     /** 영화 이름을 돌려줄 때는 원문을 쓰도록 시각 안의 공백을 간직한 채 낱말을 나눈다. */
-    private static final Pattern WORD = Pattern.compile("(?:" + CLOCK.pattern() + "|\\S)++");
+    private static final Pattern WORD = Pattern.compile("(?:" + CLOCK.pattern() + "|[^" + SPACE + "])++");
     private static final Pattern NUMBER = Pattern.compile("\\d+");
     /** 시각이나 "2관" 처럼 숫자와 글자가 섞인 낱말이다. */
     private static final Pattern MIXED = Pattern.compile("(?=.*\\d)(?=.*\\D).+");

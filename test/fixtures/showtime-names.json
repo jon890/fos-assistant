@@ -34,6 +34,8 @@
     {"name": "회차의 시각과 같은 이름", "title": "14:30", "slotGroup": "극장 A, 화요일", "slotLabel": "14:30", "shown": "14:30", "handoff": "극장 A, 화요일 14:30"}
   ],
   "pairs": [
+    {"name": "줄바꿈 없는 공백을 쓴 같은 시각", "slotLabel": "11:50", "titles": ["합성 영화 11 시 50 분", "합성 영화 11\u00a0시\u00a050\u00a0분"], "distinct": false, "buttons": [null, null]},
+    {"name": "전각 공백을 쓴 같은 시각", "slotLabel": "11:50", "titles": ["합성 영화 11 시 50 분", "합성 영화 11\u3000시\u300050\u3000분"], "distinct": false, "buttons": [null, null]},
     {"name": "시각을 달리 적은 같은 영화", "slotLabel": "14:30", "titles": ["달빛 정거장 14:30", "달빛 정거장 (14:30)"], "distinct": false, "buttons": [null, null]},
     {"name": "숫자 상영관을 되풀이한 같은 영화", "slotLabel": "14:30 2", "titles": ["영화 2", "영화 2 14:30 2"], "distinct": false, "buttons": [null, null]},
     {"name": "단추 글에 이름이 든 같은 영화", "slotLabel": "14:30 달빛 정거장", "titles": ["달빛 정거장", "14:30 달빛 정거장"], "distinct": false, "buttons": [null, null]},
