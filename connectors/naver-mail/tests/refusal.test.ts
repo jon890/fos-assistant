@@ -32,7 +32,7 @@ test("네이버가 로그인을 거절하면 다시 접속하지 않고, 10분 �
         call("list_naver_mail_folders"),
         call("search_naver_mail"),
       ]);
-      expect(results[0]!.value).toEqual({
+      expect(JSON.parse(results[0]!.text)).toEqual({
         error: { code: "NAVER_MAIL_UNAUTHORIZED" },
       });
       expect(results[2]!.value.handoff.code).toBe("NAVER_MAIL_UNAUTHORIZED");
@@ -77,8 +77,8 @@ for (const [title, options, reason] of [
   test(`네이버가 막으면 멈추고 다시 접속하지 않는다: ${title}`, async () => {
     await withNaverMail(options, async ({ call, fake }) => {
       for (let count = 0; count < 2; count += 1) {
-        const { value, text } = await call("search_naver_mail");
-        expect(value).toEqual({
+        const { text } = await call("search_naver_mail");
+        expect(JSON.parse(text)).toEqual({
           error: { code: "NAVER_MAIL_BLOCKED", reason },
         });
         expect(text).not.toContain(SERVER_TEXT);
@@ -139,8 +139,10 @@ for (const [title, reply] of [
 ] as const)
   test(`깨진 응답은 정해 둔 오류로 끝낸다: ${title}`, async () => {
     await withNaverMail({ replies: { LIST: reply } }, async ({ call }) => {
-      const { value } = await call("list_naver_mail_folders");
-      expect(value).toEqual({ error: { code: "NAVER_MAIL_UNAVAILABLE" } });
+      const { text } = await call("list_naver_mail_folders");
+      expect(JSON.parse(text)).toEqual({
+        error: { code: "NAVER_MAIL_UNAVAILABLE" },
+      });
     });
   });
 

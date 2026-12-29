@@ -162,6 +162,22 @@ export async function fakeImap(options: FakeOptions = {}) {
 
 type Env = Record<string, string | undefined>;
 
+/** 도구 결과에서 테스트가 바로 읽는 칸이다. 도구마다 있는 칸이 다르다. */
+type ToolValue = {
+  folders: string[];
+  messages: Array<{ id: string }>;
+  since: string | null;
+  total_matched: number;
+  next_page_token: string | null;
+  subject: string;
+  body: string;
+  next_body_start: number | null;
+  body_cut: boolean;
+  notice: string;
+  error: { code: string; reason?: string; retry_after_seconds?: number };
+  handoff: { code: string };
+};
+
 /** 대역에 붙은 플러그인 서버를 띄우고 일을 마치면 모두 닫는다. */
 export async function withNaverMail<T>(
   options: FakeOptions & { env?: Env; now?: () => number },
@@ -170,7 +186,7 @@ export async function withNaverMail<T>(
     call: (
       name: string,
       input?: Record<string, unknown>,
-    ) => Promise<{ isError: boolean; text: string; value: any }>;
+    ) => Promise<{ isError: boolean; text: string; value: ToolValue }>;
   }) => Promise<T>,
 ) {
   const fake = await fakeImap(options);
@@ -191,11 +207,11 @@ export async function withNaverMail<T>(
       async call(name, input = {}) {
         const result = await client.callTool({ name, arguments: input });
         const text = (result.content as Array<{ text: string }>)[0]!.text;
-        let value: unknown;
+        let value = {} as ToolValue;
         try {
           value = JSON.parse(text);
         } catch {
-          value = undefined;
+          // SDK 가 거절한 글은 JSON 이 아니다. 그때는 text 로 본다.
         }
         return { isError: result.isError === true, text, value };
       },

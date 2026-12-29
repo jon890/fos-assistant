@@ -59,10 +59,7 @@ test("한글 제목과 보낸 사람, 기간으로 찾아 새 메일부터 주�
       since: "2026-07-01",
       before: "2026-08-01",
     });
-    expect(value.messages.map((item: { id: string }) => item.id)).toEqual([
-      id(9),
-      id(3),
-    ]);
+    expect(value.messages.map((item) => item.id)).toEqual([id(9), id(3)]);
     expect(value.messages[0]).toMatchObject({
       from: "가상 호텔 <stay@example.com>",
       subject: "예약 확인 9",
@@ -107,9 +104,7 @@ test("건수 상한만큼만 주고 다음 쪽 번호로 이어 찾는다", asyn
         max_results: 2,
         page_token: id(2),
       });
-      expect(
-        next.value.messages.map((item: { id: string }) => item.id),
-      ).toEqual([id(1)]);
+      expect(next.value.messages.map((item) => item.id)).toEqual([id(1)]);
       expect(next.value.next_page_token).toBeNull();
     },
   );
