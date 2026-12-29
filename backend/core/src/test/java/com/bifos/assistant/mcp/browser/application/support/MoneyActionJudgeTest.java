@@ -106,7 +106,7 @@ class MoneyActionJudgeTest {
     void masksHeldIdentity() {
         List<LoginJudgeRun> asked = new ArrayList<>();
         ModelScreenText screens = mock(ModelScreenText.class);
-        when(screens.text(eq(7L), any())).thenAnswer(call -> call.<String>getArgument(1).replaceAll("홍\\s?길\\s?동", "***"));
+        when(screens.text(eq(7L), eq("m.shop.example.com"), any())).thenAnswer(call -> call.<String>getArgument(2).replaceAll("홍\\s?길\\s?동", "***"));
 
         new MoneyActionJudge(run -> {
             asked.add(run);

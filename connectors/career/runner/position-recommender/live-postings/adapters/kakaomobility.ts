@@ -105,7 +105,8 @@ function postingFromDetail(url: string, html: string): Posting | null {
       "GreetingHR detail page is public and shows apply guidance/open hiring copy",
     openedAt: "",
     ...closeWindow(isAlwaysOpen ? "" : ""),
-    category: "기술",
+    // 읽는 응답에 직무 분류가 없어 비운다. 회사마다 고정한 값은 비개발 공고에도 붙는다.
+    category: "",
     summary: "카카오모빌리티 공식 GreetingHR 공고",
     tags: classify(fullText),
     skills: skillsFromText(fullText),

@@ -1,9 +1,13 @@
 package com.bifos.assistant.connector;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.connector.action.domain.ConnectorAction;
+import com.bifos.assistant.connector.action.application.CardBrowserKeys;
+import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
@@ -51,6 +55,7 @@ class ConnectorBrowserApprovedRunsTest {
     JdbcTemplate jdbc;
 
     private final ConnectorCatalogCache details = mock(ConnectorCatalogCache.class);
+    private final CardBrowserKeys keys = mock(CardBrowserKeys.class);
     private ConnectorBrowserApprovedRuns runs;
     private AppUser owner;
     private AppUser stranger;
@@ -67,7 +72,7 @@ class ConnectorBrowserApprovedRunsTest {
         when(details.find("naver-shopping")).thenReturn(Optional.of(manifest("naver-shopping", true)));
         when(details.find("tossinvest")).thenReturn(Optional.of(manifest("tossinvest", false)));
         when(details.find("unreadable")).thenThrow(new IllegalStateException("catalog down"));
-        runs = new ConnectorBrowserApprovedRuns(actions, details);
+        runs = new ConnectorBrowserApprovedRuns(actions, details, keys);
     }
 
 
@@ -93,6 +98,20 @@ class ConnectorBrowserApprovedRunsTest {
         insert(stranger, "naver-shopping", "EXECUTING", "PURCHASE");
 
         assertThat(runs.running(owner.id())).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("브라우저를 쓰며 도는 승인이 어느 일의 것인지 답하고, 끝난 승인과 브라우저를 쓰지 않는 승인은 뺀다")
+    void answersTheWorksOfRunningApprovals() {
+        when(keys.of(any(ConnectorAction.class)))
+            .thenAnswer(call -> new BrowserKey(owner.id(), "of:" + call.<ConnectorAction>getArgument(0).connectorId()));
+        insert(owner, "naver-shopping", "EXECUTING", "PURCHASE");
+        insert(owner, "naver-shopping", "SUCCEEDED", "PURCHASE");
+        insert(owner, "tossinvest", "EXECUTING", "FINANCIAL");
+        insert(stranger, "naver-shopping", "EXECUTING", "PURCHASE");
+
+        assertThat(runs.works(owner.id())).containsExactly("of:naver-shopping");
     }
 
 

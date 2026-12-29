@@ -34,6 +34,51 @@ test(
 );
 
 test(
+  "결제 확정을 누르면 바로 요청을 보내는 화면에서 확정까지 사면 장부에 가게의 주소가 한 번 남는다",
+  { skip: CHROMIUM ? false : "Chromium 이 없다", timeout: 60_000 },
+  async () => {
+    assert.deepEqual(
+      await checkScreens(readData().data, {
+        widths: [390],
+        names: ["naver-shopping confirm-now"],
+      }),
+      [],
+    );
+  },
+);
+
+test(
+  "결제 확정을 누르고 1초 넘게 지나 요청을 보내는 화면에서도 확정까지 산다",
+  { skip: CHROMIUM ? false : "Chromium 이 없다", timeout: 60_000 },
+  async () => {
+    assert.deepEqual(
+      await checkScreens(readData().data, {
+        widths: [390],
+        names: ["naver-shopping confirm-late"],
+      }),
+      [],
+    );
+  },
+);
+
+test(
+  "결제 확정이 다른 주소로 가는 화면에서는 누르지 않은 순서가 맞고, 누르면 장부가 그 주소를 잡는다",
+  { skip: CHROMIUM ? false : "Chromium 이 없다", timeout: 60_000 },
+  async () => {
+    assert.deepEqual(
+      await checkScreens(readData().data, {
+        widths: [390],
+        names: [
+          "naver-shopping confirm-elsewhere",
+          "가게가 아닌 주소로 가는 결제 확정을 그대로 누르기",
+        ],
+      }),
+      [],
+    );
+  },
+);
+
+test(
   "Chromium 이 꺼지면 새로 띄워 그 상황만 한 번 다시 돌리고, 또 꺼지면 실패로 남긴 뒤 다음 상황을 이어 돌린다",
   { skip: CHROMIUM ? false : "Chromium 이 없다", timeout: 60_000 },
   async () => {

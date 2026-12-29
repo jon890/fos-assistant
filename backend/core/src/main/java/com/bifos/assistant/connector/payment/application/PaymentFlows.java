@@ -151,7 +151,7 @@ public class PaymentFlows implements PaymentFlowHooks {
     static final String REPORT_CHECK_ORDERS = "주문 내역을 확실히 읽지 못했다. 주문서를 다시 열지 말고 사용자에게 주문 내역을 먼저 확인해 달라고 안내한다. "
         + "결제가 안 됐으면 %s구매를 새로 요청하면 된다고 함께 알린다. 넘긴 화면은 그대로 둔다.";
     static final String REPORT_EXPIRED_AGAIN = "다시 연 결제 화면도 만료됐다. 다시 열지 말고 사용자에게 결제 화면이 다시 만료됐다고 알린다. 결제는 할 일로 옮겼다.";
-    static final String REPORT_RESUME_UNCLEAR = "주문 내역에서 그 주문인지 확실하지 않다. 새 승인 카드를 띄우지 말고, 사용자에게 주문 내역을 직접 확인한 뒤 결제 할 일을 끝냄이나 그만둠으로 "
+    static final String REPORT_RESUME_UNCLEAR = "주문 내역에서 그 주문인지 확실하지 않다. 새 승인 카드를 띄우지 말고, 사용자에게 주문 내역을 직접 확인한 뒤 결제 할 일을 "
         + "닫고 결제가 안 됐으면 구매를 새로 요청해 달라고 안내한다.";
     static final String DEFERRED_NOTICE = "결제를 마치지 못해 할 일로 옮겼어요. 할 일의 \"지금 하기\" 로 이어 갈 수 있어요.";
     /**
@@ -214,10 +214,20 @@ public class PaymentFlows implements PaymentFlowHooks {
         if (origin.subtaskId() != null) {
             return subtasks.findById(origin.subtaskId()).filter(task -> task.status() == SubtaskStatus.STOPPED).isPresent();
         }
+        return endedDirectSheet(origin, PaymentPhase.STOPPED);
+    }
+
+
+    /** 대화에서 직접 하던 같은 구매의 할 일을 사용자가 닫았는가. 결제했는지 모르므로 {@link #stoppedPurchase} 처럼 다시 넘기지 않는다. 맡긴 구매는 {@link #closedPayments} 가 본다. */
+    boolean todoClosedPurchase(AgentExecution origin) {
+        return origin.subtaskId() == null && endedDirectSheet(origin, PaymentPhase.TODO_CLOSED);
+    }
+
+
+    private boolean endedDirectSheet(AgentExecution origin, PaymentPhase ended) {
         return roots(origin.userId(), origin.conversationId()).stream()
             .anyMatch(root -> root.flow().scope().subtaskId() == null && root.flow().kind() == PaymentKind.ORDER_SHEET
-                && root.flow().phase() == PaymentPhase.STOPPED
-                && samePurchaseQuestion(root.first(), origin));
+                && root.flow().phase() == ended && samePurchaseQuestion(root.first(), origin));
     }
 
 
@@ -226,7 +236,7 @@ public class PaymentFlows implements PaymentFlowHooks {
      * 내역으로 결제를 확인하기 전이거나 그만뒀으면 같은 구매를 모두 거절한다. 내역으로 확인해 닫힌 결제는 {@link #confirmedPayments} 가 본다. 새 메시지로 부탁했거나 사람이
      * 고쳐 다시 시킨 구매는 막지 않는다.
      *
-     * @param differentOrder 비서가 닫은 결제와 다른 주문이라고 밝혔다. 맡긴 구매에서 끝냄이나 그만둠으로 닫은 결제는 보지 않는다
+     * @param differentOrder 비서가 닫은 결제와 다른 주문이라고 밝혔다. 맡긴 구매에서 사용자가 닫은 결제는 보지 않는다
      */
     boolean answeredReopening(AgentExecution origin, boolean differentOrder) {
         return purchaseSheets(origin).filter(root -> root.flow().retried() && !root.flow().phase().confirmed())
@@ -415,7 +425,7 @@ public class PaymentFlows implements PaymentFlowHooks {
     /**
      * 마지막 선택 방식의 하위 작업이 고른 카드 없이 넘긴 주문서의 결제를 확인했거나 그 결과를 아직 모르거나 할 일로 내렸으면 까닭을 준다. 화면이 아직 결제
      * 화면이어도 결제됐을 수 있어 다시 넘기지 않는다. 까닭과 시각의 기준은 할 일로 내린 것을 빼면 하위 작업을 자동으로 다시 하지 않는 판정과 같다. 이전 방식은 한 일에서 주문서를 여럿 넘길 수 있어 보지 않는다.
-     * 사람이 끝냄이나 그만둠으로 닫은 결제는 {@link #closedPayments} 가 보고, 다른 상품이면 이어서 넘긴다.
+     * 사람이 닫은 결제는 {@link #closedPayments} 가 보고, 다른 상품이면 이어서 넘긴다.
      *
      * <p>구매 범위 없이 맡은 일은 요금 두 건처럼 결제가 여럿일 수 있다. 확인을 마친 결제는 그 전에 시작한 실행만 막고, 막힌 실행에는 남은 결제를 이어 갈 방법을 함께 준다.
      */
@@ -438,7 +448,7 @@ public class PaymentFlows implements PaymentFlowHooks {
 
     /**
      * 이 하위 작업에서 넘긴 주문서가 정리되지 않아 새 카드로 고르거나 결제하지 못하는 까닭이다. {@link #handedSheetEnded} 에 사람이 아직 쥐고 있거나 확인하는 중인
-     * 주문서와 다시 여는 중인 주문서를 더해 본다. 사람이 끝냄이나 그만둠으로 닫은 결제는 {@link #closedPayments} 가 본다.
+     * 주문서와 다시 여는 중인 주문서를 더해 본다. 사람이 닫은 결제는 {@link #closedPayments} 가 본다.
      */
     Optional<String> unsettledSheet(AgentExecution origin) {
         if (reopeningSheet(origin)) {
@@ -484,7 +494,7 @@ public class PaymentFlows implements PaymentFlowHooks {
 
 
     /**
-     * 같은 맡긴 구매에서 사람이 끝냄이나 그만둠으로 닫은 결제다. 나중에 닫은 것이 앞이다. 화면에 남은 결제 전 주문서를 다시 넘기면 같은 주문을 두 번 결제할 수 있어 결제 종류와
+     * 같은 맡긴 구매에서 사람이 닫은 결제다. 나중에 닫은 것이 앞이다. 화면에 남은 결제 전 주문서를 다시 넘기면 같은 주문을 두 번 결제할 수 있어 결제 종류와
      * 상관없이 찾는다. 상품 이름은 비서가 적은 글이라 서버가 비교하지 않는다. 새 메시지로 부탁했거나 사람이 고쳐 다시 시킨 구매에는 없다.
      */
     List<PaymentFlow> closedPayments(AgentExecution origin) {
@@ -507,7 +517,7 @@ public class PaymentFlows implements PaymentFlowHooks {
 
     /**
      * 새 후보 카드에 알릴 앞선 결제다. {@link #closedPayments} 를 앞에 두고, 새 메시지나 고친 지시로 다시 부탁한 구매도 알 수 있게 같은 대화에서 하루 안에 사용자가 그만뒀거나
-     * 마쳤다고 했지만 서버가 확인하지 못한 주문서 결제를 더한다. 알리기만 하고 막지는 않는다.
+     * 마쳤다고 했지만 서버가 확인하지 못한 주문서 결제와, 내역에서 확인한 결제를 차례로 더한다. 알리기만 하고 막지는 않는다.
      */
     List<PriorPayment> paymentsToTell(AgentExecution origin) {
         Instant since = clock.instant().minus(TELL_WITHIN);
@@ -517,7 +527,16 @@ public class PaymentFlows implements PaymentFlowHooks {
             .flatMap(root -> Optional.ofNullable(answeredAt(root.flow(), handoffRows(root.first().id()).stream().map(ConnectorAction::handoff).toList()))
                 .filter(at -> at.isAfter(since)).map(at -> Map.entry(at, new PriorPayment(root.flow(), leftAt(root.first().id(), at) ? PriorPayment.Said.LEFT : PriorPayment.Said.PAID))).stream())
             .sorted(Map.Entry.<Instant, PriorPayment>comparingByKey().reversed()).map(Map.Entry::getValue);
-        return Stream.concat(closed.stream().map(PriorPayment::of), others).toList();
+        return Stream.of(closed.stream().map(PriorPayment::of), others, boughtPayments(origin).stream().map(PriorPayment::of)).flatMap(payments -> payments).toList();
+    }
+
+
+    /** 같은 대화에서 하루 안에 내역으로 결제를 확인한 결제다. 나중에 확인한 것이 앞이다. 산 상품이 장바구니에 남아 있어도 또 살지 묻지 않게 알리기만 한다. */
+    List<PaymentFlow> boughtPayments(AgentExecution origin) {
+        Instant since = clock.instant().minus(TELL_WITHIN);
+        return roots(origin.userId(), origin.conversationId()).stream().map(PaymentRoot::flow)
+            .filter(flow -> flow.phase().confirmed() && flow.confirmedAt() != null && flow.confirmedAt().isAfter(since))
+            .sorted(Comparator.comparing(PaymentFlow::confirmedAt).reversed()).toList();
     }
 
 
@@ -1098,7 +1117,7 @@ public class PaymentFlows implements PaymentFlowHooks {
             PaymentOrderReport read = locked.flow().kind() == PaymentKind.ORDER_SHEET ? report.ordersOnly() : report;
             Optional<PaymentOrderMatch.Result> settled = PaymentOrderMatch.settled(locked.flow(), opened, read);
             return new ReportTarget(null, read, rootId, opened, sites, settled.orElse(null), settled.isPresent() ? null
-                : PaymentOrderMatch.expected(locked.flow(), opened, sites, serviceTime.zone()),
+                : PaymentOrderMatch.expected(locked.flow(), opened, sites, List.of(), serviceTime.zone()),
                 executionId != null ? executionId : locked.first().originExecutionId());
         });
         if (target.reply() != null) {
@@ -1970,6 +1989,13 @@ public class PaymentFlows implements PaymentFlowHooks {
     }
 
 
+    /** 시도마다 사용자가 카드에서 보고 승인한 금액이다. 합계를 읽은 시도는 봉인한 금액으로 견주므로 비운다. */
+    List<Optional<Long>> estimates(Long userId, ChoicePayment choice) {
+        return choice.attempts().stream().map(attempt -> attempt.totalUnread() ? choices.choice(userId, attempt.offerId()).map(LastChoice::price).map(LastChoice.Price::orderTotalKrw)
+            : Optional.<Long>empty()).toList();
+    }
+
+
     private boolean paidByAssistant(PaymentRoot locked, Instant orderedAt) {
         var flow = locked.flow();
         Long userId = locked.first().userId();
@@ -2253,7 +2279,7 @@ public class PaymentFlows implements PaymentFlowHooks {
         }
         return switch (flow.phase()) {
             case DONE, PAYMENT_CONFIRMED, TODO_DONE -> Optional.of(CardOutcome.SUCCEEDED);
-            case STOPPED -> Optional.of(CardOutcome.STOPPED);
+            case TODO_CLOSED, STOPPED -> Optional.of(CardOutcome.STOPPED);
             case UNKNOWN -> Optional.of(CardOutcome.FAILED);
             default -> Optional.empty();
         };

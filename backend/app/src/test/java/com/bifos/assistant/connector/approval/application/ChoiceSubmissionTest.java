@@ -8,6 +8,8 @@ import com.bifos.assistant.connector.offer.application.SubtaskOfferWaits;
 import com.bifos.assistant.connector.offer.domain.type.OfferStatus;
 import com.bifos.assistant.connector.offer.infra.ProductOfferRepository;
 import com.bifos.assistant.orchestration.subtask.domain.BrowserTurnKeys;
+import com.bifos.assistant.browser.domain.BrowserSeat;
+import com.bifos.assistant.browser.domain.BrowserSeatMap;
 import com.bifos.assistant.browser.lock.application.BrowserTurns;
 import com.bifos.assistant.browser.application.BrowserScreens;
 import com.bifos.assistant.connector.action.application.ControlPlaneApprovals;
@@ -102,6 +104,7 @@ import com.bifos.assistant.mcp.tool.delegate.application.service.McpAgentStopToo
 import com.bifos.assistant.testsupport.MysqlCase;
 import com.bifos.assistant.usage.execution.application.ExecutionOutputs;
 import org.springframework.test.util.AopTestUtils;
+import org.springframework.test.util.ReflectionTestUtils;
 import com.bifos.assistant.connector.handoff.application.DelegatedTaskStop;
 import com.bifos.assistant.shared.contract.common.ChoiceIntent;
 import com.bifos.assistant.shared.contract.common.ChoiceStage;
@@ -449,7 +452,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
     }
 
 
-    private boolean click(Order order, boolean auth, Runnable afterClick) {
+    boolean click(Order order, boolean auth, Runnable afterClick) {
         return click(order, auth, afterClick, PageActStatus.DONE);
     }
 
@@ -1776,7 +1779,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
     }
 
 
-    private static final String FOUND_FIRST = "{\"verdict\": \"FOUND\", \"matchedLine\": 1, \"matchedOrder\": 1, \"reason\": \"테스트 판정\"}";
+    static final String FOUND_FIRST = "{\"verdict\": \"FOUND\", \"matchedLine\": 1, \"matchedOrder\": 1, \"reason\": \"테스트 판정\"}";
 
 
     /** 결제를 보낸 뒤의 내역 확인에서 그 주문을 찾는다. */
@@ -2162,7 +2165,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
 
 
     /** 앞선 거절이 준 번호다. */
-    private String checkId() {
+    String checkId() {
         int start = refusal.indexOf("lookupId=") + "lookupId=".length();
         assertThat(start).as(refusal).isGreaterThan("lookupId=".length());
         return refusal.substring(start, start + 36);
@@ -2186,7 +2189,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
 
 
     /** 비서가 결제 화면을 읽거나 누를 때 받는 다음 할 일이다. */
-    private String screenNext() {
+    String screenNext() {
         var gate = new BrowserPurchaseGrant(null, grants, mock(BrowserTabControl.class), mock(BrowserPageActs.class), new McpBrowserTabDefinitions(), null,
             submissions, new BrowserToolSites());
         return gate.paymentScreenNext(new McpCaller(user, caller, new McpCallContext(session, session, "call-next"))).orElseThrow();
@@ -2596,7 +2599,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
     }
 
 
-    private void handedAndReturned(String screen) {
+    void handedAndReturned(String screen) {
         if ("주문서".equals(screen)) {
             conversationSheetReturned();
         } else {
@@ -2606,7 +2609,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
 
 
     /** 승인의 기한이 지난 뒤 새 실행이 새 카드를 띄우고 사람이 다시 승인한다. */
-    private void approvedAnew(String way) throws Exception {
+    void approvedAnew(String way) throws Exception {
         for (int turn = 0; turn < ("다시 찾기 두 번".equals(way) ? 2 : 1); turn++) {
             clock.advance(Duration.ofMinutes(61));
             boolean withdrawn = way.startsWith("확인을 마치기 전");
@@ -3044,8 +3047,8 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
 
 
     @ParameterizedTest
-    @CsvSource({"TODO_DONE,0", "STOPPED,1"})
-    @DisplayName("대화의 비서가 넘긴 주문서의 할 일을 끝냄으로 닫았으면 마친 결제일 수 있어 오른 금액을 수락해도 결제하지 않고, 그만뒀으면 내역에 주문이 없음을 확인한 뒤 한 번 결제한다")
+    @CsvSource({"TODO_DONE,0", "TODO_CLOSED,0", "STOPPED,1"})
+    @DisplayName("대화의 비서가 넘긴 주문서의 할 일을 닫았으면 마친 결제일 수 있어 오른 금액을 수락해도 결제하지 않고, 그만뒀으면 내역에 주문이 없음을 확인한 뒤 한 번 결제한다")
     void acceptingPriceAfterClosingConversationSheet(PaymentPhase closed, int paid) {
         approvedOnTab();
         assertThat(click(order("컵", 0, 19400, false), false)).as("오른 금액 확인").isFalse();
@@ -3054,7 +3057,11 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
             var first = actions.findPaymentRoots(user.id(), conversationId()).getFirst();
             var flow = codec.open(first).orElseThrow();
-            codec.seal(first, closed == PaymentPhase.STOPPED ? flow.stopped(clock.instant()) : flow.todoDone(clock.instant()), null);
+            codec.seal(first, switch (closed) {
+                case STOPPED -> flow.stopped(clock.instant());
+                case TODO_CLOSED -> flow.todoClosed(clock.instant());
+                default -> flow.todoDone(clock.instant());
+            }, null);
         });
         clock.advance(Duration.ofMinutes(1));
         offers.confirmPrice(user, id, onlyCard().lastChoice().revision(), true);
@@ -3191,6 +3198,34 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
 
 
     @Test
+    @DisplayName("합계를 읽지 못한 카드에서 주문서 준비를 맡겨도 결제를 제출하지 않고, 바로 결제될 수 있는 단추를 누르지 말고 할 일을 알리라고 비서에게 전한다")
+    void preparesPartlyReadWithoutSubmitting() {
+        jdbc.update("delete from product_offer where user_id = ?", user.id());
+        caller = withChoice("PREPARE");
+        id = null;
+        id = openChoice(caller);
+        var partly = preview(id, 1).put("ready", false).put("failureReason", "주문서를 열지 못했어요");
+        partly.remove(List.of("shippingKrw", "discountKrw", "orderTotalKrw"));
+        var uncounted = partly.deepCopy();
+        uncounted.remove("quantity");
+        assertThat(candidates.report(caller, uncounted)).as("몇 개의 금액인지 모르면 되묻는다").contains("quantity 에 넣어 다시 보고");
+        assertThat(candidates.report(caller, partly)).contains("읽은 금액과 확인하지 못한 값을 카드에");
+        assertThat(onlyCard().lastChoice().canCommit()).isTrue();
+        assertThatThrownBy(() -> offers.commitChoice(user, id, 3, CUP, ChoiceIntent.BUY)).isInstanceOf(ApiException.class);
+
+        offers.commitChoice(user, id, 3, CUP, ChoiceIntent.PREPARE);
+
+        assertThat(waits.of(subtaskId, Instant.EPOCH).inputs()).singleElement().asString()
+            .contains("같은 주문서만 준비한다", "결제를 제출하지 않는다", "바로 결제될 수 있거나 알 수 없는 단추는 누르지 않는다", "주문서를 열지 못했어요")
+            .doesNotContain("구매 단추를 이제 누른다");
+        assertThat(grants.bind(caller, "tab", now, "doc", true)).isEmpty();
+        assertThat(click(null, false)).isFalse();
+        assertThat(click(order("컵", 0, 17000, false), false)).isFalse();
+        assertThat(clicks).hasValue(0);
+    }
+
+
+    @Test
     @DisplayName("작업을 중단한 뒤에는 이전 선택으로 제출할 수 없다")
     void stopped() {
         choose(0);
@@ -3240,6 +3275,26 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         assertThat(grants.bind(caller, "parent", now, "doc", true)).isEmpty();
         assertThat(grants.bind(caller, "child", now.plusSeconds(1), "order", true)).isEmpty();
         assertThat(grants.bind(caller, "child", now, "order", true)).isPresent();
+    }
+
+
+    @Test
+    @DisplayName("같은 탭과 문서를 다른 자리에서 보더라도 원래 자리의 결제 승인으로 묶거나 제출하지 못한다")
+    void refusesBoundPurchaseAfterItsSeatChanges() {
+        choose(0);
+        var bound = grants.bind(caller, "tab", now, "doc", true).orElseThrow();
+        LastChoiceOffers target = AopTestUtils.getTargetObject(lastChoices);
+        Object assigned = ReflectionTestUtils.getField(target, "browserSeats");
+        BrowserSeatMap secondSeat = key -> new BrowserSeat(key.userId(), 2);
+        ReflectionTestUtils.setField(target, "browserSeats", secondSeat);
+        try {
+            assertThat(grants.bind(caller, "tab", now, "doc", true)).isEmpty();
+            assertThatThrownBy(() -> grants.moving(caller, bound)).isInstanceOf(ApiException.class);
+            assertThatThrownBy(() -> new TransactionTemplate(transactionManager).execute(status -> lastChoices.submitting(caller, bound, order("컵", 0, 18900, false), (choice, createdAt) -> {
+            }))).isInstanceOf(ApiException.class);
+        } finally {
+            ReflectionTestUtils.setField(target, "browserSeats", assigned);
+        }
     }
 
 
@@ -3602,12 +3657,13 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
 
 
     @Test
-    @DisplayName("결제를 제출한 뒤 사용자가 결제 할 일을 그만두고 하위 작업이 실패하면 제출한 사실과 재구매 금지를 상위에 전한다")
+    @DisplayName("결제를 제출한 뒤 사용자가 결제 할 일을 하지 않기로 닫고 하위 작업이 실패하면 결제 여부를 단정하지 않고 제출한 사실과 재구매 금지를 상위에 전한다")
     void droppedTodoPreservesSubmission() {
         closeTodo(false);
-        assertThat(flow().phase()).isEqualTo(PaymentPhase.STOPPED);
+        assertThat(flow().phase()).isEqualTo(PaymentPhase.TODO_CLOSED);
         assertThat(waits.noRetryReason(subtaskId, Instant.EPOCH)).isPresent();
-        assertThat(failedResult()).contains("비서가 이 결제를 제출한 적이 있", "그만뒀다고 알리고 닫았다", "다시 결제하거나 구매하지 않는다");
+        assertThat(failedResult()).contains("비서가 이 결제를 제출한 적이 있", "사용자가 할 일을 닫았고 결제했는지는 모른다", "다시 결제하거나 구매하지 않는다")
+            .doesNotContain("결제를 그만뒀다", "결제를 마쳤다");
     }
 
 
@@ -4449,7 +4505,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
 
 
     /** 비서가 그 호스트의 화면을 열거나 읽은 도구 호출이다. */
-    private void opened(String host) {
+    void opened(String host) {
         opened(caller, host);
     }
 
@@ -4908,13 +4964,13 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
 
 
     /** 구매 단계 기록에 남은 그 사이트의 단계다. 없으면 빈 글이다. */
-    private String reached(String site) {
+    String reached(String site) {
         return jdbc.queryForList("select stage from user_purchase_reach where user_id = ? and site = ?", String.class, user.id(), site).stream()
             .findFirst().orElse("");
     }
 
 
-    private OfferView onlyCard() {
+    OfferView onlyCard() {
         var found = offers.list(user, conversationId()).stream().filter(card -> id == null || id.equals(card.offerId())).toList();
         assertThat(found).hasSize(1);
         return found.getFirst();

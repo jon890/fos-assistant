@@ -48,6 +48,7 @@ import java.util.UUID;
 import java.util.function.Consumer;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 import org.springframework.scheduling.support.CronExpression;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -457,6 +458,18 @@ public class TaskService {
             .map(run -> new TaskRunDetail(
                 run, run.conversationId() == null ? null : publicIds.get(run.conversationId())))
             .toList();
+    }
+
+
+    /** 그 작업의 발화가 만든 루트 실행 번호다. 보관한 작업도 든다. 평가 전용 사용자의 대화를 비울 때 그 발화가 만든 것만 고르는 데 쓴다. */
+    @Transactional(readOnly = true)
+    public List<Long> executionIds(CurrentUser user, UUID taskId) {
+        return tasks.findByPublicIdAndOwnerUserIdAndKindIn(taskId, user.id(), TaskKind.USER_KINDS)
+            .map(task -> runs.findByTaskIdOrderByScheduledForDescIdDesc(task.id(), Pageable.unpaged()).stream()
+                .map(TaskRun::executionId)
+                .filter(Objects::nonNull)
+                .toList())
+            .orElse(List.of());
     }
 
 

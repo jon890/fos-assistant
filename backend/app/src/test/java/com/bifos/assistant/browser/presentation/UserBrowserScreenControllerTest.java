@@ -369,7 +369,7 @@ class UserBrowserScreenControllerTest {
             .andExpect(jsonPath("$.code").value("BROWSER_SCREEN_CLOSED"))
             .andExpect(matchesContract("browser"));
 
-        assertThat(repository.findByUserId(OWNER.id()).orElseThrow().status()).isEqualTo(UserBrowserStatus.STOPPED);
+        assertThat(repository.findByUserIdAndSeatNo(OWNER.id(), 1).orElseThrow().status()).isEqualTo(UserBrowserStatus.STOPPED);
     }
 
 

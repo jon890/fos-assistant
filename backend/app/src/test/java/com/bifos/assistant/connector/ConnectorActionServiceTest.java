@@ -1169,6 +1169,23 @@ class ConnectorActionServiceTest {
 
 
     @Test
+    @DisplayName("시스템만 부르는 읽기 도구는 대화에서 이름으로 불러도 거절하고 줄을 남기지 않는다")
+    void refusesSystemOnlyReadToolCalledByName() {
+        catalogBecomes(manifest(List.of(new ConnectorTool("list_scopes", "READ", "none", null, null),
+            new ConnectorTool("list_new_notes", "READ", "none", null, null, List.of(), null, Map.of(), null, false, false,
+                false, false, false, true, List.of()))));
+
+        assertThat(requestPolicy("list_scopes", "{}").allowed()).isTrue();
+        long recorded = actions.count();
+        var refused = requestPolicy("list_new_notes", "{\"since\":0}");
+
+        assertThat(refused.allowed()).isFalse();
+        assertThat(refused.message()).contains("시스템만 부를 수 있다");
+        assertThat(actions.count()).isEqualTo(recorded);
+    }
+
+
+    @Test
     @DisplayName("상시 허락을 닫은 도구가 식별자로 선언한 칸의 긴 id 는 가리지 않고 hiddenArgs 가 거짓이며 승인하면 실행한다")
     void declaredIdentifierIsShownAndApproved() {
         catalogBecomes(withMailIdentifiers(List.of("note_id")));

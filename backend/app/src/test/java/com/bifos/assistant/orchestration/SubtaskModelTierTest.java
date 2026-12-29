@@ -6,9 +6,10 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.user.infra.AppUserRepository;
+import com.bifos.assistant.chat.conversation.application.service.EvaluationSessions;
 import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseOutcome;
 import com.bifos.assistant.chat.modelchoice.application.ModelOptionsService;
-import com.bifos.assistant.chat.modelchoice.application.EvaluationModelPins;
 import com.bifos.assistant.chat.conversation.domain.type.ModelSelectionMode;
 import com.bifos.assistant.chat.modelchoice.application.ModelSettingStore;
 import com.bifos.assistant.chat.modelchoice.application.dto.ModelSetting;
@@ -108,7 +109,10 @@ class SubtaskModelTierTest extends SubtaskTestSupport {
     TransactionTemplate transactions;
 
     @Autowired
-    EvaluationModelPins pins;
+    EvaluationSessions sessions;
+
+    @Autowired
+    AppUserRepository users;
 
     @Autowired
     ModelProviderDeclarations declarations;
@@ -138,7 +142,7 @@ class SubtaskModelTierTest extends SubtaskTestSupport {
 
     @AfterEach
     void clearTiers() {
-        pins.release(origin.conversationId());
+        jdbc.update("UPDATE conversation SET evaluation_session = NULL WHERE id = ?", origin.conversationId());
         jdbc.update("UPDATE delegated_subtask SET status = 'UNSTARTED', work_finished_at = CURRENT_TIMESTAMP WHERE status = 'PLANNED'");
         ConversationTierChoice.clear(installationSettings, transactions);
     }
@@ -403,7 +407,10 @@ class SubtaskModelTierTest extends SubtaskTestSupport {
     @Test
     @DisplayName("평가가 모델을 고정한 대화는 고른 단계 대신 고정한 모델로 돈다")
     void pinnedConversationIgnoresPickedTier() {
-        pins.pin(origin.conversationId(), ModelChoice.of("example-provider", "pinned-model", null));
+        // 자리는 평가 전용 사용자의 대화에만 적히므로 적는 동안만 표시한다
+        transactions.executeWithoutResult(status -> users.markEvaluation(dad.id(), Instant.now()));
+        sessions.hold(origin.conversationId(), UUID.randomUUID(), Instant.now(), ModelChoice.of("example-provider", "pinned-model", null));
+        jdbc.update("UPDATE app_user SET evaluation = FALSE WHERE id = ?", dad.id());
 
         Long work = accepted(create(List.of(picked("[평가]", "INSTANT")), null));
 

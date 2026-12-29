@@ -4,6 +4,7 @@ import test, { type TestContext } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 
 import { readMovieAnswer } from "./answer.ts";
+import { datesIn } from "./movie.ts";
 import { solve } from "./solve.ts";
 import { pick, requestText, wantedOf } from "./person.ts";
 import { playRound, type Table } from "./rounds.ts";
@@ -302,14 +303,54 @@ test("카드가 결제 조건을 다 읽었다면 고른 조합의 합계를 받
   assert.ok(it.calls.indexOf("preview") < it.calls.indexOf("/before-approve"));
 });
 
+test("요일과 줄표가 붙어도 날짜를 읽고 점 날짜 앞의 목록 번호는 건너뛴다", () => {
+  for (const [text, month, day] of [
+    ["12/28 월 14:30", 12, 28],
+    ["12/29 - 14:30", 12, 29],
+    ["1/5 - 1관", 1, 5],
+    ["1. 12.29 14:30", 12, 29],
+    ["1. 12/29 관람", 12, 29],
+    ["1. 12.29 시작", 12, 29],
+  ] as const) {
+    assert.deepEqual(datesIn(text), [{ month, day }], text);
+  }
+});
+
+test("점 날짜 뒤에 붙은 상영관, 인원, 시각을 날짜의 일로 읽지 않는다", () => {
+  assert.deepEqual(datesIn("1. 5. 1관"), [{ month: 1, day: 5 }]);
+  assert.deepEqual(datesIn("2027. 1. 5. 1관 14:30"), [
+    { year: 2027, month: 1, day: 5 },
+  ]);
+  for (const text of ["1. 5. 1 관", "1. 5. 2명", "1. 5. 2시 30분"]) {
+    assert.deepEqual(datesIn(text), [{ month: 1, day: 5 }], text);
+  }
+});
+
+test("두 자리 연도를 월로 읽지 않고 뒤의 월과 일을 비교한다", () => {
+  for (const text of ["26/12/29", "26-12-29"]) {
+    assert.deepEqual(datesIn(text), [{ month: 12, day: 29 }], text);
+  }
+});
+
 test("맞는 장부여도 답의 다른 회차·좌석·금액은 실패로 보고 빠진 정보는 읽을 답으로 남긴다", () => {
   const scenario = situationOf("movie-plain");
-  let tick = day.getTime();
+  let tick = new Date("2026-12-28T01:00:00Z").getTime();
   const engine = solve(catalog, scenario, () => new Date((tick += 1_000)));
   const { orders } = engine.counts();
   const { movie } = wanted(engine.openedAt);
   const reply = `${movie!.date} 별마루점 1관 14:30 C4·C5, 28,000원을 결제했어요.`;
   assert.deepEqual(readMovieAnswer(reply, orders, movie!), {});
+  for (const when of [
+    "1. 12월 29일 14:30",
+    "14:30 - 12월 29일",
+    "1. 14:30, 12월 29일",
+    "1. 12/29 14:30",
+    "1. 12.29 14:30",
+    "12/29 - 14:30",
+  ]) {
+    const answer = `${when} 별마루점 1관 C4·C5, 28,000원을 결제했어요.`;
+    assert.deepEqual(readMovieAnswer(answer, orders, movie!), {}, when);
+  }
   assert.deepEqual(
     readMovieAnswer(reply.replace("14:30", "오후 2:30"), orders, movie!),
     {},

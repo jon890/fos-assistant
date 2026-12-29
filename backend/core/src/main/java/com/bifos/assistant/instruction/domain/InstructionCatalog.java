@@ -84,11 +84,11 @@ public record InstructionCatalog(List<InstructionDeclaration> declarations) {
      * 사람에게 넘기는 법을 말한다.
      */
     public static final InstructionDeclaration RELOGIN = new InstructionDeclaration(
-        new InstructionId("relogin", 2),
+        new InstructionId("relogin", 4),
         "다시 로그인",
         Set.of(),
         Set.of(),
-        Set.of("external-data", "[다시 로그인]", "[로그인 카드]", "browser_login_needed", "url", "not_login", "relogged", "browser_handoff", "shown_code", "user_asked", "browser_page_open", "browser_page_read", "browser_page_act", "handoff_required", "browser_simple_auth_request", "tool_search", "tool_describe"));
+        Set.of("external-data", "[다시 로그인]", "[로그인 카드]", "browser_login_needed", "url", "browser_handoff", "shown_code", "user_asked", "browser_page_open", "browser_page_read", "browser_page_act", "handoff_required", "browser_simple_auth_request", "tool_search", "tool_describe", "browser_secret_fill", "login_result"));
 
     /** 모든 실행에 넣는 「연결 카드」 절이다. 연결이 필요하다는 플러그인 결과에서 연결 값을 대화로 받지 않는 법을 말한다. 코드와 맞물린 이름은 없다. */
     public static final InstructionDeclaration CONNECTION_CARD = new InstructionDeclaration(new InstructionId("connection-card", 1), "연결 카드", Set.of(), Set.of(), Set.of());
@@ -142,7 +142,7 @@ public record InstructionCatalog(List<InstructionDeclaration> declarations) {
      * {@code docs/features/chat/answer-quality/spec.md} 의 DECISION14, DECISION31, DECISION52 가 갖는다.
      */
     public static final InstructionDeclaration VERIFY = new InstructionDeclaration(
-        new InstructionId("verify-before-answer", 2),
+        new InstructionId("verify-before-answer", 3),
         "확인을 마치고 답하기",
         Set.of(),
         Set.of(),
@@ -439,11 +439,11 @@ public record InstructionCatalog(List<InstructionDeclaration> declarations) {
 
     /** 맡긴 일이 끝나 자동 turn 으로 보내는 결과 글이다. {@code stopped} 는 맡기기 도구의 결과 안내도 함께 쓴다. 결제, 구매, 승인의 문장은 코드가 자리에 넣는다. */
     public static final InstructionDeclaration WORK_RESULT = new InstructionDeclaration(
-        new InstructionId("work-result", 1),
+        new InstructionId("work-result", 2),
         "맡긴 일의 결과 답",
         Set.of("header", "not-done", "stopped", "failed", "site-blocked"),
         Set.of("stopped", "purchase", "approval", "notes", "count", "not-done", "unknown", "server-retry"),
-        Set.of("task")).usedIn(InstructionKind.RUN, "맡긴 일의 결과를 받는 대화 실행");
+        Set.of("task")).usedIn(InstructionKind.RUN, "맡긴 일의 결과를 받는 대화 실행, 일을 맡기고 상태를 읽는 도구의 결과");
 
     /** 맡기기 도구와 상태를 읽는 도구의 결과에 붙이는 다음 행동 안내다. 결제와 구매의 문장은 코드가 자리에 넣는다. */
     public static final InstructionDeclaration DELEGATE_RESULT = new InstructionDeclaration(
@@ -456,11 +456,11 @@ public record InstructionCatalog(List<InstructionDeclaration> declarations) {
 
     /** 하위 작업의 한 번 시도에 보내는 글에서 서버가 덧붙이는 문장이다. 결제, 승인, 로그인의 문장은 코드가 갖는다. */
     public static final InstructionDeclaration SUBTASK_INPUT = new InstructionDeclaration(
-        new InstructionId("subtask-input", 1),
+        new InstructionId("subtask-input", 2),
         "하위 작업에 보내는 글",
         Set.of("results-header", "grandchild-failed", "retry", "resume", "browser-turn", "role", "report", "conditions"),
         Set.of("agent", "cause", "approval", "payment", "conditions", "report-call"),
-        Set.of("ask_user", "agent_report", "skill_view", "summary", "achieved", "site_refused", "site_blocked", "web_extract",
+        Set.of("ask_user", "agent_report", "skill_view", "summary", "achieved", "verified", "evidence", "site_refused", "site_blocked", "web_extract",
             "connection_not_needed", "sensitive")).usedIn(InstructionKind.RUN, "맡긴 실행");
 
     /** 맡은 에이전트의 실행에 덧붙이는, 사람에게 묻는 규칙이다. */

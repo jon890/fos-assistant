@@ -455,7 +455,7 @@ class LastChoiceTest {
     @Test
     @DisplayName("조건 조회, 마지막 선택, 오른 금액의 수락만 사람이 이어 가게 한 것이고, 서버가 금액을 대조하거나 다시 준비시키면 사람이 누른 것으로 보지 않는다")
     void remembersWhoResumed() {
-        var tab = new LastChoice.Tab(NOW, "TAB1", "TAB1", "document", false);
+        var tab = new LastChoice.Tab(NOW, "TAB1", "TAB1", "document", false, 1);
         var preview = LastChoice.open(NOW.plusSeconds(1800)).preview(LISTING, item(0, null), NOW);
         assertThat(LastChoice.open(NOW.plusSeconds(1800)).pickedByPerson()).isFalse();
         assertThat(preview.pickedByPerson()).as("조건 조회").isTrue();
@@ -478,6 +478,22 @@ class LastChoiceTest {
         assertThat(accepted.consumed().pickedByPerson()).as("제출에 씀").isFalse();
         assertThat(accepted.prepareAgain(NOW, false).pickedByPerson()).as("금액이 바뀐 뒤 보내지 못해 다시 준비").isFalse();
         assertThat(accepted.reopen(NOW, NOW.plusSeconds(600), null).pickedByPerson()).as("금액이 바뀐 뒤 인증이 만료됨").isFalse();
+    }
+
+
+    @Test
+    @DisplayName("자리 번호를 저장하기 전에 화면을 묶은 구매 카드도 다시 읽을 수 있다")
+    void readsOlderTabWithoutSeatNumber() {
+        var choice = ready().choose(LISTING, item(2000, CARD.id()), "BUY", NOW)
+            .withTab(new LastChoice.Tab(NOW, "TAB1", "TAB1", "document", false, 1));
+        var mapper = JsonMapper.builder().build();
+        ObjectNode saved = mapper.valueToTree(choice);
+        ((ObjectNode)saved.path("tab")).remove("seatNo");
+
+        var restored = mapper.treeToValue(saved, LastChoice.class);
+
+        assertThat(restored.tab().seatNo()).isNull();
+        assertThat(restored.tab().current()).isEqualTo("TAB1");
     }
 
 
@@ -651,16 +667,33 @@ class LastChoiceTest {
 
 
     @Test
-    @DisplayName("금액을 하나도 읽지 못했거나 수량이나 옵션이 다른 금액, 예산을 넘는 금액은 다 읽지 못한 조건으로 승인하지 못하고 주문서 준비도 맡기지 못한다")
+    @DisplayName("금액을 하나도 읽지 못했거나 수량이나 옵션이 다른 금액, 예산을 넘는 금액은 다 읽지 못한 조건으로 승인하지도 주문서 준비를 맡기지도 못한다")
     void refusesPartWithoutUsablePrice() {
+        var prepare = new Listing(1L, 2L, 3L, null, null, null, "PREPARE", 18900L, 2, LISTING.candidates(), null, List.of());
         for (var terms : List.of(part(null, 2, null, List.of(CARD)), part(0L, 2, null, List.of()), part(17000L, 1, null, List.of()), part(17000L, null, null, List.of()),
             part(17000L, 2, List.of("색 빨강"), List.of()), part(18901L, 2, null, List.of()))) {
             var read = reported(LISTING, terms);
             assertThat(read.selectable(LISTING)).as(terms.toString()).isFalse();
             assertThatThrownBy(() -> read.choose(LISTING, item(0, null), "BUY", NOW)).isInstanceOf(IllegalArgumentException.class);
+            assertThat(reported(prepare, terms).selectable(prepare)).as("준비: " + terms).isFalse();
         }
+    }
+
+
+    @Test
+    @DisplayName("주문서 준비만 맡긴 일은 합계를 다 읽지 못해도 읽은 금액으로 준비를 맡기지만, 구매 승인이나 카드와 포인트로는 바뀌지 않는다")
+    void preparesWithPartlyReadPrice() {
         var prepare = new Listing(1L, 2L, 3L, null, null, null, "PREPARE", 18900L, 2, LISTING.candidates(), null, List.of());
-        assertThat(reported(prepare, part(17000L, 2, null, List.of())).selectable(prepare)).isFalse();
+        var read = reported(prepare, part(17000L, 2, null, List.of(CARD)));
+        assertThat(read.selectable(prepare)).isTrue();
+        assertThat(read.price()).isEqualTo(new Price(17000, 17000));
+        assertThatThrownBy(() -> read.choose(prepare, item(0, null), "BUY", NOW)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> read.choose(prepare, item(0, CARD.id()), "PREPARE", NOW)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> read.choose(prepare, item(1000, null), "PREPARE", NOW)).isInstanceOf(IllegalArgumentException.class);
+
+        var chosen = read.choose(prepare, item(0, null), "PREPARE", NOW);
+        assertThat(chosen.intent()).isEqualTo("PREPARE");
+        assertThatThrownBy(() -> chosen.compare(new Price(17000, 17000))).as("결제 제출의 금액 비교를 받지 않는다").isInstanceOf(IllegalArgumentException.class);
     }
 
 

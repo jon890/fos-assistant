@@ -127,12 +127,12 @@ export function OAuthRevokeNotice({
   provider: string | null;
 }) {
   const name = providerName(provider);
-  // 다른 연결이 같은 앱을 써서 취소를 건너뛰었다. 허락을 거두거나 설치를 지우면 그 연결까지 끊기므로
+  // 다른 연결에 영향을 줄 수 있어 취소를 건너뛰었다. 허락을 거두거나 설치를 지우면 그 연결까지 끊기므로
   // 직접 거두는 안내와 설정 링크를 보이지 않는다(GitHub 플러그인 스펙 REQ7).
   if (revoke.sharedApp) {
     return (
       <Notice variant="info" role="status" data-testid="oauth-revoke">
-        <p>{`다른 연결이 같은 앱을 쓰고 있어 ${name} 의 앱 허락은 남겼어요.`}</p>
+        <p>{`다른 연결도 함께 끊길 수 있어 ${name} 의 앱 허락은 남겼어요.`}</p>
       </Notice>
     );
   }

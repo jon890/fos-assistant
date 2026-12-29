@@ -7,6 +7,9 @@ import { memoryRequest, type MemoryApiResult } from "@/lib/memory-api";
  */
 export const ATTENTION_CHANGED_EVENT = "attention-changed";
 
+/** 진행 중인 할 일이 있을 때 목록을 다시 읽는 간격이다. */
+export const FOLLOW_UP_PROGRESS_REFRESH_MS = 5_000;
+
 export type FollowUpView = components["schemas"]["FollowUpView"];
 type CreateFollowUpRequest = components["schemas"]["CreateFollowUpRequest"];
 export type FollowUpInput = Required<
@@ -31,30 +34,17 @@ export function createFollowUp(
   return followUpRequest("/api/follow-ups", { method: "POST", body: input });
 }
 
-/** 폼의 값을 그대로 보낸다. 기한 칸을 비웠으면 `dueAt: null` 이라 기한이 지워진다. */
-export function updateFollowUp(
-  id: string,
-  patch: FollowUpInput,
-): Promise<MemoryApiResult<FollowUpView>> {
-  return followUpRequest(`/api/follow-ups/${id}`, {
-    method: "PATCH",
-    body: patch,
-  });
-}
-
 export function acceptFollowUp(
   id: string,
 ): Promise<MemoryApiResult<FollowUpView>> {
-  return followUpRequest(`/api/follow-ups/${id}/accept`, { method: "POST" });
+  return memoryRequest<FollowUpView>(
+    `/api/follow-ups/${id}/accept`,
+    SAVE_FAILED,
+    { method: "POST" },
+  );
 }
 
-export function rejectFollowUp(
-  id: string,
-): Promise<MemoryApiResult<FollowUpView>> {
-  return followUpRequest(`/api/follow-ups/${id}/reject`, { method: "POST" });
-}
-
-/** 열린 할 일을 끝낸다(`done`). */
+/** 대화의 끝내기 확인 카드에서 「다 했어요」 를 누른다. */
 export function finishFollowUp(
   id: string,
 ): Promise<MemoryApiResult<FollowUpView>> {
@@ -65,24 +55,21 @@ export function finishFollowUp(
  * 결제 할 일의 「지금 하기」 다. 서버가 그 결제를 주문 내역 읽기부터 이어 간다. 성공하면 본문이 없어 `data` 가 null 이다
  * (payment-handoff 설계 「화면(PR3)」).
  */
-export async function resumePaymentFollowUp(
+export function resumePaymentFollowUp(
   id: string,
 ): Promise<MemoryApiResult<null>> {
-  const result = await memoryRequest<null>(
+  return memoryRequest<null>(
     `/api/follow-ups/${id}/resume-payment`,
     "결제를 이어 가지 못했어요. 다시 눌러 주세요.",
     { method: "POST" },
   );
-  if (result.ok) window.dispatchEvent(new Event(ATTENTION_CHANGED_EVENT));
-  return result;
 }
 
 export type FollowUpStart = components["schemas"]["FollowUpStartView"];
 
 /**
- * 시작 글이 있는 할 일의 「지금 하기」 와 제안의 「지금 바로 진행하기」 다. 서버가 저장한 글을 기본 대화에 한 번만 넣고 그 대화를 알려 준다. 이미 시작했어도 같은 모양으로
- * 답한다(card-statement 설계 「두 번 누르기 막기」). 챙기는 할 일은 바뀌지 않아 변경 사건을 내지 않는다. 제안은
- * 받아들인 할 일이 되므로 카드가 그 대화로 옮긴 뒤 사건을 낸다.
+ * 시작 글이 있는 할 일의 「지금 하기」 와 제안의 「지금 하기」 다. 서버가 저장한 글을 기본 대화에 한 번만 넣고 그 대화를 알려 준다. 이미 시작했어도 같은 모양으로
+ * 답한다(card-statement 설계 「두 번 누르기 막기」). 카드가 응답을 그린 뒤 변경 사건을 낸다.
  *
  * @param proposal 제안 카드로 보이던 것을 눌렀는가. 다른 기기에서 이미 받아들인 제안이면 서버가 409 로 답해 끝난 일을 다시 시작하지 않는다
  */
@@ -97,10 +84,27 @@ export function startFollowUp(
   );
 }
 
+/** 할 일과 사용자가 적은 방향을 함께 기본 대화로 보낸다. */
+export function redirectFollowUp(
+  id: string,
+  proposal: boolean,
+  direction: string,
+): Promise<MemoryApiResult<FollowUpStart>> {
+  return memoryRequest<FollowUpStart>(
+    `/api/follow-ups/${id}/redirect`,
+    "시작하지 못했어요. 다시 눌러 주세요.",
+    { method: "POST", body: { proposal, direction } },
+  );
+}
+
 export function dropFollowUp(
   id: string,
 ): Promise<MemoryApiResult<FollowUpView>> {
-  return followUpRequest(`/api/follow-ups/${id}/drop`, { method: "POST" });
+  return memoryRequest<FollowUpView>(
+    `/api/follow-ups/${id}/drop`,
+    SAVE_FAILED,
+    { method: "POST" },
+  );
 }
 
 /** 사용자의 받아들이기 전 제안과 열린 할 일을 모두 읽는다. 「할 일」 화면과 메인 내비게이션의 점이 읽는다 */

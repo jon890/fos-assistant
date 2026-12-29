@@ -83,7 +83,7 @@ public class SpecialistAgentCreator {
             }
             Optional<Agent> home = remembered(user, connectorId, ConnectorConnection::homeAgent);
             if (home.isPresent()) {
-                bindingService.bind(user, home.get().code(), connectorId);
+                bindingService.bindDefault(user, home.get().code(), connectorId);
                 return ConnectionAttachment.attached(home.get().code(), home.get().name());
             }
             ConnectorManifest manifest = connectorManifests.find(connectorId).orElseThrow(ConnectorErrors::notFound);
@@ -133,7 +133,7 @@ public class SpecialistAgentCreator {
             writePersona(user, agent.code(), introduction, manifest.title());
             // 붙이기 앞에 기본 도구를 켠다. 대시보드가 붙이기 때 셸 설정으로 스킬 설치를 판정한다. 실패는 로그만 남긴다.
             toolsets.apply(agent, toolsets.configured());
-            bindingService.bind(user, agent.code(), manifest.id());
+            bindingService.bindDefault(user, agent.code(), manifest.id());
             bindingService.recordHomeAgent(user, agent.code(), manifest.id());
             return agent;
         } catch (RuntimeException failure) {

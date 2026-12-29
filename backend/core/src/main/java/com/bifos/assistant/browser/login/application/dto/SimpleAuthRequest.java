@@ -39,10 +39,19 @@ public record SimpleAuthRequest(List<String> apps, List<Field> fields, String su
      *
      * @param digits 생년월일 칸이 묻는 자릿수(6이나 8). 그 밖의 칸이면 null 이다
      */
-    public record Field(String ref, String kind, Integer digits) {
+    public record Field(String ref, String kind, Integer digits, GenderOptions gender) {
+
+        public Field(String ref, String kind, Integer digits) {
+            this(ref, kind, digits, null);
+        }
+
 
         public Field(String ref, String kind) {
             this(ref, kind, null);
         }
+    }
+
+    /** 목록이면 선택지 글, 두 단추나 라디오면 요소 번호다. 후자는 칸의 ref 를 비운다. */
+    public record GenderOptions(String male, String female) {
     }
 }

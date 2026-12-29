@@ -156,7 +156,8 @@ function postingFromAnnouncement(
         : "NAVER Careers list page renders this announcement and detail page is public",
     openedAt: "",
     ...closeWindow(""),
-    category: "Tech",
+    // 읽는 응답에 직무 분류가 없어 비운다. 회사마다 고정한 값은 비개발 공고에도 붙는다.
+    category: "",
     summary: "NAVER Careers 공식 공고",
     tags: classify(fullText),
     skills: skillsFromText(fullText),

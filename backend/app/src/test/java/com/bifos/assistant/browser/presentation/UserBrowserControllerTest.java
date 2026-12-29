@@ -228,7 +228,7 @@ class UserBrowserControllerTest {
         MockMvc mvc = mvc(true);
         browsers.create(MEMBER.id());
         browsers.start(MEMBER.id());
-        Long id = repository.findByUserId(MEMBER.id()).orElseThrow().id();
+        Long id = repository.findByUserIdAndSeatNo(MEMBER.id(), 1).orElseThrow().id();
         signIn(ADMIN);
 
         mvc.perform(get("/api/v1/admin/browsers"))
