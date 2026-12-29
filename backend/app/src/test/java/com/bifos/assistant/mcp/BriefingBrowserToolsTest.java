@@ -42,6 +42,8 @@ import com.bifos.assistant.browser.login.domain.type.SavedLoginEvent;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginReason;
 import com.bifos.assistant.shared.error.ApiException;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import com.bifos.assistant.browser.domain.BrowserWindow;
@@ -555,7 +557,23 @@ class BriefingBrowserToolsTest {
         cdp.onSavedValueFill = request -> "submitted";
         assertThat(text(call("browser_secret_fill", json.valueToTree(loginPicks())))).contains("submitted");
         clock.advance(Duration.ofSeconds(1));
-        card.finish(loginCards, dad.id(), clock.instant(), () -> saveLogin("updated-user", "updated-password"));
+        card.finish(loginCards, dad.id(), clock.instant(), () -> {
+            if (card == BriefingLoginCard.RESAVED) {
+                // 두 값이 같아도 제출 뒤 저장 기록이 바뀌면 앞 카드로 재개할 수 없다.
+                saveLogin("synthetic-user", "synthetic-password");
+            } else {
+                saveLogin("updated-user", "updated-password");
+            }
+        });
+        if (card == BriefingLoginCard.CHANGED) {
+            LoginCredentials current = savedLogins.open(dad.id(), "example.com", Set.of("username", "password")).orElseThrow();
+            try {
+                assertThat(Arrays.equals(current.username(), "updated-user".getBytes(StandardCharsets.UTF_8))).as("새 아이디를 유지한다").isTrue();
+                assertThat(Arrays.equals(current.password(), "updated-password".getBytes(StandardCharsets.UTF_8))).as("새 비밀번호를 유지한다").isTrue();
+            } finally {
+                current.wipe();
+            }
+        }
 
         boolean resume = card == BriefingLoginCard.PASSWORD_ONLY || card == BriefingLoginCard.STORED;
         assertThat(savedLogins.hint(dad.id(), "example.com", "next").orElseThrow().neededHuman()).isEqualTo(!resume);

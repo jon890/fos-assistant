@@ -32,6 +32,7 @@ public enum BriefingLoginCard {
     OTHER_PASSWORD,
     OTHER_SITE,
     OLD_RESULT,
+    RESAVED,
     CHANGED;
 
 
@@ -60,7 +61,7 @@ public enum BriefingLoginCard {
             case STORED_CODE -> entry.judgedForBriefing(judgment(JudgeStage.CODE), true);
             case REMOTE -> entry.screenOpened();
             case UNKNOWN -> entry.judgedForBriefing(null, true);
-            case CHANGED -> change.run();
+            case RESAVED, CHANGED -> change.run();
             default -> {
             }
         }
