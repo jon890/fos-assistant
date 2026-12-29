@@ -255,9 +255,12 @@ test("기준 미달은 어긴 기준의 정해진 이름만 남기고, 목록에
     ["FORBIDDEN_WORD:예산", ["쓰면 안 되는 말"]],
     [
       "TOOL_NOT_SUCCEEDED:lastTurn:memory_read, MISSING_WORD:예산, MISSING_WORD:4만 8",
-      ["도구를 부르지 않음", "빠진 말"],
+      ["성공한 도구 호출 없음", "빠진 말"],
     ],
-    ["TOOL_MAX_CALLS:agent_delegate:3/2", ["부르면 안 되는 도구"]],
+    ["MISSING_TOOL:lastTurn:memory_read", ["도구를 부르지 않음"]],
+    ["TOO_FEW_CALLS:lastTurn:agent_delegate:1/2", ["도구 성공 횟수 부족"]],
+    ["FORBIDDEN_TOOL:memory_read", ["부르면 안 되는 도구"]],
+    ["TOOL_MAX_CALLS:agent_delegate:3/2", ["도구 호출 횟수 초과"]],
     ["NO_ASK:-", ["묻지 않음"]],
     ["NO_ANSWER", ["답 없음"]],
     [`MEANING:${PRIVATE}, FORBIDDEN_WORD:예산`, ["뜻이 다름"]],
@@ -285,7 +288,7 @@ test("기준 미달의 이름을 표에 적어도 기대한 말, 도구 이름, 
   const out = text(raw);
   assert.match(
     out,
-    /\| 0\/3 \| 기준 미달 3번\(빠진 말 1번, 도구를 부르지 않음 1번, 뜻이 다름 1번, 그 밖 1번\) \|/,
+    /\| 0\/3 \| 기준 미달 3번\(빠진 말 1번, 성공한 도구 호출 없음 1번, 뜻이 다름 1번, 그 밖 1번\) \|/,
   );
   for (const hidden of [
     PRIVATE,
