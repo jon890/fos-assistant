@@ -1,0 +1,6 @@
+{
+  "name": "naver-mail",
+  "version": "0.1.0",
+  "description": "네이버 메일을 부탁받았을 때만 찾아 읽는 플러그인",
+  "skills": "./skills"
+}

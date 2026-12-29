@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "naver-mail": {
+      "command": "bun",
+      "args": ["${CLAUDE_PLUGIN_ROOT}/dist/naver-mail-mcp.js"],
+      "env": {
+        "NAVER_MAIL_USERNAME": "${NAVER_MAIL_USERNAME}",
+        "NAVER_MAIL_APP_PASSWORD": "${NAVER_MAIL_APP_PASSWORD}"
+      }
+    }
+  }
+}
