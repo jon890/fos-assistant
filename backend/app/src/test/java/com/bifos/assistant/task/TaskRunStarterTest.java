@@ -108,6 +108,7 @@ import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
@@ -400,6 +401,29 @@ class TaskRunStarterTest {
         assertThat(executions.findAll()).noneMatch(execution -> execution.userId().equals(fixture.owner().id()));
         assertThat(stub().received()).isEmpty();
         assertThat(stub().judged()).as("시킨 쓰기 판단").isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("종료일까지의 마지막 실행은 시작 알림 줄이 다음에는 하지 않는다고 알리고, 끝난 뒤의 지금 실행은 보통 시작 줄이다")
+    void tellsLastRunBeforeEndDate() {
+        Fixture fixture = fixture(ConversationMode.NEW_PER_RUN, NotifyPolicy.ALWAYS);
+        Task task = tasks.findById(fixture.task().id()).orElseThrow();
+        task.repeatUntil("0 9 * * *", LocalDate.parse("2026-11-01"), SCHEDULED);
+        task.advance(SCHEDULED, null);
+        tasks.save(task);
+
+        TaskRun last = queued(fixture, SCHEDULED, NOW);
+        starter.startQueued(NOW);
+        TaskRun finished = awaitFinished(last);
+        TaskRun pressed = queued(fixture, NOW, NOW);
+        starter.startQueued(NOW);
+        awaitFinished(pressed);
+
+        assertThat(messages.findByConversationIdOrderByIdAsc(finished.conversationId()))
+            .filteredOn(message -> message.role() == MessageRole.SYSTEM)
+            .extracting(ChatMessage::content)
+            .containsExactly("예약 작업 「" + TITLE + "」 의 마지막 실행을 시작했어요. 11월 1일까지라 다음에는 하지 않아요", "예약 작업 「" + TITLE + "」 을 시작했어요");
     }
 
 

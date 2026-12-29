@@ -157,6 +157,127 @@ test("새 작업을 저장하면 상세로 가고 목록에 시각이 사람 말
   await expect(page.getByTestId("task-item")).toContainText("매달 1일 09:00");
 });
 
+/** 오늘에서 그만큼 뒤의 한국 날짜다 */
+function dayAfter(days: number): string {
+  return new Date(Date.now() + days * 86_400_000).toLocaleDateString("sv-SE", {
+    timeZone: "Asia/Seoul",
+  });
+}
+
+/** 화면이 적는 종료일의 월과 일이다 */
+function untilText(date: string): string {
+  const [, month, day] = date.split("-").map(Number);
+  return `${month}월 ${day}일까지`;
+}
+
+test("종료일을 골라 만들면 목록과 상세에 보이고, 지난 날은 까닭을 보이며 거절하고, 비우면 계속한다 @both", async ({
+  page,
+}) => {
+  const end = dayAfter(12);
+  await page.goto("/tasks/new");
+  await page.getByLabel("이름", { exact: true }).fill("약 먹기");
+  await page.getByLabel("지시", { exact: true }).fill("약 먹을 때라고 알려 줘");
+
+  await test.step("한 번 하는 작업에는 종료일 칸이 없다", async () => {
+    const kind = page.getByLabel("시각", { exact: true });
+    await kind.selectOption({ label: "한 번" });
+    await expect(page.getByLabel("종료일(선택)")).toHaveCount(0);
+    await kind.selectOption({ label: "매일" });
+  });
+
+  await test.step("지난 종료일은 저장하지 않고 까닭을 보인다", async () => {
+    await page.getByLabel("종료일(선택)").fill(dayAfter(-3));
+    await page.getByRole("button", { name: "저장" }).click();
+    await expect(
+      page
+        .getByRole("alert")
+        .filter({ hasText: "종료일이 이미 지난 날이에요" }),
+    ).toBeVisible();
+  });
+
+  await test.step("상세와 목록이 언제까지인지 보인다", async () => {
+    await page.getByLabel("종료일(선택)").fill(end);
+    await page.getByRole("button", { name: "저장" }).click();
+    await expect(page).toHaveURL(/\/tasks\/[0-9a-f-]{36}$/);
+    await expect(page.getByTestId("task-schedule")).toHaveText(
+      `매일 09:00 · ${untilText(end)}`,
+    );
+    await expect(page.getByLabel("종료일(선택)")).toHaveValue(end);
+    expect(await horizontalOverflow(page)).toBeLessThanOrEqual(0);
+    const detail = page.url();
+    await page.goto("/tasks");
+    await expect(page.getByTestId("task-item")).toContainText(
+      `매일 09:00 · ${untilText(end)}`,
+    );
+    await page.goto(detail);
+  });
+
+  await test.step("비우고 저장하면 종료일이 사라진다", async () => {
+    await page.getByLabel("종료일(선택)").fill("");
+    await page.getByRole("button", { name: "저장" }).click();
+    await expect(page.getByTestId("task-schedule")).toHaveText("매일 09:00");
+  });
+});
+
+test("끝난 작업은 목록에 끝남으로, 상세에 다시 하는 법과 마지막 실행으로 보인다 @both", async ({
+  page,
+}) => {
+  const id = await createTaskByApi(page, "약 먹기");
+  const end = dayAfter(-1);
+  const lastFiredAt = `${end}T00:00:00Z`;
+  const saved = await (await page.request.get(`/api/tasks/${id}`)).json();
+  const ended = {
+    ...saved,
+    schedule: { ...saved.schedule, endDate: end },
+    ended: true,
+    nextFireAt: null,
+    lastFiredAt,
+  };
+  await page.route(
+    (url) => url.pathname === "/api/tasks",
+    (route: Route) =>
+      route.fulfill({
+        json: { tasks: [ended], dailyUsed: 0, dailyLimit: 48 },
+      }),
+  );
+  await page.route(
+    (url) => url.pathname === `/api/tasks/${id}`,
+    (route: Route) => route.fulfill({ json: ended }),
+  );
+  await page.route(
+    (url) => url.pathname === `/api/tasks/${id}/runs`,
+    (route: Route) =>
+      route.fulfill({
+        json: [lastFiredAt, `${dayAfter(-2)}T00:00:00Z`].map(
+          (scheduledFor, index) => ({
+            id: `aaaaaaaa-bbbb-4ccc-8ddd-00000000000${index}`,
+            scheduledFor,
+            status: "SUCCEEDED",
+            reason: null,
+            conversationId: null,
+            startedAt: scheduledFor,
+            finishedAt: scheduledFor,
+          }),
+        ),
+      }),
+  );
+
+  await page.goto("/tasks");
+  const item = page.getByTestId("task-item");
+  await expect(item).toContainText(untilText(end));
+  await expect(item.getByText("끝남", { exact: true })).toBeVisible();
+
+  await page.goto(`/tasks/${id}`);
+  await expect(page.getByTestId("task-ended")).toContainText(
+    "종료일을 뒤로 미루거나 비워 저장해 주세요",
+  );
+  await expect(page.getByRole("button", { name: "멈추기" })).toHaveCount(0);
+  const runs = page.getByTestId("task-run");
+  await expect(runs.nth(0)).toContainText("마지막 실행이에요");
+  await expect(runs.nth(1)).not.toContainText("마지막 실행이에요");
+  expect(await horizontalOverflow(page)).toBeLessThanOrEqual(0);
+});
+
 test("모델 단계를 골라 저장하면 상세와 API 에 그 단계가 남는다", async ({
   page,
 }) => {

@@ -31,6 +31,7 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.List;
@@ -213,12 +214,13 @@ public final class TaskDtos {
      * 작업의 시각이다. {@code CRON} 은 {@code cron} 을, {@code ONCE} 는 {@code fireAt} 을 채운다.
      *
      * @param fireAt 서비스 시간대의 날짜와 시각
+     * @param endDate {@code CRON} 을 끝내는 날. 비우면 끝없이 되풀이한다
      * @param timeZone 옛 화면의 호환을 위해 받는 시간대 이름
      */
-    public record ScheduleRequest(@NotNull TriggerType type, String cron, LocalDateTime fireAt, String timeZone) {
+    public record ScheduleRequest(@NotNull TriggerType type, String cron, LocalDateTime fireAt, LocalDate endDate, String timeZone) {
 
         ScheduleInput toInput() {
-            return new ScheduleInput(type, cron, fireAt, timeZone);
+            return new ScheduleInput(type, cron, fireAt, endDate, timeZone);
         }
     }
 
@@ -226,14 +228,16 @@ public final class TaskDtos {
      * 저장된 시각을 서비스 시간대로 표시한다.
      *
      * @param fireAt 저장한 UTC 시각을 서비스 시간대로 바꾼 값. {@code CRON} 이면 null
+     * @param endDate {@code CRON} 을 끝내는 날. 끝이 없으면 null
      */
-    public record ScheduleView(TriggerType type, String cron, LocalDateTime fireAt) {
+    public record ScheduleView(TriggerType type, String cron, LocalDateTime fireAt, LocalDate endDate) {
 
         static ScheduleView from(Task task, ZoneId zone) {
             return new ScheduleView(
                 task.type(),
                 task.cronExpr(),
-                task.fireAt() == null ? null : LocalDateTime.ofInstant(task.fireAt(), zone));
+                task.fireAt() == null ? null : LocalDateTime.ofInstant(task.fireAt(), zone),
+                task.endDate());
         }
     }
 
@@ -265,7 +269,8 @@ public final class TaskDtos {
      * @param id 작업의 공개 식별자
      * @param agentCode 에이전트 행이 없으면 null
      * @param agentName 에이전트 행이 없으면 null
-     * @param nextFireAt 다음 예정 시각. 없으면 null
+     * @param ended 종료일까지 다 돌아 더 실행하지 않는가
+     * @param nextFireAt 다음 예정 시각. 없거나 끝났으면 null
      * @param lastFiredAt 마지막으로 처리한 예정 시각. 없으면 null
      * @param notifyPolicy JSON 이름은 {@code notify} 다
      * @param modelTier 발화하는 대화를 고를 모델 단계. 비었으면 null
@@ -284,6 +289,7 @@ public final class TaskDtos {
         String instruction,
         TaskState state,
         ScheduleView schedule,
+        boolean ended,
         Instant nextFireAt,
         Instant lastFiredAt,
         ConversationMode conversationMode,
@@ -311,7 +317,8 @@ public final class TaskDtos {
                 task.instruction(),
                 task.state(),
                 ScheduleView.from(task, zone),
-                task.nextFireAt(),
+                detail.ended(),
+                detail.ended() ? null : task.nextFireAt(),
                 task.lastFiredAt(),
                 task.conversationMode(),
                 task.missedPolicy(),
