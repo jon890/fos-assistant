@@ -565,6 +565,10 @@ Control Plane 이 막은 도구의 완료 줄은 오류 종류가 `policy_blocke
 **`LOGIN_KEPT` 줄은 그 실행이 넘긴 로그인에서 서버가 로그인 상태 유지를 켠 사이트 하나다.** `detail` 은 `{"site":"<등록 도메인>"}` 이고 사용자 값을 넣지 않는다. 쓰임은 [로그인 상태 오래 유지하기 설계](../../docs/features/browser/login-keep/design.md) 의 "켠 사실의 기록" 이 갖는다. 실행 중에 적을 수 있어 모델 왕복 줄과 같은 음수 `sequence` 를 실행 줄을 잠근 트랜잭션에서 받고, 작업 과정과 실행 트리 읽기와 마지막 트리 사건 번호(`lastTreeEventId`)에서 뺀다.
 **`CARRIED_MESSAGE` 줄은 앞 turn 에 들어가지 못하고 넘어와 그 실행을 함께 연 사용자 말풍선 하나다.** `detail` 은 그 메시지 번호다. `question_message_id` 로 이은 말풍선은 적지 않는다. `LOGIN_KEPT` 와 같은 음수 `sequence` 를 쓰고 같은 읽기에서 뺀다. 대화를 지우면 `detail` 을 비운다.
 
+**`WAITING_TOLD` 줄은 연결 준비를 기다리던 일을 안내받은 실행에 하나 적는다.** `detail` 은 비어 있다. 늦게 온 중지 글이 멈추려던 답이 그 일을 알고 있었는지 가릴 때 읽는다([대화에서 서비스 연결 설계](../../docs/features/connectors/chat-service-connection/design.md) 의 "준비를 기다렸다가 이어 가기"). `LOGIN_KEPT` 와 같은 음수 `sequence` 를 쓰고 같은 읽기에서 뺀다.
+
+**`WORK_STOPPED` 줄은 그 실행이 도는 동안 답은 두고 맡긴 일 하나만 그만둔 사용자 말풍선 하나다.** `detail` 은 그 메시지 번호다. 답을 멈춘 글과 말풍선 상태가 같아서, 이어 가는 비서에게 다른 답을 멈춘 글이라고 알릴지 가릴 때 읽는다. `LOGIN_KEPT` 와 같은 음수 `sequence` 를 쓰고 같은 읽기에서 뺀다. 대화를 지우면 `detail` 을 비운다.
+
 **`INSTRUCTIONS_SENT` 줄은 응답 시간을 재는 대화 실행이 런타임에 보낸 지침 전체의 지문과 절별 글자 수다.** `detail` 은 `{"hash", "chars", "sections": [["<절 이름>", <글자 수>], ...]}` 이고 지침 본문과 사용자가 적은 제목을 넣지 않는다. 절은 코드가 아는 제목에서만 나누고, 모르는 제목과 제목 없이 덧붙은 글(오늘 날짜 줄 등)은 바로 앞 절에 든다. 한 줄이 `detail` 길이를 넘으면 절을 여러 줄로 나누고 지문과 전체 글자 수는 줄마다 같다. `LOGIN_KEPT` 와 같은 음수 `sequence` 를 쓰고 같은 읽기에서 뺀다. 대화를 지워도 비우지 않는다. 적지 못해도 실행은 그대로 간다.
 **`CONTINUED_FROM` 줄은 질문 메시지 없이 앞 실행을 이어 연 실행에 하나 적는 앞 실행 번호다.** 맡긴 일의 결과를 전하던 답에서 로그인 카드를 마친 뒤 이어 간 실행이 그렇다. `detail` 은 앞 실행의 번호이고 사용자 글을 넣지 않는다. 이어 간 답이 어느 구매의 일인지 가릴 때 읽는다([결제 넘기기 설계](../../docs/features/connectors/payment-handoff/design.md) 의 "늦은 주문서 거절"). `LOGIN_KEPT` 와 같은 음수 `sequence` 를 실행 줄을 잠근 트랜잭션에서 받고 같은 읽기에서 뺀다. 대화를 지우면 `detail` 을 비운다.
 
