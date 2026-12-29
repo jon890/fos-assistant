@@ -25,6 +25,8 @@ export default defineConfig({
   ),
   use: {
     trace: "retain-on-failure",
+    // CI 의 browser-pure 가 실패하면 trace 와 함께 올린다.
+    screenshot: "only-on-failure",
     reducedMotion: "reduce",
     timezoneId: "Asia/Seoul",
   },

@@ -292,6 +292,12 @@ public class PaymentHandoffService implements PaymentHandoffs {
     }
 
 
+    /** 이미 산 상품의 이름과 사이트, 금액이다. 없으면 비어 있다. */
+    static Optional<String> boughtNames(List<PaymentFlow> bought) {
+        return bought.isEmpty() ? Optional.empty() : Optional.of(closedTexts(bought.stream()));
+    }
+
+
     private static String closedTexts(Stream<PaymentFlow> payments) {
         return payments.map(PaymentHandoffService::closedText).collect(Collectors.joining(", "));
     }

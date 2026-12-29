@@ -4,7 +4,9 @@ import org.mockito.stubbing.Answer;
 import static org.mockito.Mockito.RETURNS_DEFAULTS;
 import com.bifos.assistant.mcp.browser.application.service.McpLoginResults;
 import com.bifos.assistant.mcp.browser.application.service.McpBrowserDialogAnswers;
+import com.bifos.assistant.mcp.application.port.PurchasePreparationGrants;
 import com.bifos.assistant.orchestration.subtask.application.DelegatedAsks;
+import com.bifos.assistant.orchestration.subtask.application.service.DelegatedRequests;
 import com.bifos.assistant.mcp.browser.application.support.TakeoverJudge;
 import java.time.Clock;
 import com.bifos.assistant.chat.conversation.application.TypedMessages;
@@ -104,7 +106,7 @@ import org.springframework.beans.factory.ObjectProvider;
 
 /** 화면 조작 도구가 구매 탭 허락이 있으면 카드 없이 그 결과를, 없으면 지금처럼 카드를 돌려주는지 본다(purchase-flow 설계 「PR1 구매 탭 허락」). */
 class McpBrowserActGrantTest {
-    private final BlockedPurchaseScreens blockedScreens = new BlockedPurchaseScreens(mock(ExecutionQuestions.class), mock(FirstRequests.class), mock(TypedMessages.class), mock(DelegatedAsks.class), mock(TakeoverJudge.class),
+    private final BlockedPurchaseScreens blockedScreens = new BlockedPurchaseScreens(mock(ExecutionQuestions.class), mock(FirstRequests.class), mock(TypedMessages.class), mock(DelegatedAsks.class), mock(DelegatedRequests.class), mock(PurchasePreparationGrants.class), mock(TakeoverJudge.class),
         Clock.systemUTC());
     private static final McpBrowserTabDefinitions RESOURCES = new McpBrowserTabDefinitions();
 

@@ -31,6 +31,8 @@ export type LoginRequest = {
   submit: Picked | null;
   // 비서가 작업 탭의 칸과 단추를 골랐다(value-fill.ts). 제출 단추가 없으면 넣기만 하고, 로그인 창 표시를 남기지 않는다.
   assistant?: boolean;
+  /** 끼워진 화면은 최상위와 출처가 같은 것만 본다. */
+  sameHost?: boolean;
   keep?: Picked;
   app?: Picked;
   consent?: Picked;
@@ -89,6 +91,7 @@ export function allowed(
     parsed.username ||
     parsed.password ||
     !sameSite(host, r.site) ||
+    (r.sameHost && parsed.origin !== new URL(topUrl).origin) ||
     ((["auth", "payment"].includes(r.purpose) || r.authRefs !== undefined) &&
       (host !== r.host || parsed.origin !== new URL(topUrl).origin))
   )
@@ -369,6 +372,9 @@ export class LoginBytes {
   same(kind: string) {
     const hash = sha256Hex(this.data.get(kind)!);
     return (text: string) => sha256Hex(text) === hash;
+  }
+  length(kind: string) {
+    return this.data.get(kind)!.length;
   }
   take(kind: string) {
     const value = this.data.get(kind)!;

@@ -3198,6 +3198,34 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
 
 
     @Test
+    @DisplayName("합계를 읽지 못한 카드에서 주문서 준비를 맡겨도 결제를 제출하지 않고, 바로 결제될 수 있는 단추를 누르지 말고 할 일을 알리라고 비서에게 전한다")
+    void preparesPartlyReadWithoutSubmitting() {
+        jdbc.update("delete from product_offer where user_id = ?", user.id());
+        caller = withChoice("PREPARE");
+        id = null;
+        id = openChoice(caller);
+        var partly = preview(id, 1).put("ready", false).put("failureReason", "주문서를 열지 못했어요");
+        partly.remove(List.of("shippingKrw", "discountKrw", "orderTotalKrw"));
+        var uncounted = partly.deepCopy();
+        uncounted.remove("quantity");
+        assertThat(candidates.report(caller, uncounted)).as("몇 개의 금액인지 모르면 되묻는다").contains("quantity 에 넣어 다시 보고");
+        assertThat(candidates.report(caller, partly)).contains("읽은 금액과 확인하지 못한 값을 카드에");
+        assertThat(onlyCard().lastChoice().canCommit()).isTrue();
+        assertThatThrownBy(() -> offers.commitChoice(user, id, 3, CUP, ChoiceIntent.BUY)).isInstanceOf(ApiException.class);
+
+        offers.commitChoice(user, id, 3, CUP, ChoiceIntent.PREPARE);
+
+        assertThat(waits.of(subtaskId, Instant.EPOCH).inputs()).singleElement().asString()
+            .contains("같은 주문서만 준비한다", "결제를 제출하지 않는다", "바로 결제될 수 있거나 알 수 없는 단추는 누르지 않는다", "주문서를 열지 못했어요")
+            .doesNotContain("구매 단추를 이제 누른다");
+        assertThat(grants.bind(caller, "tab", now, "doc", true)).isEmpty();
+        assertThat(click(null, false)).isFalse();
+        assertThat(click(order("컵", 0, 17000, false), false)).isFalse();
+        assertThat(clicks).hasValue(0);
+    }
+
+
+    @Test
     @DisplayName("작업을 중단한 뒤에는 이전 선택으로 제출할 수 없다")
     void stopped() {
         choose(0);

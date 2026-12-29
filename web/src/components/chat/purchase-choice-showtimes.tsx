@@ -3,6 +3,7 @@
 import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Notice } from "@/components/ui/notice";
+import { comparedName } from "@/lib/choice-benefit";
 import {
   nameBesideShowtime,
   showtimeNames,
@@ -124,8 +125,9 @@ function ShowtimeGroup({
       </p>
       <div className="flex flex-wrap gap-2">
         {rows.map((row) => {
-          const { candidate, amount, reason } = row;
+          const { candidate, amount, reason, comparison } = row;
           const movie = names.get(candidate.id);
+          const compared = comparison && comparedName(candidate, comparison);
           return (
             <div key={candidate.id} className="max-w-full space-y-1">
               <Button
@@ -154,6 +156,14 @@ function ShowtimeGroup({
                   {!candidate.available ? " 선택 불가" : ""}
                 </span>
               </Button>
+              {compared && (
+                <p
+                  className="text-xs text-muted-foreground wrap-anywhere"
+                  data-testid="purchase-choice-compared-name"
+                >
+                  {compared} 기준
+                </p>
+              )}
               {reason && candidate.available && (
                 <p className="text-xs text-muted-foreground">{reason}</p>
               )}

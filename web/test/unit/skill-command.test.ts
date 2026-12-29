@@ -8,8 +8,10 @@ import {
   delegationLabels,
   filterSkillNames,
   findAppliedSkill,
+  findSkillBubble,
   findSkillQuery,
   skillDescriptionLine,
+  withAppliedSkill,
   withSkillCommand,
 } from "../../src/components/chat/skill-command.ts";
 
@@ -250,4 +252,55 @@ test("목록에 있는 「에이전트 · 스킬」 로 시작하는 글만 맡�
     delegatedTargetOf("커리어 · position-recommender", TARGETS),
     null,
   );
+});
+
+test("단추가 넣은 글에 같은 스킬 이름이 있어도 사람이 쓴 말풍선에 스킬 표시를 붙인다", () => {
+  assert.deepEqual(
+    findSkillBubble(
+      [
+        { text: "/weekly-plan 다시 시도해 줘", pressed: true },
+        { text: "이번 주 /weekly-plan 정리" },
+      ],
+      "weekly-plan",
+    ),
+    { name: "weekly-plan", start: 5, end: 17, index: 1 },
+  );
+});
+
+test("앞 말풍선이 닫지 않은 코드 블록은 뒤 말풍선의 스킬 표시를 가리지 않는다", () => {
+  const open = { text: "이 오류 봐 줘\n```\n/weekly-plan" };
+  assert.equal(findSkillBubble([open], "weekly-plan"), null);
+  assert.equal(
+    findSkillBubble([open, { text: "/weekly-plan 정리" }], "weekly-plan")
+      ?.index,
+    1,
+  );
+});
+
+test("질문 카드의 답은 메시지 맨 앞의 스킬에만 표시를 붙인다", () => {
+  const middle = { text: "가게: /weekly-plan", cardAnswer: true };
+  const head = { text: "/weekly-plan 가게", cardAnswer: true };
+  assert.equal(findSkillBubble([middle], "weekly-plan"), null);
+  assert.equal(findSkillBubble([head], "weekly-plan")?.index, 0);
+  assert.equal(findSkillBubble([{ text: "앞" }, head], "weekly-plan"), null);
+});
+
+test("답이 시작되면 적용한 스킬 이름을 마지막 질문에 붙이고, 답에 끼웠던 글이면 그대로 둔다", () => {
+  const turns = [
+    { id: 1, role: "USER" },
+    { id: 2, role: "ASSISTANT" },
+    { id: 3, role: "USER" },
+    { id: 4, role: "ASSISTANT" },
+  ];
+  assert.deepEqual(
+    withAppliedSkill(turns, "weekly-plan").map(
+      (turn: { appliedSkillName?: string | null }) => turn.appliedSkillName,
+    ),
+    [undefined, undefined, "weekly-plan", undefined],
+  );
+  const steered = [
+    ...turns,
+    { id: 5, role: "USER", steer: { state: "RESENT" } },
+  ];
+  assert.equal(withAppliedSkill(steered, "weekly-plan"), steered);
 });
