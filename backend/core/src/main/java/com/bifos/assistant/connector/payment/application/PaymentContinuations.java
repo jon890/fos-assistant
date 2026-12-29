@@ -459,39 +459,47 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
 
     @Override
     @Transactional(readOnly = true)
-    public Optional<State> of(Long subtaskId) {
+    public Optional<State> of(Long subtaskId, Long resuming) {
         Set<Long> roots = new HashSet<>();
         boolean busy = false;
+        boolean deferred = false;
+        boolean resumed = false;
         String input = null;
         boolean delivered = false;
         for (ConnectorAction first : actions.findPaymentRootsOfSubtask(subtaskId)) {
-            PaymentFlow flow = codec.open(first).orElse(null);
+            boolean pressed = first.id().equals(resuming);
+            // 이어 갈 글이 생기는지만 본다. 시각은 글에 쓰지 않는다
+            PaymentFlow flow = codec.open(first).map(opened -> pressed ? opened.resumedLookup(opened.orderSince()) : opened).orElse(null);
             if (flow == null || flow.phase() == PaymentPhase.HANDED || flow.phase().ended()) {
                 continue;
             }
             roots.add(first.id());
+            boolean told = !pressed && delivered(subtaskId, first);
             // 할 일로 내린 묶음은 할 일이 닫히거나 "지금 하기" 를 누를 때까지 하위 작업을 끝내지 않고 붙잡는다(설계 「다시 알림 시계와 할 일로 내리기(REQ7, REQ8, PR2)」)
-            if (flow.phase() == PaymentPhase.CHECKING || flow.phase() == PaymentPhase.RESUBMITTING || flow.phase() == PaymentPhase.DEFERRED || held(first, flow)) {
+            if (flow.phase() == PaymentPhase.CHECKING || flow.phase() == PaymentPhase.RESUBMITTING || held(first, flow)) {
                 busy = true;
-            } else if (flow.phase() == PaymentPhase.WRAPPING && delivered(subtaskId, first)) {
+            } else if (flow.phase() == PaymentPhase.DEFERRED) {
+                deferred = true;
+            } else if (flow.phase() == PaymentPhase.WRAPPING && told) {
                 // 정리는 한 번만 시킨다. 그 실행이 끝나면 서버가 화면을 판단해 완료나 내역 읽기로 넘긴다
                 busy = true;
             } else if (flow.kind() == PaymentKind.LAST_CHOICE && flow.phase() == PaymentPhase.REAPPROVING
-                && choices.freshSelection(subtaskId, first.id()).isPresent()) {
-                // 새 카드가 붙으면 해당 카드의 사람 대기와 재개 입력을 따른다.
+                && choices.freshSelection(subtaskId, first.id()).isPresent() && !(flow.resumed() && doubts.awaitsRecheck(subtaskId))) {
+                // 새 카드가 붙으면 해당 카드의 사람 대기와 재개 입력을 따른다. 바뀐 답 뒤에 내역을 새로 확인할 할 일은 하위 작업이 끝나면 이어 갈 수 없어 붙잡는다
                 continue;
             } else if (input == null || delivered) {
                 // 아직 시키지 않은 묶음이 있으면 그것부터 시킨다. 보고 없이 끝난 일은 다시 시키지 않고 시간 제한이 닫는다
                 // 내역에 애매한 주문이 있어 승인을 거뒀으면 "내역에 없다" 는 글로 새 카드를 열게 하지 않는다
                 String text = inDoubt(flow, subtaskId)
                     ? doubts.next(subtaskId).orElse(null) : instruction(flow, serviceTime.zone(), handedOver(first, flow));
-                if (text != null && (input == null || !delivered(subtaskId, first))) {
+                if (text != null && (input == null || !told)) {
                     input = text;
-                    delivered = delivered(subtaskId, first);
+                    delivered = told;
+                    resumed = flow.resumed() && !told;
                 }
             }
         }
-        return roots.isEmpty() ? Optional.empty() : Optional.of(new State(roots, busy, input, delivered));
+        return roots.isEmpty() ? Optional.empty() : Optional.of(new State(roots, busy || deferred && !resumed, input, delivered, resumed));
     }
 
 

@@ -20,8 +20,8 @@ import { DAD_BINDING } from "./binding.ts";
 /** 모델이 스킬을 읽는 대화를 한 번 보낸다. 사용량 시나리오가 그 횟수로 합계를 검사한다. */
 export const SKILL_READ_TURNS = 1;
 
-/** 스킬 커맨드로 끝난 대화 turn 수다. 없는 이름으로 거절한 커맨드는 실행을 만들지 않아 세지 않는다. */
-export const SKILL_COMMAND_TURNS = 1;
+/** `/이름` 으로 보낸 대화 turn 수다. 켜진 스킬을 부른 것과, 없는 이름이라 보통 글로 간 것이 하나씩이다. */
+export const SKILL_COMMAND_TURNS = 2;
 
 type SkillUsage = { count: number; lastInvokedAt: string | null };
 type SkillItem = {
@@ -203,7 +203,7 @@ export const skillsScenario: Scenario = {
     );
 
     step(
-      "볼 수 없는 사용자에게는 없는 에이전트와 같고, 볼 수만 있는 사용자는 쓰지 못한다",
+      "주인이 아닌 사용자에게는 없는 에이전트와 같아 읽지도 쓰지도 지우지도 못한다",
     );
     const hidden = expectStatus(
       await call(context, `/agents/dad/skills/${NAME}`, {
@@ -212,47 +212,25 @@ export const skillsScenario: Scenario = {
         body: { skillMd: SKILL_MD },
       }),
       404,
-      "kid 가 비공개 에이전트에 스킬 저장",
+      "kid 가 남의 에이전트에 스킬 저장",
     );
     expect(
       hidden.json<ErrorBody>().code === "AGENT_NOT_FOUND",
       `기대한 오류 코드가 아니다: ${hidden.body}`,
     );
-    await setVisibility(context, "GROUP", null);
-    try {
-      const forbidden = expectStatus(
-        await call(context, `/agents/dad/skills/${NAME}`, {
-          method: "PUT",
-          token: context.tokens.kid,
-          body: { skillMd: SKILL_MD },
-        }),
-        403,
-        "kid 가 그룹 에이전트에 스킬 저장",
-      );
-      expect(
-        forbidden.json<ErrorBody>().code === "FORBIDDEN",
-        `기대한 오류 코드가 아니다: ${forbidden.body}`,
-      );
-      expectStatus(
-        await call(context, `/agents/dad/skills/${NAME}`, {
-          method: "DELETE",
-          token: context.tokens.kid,
-        }),
-        403,
-        "kid 가 그룹 에이전트의 스킬 지우기",
-      );
-      const readerList = await listOf(context, context.tokens.kid);
-      expect(
-        !readerList.editable,
-        "볼 수만 있는 사용자에게 편집 가능으로 보인다",
-      );
-      expect(
-        readerList.skills.some((skill) => skill.name === NAME),
-        "볼 수만 있는 사용자의 목록에 올린 스킬이 없다",
-      );
-    } finally {
-      await setVisibility(context, "PRIVATE", "dad@example.com");
-    }
+    expectStatus(
+      await call(context, `/agents/dad/skills/${NAME}`, {
+        method: "DELETE",
+        token: context.tokens.kid,
+      }),
+      404,
+      "kid 가 남의 에이전트의 스킬 지우기",
+    );
+    expectStatus(
+      await call(context, "/agents/dad/skills", { token: context.tokens.kid }),
+      404,
+      "kid 가 남의 에이전트의 스킬 목록 읽기",
+    );
 
     step(
       "다시 읽으면 앞머리를 포함한 원문이 오고, 본문을 생략한 파일은 그대로 남는다",
@@ -346,44 +324,28 @@ export const skillsScenario: Scenario = {
       `커맨드 실행 줄의 skillNames 에 스킬 이름이 한 번 있지 않다: ${JSON.stringify(commandRow)}`,
     );
 
-    step(
-      "켜진 스킬이 아닌 커맨드는 Hermes 에 보내지 않고 거절하며 대화를 만들지 않는다",
-    );
-    const conversationsBefore = await roomId(context);
-    const rejected = expectStatus(
-      await call(context, "/chat/messages", {
-        method: "POST",
-        token: context.tokens.dad,
-        body: { text: "/nope 해 줘", agentCode: "dad" },
-      }),
-      400,
-      "없는 스킬 커맨드",
-    );
+    step("켜진 스킬이 아닌 이름은 거절하지 않고 쓴 글 그대로 Hermes 에 보낸다");
+    const plainDone = (
+      await events(
+        expectStatus(
+          await call(context, "/chat/messages/stream", {
+            method: "POST",
+            token: context.tokens.dad,
+            body: { text: "/nope 해 줘", agentCode: "dad" },
+          }),
+          200,
+          "없는 스킬 이름",
+        ),
+      )
+    ).at(-1);
     expect(
-      rejected.json<ErrorBody>().code === "SKILL_COMMAND_UNKNOWN",
-      `기대한 오류 코드가 아니다: ${rejected.body}`,
+      plainDone?.type === "done",
+      `없는 스킬 이름의 마지막 사건이 done 이 아니다: ${JSON.stringify(plainDone)}`,
     );
-    const rejectedStream = await events(
-      expectStatus(
-        await call(context, "/chat/messages/stream", {
-          method: "POST",
-          token: context.tokens.dad,
-          body: { text: "/nope 해 줘", agentCode: "dad" },
-        }),
-        200,
-        "없는 스킬 커맨드 스트림",
-      ),
-    );
+    const plainInput = context.hermes.lastSubmittedInput() ?? "";
     expect(
-      rejectedStream[0]?.type === "error" &&
-        rejectedStream[0].code === "SKILL_COMMAND_UNKNOWN" &&
-        !rejectedStream.some((event) => event.type === "started"),
-      `스트림이 SKILL_COMMAND_UNKNOWN 오류로 시작하지 않는다: ${JSON.stringify(rejectedStream)}`,
-    );
-    const conversationsAfter = await roomId(context);
-    expect(
-      conversationsAfter === conversationsBefore,
-      `거절한 커맨드가 대화를 만들었다: ${conversationsBefore} → ${conversationsAfter}`,
+      plainInput.includes("/nope 해 줘") && !plainInput.includes("skill_view("),
+      `없는 스킬 이름이 쓴 글 그대로 가지 않았다: ${plainInput}`,
     );
 
     step("끄면 목록에 꺼진 것으로 보인다");
@@ -507,35 +469,10 @@ async function events(response: Response): Promise<ChatEvent[]> {
   return received;
 }
 
-async function roomId(context: Context): Promise<string | null> {
-  const room = await call(context, "/chat/conversations/room", {
-    token: context.tokens.dad,
-  });
-  if (room.status === 404) return null;
-  return expectStatus(room, 200, "기본 대화 조회").json<{ id: string }>().id;
-}
-
 async function listOf(context: Context, token: string): Promise<SkillList> {
   return expectStatus(
     await call(context, "/agents/dad/skills", { token }),
     200,
     "스킬 목록",
   ).json<SkillList>();
-}
-
-/** 관리자가 dad 에이전트의 공개 범위를 바꾼다. 다른 사용자가 볼 수 있을 때의 권한을 보려고 잠깐 그룹에 연다. */
-async function setVisibility(
-  context: Context,
-  visibility: "PRIVATE" | "GROUP",
-  ownerEmail: string | null,
-): Promise<void> {
-  expectStatus(
-    await call(context, "/admin/agents/dad", {
-      method: "PATCH",
-      token: context.tokens.dad,
-      body: { enabled: true, visibility, ownerEmail },
-    }),
-    200,
-    `공개 범위를 ${visibility} 로`,
-  );
 }

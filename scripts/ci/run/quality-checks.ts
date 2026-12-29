@@ -88,6 +88,8 @@ function repositoryChecks(input: Input): Check[] {
         commands: [
           node(
             "--test",
+            // 테스트 파일이 띄운 프로그램이 남아 파일이 끝나지 않으면 그 파일만 실패시킨다. 없으면 job 의 상한까지 멈춘다.
+            "--test-timeout=480000",
             "--test-reporter=spec",
             "--test-reporter-destination=stdout",
             "--test-reporter=./scripts/ci/run/node-test-times-reporter.ts",
@@ -122,6 +124,17 @@ function repositoryChecks(input: Input): Check[] {
     commands: [
       node(
         "scripts/checks/migrations/check-migration-versions.mjs",
+        input.MIGRATION_BASE ?? "",
+      ),
+    ],
+  });
+  checks.push({
+    // main push 에서도 앞 커밋과 견준다. 두 PR 이 같은 문항을 같은 rev 로 올려 차례로 머지될 수 있다.
+    name: "평가 문항 rev 검사",
+    commands: [
+      node(
+        "scripts/eval/definitions.ts",
+        "--check",
         input.MIGRATION_BASE ?? "",
       ),
     ],
@@ -346,7 +359,10 @@ export async function runChecks(
           `::group::통과 ${name} (${seconds}초)\n${read(log)}::endgroup::\n`,
         );
       else {
-        write(`실패 ${name} (${seconds}초). 출력은 맨 끝에 있다.\n`);
+        // 다른 검사가 끝나지 않아 job 이 끊겨도 까닭이 남게 바로 한 번 낸다.
+        write(
+          `실패 ${name} (${seconds}초). 출력은 맨 끝에도 있다.\n::group::실패 ${name}\n${read(log)}::endgroup::\n`,
+        );
         failures.push(
           `\n===== 실패 ${name} (종료 코드 ${status}) =====\n${read(log)}::error title=${name}::${name} 가 종료 코드 ${status} 로 실패했다\n`,
         );

@@ -9,8 +9,7 @@ import type {
  * 사용자가 에이전트를 만들고 지우는 흐름을 본다.
  *
  * <p>mobile 과 desktop 이 같은 Control Plane 을 함께 쓰고 사용자마다 만들 수 있는 수가 정해져 있어서,
- * project 마다 다른 사용자로 로그인한다. 이 검사가 만든 에이전트는 검사가 끝날 때마다 지운다. 그룹에 공개한
- * 에이전트가 남으면 관리 화면의 그룹 공개 에이전트가 하나라고 가정하는 다른 검사가 어긋난다.
+ * project 마다 다른 사용자로 로그인한다. 이 검사가 만든 에이전트는 검사가 끝날 때마다 지운다.
  */
 
 const NAME = "숙제 도우미";
@@ -20,13 +19,6 @@ function ownerOf(projectName: string) {
   return {
     email: `lifecycle-${projectName}@example.com`,
     name: "에이전트 만드는 사용자",
-  };
-}
-
-function otherOf(projectName: string) {
-  return {
-    email: `lifecycle-other-${projectName}@example.com`,
-    name: "다른 사용자",
   };
 }
 
@@ -43,9 +35,9 @@ async function loginAs(
 type Listed = { code: string; ownedByMe: boolean };
 
 /** 로그인한 사용자가 만든 에이전트를 API 로 만들고 코드를 돌려준다. */
-async function createAgent(page: Page, visibility?: "GROUP"): Promise<string> {
+async function createAgent(page: Page): Promise<string> {
   const response = await page.request.post("/api/agents", {
-    data: { name: NAME, visibility },
+    data: { name: NAME },
   });
   expect(response.status()).toBe(201);
   return ((await response.json()) as { code: string }).code;
@@ -85,7 +77,6 @@ test.afterEach(async ({ context, page }, testInfo) => {
 test("이름만 넣어 에이전트를 만들면 상세로 가고 그 에이전트와 대화가 끝난다 @both", async ({
   page,
 }, testInfo) => {
-  // 다른 검사가 남긴 그룹 공개 에이전트가 목록에 있을 수 있어 빈 상태 문구는 보지 않는다.
   await page.goto("/agents");
   await expect(
     page.getByRole("button", { name: "새 에이전트", exact: true }),
@@ -340,22 +331,4 @@ test("지우는 동안 Esc 로 닫히지 않고, 실패하면 창이 남고 실�
   ).toBeVisible();
   await expect(dialog.getByRole("button", { name: "지우기" })).toBeEnabled();
   await expect(page).toHaveURL(new RegExp(`/agents/${code}$`));
-});
-
-test("다른 사용자의 상세에는 「지우기」 절이 없다 @both", async ({
-  context,
-  page,
-}, testInfo) => {
-  const code = await createAgent(page, "GROUP");
-
-  await loginAs(context, page, otherOf(testInfo.project.name));
-  await page.goto(`/agents/${code}`);
-
-  await expect(
-    page.getByRole("textbox", { name: `${NAME} 성격` }),
-  ).toBeVisible();
-  await expect(deleteSection(page)).toHaveCount(0);
-  await expect(
-    page.getByRole("button", { name: "에이전트 지우기" }),
-  ).toHaveCount(0);
 });

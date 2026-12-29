@@ -6,7 +6,7 @@ import java.util.List;
 import org.jspecify.annotations.Nullable;
 
 /**
- * 맡길 수 있는 에이전트 하나다. 매 위임 판단에 실리므로 빈 칸을 뺀다(docs/features/agent/agent-team/spec.md 의 REQ2). profile, 주소, 모델, 공개 범위는 싣지 않는다.
+ * 맡길 수 있는 에이전트 하나다. 매 위임 판단에 실리므로 빈 칸을 뺀다(docs/features/agent/agent-team/spec.md 의 REQ2). profile, 주소, 모델은 싣지 않는다.
  *
  * @param detachedConnectors 사용자가 직접 떼어 지금 쓸 수 없는 서비스
  * @param preparingConnectors 준비가 끝나지 않아 아직 쓸 수 없는 서비스

@@ -15,6 +15,7 @@ import com.bifos.assistant.followup.application.dto.NewFollowUp;
 import com.bifos.assistant.followup.application.dto.SuggestedItem;
 import com.bifos.assistant.followup.application.dto.SuggestionOutcome;
 import com.bifos.assistant.followup.application.dto.ProposalHome;
+import com.bifos.assistant.followup.application.dto.PaymentTodoReadiness;
 import com.bifos.assistant.followup.application.port.PaymentTodoStates;
 import com.bifos.assistant.followup.domain.FollowUp;
 import com.bifos.assistant.followup.domain.ProposalText;
@@ -26,6 +27,7 @@ import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.shared.util.Sha256;
+import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import java.text.Normalizer;
 import java.time.Clock;
@@ -343,6 +345,32 @@ public class FollowUpService {
     }
 
 
+    /**
+     * 며칠 전에 남겨 이미 끝냈거나 그만둔 할 일을 만든다. 평가 문항의 준비({@code setup.followUps})만 부른다(docs/features/admin/eval-screen-actions/design.md 의
+     * 「문항 준비」). 지난 날짜의 줄이 사람 계정에 생기지 않게 평가 사용자가 아니면 거절한다. 판단 피드백과 알림은 남기지 않는다.
+     *
+     * @param madeDaysAgo 남긴 날이 며칠 전인가
+     * @param closedDaysAgo 닫은 날이 며칠 전인가. {@code madeDaysAgo} 를 넘지 않는다
+     * @param dropped 참이면 그만둔 할 일이고, 거짓이면 끝낸 할 일이다
+     * @throws ApiException 평가 사용자가 아니면 FORBIDDEN
+     */
+    @Transactional
+    public void prepareClosedForEvaluation(CurrentUser user, Long conversationId, String title, int madeDaysAgo, int closedDaysAgo, boolean dropped) {
+        if (users.findById(user.id()).filter(AppUser::evaluation).isEmpty()) {
+            throw new ApiException(ErrorCode.FORBIDDEN, "only evaluation users prepare follow-ups");
+        }
+        Instant now = clock.instant();
+        FollowUp row = FollowUp.opened(user.id(), conversationId, title, titleKey(title), null, false, now.minus(Duration.ofDays(madeDaysAgo)));
+        Instant closed = now.minus(Duration.ofDays(closedDaysAgo));
+        if (dropped) {
+            row.drop(closed);
+        } else {
+            row.done(closed);
+        }
+        followUps.save(row);
+    }
+
+
     /** 시나리오를 돌리기 전에 평가 사용자의 열린 할 일과 제안을 지운다. 끝난 줄과 다른 사용자는 남긴다. */
     @Transactional
     public int deleteOpenAndProposed(CurrentUser user) {
@@ -516,14 +544,14 @@ public class FollowUpService {
             .map(FollowUp::conversationId)
             .filter(Objects::nonNull)
             .collect(Collectors.toSet()));
-        Set<Long> resumable = resumableOf(rows);
+        Map<Long, PaymentTodoReadiness> payments = payments(rows);
         return rows.stream()
-            .map(row -> snapshot(row, publicIds, resumable))
+            .map(row -> snapshot(row, publicIds, row.paymentActionId() == null ? null : payments.get(row.paymentActionId())))
             .toList();
     }
 
 
-    private FollowUpSnapshot snapshot(FollowUp row, Map<Long, UUID> publicIds, Set<Long> resumable) {
+    private FollowUpSnapshot snapshot(FollowUp row, Map<Long, UUID> publicIds, PaymentTodoReadiness payment) {
         StartDetail start = row.status().open() ? startDetails.read(row).orElse(null) : null;
         return new FollowUpSnapshot(
             row.publicId(),
@@ -539,17 +567,19 @@ public class FollowUpService {
             row.updatedAt(),
             row.acceptedAt(),
             row.closedAt(),
-            row.paymentActionId() != null && row.status() == FollowUpStatus.OPEN && resumable.contains(row.paymentActionId()),
+            row.status() == FollowUpStatus.OPEN && payment == PaymentTodoReadiness.READY,
+            row.status() == FollowUpStatus.OPEN && payment == PaymentTodoReadiness.WORK_ENDED,
+            row.status() == FollowUpStatus.OPEN && payment == PaymentTodoReadiness.WORK_WAITING,
             start == null ? null : start.startText(),
             start == null ? null : start.proposal());
     }
 
 
-    /** 열린 결제 할 일 가운데 "지금 하기" 를 받을 수 있는 묶음 번호다. */
-    private Set<Long> resumableOf(List<FollowUp> rows) {
+    /** 열린 결제 할 일마다 그 결제를 지금 이어 갈 수 있는지다. */
+    private Map<Long, PaymentTodoReadiness> payments(List<FollowUp> rows) {
         List<Long> payments = rows.stream().filter(row -> row.status() == FollowUpStatus.OPEN).map(FollowUp::paymentActionId)
             .filter(Objects::nonNull).toList();
         PaymentTodoStates states = payments.isEmpty() ? null : paymentStates.getIfAvailable();
-        return states == null ? Set.of() : states.resumable(payments);
+        return states == null ? Map.of() : states.readiness(payments);
     }
 }

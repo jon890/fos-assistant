@@ -5,16 +5,13 @@
  * 시나리오가 부른다. 자식 session 은 Control Plane 이 정한 값이 아니므로 등록이 없으면 요청자를 찾지 못한다(ADR-037).
  * 사용자가 turn 을 중지해 origin 실행이 `CANCELLED` 로 끝나면 그 자식의 호출도 거절된다.
  *
- * <p>에이전트가 기본 비서가 아닌 대화는 읽기 전용이고(스펙 assistant-hub REQ5) 한 profile 은 한 사람의 기본 비서만 될 수 있다.
- * test-support 가 이 에이전트를 보내는 사람의 기본 비서로 잠시 두므로 두 사람의 부모 turn 은 차례로 보내고 사이에 되돌린다.
- * 자식의 호출은 두 부모가 모두 끝난 뒤에 하므로 검사하려는 것은 그대로다.
+ * <p>에이전트가 기본 비서가 아닌 대화는 읽기 전용이라(스펙 assistant-hub REQ5) test-support 가 이 에이전트를 주인의 기본 비서로 잠시 둔다.
  */
 import {
   call,
   expect,
   expectStatus,
   fail,
-  restorePrimaries,
   seedConversation,
   step,
   usePrimaryTemporarily,
@@ -161,7 +158,7 @@ export const nativeDelegationScenario: Scenario = {
   name: "부모가 끝난 뒤의 하위 에이전트 MCP",
 
   async run(context) {
-    step("관리자가 GROUP 에이전트를 새 profile 로 등록한다");
+    step("관리자가 자기 에이전트를 새 profile 로 등록한다");
     expectStatus(
       await call(context, "/admin/agents", {
         method: "POST",
@@ -173,12 +170,11 @@ export const nativeDelegationScenario: Scenario = {
           apiBaseUrl: `${context.hermesBaseUrl}/p/${NATIVE_DELEGATION_PROFILE}`,
           costMode: "SUBSCRIPTION",
           credentialScope: "SHARED_HOUSEHOLD",
-          visibility: "GROUP",
-          ownerEmail: null,
+          ownerEmail: "dad@example.com",
         },
       }),
       200,
-      "GROUP 에이전트 등록",
+      "에이전트 등록",
     );
 
     // 에이전트를 등록한 뒤로는 어디서 실패해도 정리한다. 정리가 실패해도 원래 실패를 가리지 않는다.
@@ -218,18 +214,7 @@ export const nativeDelegationScenario: Scenario = {
       );
       memoryIds.push({ token: context.tokens.kid, id: kidMemory.id });
 
-      step(
-        "두 사용자의 부모 turn 이 끝나면 자식 session 이 각자의 루트 아래 등록돼 있다",
-      );
-      // 한 profile 은 한 사람만 기본 비서로 둘 수 있어 아이 turn 뒤 되돌린다. 되돌리면 잠시 둔 기본 비서의 기본 대화가 접히므로
-      // 같은 대화의 다음 turn 을 보낼 아빠는 뒤에 보내고 되돌리지 않는다. 마지막 되돌리기는 러너가 시나리오 끝에 한다.
-      const kidTurn = await send(
-        context,
-        context.tokens.kid,
-        { text: SUBAGENT_MEMORY_PROBE },
-        "아이 하위 에이전트 검사 대화",
-      );
-      await restorePrimaries(context);
+      step("부모 turn 이 끝나면 자식 session 이 루트 아래 등록돼 있다");
       const dadTurn = await send(
         context,
         context.tokens.dad,
@@ -237,45 +222,29 @@ export const nativeDelegationScenario: Scenario = {
         "아빠 하위 에이전트 검사 대화",
       );
       const dadChild = childOf(dadTurn, "아빠");
-      const kidChild = childOf(kidTurn, "아이");
       const registrations = context.hermes.subagentRegistrations();
       const dadRegistration = registrations.find(
         (entry) => entry.childSessionId === dadChild,
-      );
-      const kidRegistration = registrations.find(
-        (entry) => entry.childSessionId === kidChild,
       );
       expect(
         dadRegistration?.status === 201,
         `아빠 자식의 등록 상태가 201 이 아니다: ${dadRegistration?.status}`,
       );
+      step("부모 turn 의 실행이 끝난 상태다");
+      const listed = expectStatus(
+        await call(context, "/usage/executions?limit=50", {
+          token: context.tokens.dad,
+        }),
+        200,
+        "아빠 사용량 조회",
+      ).json<ExecutionView[]>();
+      const parent = listed.find((entry) => entry.id === dadTurn.executionId);
       expect(
-        kidRegistration?.status === 201,
-        `아이 자식의 등록 상태가 201 이 아니다: ${kidRegistration?.status}`,
-      );
-      expect(
-        dadRegistration?.rootSessionId !== kidRegistration?.rootSessionId,
-        "두 자식의 루트 session 이 같다",
+        parent?.status === "SUCCEEDED",
+        `부모 turn 의 실행이 끝나지 않았다: ${parent?.status}`,
       );
 
-      step("두 turn 의 실행이 끝난 상태다");
-      for (const [who, token, turn] of [
-        ["아빠", context.tokens.dad, dadTurn],
-        ["아이", context.tokens.kid, kidTurn],
-      ] as const) {
-        const listed = expectStatus(
-          await call(context, "/usage/executions?limit=50", { token }),
-          200,
-          `${who} 사용량 조회`,
-        ).json<ExecutionView[]>();
-        const execution = listed.find((entry) => entry.id === turn.executionId);
-        expect(
-          execution?.status === "SUCCEEDED",
-          `${who} turn 의 실행이 끝나지 않았다: ${execution?.status}`,
-        );
-      }
-
-      step("부모가 끝난 뒤 각 자식은 자기 origin 사용자의 Memory 만 읽는다");
+      step("부모가 끝난 뒤 자식은 자기 origin 사용자의 Memory 만 읽는다");
       const dadOwn = await context.hermes.readMemoryAsSubagent(
         dadChild,
         dadMemory.id,
@@ -292,23 +261,6 @@ export const nativeDelegationScenario: Scenario = {
         dadCross === NOT_READABLE,
         `아빠 자식이 아이의 Memory 를 읽었다: ${dadCross}`,
       );
-      const kidOwn = await context.hermes.readMemoryAsSubagent(
-        kidChild,
-        kidMemory.id,
-      );
-      expect(
-        kidOwn.includes("아이 위임 검사 본문"),
-        `아이 자식이 아이 본문을 읽지 못했다: ${kidOwn}`,
-      );
-      const kidCross = await context.hermes.readMemoryAsSubagent(
-        kidChild,
-        dadMemory.id,
-      );
-      expect(
-        kidCross === NOT_READABLE,
-        `아이 자식이 아빠의 Memory 를 읽었다: ${kidCross}`,
-      );
-
       step("같은 대화의 다음 turn 뒤에도 아빠 자식은 아빠 Memory 를 읽는다");
       await usePrimaryTemporarily(context, context.tokens.dad, AGENT_CODE);
       await send(
@@ -467,7 +419,7 @@ export const nativeDelegationScenario: Scenario = {
           await call(context, `/admin/agents/${AGENT_CODE}`, {
             method: "PATCH",
             token: context.tokens.dad,
-            body: { enabled: false, visibility: "GROUP", ownerEmail: null },
+            body: { enabled: false },
           }),
           200,
           "하위 에이전트 검사 에이전트 끄기",

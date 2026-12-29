@@ -1,10 +1,14 @@
 package com.bifos.assistant.testsupport;
 
-import com.bifos.assistant.browser.domain.BrowserProfileStore;
-import java.time.LocalDate;
+import com.bifos.assistant.browser.docker.infra.FileBrowserProfileStore;
 
 /** 디렉터리를 만들거나 지우지 않는 프로필 저장소다. 테스트가 보려는 메서드만 익명 클래스로 덮어쓴다. */
-public class NoopBrowserProfileStore implements BrowserProfileStore {
+public class NoopBrowserProfileStore extends FileBrowserProfileStore {
+
+    public NoopBrowserProfileStore() {
+        super(null);
+    }
+
 
     @Override
     public void ensure(String profileKey) {
@@ -27,11 +31,5 @@ public class NoopBrowserProfileStore implements BrowserProfileStore {
     @Override
     public void deleteServiceKey(String profileKey) {
         // 열쇠 파일을 지우지 않는다
-    }
-
-
-    @Override
-    public int pruneServiceLogs(String profileKey, LocalDate todayUtc) {
-        return 0;
     }
 }

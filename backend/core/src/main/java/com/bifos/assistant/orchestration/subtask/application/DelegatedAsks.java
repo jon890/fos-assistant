@@ -12,9 +12,9 @@ import com.bifos.assistant.crypto.domain.TextCipher;
 import com.bifos.assistant.orchestration.subtask.application.dto.AskClosedReason;
 import com.bifos.assistant.orchestration.subtask.application.dto.AskState;
 import com.bifos.assistant.orchestration.subtask.application.dto.DelegatedAskView;
+import com.bifos.assistant.orchestration.subtask.application.dto.PickedDoubt;
 import com.bifos.assistant.orchestration.subtask.application.dto.WorkSubtaskView;
 import com.bifos.assistant.orchestration.subtask.domain.AskContent;
-import com.bifos.assistant.orchestration.subtask.domain.OrderDoubt;
 import com.bifos.assistant.orchestration.subtask.domain.DelegatedSubtask;
 import com.bifos.assistant.orchestration.subtask.domain.type.SubtaskStatus;
 import com.bifos.assistant.orchestration.subtask.infra.repository.DelegatedSubtaskRepository;
@@ -268,12 +268,23 @@ public class DelegatedAsks implements WaitingAsksSource {
 
 
     /** 그 내역 확인이 이번 주문인지 묻는 질문에 사용자가 카드에서 마지막으로 고른 답이다. 글로 쓴 답이나 비서가 넘긴 답은 세지 않는다. */
-    public Optional<OrderDoubt.Answer> pickedDoubt(Long subtaskId, UUID checkId) {
+    public Optional<PickedDoubt> pickedDoubt(Long subtaskId, UUID checkId) {
         return asks.findBySubtask(subtaskId).stream().filter(row -> row.getAnsweredAt() != null)
             .sorted(Comparator.comparing(DelegatedAskRow::getAnsweredAt))
-            .flatMap(row -> content(row).map(AskContent::doubt).stream())
-            .filter(doubt -> doubt.checkId().equals(checkId) && doubt.picked() != null)
-            .map(OrderDoubt::picked).reduce((first, last) -> last);
+            .flatMap(row -> content(row).map(AskContent::doubt).filter(doubt -> doubt.checkId().equals(checkId) && doubt.picked() != null)
+                .map(doubt -> new PickedDoubt(doubt.picked(), row.getExecutionId(), row.getAnsweredAt())).stream())
+            .reduce((first, last) -> last);
+    }
+
+
+    /**
+     * 그 하위 작업이 {@code at} 뒤에 올려 사용자가 답한 질문이다. 물은 순서가 아니라 답한 순서다. 이어 가는 사이의 답은 시각이 옮겨져 같을 수 있어, 그때는 물은 순서다. 답은 사용자가 카드에서 고르거나 대화에 쓴 것만 저장되고, 비서가 제 뜻으로 적지 못한다.
+     */
+    public List<AskContent> answeredSince(Long userId, Long subtaskId, Instant at) {
+        return asks.findBySubtask(subtaskId).stream()
+            .filter(row -> userId.equals(row.getUserId()) && row.getAnsweredAt() != null && !row.getAskedAt().isBefore(at))
+            .sorted(Comparator.comparing(DelegatedAskRow::getAnsweredAt).thenComparing(DelegatedAskRow::getAskedAt))
+            .flatMap(row -> content(row).stream()).filter(AskContent::hasAnswers).toList();
     }
 
 

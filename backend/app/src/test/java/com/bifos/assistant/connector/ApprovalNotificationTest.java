@@ -8,7 +8,6 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -44,7 +43,6 @@ import com.bifos.assistant.hermes.application.port.HermesConnectorClient;
 import com.bifos.assistant.hermes.domain.CallResult;
 import com.bifos.assistant.hermes.domain.ConnectorManifest;
 import com.bifos.assistant.hermes.domain.ConnectorTool;
-import com.bifos.assistant.mcp.McpCallSigner;
 import com.bifos.assistant.mcp.infra.AgentTokenRepository;
 import com.bifos.assistant.notification.application.dto.NotificationEvent;
 import com.bifos.assistant.notification.application.NotificationEventHub;
@@ -63,7 +61,6 @@ import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
 import com.bifos.assistant.proactive.check.domain.type.CheckTrigger;
-import java.util.ArrayList;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -160,8 +157,6 @@ class ApprovalNotificationTest {
     @Autowired
     ProactiveCheckRepository checks;
 
-    private final List<Long> createdChecks = new ArrayList<>();
-
     @Autowired
     JdbcTemplate jdbc;
 
@@ -180,7 +175,7 @@ class ApprovalNotificationTest {
 
     @BeforeEach
     void setUp() {
-        deleteRows();
+        clearBaselineRows();
         ConnectorCatalogTimes.expire();
         when(connector.readCatalog()).thenReturn(List.of(DECLARING));
         when(connector.execute(anyString(), anyString(), anyString(), anyString()))
@@ -195,7 +190,6 @@ class ApprovalNotificationTest {
             "http://localhost",
             CostMode.SUBSCRIPTION,
             CredentialScope.SHARED_HOUSEHOLD,
-            AgentVisibility.PRIVATE,
             owner.id());
 
         agent = agents.save(agent);
@@ -215,8 +209,6 @@ class ApprovalNotificationTest {
     @AfterEach
     void tearDown() {
         subscription.run();
-        notifications.deleteAll();
-        deleteRows();
     }
 
 
@@ -473,7 +465,7 @@ class ApprovalNotificationTest {
             .build());
         ProactiveCheck check = ProactiveCheck.started(owner.id(), agent.id(), conversation.id(), CheckTrigger.MANUAL, true, Instant.now());
         check.attachRoot(run.id(), session);
-        createdChecks.add(checks.save(check).id());
+        checks.save(check);
         return session;
     }
 
@@ -524,15 +516,11 @@ class ApprovalNotificationTest {
     }
 
 
-    /** 이 검사가 쓰는 표를 비운다. 컨텍스트를 함께 쓰는 다음 검사에 행을 남기지 않게 검사 뒤에도 부른다. */
-    private void deleteRows() {
-        checks.deleteAllById(createdChecks);
-        createdChecks.clear();
-        jdbc.update("DELETE FROM connector_action");
+    /** 준비한 줄만 보도록 기준 상태에 든 줄을 비운다. 검사가 남긴 줄은 공통 리스너가 되돌린다. */
+    private void clearBaselineRows() {
         notifications.deleteAll();
         bindings.deleteAll();
         connections.deleteAll();
-        McpCallSigner.clearRuns(jdbc, List.of(PROFILE));
         agents.deleteAll();
         tokens.deleteAll();
         users.deleteAll();

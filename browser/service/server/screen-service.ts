@@ -7,6 +7,7 @@ import { BrowserWindows } from "./windows.ts";
 import { OpenedWindows, type Press } from "../act/opened-window.ts";
 import { BLANK, DeadlineExceeded } from "./operations.ts";
 import { allowSite, ScreenFailure, type SiteRules } from "./sites.ts";
+import { frameRef } from "../page/frames.ts";
 import { FRAME, readScreen } from "../page/screenshot.ts";
 import { MAX_WHOLE_TEXT } from "../page/read-values.ts";
 import { filledValues, sameSite } from "../act/filled-values.ts";
@@ -57,7 +58,6 @@ const MAX_CLOSE = 50;
 const RENDERER: ReadonlySet<Operation> = new Set([
   "screen.navigate",
   "screen.blank",
-  "screen.dialog",
   "screen.frame",
   "screen.read",
   "screen.screenshot",
@@ -92,7 +92,6 @@ const NO_DIALOGS: OpenDialogs = {
   stopped: () => {},
   watch: () => () => {},
   dismiss: () => Promise.resolve(false),
-  reply: () => Promise.resolve(false),
   agentAnswer: () => Promise.resolve("changed"),
 };
 /**
@@ -209,7 +208,6 @@ export class ScreenService {
     body: Record<string, unknown>,
     caller: string,
     signal: AbortSignal,
-    inspected?: (url: string) => void,
     deadlineMs = MAX_DEADLINE_MS,
     guarded?: (dialogs: DialogGuard) => void,
   ) {
@@ -262,7 +260,6 @@ export class ScreenService {
           body,
           caller,
           signal,
-          inspected,
           () => until - this.clock(),
           dialogs,
           (tabId) => {
@@ -306,7 +303,6 @@ export class ScreenService {
     body: Record<string, unknown>,
     caller: string,
     signal: AbortSignal,
-    inspected: ((url: string) => void) | undefined,
     remaining: () => number,
     dialogs: DialogGuard,
     using: (tabId: string) => void,
@@ -447,6 +443,13 @@ export class ScreenService {
       const dialog = asking && this.dialogs.current(asking);
       if (!asking || !dialog || dialog.kind === "alert")
         throw new ScreenFailure("dialog_changed");
+      // 사이트가 미리 넣은 값을 비서가 모른 채 보내지 않는다
+      if (
+        dialog.kind === "prompt" &&
+        answer.accept &&
+        answer.text === undefined
+      )
+        invalid();
       const busy = body.busyRootTabIds as Record<string, unknown>;
       if (typeof busy !== "object" || !busy) invalid();
       const login = new Set(strings(busy.login));
@@ -602,32 +605,6 @@ export class ScreenService {
           ended.removeEventListener("abort", detach);
         }
       }
-      case "screen.dialog": {
-        // 비서가 읽은 창에 고른 답을 전한다. 창에 막힌 렌더러는 기다리지 않는다.
-        // 맡긴 구매의 confirm 은 글이 같은 창이 지금도 떠 있을 때만이다. 떠나기 확인(beforeunload)은 글이 늘 같아 종류만 본다
-        const { tabId, kind = "confirm", message, accept } = body;
-        const leaving = kind === "beforeunload";
-        if (
-          !isString(tabId) ||
-          (!leaving &&
-            (kind !== "confirm" || !isString(message) || !message)) ||
-          typeof accept !== "boolean"
-        )
-          invalid();
-        if (page?.id !== tabId) throw new ScreenFailure("page_changed");
-        for (const each of [tabId, ...family(tabId)]) {
-          const dialog = this.dialogs.current(each);
-          if (
-            dialog?.kind !== kind ||
-            (!leaving && dialog.message !== message) ||
-            !readable(each, dialog)
-          )
-            continue;
-          if (await this.dialogs.reply(each, dialog, accept)) return { tabId };
-          break;
-        }
-        throw new ScreenFailure("page_changed");
-      }
       case "screen.frame": {
         if (!isString(body.tabId)) invalid();
         const tabId = body.tabId;
@@ -637,7 +614,6 @@ export class ScreenService {
         if (!tab || windows.hiddenPages(pages).has(tabId))
           throw new ScreenFailure("page_changed");
         const tabUrl = await settledUrl(tab);
-        inspected?.(tabUrl);
         allowSite(tabUrl, siteRules);
         await watchDialogs(tabId);
         const crashed = () => windows.crashed.has(tabId);
@@ -684,7 +660,6 @@ export class ScreenService {
       }
       case "document.read": {
         if (!isString(body.url)) invalid();
-        inspected?.(body.url);
         const url = checkedDocument(body.url, rules(body));
         const tab = await windows.temporary("document", signal);
         const close = () => windows.closeTemporary(tab.id);
@@ -706,7 +681,6 @@ export class ScreenService {
       }
       case "screen.navigate": {
         if (!isString(body.url)) invalid();
-        inspected?.(body.url);
         // 요청받은 주소를 한 번 더 본다. 떠나는 화면의 주소는 보지 않는다
         allowSite(body.url, rules(body));
         if (caller === "tool" && !readableAddress(body.url))
@@ -721,6 +695,14 @@ export class ScreenService {
           throw new ScreenFailure("tab_crashed", { tabId: tab.id });
         const selected = await dialogs.race(windows.session(tab.id, signal));
         if (!selected) throw new ScreenFailure("page_changed");
+        // 떠나는 문서의 번호다. 응답을 기다리는 화면은 답하지 않으므로 기다리지 않는다. 늦으면 뜬 창을 새 문서의 것으로 알리지 않을 뿐이다
+        void selected.session
+          .send("Page.getFrameTree")
+          .then((tree) => {
+            dialogs.leaving = tree.frameTree.frame.loaderId;
+          })
+          // 읽지 못해도 이동은 이어 간다. 떠나는 문서를 모르므로 뜬 창을 새 문서의 것으로 알리지 않는다
+          .catch(() => {});
         // 가린 주소는 지금 화면과 같은 사이트로 갈 때만 원래 주소로 바꾼다
         const { url: real } = filledValues.restore({ url: body.url });
         if (real !== body.url) {
@@ -868,7 +850,6 @@ export class ScreenService {
         // 다른 탭의 창에 막혀 이동을 끝내지 못한 탭과 갓 열린 탭은 주소가 비어 있다. 답하지 않으면 마감에 창을 알린다
         if (!page.url && !changing) await watchDialogs(id, "answer");
         const pageUrl = await dialogs.race(settledUrl(page));
-        inspected?.(pageUrl);
         allowSite(pageUrl, siteRules);
         if ((changing || body.purchaseAssigned === true) && id !== body.tabId)
           throw new ScreenFailure("page_changed");
@@ -942,6 +923,11 @@ export class ScreenService {
                 remaining,
                 ended,
                 body.purchaseAssigned === true ? null : siteRules,
+                act && body.frames === true
+                  ? act.steps.map(
+                      ({ target }) => frameRef(target.ref)?.number ?? 0,
+                    )
+                  : null,
               ),
               () => ended.aborted,
               begin,
@@ -975,8 +961,11 @@ export class ScreenService {
               const click = driver.click;
               driver.click = async (command, timeout) => {
                 if (confirmation)
-                  return confirmation.click(command, () =>
-                    click(command, timeout),
+                  return confirmation.click(
+                    command,
+                    () => click(command, timeout),
+                    driver.framed?.(command),
+                    () => remaining() - STEP_MARGIN_MS,
                   );
                 // 일반 쓰기의 누르기와 고르기에서만 양식 전송을 허용하고 목적지는 계속 검사한다.
                 writing = command.effect === "write";
@@ -1165,6 +1154,7 @@ export class ScreenService {
               op === "screen.read" && body.purchaseAssigned === true,
               find as string | undefined,
               op === "screen.read" ? MAX_WHOLE_TEXT : undefined,
+              op === "screen.read" && body.frames === true,
             ),
           );
           if ("page" in result) {

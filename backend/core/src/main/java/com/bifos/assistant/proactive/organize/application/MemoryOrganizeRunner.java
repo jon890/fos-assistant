@@ -16,11 +16,13 @@ import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
 import com.bifos.assistant.proactive.check.domain.type.CheckStatus;
 import com.bifos.assistant.proactive.check.domain.type.CheckTrigger;
 import com.bifos.assistant.proactive.check.infra.repository.ProactiveCheckRepository;
+import com.bifos.assistant.proactive.check.memoryjob.application.service.MemoryOrganizeProgress;
 import com.bifos.assistant.proactive.organize.config.MemoryOrganizeProperties;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.shared.error.ApiException;
+import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.usage.execution.application.UserExecutionLimiter;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
@@ -51,6 +53,7 @@ import org.springframework.stereotype.Component;
  *
  * <ul>
  * <li>그날 성공한 줄이 있거나, 그날 실패한 줄이 {@link #MAX_ATTEMPTS} 개면 그날 열지 않는다
+ * <li>모델 한도로 실패한 줄이 있거나, 상한에 멈춘 마지막 줄이 새로 읽은 문서가 없으면 그날 더 열지 않는다. 새로 읽은 문서가 있으면 다음 차례가 남은 문서부터 이어 한다
  * <li>영역 가운데 하나라도 남은 제안이 있거나, 마지막 성공 뒤 바뀐 문서가 있거나, 한 번도 정리하지 않았거나, 마지막 성공 날에 하루 상한을 다 썼으면 정리가 필요하다
  * <li>그날 하루 상한을 다 쓴 사용자는 더 열지 않는다
  * <li>기본 비서가 없거나, 판정 plugin 이 없거나, 사용자가 자리를 쥐고 있으면 그 사용자를 건너뛰고 다음 사용자를 본다. 시도로 세지 않아 다음 차례에 다시 본다
@@ -63,6 +66,9 @@ public class MemoryOrganizeRunner {
 
     /** 사용자마다 하루에 여는 시도의 상한이다. 이 수만큼 실패하면 그날은 더 열지 않는다. */
     static final int MAX_ATTEMPTS = 3;
+    /** 모델 한도로 끝난 실행의 오류 코드다. Hermes 는 제공자의 한도가 풀리는 때를 주지 않고, 공용 하루 한도는 다음 0시에 풀려 다음 날 다시 연다. */
+    private static final Set<String> QUOTA_CODES = Set.of(
+        ErrorCode.MODEL_QUOTA_EXHAUSTED.name(), ErrorCode.PROVIDER_BLOCKED.name(), ErrorCode.SHARED_QUOTA_EXHAUSTED.name());
     /** 그날 알림 줄 끝의 링크다. 같은 날 알림 줄을 한 번만 남기려고 이 끝맺음으로 찾는다. */
     static final String LINK = " [정리한 기억 보기](/memory)";
 
@@ -75,6 +81,7 @@ public class MemoryOrganizeRunner {
     private final UserExecutionLimiter limiter;
     private final AgentExecutionRepository executions;
     private final MemoryOrganizing organizing;
+    private final MemoryOrganizeProgress progress;
     private final MaintenanceEventLog maintenanceEvents;
     private final MemoryCaptureLimit limit;
     private final RoomNotices roomNotices;
@@ -111,7 +118,8 @@ public class MemoryOrganizeRunner {
         boolean running = recent.stream().anyMatch(this::stillRunning)
             || !checks.findByTriggerAndStatusOrderByIdAsc(CheckTrigger.MEMORY_ORGANIZE, CheckStatus.RUNNING).isEmpty();
         // 그 실행을 열 때 남긴 영역 집합으로 지운다. 실행 뒤 붙인 영역의 제안은 그 실행이 보지 않았다
-        recent.stream().filter(check -> check.status() == CheckStatus.SUCCEEDED && !stillRunning(check))
+        // 하루 한도로 건너뛴 줄은 모델이 제안을 보지 않았으므로 뺀다
+        recent.stream().filter(check -> check.status() == CheckStatus.SUCCEEDED && check.skippedReason() == null && !stillRunning(check))
             .forEach(check -> organizing.deleteProposals(check.userId(), check.organizeCollections(), check.startedAt()));
         if (running) {
             return;
@@ -150,14 +158,23 @@ public class MemoryOrganizeRunner {
             return false;
         }
         // 개인 줄이 있는 영역 하나라도 정리가 필요하면 연다. 실행은 줄이 없는 영역도 받아 그리로 옮길 수 있다
-        Optional<ProactiveCheck> last = checks.findFirstByUserIdAndTriggerAndStatusOrderByIdDesc(
+        Optional<ProactiveCheck> last = checks.findFirstByUserIdAndTriggerAndStatusAndSkippedReasonIsNullOrderByIdDesc(
             userId, CheckTrigger.MEMORY_ORGANIZE, CheckStatus.SUCCEEDED);
         return organizing.collectionsOf(userId).stream().anyMatch(collection -> needsOrganizing(userId, collection, last));
     }
 
 
-    /** 그날 줄들이 아직 성공하지 않았고 실패가 상한 아래다. */
-    private static boolean openToday(List<ProactiveCheck> mine) {
+    /**
+     * 그날 줄들이 아직 성공하지 않았고 실패가 상한 아래다. 같은 조건으로 되풀이할 실행은 다음 날로 미룬다. 모델 한도가 찬 날과, 상한에 멈춘 마지막 실행이 새로 읽은 문서가
+     * 없는 날이다.
+     */
+    private boolean openToday(List<ProactiveCheck> mine) {
+        if (mine.stream().anyMatch(check -> check.errorCode() != null && QUOTA_CODES.contains(check.errorCode()))) {
+            return false;
+        }
+        if (!mine.isEmpty() && mine.getLast().stoppedByLimit() && !progress.advanced(mine.getLast())) {
+            return false;
+        }
         return mine.stream().noneMatch(check -> check.status() == CheckStatus.SUCCEEDED)
             && mine.stream().filter(check -> check.status() != CheckStatus.RUNNING).count() < MAX_ATTEMPTS;
     }

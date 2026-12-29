@@ -4,6 +4,7 @@ import com.bifos.assistant.browser.application.dto.BrowserTurnAnswer;
 import com.bifos.assistant.browser.application.dto.BrowserTurnGranted;
 import com.bifos.assistant.browser.config.BrowserTurnProperties;
 import com.bifos.assistant.browser.lock.application.dto.BrowserQueueView;
+import com.bifos.assistant.browser.lock.application.dto.BrowserTurnHold;
 import com.bifos.assistant.shared.concurrent.BackgroundTasks;
 import com.bifos.assistant.shared.config.LiveProperties;
 import java.time.Clock;
@@ -92,7 +93,7 @@ public class BrowserQueuedApprovals {
         }
         boolean human = turns.humanNow(userId);
         Optional<String> origin = turns.approvalOrigin(userId, key);
-        BrowserTurnAnswer answer = turns.change(userId, line -> {
+        BrowserTurnAnswer answer = turns.change(userId, lines -> lines.placeApproval(key, origin), line -> {
             origin.ifPresent(owner -> line.approvalOrigins.put(key, owner));
             line.touch(key);
             line.gaveUp.remove(key);
@@ -260,7 +261,7 @@ public class BrowserQueuedApprovals {
     private void runQueued(Slot slot, Waiting entry) {
         boolean requeued = false;
         try {
-            boolean held = turns.change(slot.userId(), line -> {
+            boolean held = turns.change(slot.userId(), slot.key(), line -> {
                 if (!line.holds(slot.key())) {
                     return false;
                 }
@@ -277,7 +278,7 @@ public class BrowserQueuedApprovals {
                     waiting.putIfAbsent(slot, entry);
                 }
                 // 다시 줄에 넣기 전에 사람 차지가 끝나 차례가 다시 왔으면 그 사건을 놓쳤다. 이미 쥐었으면 지금 시작한다
-                if (turns.holder(slot.userId()).filter(slot.key()::equals).isPresent()) {
+                if (turns.usable(slot.userId(), slot.key())) {
                     onGranted(new BrowserTurnGranted(slot.userId(), slot.key()));
                 }
                 return;
@@ -297,7 +298,7 @@ public class BrowserQueuedApprovals {
 
     /** 실행이 끝났다. 쥔 차례를 놓고 줄에서 뺀다. */
     private void finish(Slot slot) {
-        boolean cleanup = turns.change(slot.userId(), line -> {
+        boolean cleanup = turns.change(slot.userId(), slot.key(), line -> {
             boolean owned = line.holds(slot.key()) || line.reserved.containsKey(slot.key());
             if (line.holds(slot.key())) {
                 line.holder = null;
@@ -305,7 +306,7 @@ public class BrowserQueuedApprovals {
             String origin = line.approvalOrigins.remove(slot.key());
             if (origin != null && line.reserved.containsKey(origin)) {
                 // 승인을 기다리던 일이 브라우저를 다시 받으면 풀린다. 여기서는 놓아 줄 쪽이 없다
-                line.holdForResume(origin, true, clock.instant());
+                line.holdForResume(origin, BrowserTurnHold.Kind.UNTIL_USED, clock.instant());
             }
             line.approvals.remove(slot.key());
             // 실행 중에 카드가 열려 맡아 둔 자리로 갔다가 끝났으면 그 자리와 이어 가기 표시도 지운다. 남기면 사람 차지가 끝날 때 끝난 열쇠가 다시 차례를 받는다

@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bifos.assistant.quality.application.dto.JudgedConversation;
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -33,12 +32,10 @@ import com.bifos.assistant.user.infra.AppUserRepository;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.jdbc.core.JdbcTemplate;
 
 /**
  * 평가 관찰({@code EvalObservations.open})이 실행 트리와 사건 줄에서 판정 값을 모으는지 본다. 옛 서비스 개념 판정 테스트
@@ -77,9 +74,6 @@ class EvalObservationTest {
     @Autowired
     LoginJudgeExecutions judges;
 
-    @Autowired
-    JdbcTemplate jdbc;
-
     private CurrentUser owner;
     private Agent assistant;
     private Conversation conversation;
@@ -98,7 +92,6 @@ class EvalObservationTest {
             "http://agent-runtime.test/p/eval-observe-" + suffix,
             CostMode.API,
             CredentialScope.DEDICATED,
-            AgentVisibility.PRIVATE,
             user.id()));
         conversation = conversations.save(Conversation.startedBy(user.id(), "평가 관찰", assistant.id(), NOW));
         root = executions.save(AgentExecution.builder()
@@ -110,19 +103,6 @@ class EvalObservationTest {
             .status(ExecutionStatus.SUCCEEDED)
             .timing(NOW, NOW.plusSeconds(11))
             .build());
-    }
-
-
-    @AfterEach
-    void tearDown() {
-        jdbc.update("DELETE FROM execution_event WHERE execution_id IN (SELECT id FROM agent_execution WHERE root_execution_id = ? OR id = ?)",
-            root.id(), root.id());
-        jdbc.update("DELETE FROM agent_execution WHERE root_execution_id = ? AND id <> ?", root.id(), root.id());
-        jdbc.update("DELETE FROM agent_execution WHERE id = ?", root.id());
-        jdbc.update("DELETE FROM chat_message WHERE conversation_id = ?", conversation.id());
-        jdbc.update("DELETE FROM conversation WHERE id = ?", conversation.id());
-        jdbc.update("DELETE FROM agent WHERE id = ?", assistant.id());
-        jdbc.update("DELETE FROM app_user WHERE id = ?", owner.id());
     }
 
 
@@ -194,19 +174,14 @@ class EvalObservationTest {
             .status(ExecutionStatus.SUCCEEDED)
             .timing(NOW.plusSeconds(20), NOW.plusSeconds(30))
             .build());
-        try {
-            event(root, 1, ExecutionEventType.TOOL_COMPLETED, "mcp__fos_assistant__agent_delegate_steps", false);
-            event(second, 1, ExecutionEventType.TOOL_COMPLETED, "mcp__fos_assistant__agent_status", false);
+        event(root, 1, ExecutionEventType.TOOL_COMPLETED, "mcp__fos_assistant__agent_delegate_steps", false);
+        event(second, 1, ExecutionEventType.TOOL_COMPLETED, "mcp__fos_assistant__agent_status", false);
 
-            EvalObservation observation = observations.open(new JudgedConversation(owner, conversation.id(), null, null, 0, 1, null, null)).conversation();
+        EvalObservation observation = observations.open(new JudgedConversation(owner, conversation.id(), null, null, 0, 1, null, null)).conversation();
 
-            assertThat(observation.tools()).containsExactly(new ToolObservation("mcp__fos_assistant__agent_delegate_steps", false),
-                new ToolObservation("mcp__fos_assistant__agent_status", false));
-            assertThat(observation.lastTurnTools()).containsExactly(new ToolObservation("mcp__fos_assistant__agent_status", false));
-        } finally {
-            jdbc.update("DELETE FROM execution_event WHERE execution_id = ?", second.id());
-            jdbc.update("DELETE FROM agent_execution WHERE id = ?", second.id());
-        }
+        assertThat(observation.tools()).containsExactly(new ToolObservation("mcp__fos_assistant__agent_delegate_steps", false),
+            new ToolObservation("mcp__fos_assistant__agent_status", false));
+        assertThat(observation.lastTurnTools()).containsExactly(new ToolObservation("mcp__fos_assistant__agent_status", false));
     }
 
 

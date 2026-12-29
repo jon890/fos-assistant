@@ -52,20 +52,20 @@ public class BrowserReceivedFiles {
     /** 임시 파일을 지운다. 실패해도 저장한 결과를 바꾸지 않는다. 남은 파일은 브라우저 서비스가 시간이 지나면 지운다. */
     public void remove(BrowserKey browserKey, Long conversationId, ReceivedFile file) {
         try {
-            using(browserKey, conversationId, target -> {
-                files.remove(target, file);
-                return true;
-            });
+            using(browserKey, conversationId, target -> files.remove(target, file));
         } catch (RuntimeException ex) {
             log.warn("browser received file removal failed kind={}", ex.getClass().getSimpleName());
         }
     }
 
 
-    private <T> Optional<T> using(BrowserKey browserKey, Long conversationId, Function<Target, T> action) {
+    private <T> Optional<T> using(BrowserKey browserKey, Long conversationId, Function<Target, BrowserFileLink.Reply<T>> action) {
         return tabs.running(browserKey).map(browser -> {
             try (BrowserUsageHandle ignored = usage.open(browser.browser().id())) {
-                return action.apply(browser.target().of(conversationId));
+                return switch (action.apply(browser.target().of(conversationId))) {
+                    case BrowserFileLink.Done<T> done -> done.value();
+                    case BrowserFileLink.Unsupported<T> unsupported -> throw new IllegalStateException("browser files unsupported");
+                };
             }
         });
     }

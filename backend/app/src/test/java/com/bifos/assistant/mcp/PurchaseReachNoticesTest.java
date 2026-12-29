@@ -34,11 +34,9 @@ import com.bifos.assistant.user.domain.type.PurchaseStage;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import java.time.Clock;
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -73,23 +71,12 @@ class PurchaseReachNoticesTest {
     @Autowired
     PlatformTransactionManager transactionManager;
 
-    private final List<Long> created = new ArrayList<>();
     private AppUser me;
 
 
     @BeforeEach
     void setUp() {
         me = user(GROUP);
-    }
-
-
-    @AfterEach
-    void tearDown() {
-        McpCallSigner.clearRuns(jdbc, List.of(PROFILE));
-        for (Long id : created) {
-            jdbc.update("delete from conversation where user_id = ?", id);
-            users.deleteById(id);
-        }
     }
 
 
@@ -188,7 +175,7 @@ class PurchaseReachNoticesTest {
         when(works.create(any(), any(), any(), any(), any(), any(), any())).thenReturn(WorkCreated.saved(1L, List.of(1L)));
         var waiter = mock(DelegationWaiter.class);
         when(waiter.awaitWork(origin, 1L)).thenReturn(new WorkWait(
-            List.of(new WorkLine(1L, 1L, "컵 사기", null, SubtaskStatus.PAUSED, List.of(), null, null, null, false)), true, false, true, false));
+            List.of(new WorkLine(1L, 1L, "컵 사기", null, SubtaskStatus.PAUSED, List.of(), null, null, null, false, true, false)), true, false, true, false));
         var waits = mock(SubtaskWaits.class);
         when(waits.of(any(), any())).thenThrow(new IllegalStateException("기다리는 일을 읽지 못했다"));
         var tools = DelegateToolBeans.builder().works(works).waiter(waiter).clock(Clock.systemUTC()).waits(waits).notices(notices).build().delegateSteps();
@@ -239,9 +226,7 @@ class PurchaseReachNoticesTest {
 
 
     private AppUser user(long group) {
-        AppUser saved = users.save(AppUser.of("purchase-notice-" + UUID.randomUUID() + "@example.com", "purchase-notice", group, UserRole.MEMBER));
-        created.add(saved.id());
-        return saved;
+        return users.save(AppUser.of("purchase-notice-" + UUID.randomUUID() + "@example.com", "purchase-notice", group, UserRole.MEMBER));
     }
 
 

@@ -64,7 +64,6 @@ export function ConversationSessionView({
   stopRequested,
   setComposerBlocking,
   replace,
-  unknownSkill,
   composerBlocking,
   panelTarget,
   conversationId,
@@ -91,7 +90,6 @@ export function ConversationSessionView({
   currentAgent,
   agentPending,
   startScreen: emptyStart,
-  skillCommandsEnabled,
   skillNames,
   skillDescriptions,
   starters,
@@ -127,12 +125,6 @@ export function ConversationSessionView({
     conversationId,
     refreshKey: approvalRefresh,
     setPanelTarget,
-    // 넘기기 카드의 단추가 만든 이어 가기 글이다. 비서에게는 그대로 보내고 말풍선만 그리지 않는다
-    submit: (text, originExecutionId) =>
-      void submit([], text, undefined, undefined, undefined, {
-        card: true,
-        originExecutionId,
-      }),
     turns,
     selectedVersions,
     sending,
@@ -291,8 +283,6 @@ export function ConversationSessionView({
               onOpenArtifact={(messageId, path, name) =>
                 setPanelTarget({ kind: "artifact", messageId, path, name })
               }
-              // 목록과 칩은 같은 지원 여부를 쓴다. 에이전트 행을 모르면 둘 다 보이지 않는다.
-              skillCommandChips={skillCommandsEnabled}
               assistantName={currentAgent?.primary ? assistantName : null}
               liveAvatar={face.liveAvatar}
               selectedVersions={selectedVersions}
@@ -374,16 +364,6 @@ export function ConversationSessionView({
             </Notice>
           ) : (
             <>
-              {unknownSkill ? (
-                <Notice
-                  variant="error"
-                  data-testid="skill-command-notice"
-                  role="alert"
-                  className="mx-auto mb-2 w-full max-w-3xl"
-                >
-                  /{unknownSkill} 스킬이 이 에이전트에 없어요
-                </Notice>
-              ) : null}
               <Composer
                 value={draft}
                 onChange={setDraft}

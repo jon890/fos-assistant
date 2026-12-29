@@ -3,28 +3,33 @@ package com.bifos.assistant.quality.application;
 import com.bifos.assistant.quality.expect.application.ExpectItems;
 import com.bifos.assistant.quality.expect.domain.EvalExpect;
 import com.bifos.assistant.quality.expect.domain.ExpectKeys;
+import com.bifos.assistant.quality.expect.domain.ExpectProblem;
 import com.bifos.assistant.quality.expect.domain.SlotNames;
 import com.bifos.assistant.agent.domain.AgentIntroduction;
 import com.bifos.assistant.memory.userprofile.domain.OnboardingSteps;
 import com.bifos.assistant.memory.userprofile.domain.UserProfileField;
 import com.bifos.assistant.memory.userprofile.domain.UserProfileRejectedException;
 import com.bifos.assistant.memory.userprofile.domain.UserProfileValues;
-import com.bifos.assistant.quality.config.QualityProperties;
 import com.bifos.assistant.quality.domain.EvalBundle;
+import com.bifos.assistant.quality.expect.domain.SyntheticWrite;
+import com.bifos.assistant.quality.question.domain.DefinitionBody;
+import com.bifos.assistant.quality.question.domain.DefinitionSecrets;
+import com.bifos.assistant.quality.question.domain.InvalidDefinitionException;
+import com.bifos.assistant.quality.question.domain.StoredBody;
+import com.bifos.assistant.quality.question.domain.type.DefinitionKind;
+import com.bifos.assistant.quality.question.infra.repository.EvalDefinitionStore;
 import com.bifos.assistant.quality.synthetic.application.SyntheticOrders;
 import com.bifos.assistant.quality.domain.EvalAction;
 import com.bifos.assistant.quality.domain.EvalBundle.EvalProfileSetup;
 import com.bifos.assistant.quality.domain.EvalBundle.EvalQuestion;
 import com.bifos.assistant.quality.domain.EvalBundle.EvalRequires;
 import com.bifos.assistant.quality.domain.EvalBundle.EvalTurn;
+import com.bifos.assistant.quality.domain.EvalBundle.PassRule;
 import com.bifos.assistant.quality.domain.type.EvalActionType;
 import com.bifos.assistant.quality.screenaction.application.EvalActionChecks;
-import com.bifos.assistant.shared.config.LiveProperties;
-import java.io.IOException;
-import java.io.InputStream;
 import java.time.Year;
-import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -35,26 +40,29 @@ import java.util.UUID;
 import java.util.function.UnaryOperator;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
-import org.springframework.beans.factory.annotation.Autowired;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.core.io.ClassPathResource;
-import org.springframework.core.io.Resource;
-import org.springframework.core.io.ResourceLoader;
-import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
-import org.springframework.core.io.support.ResourcePatternResolver;
 import org.springframework.stereotype.Component;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.exc.UnrecognizedPropertyException;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
 
 /**
- * 평가 묶음 파일을 기동 때 모두 읽고 검사한다(docs/features/admin/agent-quality/design.md 의 「묶음 파일」).
+ * 평가 DB 의 묶음과 문항을 읽고 검사한다. 칸의 뜻은 docs/features/admin/agent-quality/design.md 의 「묶음 파일」 이 갖는다.
  *
- * <p>틀린 파일이 하나라도 있으면 기동을 멈춘다. 운영에서 틀린 묶음이 조용히 빠지면 기능 확인이 돌지 않은 것을 모른다.
+ * <p>배포한 파일의 글도 같은 검사를 지나야 평가 DB 에 들어간다. 그래도 앞 이미지로 되돌리면 이 서버가 모르는 칸이 든 글이 DB 에 있을 수 있다. 그 문항만 건너뛰고 나머지는
+ * 돈다.
  */
+@Slf4j
 @Component
+@RequiredArgsConstructor
 public class EvalBundles {
 
     /** 문항 조건의 선언 이름과, 그 선언을 가진 연결이 있을 때 실행기가 채우는 자리다. 자리가 비면 조건을 채우지 못한 것이다. */
@@ -63,39 +71,175 @@ public class EvalBundles {
     /** 문항이 요구할 수 있는 기능 설정과, 평가 사용자에게 켜져 있으면 {@code "true"} 가 드는 자리 값이다. */
     public static final Map<String, String> SETTINGS = Map.of("chat.mid-turn", "midTurnEnabled");
 
-    private static final Pattern ID = Pattern.compile("[a-z0-9][a-z0-9-]*");
+    /** 평가 DB 의 칸이 100자까지 담는다. */
+    private static final Pattern ID = Pattern.compile("[a-z0-9][a-z0-9-]{0,99}");
+    /** 폴더 없는 첨부 이름이다. */
+    private static final Pattern FILE_NAME = Pattern.compile("[A-Za-z0-9][A-Za-z0-9_-]*(\\.[A-Za-z0-9]+)+");
     private static final JsonMapper JSON = JsonMapper.builder()
         .enable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
         .disable(DeserializationFeature.FAIL_ON_NULL_FOR_PRIMITIVES)
         .build();
 
-    private final Map<String, EvalBundle> bundles;
+    private final EvalDefinitionStore store;
+    private final EvalActionChecks checks;
+    private final ExpectItems items;
 
 
-    @Autowired
-    public EvalBundles(LiveProperties<QualityProperties> properties, ResourceLoader loader, EvalActionChecks checks, ExpectItems items) {
-        this(new PathMatchingResourcePatternResolver(loader), properties.current().bundleLocation(), checks, items);
-    }
-
-
-    EvalBundles(ResourcePatternResolver resolver, String location) {
-        this(resolver, location, new EvalActionChecks(), new ExpectItems());
-    }
-
-
-    private EvalBundles(ResourcePatternResolver resolver, String location, EvalActionChecks checks, ExpectItems items) {
-        this.bundles = load(resolver, location, checks, items);
-    }
-
-
-    /** 묶음 id 순이다. */
+    /** 이 서버의 평가가 돌 수 있는 묶음이다. 쉬는 것과 로컬 전용은 빼고, 돌 문항이 없는 묶음도 뺀다. 묶음 id 순이고 문항마다 지금 버전이 든다. */
     public List<EvalBundle> all() {
-        return List.copyOf(bundles.values());
+        return bundles(store.findRunnable());
     }
 
 
     public Optional<EvalBundle> find(String id) {
-        return Optional.ofNullable(bundles.get(id));
+        // MySQL 은 대소문자를 가리지 않고 찾는다
+        return bundles(store.findRunnable(id)).stream().filter(bundle -> bundle.id().equals(id)).findFirst();
+    }
+
+
+    /** 묶음 id 마다의 제목이다. 돌 문항이 없거나 쉬는 묶음도 든다. */
+    public Map<String, String> titles() {
+        return store.findBundles().stream().collect(Collectors.toMap(StoredBody::bundle, bundle -> bundle.body().node().path("title").asString(bundle.bundle())));
+    }
+
+
+    private List<EvalBundle> bundles(List<StoredBody> stored) {
+        Map<String, EvalBundle> headers = new LinkedHashMap<>();
+        Map<String, Map<String, EvalQuestion>> questions = new HashMap<>();
+        for (StoredBody each : stored) {
+            try {
+                if (each.kind() == DefinitionKind.BUNDLE) {
+                    headers.put(each.bundle(), readBundle(each.bundle(), each.body()));
+                } else if (headers.containsKey(each.bundle())) {
+                    Map<String, EvalQuestion> byId = questions.computeIfAbsent(each.bundle(), id -> new LinkedHashMap<>());
+                    List<EvalQuestion> read = readQuestion(headers.get(each.bundle()), each.body(), each.version());
+                    if (read.stream().anyMatch(question -> byId.containsKey(question.id()))) {
+                        throw invalid(each.bundle() + ".json", "id", "duplicate question id after expanding " + each.question());
+                    }
+                    read.forEach(question -> byId.put(question.id(), question));
+                }
+            } catch (IllegalStateException ex) {
+                log.warn("이 서버가 읽지 못하는 평가 문항을 건너뛴다 bundle={} question={} reason={}", each.bundle(), each.question(), ex.getMessage());
+            }
+        }
+        return headers.values().stream()
+            .map(header -> header.withQuestions(List.copyOf(questions.getOrDefault(header.id(), Map.of()).values())))
+            .filter(bundle -> !bundle.questions().isEmpty())
+            .toList();
+    }
+
+
+    /**
+     * 묶음의 글을 읽고 검사한다. 문항은 비어 있다.
+     *
+     * @throws IllegalStateException 모르는 칸이나 틀린 값이 있으면
+     */
+    public EvalBundle readBundle(String key, DefinitionBody body) {
+        String name = key + ".json";
+        ObjectNode node = node(name, body);
+        if (node.has("questions")) {
+            // 문항은 저마다의 글이다
+            throw invalid(name, "questions", "unknown field questions");
+        }
+        EvalBundle bundle = read(name, node, EvalBundle.class);
+        validate(name, key, bundle);
+        return bundle;
+    }
+
+
+    /**
+     * 문항의 글을 읽고 검사한다. {@code {store}} 를 적은 글은 판매처마다 문항 하나가 된다.
+     *
+     * @param version 이 글의 버전. 아직 저장하지 않았으면 null
+     * @throws IllegalStateException 모르는 칸이나 틀린 값이 있으면
+     */
+    public List<EvalQuestion> readQuestion(EvalBundle bundle, DefinitionBody body, Integer version) {
+        String name = bundle.id() + ".json";
+        ObjectNode node = node(name, body);
+        if (node.has("definitionVersion")) {
+            // 서버가 채우는 값이다
+            throw invalid(name, "definitionVersion", "unknown field definitionVersion");
+        }
+        return expandStores(node).stream().map(each -> {
+            EvalQuestion question = read(name, each, EvalQuestion.class);
+            validate(name, bundle.pass(), body.flag("local"), question);
+            return question.withDefinitionVersion(version);
+        }).toList();
+    }
+
+
+    /**
+     * 한 묶음에 함께 둘 문항의 글을 읽고 검사한다. 배포 때의 반영과 저장이 함께 쓴다.
+     *
+     * @param duplicates 함께 둘 글을 모두 견준 {@link #duplicateIds}
+     * @throws IllegalStateException 모르는 칸이나 틀린 값이 있거나, 쉬지 않는 글의 id 가 겹치면
+     */
+    public void checkQuestion(EvalBundle bundle, DefinitionBody body, Set<String> duplicates) {
+        List<EvalQuestion> read = readQuestion(bundle, body, null);
+        if (!body.flag("resting") && read.stream().anyMatch(question -> duplicates.contains(question.id()))) {
+            throw invalid(bundle.id() + ".json", "id", "duplicate question id after expanding " + body.node().path("id").asString(""));
+        }
+    }
+
+
+    /** {@code {store}} 를 펼친 뒤에 둘 이상의 글이 함께 쓰는 문항 id 다. 쉬는 글은 돌지 않으므로 세지 않는다. */
+    public static Set<String> duplicateIds(List<DefinitionBody> bodies) {
+        Set<String> seen = new HashSet<>();
+        return bodies.stream().filter(body -> !body.node().path("resting").asBoolean(false))
+            .flatMap(EvalBundles::questionIds).filter(id -> !seen.add(id))
+            .collect(Collectors.toSet());
+    }
+
+
+    /** 이 글로 도는 문항의 id 다. {@code {store}} 를 적은 글은 판매처마다 하나씩이다. */
+    public static Stream<String> questionIds(DefinitionBody question) {
+        return expandStores(question.node()).stream().map(node -> node.path("id").asString(""));
+    }
+
+
+    /** 비밀값이 없는지와 고르는 데만 쓰는 칸을 검사하고, 그 칸을 뺀다. */
+    private static ObjectNode node(String name, DefinitionBody body) {
+        ObjectNode node = body.node();
+        // 다른 까닭은 적힌 값을 그대로 담을 수 있어 맨 먼저 본다
+        DefinitionSecrets.find(body).ifPresent(field -> {
+            throw invalid(name, field, "a value looks like a password, token, card, account or identity number");
+        });
+        for (String flag : List.of("local", "resting")) {
+            try {
+                body.flag(flag);
+            } catch (IllegalStateException ex) {
+                throw invalid(name, flag, node.path("id").asString("") + " " + ex.getMessage());
+            }
+            node.remove(flag);
+        }
+        return node;
+    }
+
+
+    private static <T> T read(String name, JsonNode node, Class<T> type) {
+        try {
+            return JSON.treeToValue(node, type);
+        } catch (JacksonException ex) {
+            throw new InvalidDefinitionException(name, field(ex.getPath()), reason(ex), ex);
+        }
+    }
+
+
+    private static String field(List<JacksonException.Reference> path) {
+        StringBuilder field = new StringBuilder();
+        for (JacksonException.Reference part : path) {
+            if (part.getPropertyName() == null) {
+                field.append('[').append(part.getIndex()).append(']');
+            } else {
+                field.append(field.isEmpty() ? "" : ".").append(part.getPropertyName());
+            }
+        }
+        return field.toString();
+    }
+
+
+    private static String reason(JacksonException ex) {
+        return ex instanceof UnrecognizedPropertyException unknown ? "unknown field " + unknown.getPropertyName() : ex.getOriginalMessage();
     }
 
 
@@ -147,7 +291,8 @@ public class EvalBundles {
             return Optional.empty();
         }
         return Optional.of(new EvalQuestion(
-            question.id(), question.tag(), turns, filled, question.keepConversation(), question.requires(), question.primaryName(), question.setup()));
+            question.id(), question.tag(), turns, filled, question.keepConversation(), question.requires(), question.primaryName(), question.setup(),
+            question.definitionVersion()));
     }
 
 
@@ -190,92 +335,11 @@ public class EvalBundles {
     }
 
 
-    private static Map<String, EvalBundle> load(ResourcePatternResolver resolver, String location, EvalActionChecks checks,
-        ExpectItems items) {
-        String folder = location.endsWith("/") ? location : location + "/";
-        Resource[] files;
-        try {
-            files = resolver.getResources(folder + "*.json");
-        } catch (IOException ex) {
-            throw new IllegalStateException("cannot list eval bundles at " + folder, ex);
+    private static List<JsonNode> expandStores(JsonNode question) {
+        if (!"{store}".equals(question.path("setup").path("syntheticStore").asString(""))) {
+            return List.of(question);
         }
-        List<EvalBundle> loaded = new ArrayList<>();
-        for (Resource file : files) {
-            EvalBundle bundle = read(file, checks, items);
-            if (!bundle.questions().isEmpty()) {
-                loaded.add(bundle);
-            }
-        }
-        if (files.length == 0) {
-            // 운영 jar 에서 폴더를 찾지 못해도 조용히 빈 목록으로 뜨면 평가가 돌지 않은 것을 모른다.
-            throw new IllegalStateException("no eval bundles at " + folder);
-        }
-        loaded.sort(Comparator.comparing(EvalBundle::id));
-        Map<String, EvalBundle> byId = new LinkedHashMap<>();
-        for (EvalBundle bundle : loaded) {
-            if (byId.put(bundle.id(), bundle) != null) {
-                throw invalid(bundle.id() + ".json", "duplicate bundle id " + bundle.id());
-            }
-        }
-        return byId;
-    }
-
-
-    private static EvalBundle read(Resource file, EvalActionChecks checks, ExpectItems items) {
-        String name = file.getFilename() == null ? "?" : file.getFilename();
-        EvalBundle bundle;
-        boolean hadLocalQuestions = false;
-        try (InputStream in = file.getInputStream()) {
-            JsonNode root = JSON.readTree(in);
-            if (root instanceof ObjectNode object) {
-                object.remove("localScenarios");
-            }
-            if (root.path("questions") instanceof ArrayNode questions) {
-                hadLocalQuestions = excludeLocalQuestions(name, questions);
-                expandStores(questions);
-            }
-            bundle = JSON.treeToValue(root, EvalBundle.class);
-        } catch (IOException | JacksonException ex) {
-            throw new IllegalStateException("cannot read eval bundle " + name + ": " + ex.getMessage(), ex);
-        }
-        validate(name, bundle, checks, items, hadLocalQuestions);
-        return bundle;
-    }
-
-
-    /** 로컬 실행기가 고른 문항은 실행용 묶음으로 따로 넣는다. 원본의 로컬 전용 문항은 묶음 목록과 판정에서 뺀다. */
-    private static boolean excludeLocalQuestions(String name, ArrayNode questions) {
-        boolean excluded = false;
-        for (int index = questions.size() - 1; index >= 0; index--) {
-            if (questions.get(index) instanceof ObjectNode question) {
-                JsonNode local = question.remove("local");
-                if (local == null) {
-                    continue;
-                }
-                if (!local.isBoolean()) {
-                    throw invalid(name, "question " + question.path("id").asString("") + " must have a boolean local flag");
-                }
-                if (local.asBoolean()) {
-                    questions.remove(index);
-                    excluded = true;
-                }
-            }
-        }
-        return excluded;
-    }
-
-
-    private static void expandStores(ArrayNode questions) {
-        for (int index = questions.size() - 1; index >= 0; index--) {
-            JsonNode template = questions.get(index);
-            if ("{store}".equals(template.path("setup").path("syntheticStore").asString(""))) {
-                questions.remove(index);
-                int position = index;
-                for (var fixture : SyntheticOrders.fixtures()) {
-                    questions.insert(position++, fillStore(template, fixture));
-                }
-            }
-        }
+        return SyntheticOrders.fixtures().stream().map(fixture -> fillStore(question, fixture)).toList();
     }
 
 
@@ -301,117 +365,129 @@ public class EvalBundles {
     }
 
 
-    private static void validate(String name, EvalBundle bundle, EvalActionChecks checks, ExpectItems items, boolean hadLocalQuestions) {
-        String expectedId = name.endsWith(".json") ? name.substring(0, name.length() - ".json".length()) : name;
+    private static void validate(String name, String expectedId, EvalBundle bundle) {
         if (bundle.id() == null || !bundle.id().equals(expectedId)) {
-            throw invalid(name, "id must equal the file name " + expectedId);
+            throw invalid(name, "id", "id must equal the file name " + expectedId);
         }
         if (!ID.matcher(bundle.id()).matches()) {
-            throw invalid(name, "id must be lowercase letters, digits and hyphens");
+            throw invalid(name, "id", "id must be lowercase letters, digits and hyphens");
         }
         if (bundle.title() == null || bundle.title().isBlank()) {
-            throw invalid(name, "title is empty");
+            throw invalid(name, "title", "title is empty");
         }
         if (bundle.timeoutMinutes() <= 0) {
-            throw invalid(name, "timeoutMinutes must be positive");
+            throw invalid(name, "timeoutMinutes", "timeoutMinutes must be positive");
         }
-        if (!EvalBundle.PassRule.RATIO.equals(bundle.pass().type()) && !bundle.pass().answerQuality()) {
-            throw invalid(name, "unsupported pass type " + bundle.pass().type());
+        if (bundle.timeoutMinutes() > EvalBundle.MAX_TIMEOUT_MINUTES) {
+            throw invalid(name, "timeoutMinutes", "timeoutMinutes must be at most " + EvalBundle.MAX_TIMEOUT_MINUTES);
+        }
+        if (!PassRule.RATIO.equals(bundle.pass().type()) && !bundle.pass().answerQuality()) {
+            throw invalid(name, "pass.type", "unsupported pass type " + bundle.pass().type());
         }
         if (bundle.pass().ratio() <= 0 || bundle.pass().ratio() > 1) {
-            throw invalid(name, "pass ratio must be in (0, 1]");
-        }
-        if (bundle.questions().isEmpty() && !hadLocalQuestions) {
-            throw invalid(name, "questions are empty");
-        }
-        Set<String> ids = new HashSet<>();
-        for (EvalQuestion question : bundle.questions()) {
-            if (question.id() == null || !ID.matcher(question.id()).matches()) {
-                throw invalid(name, "question id must be lowercase letters, digits and hyphens: " + question.id());
-            }
-            if (!ids.add(question.id())) {
-                throw invalid(name, "duplicate question id " + question.id());
-            }
-            if (question.tag() == null || question.tag().isBlank()) {
-                throw invalid(name, "question " + question.id() + " has no tag");
-            }
-            if (question.requires() != null && !knownRequires(question.requires())) {
-                throw invalid(name, "question " + question.id() + " requires an unknown declaration or setting");
-            }
-            if (question.primaryName() != null && !validPrimaryName(question.primaryName())) {
-                throw invalid(name, "question " + question.id() + " has a primaryName outside the agent name rule");
-            }
-            validateSynthetic(name, question);
-            if (question.setup().userProfile() != null) {
-                profileSetup(name, question.id(), question.setup().userProfile());
-            }
-            if (question.turns().isEmpty()) {
-                throw invalid(name, "question " + question.id() + " has no turns");
-            }
-            for (int index = 0; index < question.turns().size(); index++) {
-                EvalTurn turn = question.turns().get(index);
-                if (turn.text() == null || turn.text().isBlank()) {
-                    throw invalid(name, "question " + question.id() + " has an empty turn");
-                }
-                if (turn.scheduled() && (turn.replyTo() != null || turn.attachment() != null)) {
-                    throw invalid(name, "question " + question.id() + " cannot attach or reply in a scheduled turn");
-                }
-                if (turn.replyTo() != null && !repliesInSameConversation(question.turns(), turn.replyTo(), index)) {
-                    // 같은 대화의 앞 차례 답만 가리킨다. 사이에 새 대화로 넘긴 차례가 있으면 그 답은 다른 대화에 있다.
-                    throw invalid(name, "question " + question.id() + " replies to a turn that is not before it");
-                }
-                String slot = SlotNames.problem(turn.text());
-                if (slot != null) {
-                    throw invalid(name, "question " + question.id() + " " + slot);
-                }
-                if (turn.attachment() != null && !new ClassPathResource("quality/" + turn.attachment()).exists()) {
-                    throw invalid(name, "question " + question.id() + " attaches a missing resource " + turn.attachment());
-                }
-                for (EvalAction action : turn.actions()) {
-                    checks.action(name, question, turn, action);
-                }
-                if (turn.answerIfAsked() && (index == 0 || turn.newConversation() || turn.attachment() != null || turn.replyTo() != null
-                    || turn.scheduled() || turn.card() != null || turn.delegatedAsk() != null || !turn.actions().isEmpty() || turn.whileRunning()
-                    || turn.afterAnswer() || question.setup().syntheticStore() != null || question.turns().get(index - 1).afterAnswer()
-                    || question.turns().get(index - 1).delegatedAsk() != null || question.turns().get(index - 1).answersPerson())) {
-                    throw invalid(name, "question " + question.id() + " needs a plain follow-up for answerIfAsked");
-                }
-                if (turn.whileRunning()) {
-                    whileRunning(name, question.id(), question.turns(), index);
-                }
-                if (turn.delegatedAsk() != null) {
-                    var ask = turn.delegatedAsk();
-                    if (ask.noMemory() && ask.answer() == null) {
-                        throw invalid(name, "question " + question.id() + " checks memory without answering the delegated question");
-                    }
-                }
-            }
-            String problem = items.problem(question, bundle.pass());
-            if (problem != null) {
-                throw invalid(name, "question " + question.id() + " " + problem);
-            }
-            checks.setup(name, question);
+            throw invalid(name, "pass.ratio", "pass ratio must be in (0, 1]");
         }
     }
 
 
-    /** 합성 판매처를 준비한 문항이 주문 기대와 그 사이트의 요령을 함께 적었고, 주문 말고 다른 동작이 없는지 본다. 주문 자체는 기대 항목이 검사한다. */
+    private void validate(String name, PassRule pass, boolean local, EvalQuestion question) {
+        if (question.id() == null || !ID.matcher(question.id()).matches()) {
+            throw invalid(name, "id", "question id must be lowercase letters, digits and hyphens: " + question.id());
+        }
+        if (question.tag() == null || question.tag().isBlank()) {
+            throw invalid(name, "tag", "question " + question.id() + " has no tag");
+        }
+        if (question.requires() != null && !knownRequires(question.requires())) {
+            throw invalid(name, "requires", "question " + question.id() + " requires an unknown declaration or setting");
+        }
+        if (question.primaryName() != null && !validPrimaryName(question.primaryName())) {
+            throw invalid(name, "primaryName", "question " + question.id() + " has a primaryName outside the agent name rule");
+        }
+        validateSynthetic(name, question);
+        if (question.setup().userProfile() != null) {
+            profileSetup(name, question.id(), question.setup().userProfile());
+        }
+        if (question.turns().isEmpty()) {
+            throw invalid(name, "turns", "question " + question.id() + " has no turns");
+        }
+        for (int index = 0; index < question.turns().size(); index++) {
+            EvalTurn turn = question.turns().get(index);
+            String field = "turns[" + index + "]";
+            if (turn.text() == null || turn.text().isBlank()) {
+                throw invalid(name, field + ".text", "question " + question.id() + " has an empty turn");
+            }
+            if (turn.scheduled() && (turn.replyTo() != null || turn.attachment() != null)) {
+                throw invalid(name, field + ".scheduled", "question " + question.id() + " cannot attach or reply in a scheduled turn");
+            }
+            if (turn.replyTo() != null && !repliesInSameConversation(question.turns(), turn.replyTo(), index)) {
+                // 같은 대화의 앞 차례 답만 가리킨다. 사이에 새 대화로 넘긴 차례가 있으면 그 답은 다른 대화에 있다.
+                throw invalid(name, field + ".replyTo", "question " + question.id() + " replies to a turn that is not before it");
+            }
+            String slot = SlotNames.problem(turn.text());
+            if (slot != null) {
+                throw invalid(name, field + ".text", "question " + question.id() + " " + slot);
+            }
+            if (turn.attachment() != null && !FILE_NAME.matcher(turn.attachment()).matches()) {
+                // 폴더를 적으면 묶음의 첨부가 아닌 서버 파일을 가리킬 수 있다
+                throw invalid(name, field + ".attachment", "question " + question.id() + " attaches something other than a file name");
+            }
+            if (turn.attachment() != null && !new ClassPathResource("quality/" + turn.attachment()).exists()) {
+                throw invalid(name, field + ".attachment", "question " + question.id() + " attaches a missing resource " + turn.attachment());
+            }
+            for (int at = 0; at < turn.actions().size(); at++) {
+                checks.action(name, field + ".actions[" + at + "]", question, turn, turn.actions().get(at));
+            }
+            if (turn.answerIfAsked() && (index == 0 || turn.newConversation() || turn.attachment() != null || turn.replyTo() != null
+                || turn.scheduled() || turn.card() != null || turn.delegatedAsk() != null || !turn.actions().isEmpty() || turn.whileRunning()
+                || turn.afterAnswer() || question.setup().syntheticStore() != null || question.turns().get(index - 1).afterAnswer()
+                || question.turns().get(index - 1).delegatedAsk() != null || question.turns().get(index - 1).answersPerson())) {
+                throw invalid(name, field + ".answerIfAsked", "question " + question.id() + " needs a plain follow-up for answerIfAsked");
+            }
+            if (turn.whileRunning()) {
+                whileRunning(name, question.id(), question.turns(), index);
+            }
+            if (turn.delegatedAsk() != null) {
+                var ask = turn.delegatedAsk();
+                if (ask.noMemory() && ask.answer() == null) {
+                    throw invalid(name, field + ".delegatedAsk", "question " + question.id() + " checks memory without answering the delegated question");
+                }
+            }
+        }
+        ExpectProblem problem = items.problem(question, pass);
+        if (problem != null && local) {
+            // 로컬 전용 문항은 시나리오가 정한 통과 기준으로 돈다. 그 기준이 묶음과 다를 수 있다
+            problem = items.problem(question, new PassRule(PassRule.RATIO, null));
+        }
+        if (problem != null) {
+            throw invalid(name, problem.key() == null ? "expect" : "expect." + problem.key(), "question " + question.id() + " " + problem.reason());
+        }
+        checks.setup(name, question);
+    }
+
+
+    /** 합성 사이트를 준비한 문항이 짝이 맞는 기대를 적었고 다른 동작이 없는지 본다. 판매처면 그 사이트의 요령도 적어야 한다. 기대의 값은 기대 항목이 검사한다. */
     private static void validateSynthetic(String name, EvalQuestion question) {
         String store = question.setup().syntheticStore();
         if (store == null) {
             return;
         }
+        boolean write = SyntheticWrite.STORE.equals(store);
         String site = SyntheticOrders.siteOf(store);
-        if (site == null || !question.expect().has(ExpectKeys.SYNTHETIC_ORDER) || !question.setup().taskKnowledge().isEmpty()
+        if (site == null && !write || !question.expect().has(write ? ExpectKeys.SYNTHETIC_WRITE : ExpectKeys.SYNTHETIC_ORDER)
+            || !question.setup().taskKnowledge().isEmpty()
             || !question.setup().memories().isEmpty()
+            || !question.setup().followUps().isEmpty()
             || question.turns().stream().anyMatch(turn -> turn.card() != null || !turn.actions().isEmpty() || turn.scheduled() || turn.newConversation())) {
-            throw invalid(name, "question " + question.id() + " has invalid syntheticStore or syntheticOrder");
+            throw invalid(name, "setup.syntheticStore", "question " + question.id() + " has invalid syntheticStore or its expectation");
+        }
+        if (write) {
+            return;
         }
         String prefix = "playbook:" + site + "#browser-";
         List<String> sections = question.expect().get(ExpectKeys.SECTIONS_READ);
         if (sections.stream().noneMatch(key -> key.startsWith(prefix))
             || sections.stream().anyMatch(key -> !key.startsWith(prefix) && !"playbook:browser#all".equals(key))) {
-            throw invalid(name, "question " + question.id() + " has mismatched synthetic sectionsRead");
+            throw invalid(name, "expect.sectionsRead", "question " + question.id() + " has mismatched synthetic sectionsRead");
         }
     }
 
@@ -424,25 +500,25 @@ public class EvalBundles {
         EvalTurn turn = turns.get(index);
         if (index == 0 || turn.newConversation() || turn.attachment() != null || turn.replyTo() != null || turn.scheduled() || turn.card() != null
             || turn.delegatedAsk() != null || !turn.actions().isEmpty()) {
-            throw invalid(name, "question " + questionId + " sends a whileRunning turn first or with something other than text");
+            throw invalid(name, "turns[" + index + "].whileRunning", "question " + questionId + " sends a whileRunning turn first or with something other than text");
         }
         EvalTurn previous = turns.get(index - 1);
         if (previous.scheduled() || previous.whileRunning() || previous.card() != null || previous.delegatedAsk() != null || !previous.actions().isEmpty()) {
-            throw invalid(name, "question " + questionId + " sends a whileRunning turn after a turn that is not a plain send");
+            throw invalid(name, "turns[" + index + "].whileRunning", "question " + questionId + " sends a whileRunning turn after a turn that is not a plain send");
         }
     }
 
 
-    /** 준비의 단계와 칸 키는 프로필 칸 키이고, 칸 값은 화면 API 와 같은 검사를 지난다. 틀린 준비는 문항이 돌 때가 아니라 기동 때 막는다. */
+    /** 준비의 단계와 칸 키는 프로필 칸 키이고, 칸 값은 화면 API 와 같은 검사를 지난다. 틀린 준비는 문항이 돌 때가 아니라 문항을 반영하고 읽을 때 막는다. */
     private static void profileSetup(String name, String questionId, EvalProfileSetup setup) {
         for (String key : setup.skipped()) {
             if (!OnboardingSteps.STEPS.contains(key)) {
-                throw invalid(name, "question " + questionId + " skips an unknown profile step " + key);
+                throw invalid(name, "setup.userProfile.skipped", "question " + questionId + " skips an unknown profile step " + key);
             }
         }
         for (String key : setup.asked()) {
             if (!OnboardingSteps.STEPS.contains(key)) {
-                throw invalid(name, "question " + questionId + " marks an unknown profile field as asked " + key);
+                throw invalid(name, "setup.userProfile.asked", "question " + questionId + " marks an unknown profile field as asked " + key);
             }
         }
         int year = Year.now().getValue();
@@ -451,7 +527,7 @@ public class EvalBundles {
             try {
                 UserProfileValues.check(field, value.getValue(), year);
             } catch (UserProfileRejectedException ex) {
-                throw invalid(name, "question " + questionId + " sets a profile value that fails the check " + field.key());
+                throw invalid(name, "setup.userProfile.values", "question " + questionId + " sets a profile value that fails the check " + field.key());
             }
         }
     }
@@ -467,8 +543,8 @@ public class EvalBundles {
     }
 
 
-    private static IllegalStateException invalid(String name, String reason) {
-        return new IllegalStateException("invalid eval bundle " + name + ": " + reason);
+    private static InvalidDefinitionException invalid(String name, String field, String reason) {
+        return new InvalidDefinitionException(name, field, reason);
     }
 
 

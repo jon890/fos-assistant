@@ -1,5 +1,9 @@
 package com.bifos.assistant.mcp.application;
 
+import static org.mockito.Mockito.RETURNS_DEFAULTS;
+import com.bifos.assistant.browser.simpleauth.application.HeldIdentities;
+import com.bifos.assistant.browser.simpleauth.application.service.ModelScreenText;
+import com.bifos.assistant.mcp.browser.application.service.McpBrowserDialogAnswers;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
@@ -11,8 +15,11 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.orchestration.subtask.application.DelegatedAsks;
+import com.bifos.assistant.mcp.browser.application.support.TakeoverJudge;
 import java.time.Clock;
-import com.bifos.assistant.browser.simpleauth.application.service.ModelScreenText;
+import com.bifos.assistant.memory.application.port.LaterUserMessages;
+import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.browser.application.BrowserAgentControl;
 import com.bifos.assistant.browser.application.BrowserPageActs;
 import com.bifos.assistant.browser.application.BrowserTabControl;
@@ -29,6 +36,7 @@ import com.bifos.assistant.browser.application.dto.PageReadStatus;
 import com.bifos.assistant.browser.application.dto.PageStep;
 import com.bifos.assistant.browser.application.dto.ReachableBrowser;
 import com.bifos.assistant.browser.application.dto.ScreenRead;
+import com.bifos.assistant.browser.domain.BrowserRef;
 import com.bifos.assistant.browser.runcard.application.BrowserRunFrames;
 import com.bifos.assistant.mcp.application.dto.McpCallContext;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
@@ -43,12 +51,12 @@ import com.bifos.assistant.mcp.browser.application.BrowserReadNotices;
 import com.bifos.assistant.mcp.browser.application.BrowserSiteTerms;
 import com.bifos.assistant.mcp.browser.application.BrowserToolAccess;
 import com.bifos.assistant.mcp.browser.application.BrowserTurnRequests;
-import com.bifos.assistant.browser.simpleauth.application.HeldIdentities;
 import com.bifos.assistant.mcp.browser.application.LoginBoundary;
-import com.bifos.assistant.mcp.browser.application.LoginScreenGuard;
 import com.bifos.assistant.mcp.browser.application.McpBrowserClicks;
 import com.bifos.assistant.mcp.browser.application.McpBrowserRetries;
 import com.bifos.assistant.mcp.browser.application.support.MoneyActionJudge;
+import com.bifos.assistant.mcp.browser.application.service.BlockedPurchaseScreens;
+import com.bifos.assistant.usage.execution.application.ExecutionQuestions;
 import com.bifos.assistant.mcp.browser.application.service.MoneyPressGate;
 import com.bifos.assistant.mcp.browser.application.TestBrowserScopes;
 import com.bifos.assistant.mcp.domain.BrowserToolText;
@@ -64,7 +72,6 @@ import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.worklog.application.dto.WorkLogContext;
-import java.net.URI;
 import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -80,6 +87,8 @@ import org.junit.jupiter.api.Test;
  * 마지막 선택으로 승인받아 맡은 구매 탭을 비서가 purchase 를 붙이지 않고 조작할 때다. 비서가 읽은 화면은 구매용 읽기라 요소의 effect 와 delegatable 이 일반 읽기와 다르다.
  */
 class ChoiceOrderSheetActTest {
+    private final BlockedPurchaseScreens blockedScreens = new BlockedPurchaseScreens(mock(ExecutionQuestions.class), mock(LaterUserMessages.class), mock(DelegatedAsks.class), mock(TakeoverJudge.class),
+        Clock.systemUTC());
     private static final McpBrowserTabDefinitions RESOURCES = new McpBrowserTabDefinitions();
     private static final MoneyPress MONEY = new MoneyPress(MoneyPress.Kind.NONE, false, "약관 칸을 켠다");
     private static final List<PageStep> AGREE = List.of(PageStep.click("e1"));
@@ -100,6 +109,7 @@ class ChoiceOrderSheetActTest {
         var grant = new BrowserPurchaseGrant(null, preparation, tabs, acts, RESOURCES, mock(DelegationOutput.class), mock(PurchaseSubmissions.class), sites);
         when(execution.id()).thenReturn(31L);
         when(execution.treeRootId()).thenReturn(30L);
+        when(execution.subtaskId()).thenReturn(null);
         when(execution.conversationId()).thenReturn(12L);
         when(preparation.usesChoice(execution)).thenReturn(true);
         when(preparation.allows(anyLong(), any(), any())).thenReturn(true);
@@ -113,7 +123,7 @@ class ChoiceOrderSheetActTest {
         when(ownedSites.sites(any())).thenReturn(Optional.of(List.of()));
         when(ownedSites.owns(any())).thenReturn(url -> false);
         var browsers = mock(UserBrowserRevival.class);
-        when(browsers.ensureReachable(7L)).thenReturn(new ReachableBrowser(new BrowserEndpoint(11L, URI.create("http://192.0.2.10:9222"), "container"), false));
+        when(browsers.ensureReachable(new BrowserKey(7L, "turn:30"))).thenReturn(new ReachableBrowser(new BrowserEndpoint(11L, new BrowserRef("container")), false));
         var logs = mock(RunWorkLogs.class);
         when(logs.of(any(AgentExecution.class))).thenReturn(new WorkLogContext(7L, 1L, "아빠", null, 31L));
         var control = mock(BrowserAgentControl.class);
@@ -122,13 +132,13 @@ class ChoiceOrderSheetActTest {
             TestBrowserScopes.none(), RESOURCES);
         var frames = mock(BrowserRunFrames.class);
         var trail = mock(TaskKnowledgeTrail.class);
-        var guard = mock(LoginScreenGuard.class);
+        // 가릴 본인 정보가 없으면 화면 글을 그대로 준다
+        var guard = mock(LoginBoundary.class, call -> "pageText".equals(call.getMethod().getName()) ? call.<ScreenRead>getArgument(1).read().text() : RETURNS_DEFAULTS.answer(call));
         var pages = new BrowserWorkPages();
         tools = new McpBrowserTabTools(control, tabs, mock(BrowserTabRequests.class), sites, frames, acts, access, grant, logs, trail, ownedSites,
-            guard, new LoginBoundary(new ModelScreenText(new HeldIdentities(Clock.systemUTC()))),
-            TestBrowserScopes.none(), new McpBrowserClicks(tabs, acts, ownedSites, guard, grant, sites, frames, trail, TestBrowserScopes.none(), RESOURCES, pages),
+            guard, TestBrowserScopes.none(), new McpBrowserClicks(tabs, acts, ownedSites, guard, grant, sites, frames, trail, TestBrowserScopes.none(), RESOURCES, pages),
             RESOURCES, new McpBrowserActPlan(RESOURCES), mock(BrowserSiteTerms.class), pages, new BrowserReadNotices(),
-            new MoneyPressGate(new MoneyActionJudge(run -> Optional.empty(), new ModelScreenText(new HeldIdentities(Clock.systemUTC()))), grant, new McpBrowserRetries(), RESOURCES, sites, null));
+            new MoneyPressGate(new MoneyActionJudge(run -> Optional.empty(), new ModelScreenText(new HeldIdentities(Clock.systemUTC()))), grant, new McpBrowserRetries(), RESOURCES, sites, null, blockedScreens), mock(McpBrowserDialogAnswers.class), blockedScreens);
         shows(true, "[필수] 결제 대행 서비스 약관 동의");
         tools.read(caller);
     }

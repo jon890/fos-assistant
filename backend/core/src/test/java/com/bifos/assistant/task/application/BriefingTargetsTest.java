@@ -72,7 +72,7 @@ class BriefingTargetsTest {
         when(primaryAgents.of(owner)).thenReturn(Optional.of(primary));
         when(installs.readToolGuard("profile")).thenReturn(true);
         when(agents.readableBy(owner)).thenReturn(List.of());
-        when(connections.targets(owner.id())).thenReturn(List.of());
+        when(connections.candidates(owner.id())).thenReturn(List.of());
         when(connections.catalog()).thenReturn(Optional.empty());
         when(resume.current()).thenReturn(new BriefingResumeProperties(true, Duration.ofDays(7)));
         when(proactiveChecks.briefingRoomAvailable(owner)).thenReturn(true);
@@ -87,6 +87,7 @@ class BriefingTargetsTest {
 
         assertThat(targets.start(owner, (checkId, conversationId) -> true, reason -> {
             throw new IllegalStateException(reason.name());
+        }, resetsAt -> {
         })).isTrue();
 
         verify(briefingStops, never()).collect(any(), any(), any());
@@ -104,6 +105,7 @@ class BriefingTargetsTest {
 
         assertThat(targets.start(owner, (checkId, conversationId) -> true, reason -> {
             throw new IllegalStateException(reason.name());
+        }, resetsAt -> {
         })).isTrue();
 
         ArgumentCaptor<BriefingContext> context = ArgumentCaptor.forClass(BriefingContext.class);
@@ -116,11 +118,12 @@ class BriefingTargetsTest {
     @DisplayName("연결이 기본 비서에만 붙어 있으면 맡길 곳 없이 비서가 직접 읽는 브리핑을 연다")
     void startsWithoutDelegatesWhenOnlyPrimaryHasConnections() {
         when(briefingStops.collect(eq(owner), eq(NOW), eq(Duration.ofDays(7)))).thenReturn(List.of());
-        when(connections.targets(owner.id())).thenReturn(
+        when(connections.candidates(owner.id())).thenReturn(
             List.of(new BoundConnection(ConnectorConnection.pending(owner.id(), "demo-mail", NOW), List.of(3L))));
 
         assertThat(targets.start(owner, (checkId, conversationId) -> true, reason -> {
             throw new IllegalStateException(reason.name());
+        }, resetsAt -> {
         })).isTrue();
 
         verify(proactiveChecks).startBriefing(eq(owner), eq("primary"), eq(List.of()), any(), eq(false), any());
@@ -136,6 +139,7 @@ class BriefingTargetsTest {
 
         assertThat(targets.start(owner, (checkId, conversationId) -> true, reason -> {
             throw new IllegalStateException(reason.name());
+        }, resetsAt -> {
         })).isTrue();
 
         verify(proactiveChecks).startBriefing(eq(owner), eq("primary"), eq(List.of()), any(), eq(true), any());

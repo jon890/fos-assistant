@@ -1,31 +1,14 @@
-// 브라우저 서비스가 서명한 요청만 받고, 두 동작을 옮기기 전 규칙대로 하며, 정한 칸만 기록하는지 확인한다.
+// 브라우저 서비스가 서명한 요청만 받고, 두 동작을 옮기기 전 규칙대로 하는지 확인한다.
 
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import {
-  lstatSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  readdirSync,
-  rmSync,
-  statSync,
-  symlinkSync,
-  writeFileSync,
-} from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import { type AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
-import {
-  ActionLog,
-  type ActionEntry,
-  FIELDS,
-  expired,
-  logFiles,
-} from "../../service/server/action-log.ts";
 import { RequestVerifier } from "../../service/server/auth.ts";
 import {
   type CdpHttp,
@@ -319,13 +302,11 @@ async function startService(
     commit = responses.ready.body.result.commit as string | null,
   } = {},
 ) {
-  const entries: ActionEntry[] = [];
   const rejected: string[] = [];
   const server = createService({
     key,
     allowed,
     cdp,
-    log: { write: (entry) => void entries.push(entry) },
     rejects: { rejected: (reason) => void rejected.push(reason) },
     trimGapMs: 1,
     screen,
@@ -372,31 +353,15 @@ async function startService(
       verified,
     };
   }
-  return { port, call, entries, rejected, cdp };
+  return { port, call, rejected, cdp };
 }
 
-test("ready 는 서명한 응답으로 이름표와 동작 목록, Chromium 응답 여부, Playwright 연결이 붙었는지, 이미지 commit 을 답하고 기록 한 줄을 남긴다", async (t) => {
+test("ready 는 서명한 응답으로 이름표와 동작 목록, Chromium 응답 여부, Playwright 연결이 붙었는지, 이미지 commit 을 답한다", async (t) => {
   const service = await startService(t);
   const answer = await service.call("ready");
   assert.equal(answer.status, responses.ready.status);
   assert.deepEqual(answer.body, responses.ready.body);
   assert.equal(answer.verified, true);
-  assert.deepEqual(
-    service.entries.map(({ ms, ...rest }) => {
-      assert.equal(typeof ms, "number");
-      return rest;
-    }),
-    [
-      {
-        op: "ready",
-        caller: "system",
-        result: "ok",
-        code: undefined,
-        kind: undefined,
-      },
-    ],
-  );
-
   service.cdp.down = true;
   assert.deepEqual(
     (await service.call("ready")).body,
@@ -496,14 +461,12 @@ test("가려서 내보낸 주소와 이름으로 온 조작 요청은 원래 글
   assert.equal(acted, 1, "읽기는 조작이 아니고 누르기는 조작이다");
 });
 
-test("조작의 기록에는 실제로 한 단계 수만 남고, 멈춤과 주소로 가기는 서명한 견본 모양으로 답한다", async (t) => {
+test("조작과 멈춤, 주소로 가기는 서명한 견본 모양으로 답하고 받은 마감을 화면 동작에 넘긴다", async (t) => {
   const calls: unknown[][] = [];
   const service = await startService(t, {
     screen: {
-      run: async (op, body, caller, _signal, inspected, deadlineMs) => {
+      run: async (op, body, caller, _signal, deadlineMs) => {
         calls.push([op, body, caller, deadlineMs]);
-        if (op === "screen.act")
-          inspected?.("https://screen.example/form?q=probe-private-query");
         return responses[op].body.result;
       },
     },
@@ -530,35 +493,6 @@ test("조작의 기록에는 실제로 한 단계 수만 남고, 멈춤과 주�
     responses["screen.navigate"].body,
   );
   assert.deepEqual(calls[0].slice(2), ["system", 7000]);
-  assert.deepEqual(
-    service.entries.map(({ ms: _ms, ...rest }) => rest),
-    [
-      {
-        site: "screen.example",
-        op: "screen.act",
-        caller: "system",
-        result: "ok",
-        code: undefined,
-        kind: undefined,
-        steps: 2,
-      },
-      {
-        op: "screen.stop",
-        caller: "system",
-        result: "ok",
-        code: undefined,
-        kind: undefined,
-      },
-      {
-        op: "screen.navigate",
-        caller: "system",
-        result: "ok",
-        code: undefined,
-        kind: undefined,
-      },
-    ],
-  );
-  assert.ok(!JSON.stringify(service.entries).includes("probe-private"));
 });
 
 test("마감에 걸린 순간 닫는 중이던 알림창은 닫혔다는 답을 기다려 응답에 담는다", async (t) => {
@@ -578,7 +512,6 @@ test("마감에 걸린 순간 닫는 중이던 알림창은 닫혔다는 답을 
         sending: () => false,
         stopped: () => {},
         watch: () => () => {},
-        reply: async () => false,
         agentAnswer: async () => "changed",
         dismiss: () =>
           new Promise((done) =>
@@ -587,7 +520,7 @@ test("마감에 걸린 순간 닫는 중이던 알림창은 닫혔다는 답을 
             ),
           ),
       });
-      args[6]!(guard);
+      args[5]!(guard);
       void guard.start("A", () => true, args[3]).catch(() => {});
       return new Promise(() => {});
     },
@@ -660,20 +593,6 @@ test("실패 응답은 원인 code 와 오류 종류만 담고 견본과 같다.
     [slow.status, slow.body, slow.verified],
     [responses.timeout.status, responses.timeout.body, true],
   );
-  for (const entry of service.entries)
-    assert.deepEqual(
-      Object.keys(entry).filter((name) => !FIELDS.includes(name as never)),
-      [],
-    );
-  assert.deepEqual(
-    service.entries.map((entry) => [entry.op, entry.result, entry.code]),
-    [
-      ["unknown", "failed", "unknown_operation"],
-      ["unknown", "failed", "unknown_operation"],
-      ["startup.trim", "failed", "chromium_unreachable"],
-      ["startup.trim", "failed", "timeout"],
-    ],
-  );
 });
 
 test("지운 동작 screen.ensure 를 부르면 없는 동작으로 답하고 동작 목록에도 없다", async (t) => {
@@ -713,7 +632,7 @@ test("동작이 예상하지 못한 오류로 끝나면 internal 로 답하고 �
   assert.doesNotMatch(JSON.stringify(answer.body), /example|secret/);
 });
 
-test("열쇠 없이 뜬 서비스와 다른 열쇠의 요청은 서명 없이 거절되고 동작을 시작하지 않으며 기록을 남기지 않는다", async (t) => {
+test("열쇠 없이 뜬 서비스와 다른 열쇠의 요청은 서명 없이 거절되고 동작을 시작하지 않는다", async (t) => {
   const keyless = await startService(t, { key: null });
   const noKey = await keyless.call("ready", { useKey: randomBytes(32) });
   assert.deepEqual(
@@ -721,7 +640,6 @@ test("열쇠 없이 뜬 서비스와 다른 열쇠의 요청은 서명 없이 �
     [responses.no_key.status, responses.no_key.body, null],
   );
   assert.equal(keyless.cdp.calls, 0);
-  assert.deepEqual(keyless.entries, []);
 
   const service = await startService(t);
   const bad = await service.call("startup.trim", { useKey: randomBytes(32) });
@@ -730,12 +648,10 @@ test("열쇠 없이 뜬 서비스와 다른 열쇠의 요청은 서명 없이 �
     [responses.bad_auth.status, responses.bad_auth.body, null],
   );
   assert.equal(service.cdp.calls, 0);
-  assert.deepEqual(service.entries, []);
   assert.deepEqual(service.rejected, ["bad_auth"]);
 });
 
 test("같은 요청을 다시 보내면 서명한 stale_request 로 거절되고 동작을 시작하지 않는다", async (t) => {
-  const service = await startService(t);
   const key = randomBytes(32);
   const own = await startService(t, { key });
   const made = signed(key, {
@@ -764,8 +680,6 @@ test("같은 요청을 다시 보내면 서명한 stale_request 로 거절되고
     ),
   );
   assert.equal(own.cdp.calls, calls);
-  assert.equal(own.entries.length, 1);
-  assert.equal(service.entries.length, 0);
 });
 
 test("loopback 에서 온 연결은 살아 있음 확인만 받고, 동작을 부르면 답 없이 닫힌다", async (t) => {
@@ -779,7 +693,6 @@ test("loopback 에서 온 연결은 살아 있음 확인만 받고, 동작을 �
     }),
   );
   assert.equal(service.cdp.calls, 0);
-  assert.deepEqual(service.entries, []);
 });
 
 test("CDP 의 HTTP 주소: page 만 읽고, 빈 화면을 PUT 으로 만들며, 닿지 못하면 ChromiumUnreachable 이다", async (t) => {
@@ -861,186 +774,6 @@ const key = await readKeyFromFd(); console.log(key === null ? "none" : key.toStr
   assert.equal(await run("short"), "none");
   assert.equal(await run(null), "none");
   assert.equal(typeof readKeyFromFd, "function");
-});
-
-// 동작 기록
-
-const DAY = 24 * 60 * 60 * 1000;
-const NOW = Date.parse("2026-12-09T12:00:00Z");
-
-function logFolder(profile: string): string {
-  return join(profile, ".fos-service", "log");
-}
-
-test("기록은 정한 칸만 한 줄씩 쓰고 주인만 읽는 파일로 만든다", (t) => {
-  const profile = tempDir(t);
-  const log = new ActionLog(profile, { clock: () => NOW, out: () => {} });
-  log.write({
-    op: "ready",
-    caller: "tool",
-    ms: 3,
-    result: "ok",
-    url: "https://a.example/secret?q=1",
-    text: "비밀",
-  } as ActionEntry);
-  log.write({
-    op: "startup.trim",
-    caller: "system",
-    ms: 9,
-    result: "failed",
-    code: "timeout",
-    kind: "TimeoutError",
-    site: "a.example",
-    steps: 2,
-  });
-  const [name] = readdirSync(logFolder(profile));
-  assert.equal(name, "actions-2026-12-09-001.jsonl");
-  assert.equal(statSync(join(logFolder(profile), name)).mode & 0o777, 0o600);
-  const lines = readFileSync(join(logFolder(profile), name), "utf8")
-    .trim()
-    .split("\n")
-    .map((line) => JSON.parse(line));
-  assert.deepEqual(lines[0], {
-    at: "2026-12-09T12:00:00.000Z",
-    op: "ready",
-    caller: "tool",
-    ms: 3,
-    result: "ok",
-  });
-  assert.deepEqual(Object.keys(lines[1]), [
-    "at",
-    "op",
-    "caller",
-    "site",
-    "ms",
-    "result",
-    "code",
-    "steps",
-    "kind",
-  ]);
-});
-
-test("파일 하나가 상한을 넘으면 그날의 다음 순번으로 넘어가고, 다시 떠도 같은 파일에 이어 쓴다", (t) => {
-  const profile = tempDir(t);
-  const entry: ActionEntry = {
-    op: "ready",
-    caller: "tool",
-    ms: 1,
-    result: "ok",
-  };
-  const log = new ActionLog(profile, {
-    clock: () => NOW,
-    out: () => {},
-    fileLimit: 200,
-  });
-  for (let i = 0; i < 4; i++) log.write(entry);
-  assert.deepEqual(readdirSync(logFolder(profile)).sort(), [
-    "actions-2026-12-09-001.jsonl",
-    "actions-2026-12-09-002.jsonl",
-  ]);
-  new ActionLog(profile, {
-    clock: () => NOW,
-    out: () => {},
-    fileLimit: 200,
-  }).write(entry);
-  assert.deepEqual(readdirSync(logFolder(profile)).sort(), [
-    "actions-2026-12-09-001.jsonl",
-    "actions-2026-12-09-002.jsonl",
-    "actions-2026-12-09-003.jsonl",
-  ]);
-});
-
-test("7일 지난 날짜의 파일은 뜰 때와 날짜가 바뀔 때 지우고, 오늘과 7일 안의 파일은 남긴다", (t) => {
-  const profile = tempDir(t);
-  mkdirSync(logFolder(profile), { recursive: true });
-  for (const name of [
-    "actions-2026-12-01-001.jsonl",
-    "actions-2026-12-02-001.jsonl",
-    "actions-2026-12-09-001.jsonl",
-    "keep.txt",
-  ]) {
-    writeFileSync(join(logFolder(profile), name), "{}\n");
-  }
-  let now = NOW;
-  const log = new ActionLog(profile, { clock: () => now, out: () => {} });
-  log.prune();
-  assert.deepEqual(readdirSync(logFolder(profile)).sort(), [
-    "actions-2026-12-02-001.jsonl",
-    "actions-2026-12-09-001.jsonl",
-    "keep.txt",
-  ]);
-  log.write({ op: "ready", caller: "tool", ms: 1, result: "ok" });
-  now += DAY;
-  log.write({ op: "ready", caller: "tool", ms: 1, result: "ok" });
-  assert.deepEqual(readdirSync(logFolder(profile)).sort(), [
-    "actions-2026-12-09-001.jsonl",
-    "actions-2026-12-10-001.jsonl",
-    "keep.txt",
-  ]);
-  assert.equal(expired("actions-2026-12-02-001.jsonl", NOW), false);
-  assert.equal(expired("actions-2026-12-01-001.jsonl", NOW), true);
-  assert.deepEqual(
-    logFiles([
-      "actions-2026-12-09-010.jsonl",
-      "actions-2026-12-09-002.jsonl",
-      "actions-2026-12-08-001.jsonl",
-    ]),
-    [
-      "actions-2026-12-08-001.jsonl",
-      "actions-2026-12-09-002.jsonl",
-      "actions-2026-12-09-010.jsonl",
-    ],
-  );
-});
-
-test("프로필의 기록이 상한을 넘으면 가장 오래된 파일부터 지우고 쓰는 중인 파일은 남긴다", (t) => {
-  const profile = tempDir(t);
-  mkdirSync(logFolder(profile), { recursive: true });
-  writeFileSync(
-    join(logFolder(profile), "actions-2026-12-07-001.jsonl"),
-    "x".repeat(300),
-  );
-  writeFileSync(
-    join(logFolder(profile), "actions-2026-12-08-001.jsonl"),
-    "x".repeat(300),
-  );
-  const log = new ActionLog(profile, {
-    clock: () => NOW,
-    out: () => {},
-    totalLimit: 700,
-  });
-  log.write({ op: "ready", caller: "tool", ms: 1, result: "ok" });
-  log.write({ op: "ready", caller: "tool", ms: 1, result: "ok" });
-  assert.deepEqual(readdirSync(logFolder(profile)).sort(), [
-    "actions-2026-12-08-001.jsonl",
-    "actions-2026-12-09-001.jsonl",
-  ]);
-});
-
-test("기록 폴더나 .fos-service 가 링크이면 쓰지 않고 실패의 종류만 남긴다", (t) => {
-  for (const linked of [".fos-service", "log"]) {
-    const profile = tempDir(t);
-    const outside = tempDir(t);
-    if (linked === ".fos-service")
-      symlinkSync(outside, join(profile, ".fos-service"));
-    else {
-      mkdirSync(join(profile, ".fos-service"));
-      symlinkSync(outside, logFolder(profile));
-    }
-    const lines: string[] = [];
-    new ActionLog(profile, {
-      clock: () => NOW,
-      out: (line) => void lines.push(line),
-    }).write({ op: "ready", caller: "tool", ms: 1, result: "ok" });
-    assert.deepEqual(readdirSync(outside), [], linked);
-    assert.ok(
-      lstatSync(join(profile, ".fos-service")).isSymbolicLink() ||
-        lstatSync(logFolder(profile)).isSymbolicLink(),
-    );
-    assert.deepEqual(lines, [
-      "browser service action log skipped kind=not_directory",
-    ]);
-  }
 });
 
 test("받은 파일의 이름에 넣은 비밀번호와 겹치는 글자가 있어 가려도, 비서가 그 이름으로 파일을 고른다", async (t) => {

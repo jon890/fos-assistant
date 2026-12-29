@@ -72,7 +72,7 @@ public record InstructionCatalog(List<InstructionDeclaration> declarations) {
 
     /** 모든 실행에 넣는 「승인 카드」 절이다. Control Plane 이 플러그인 도구 호출을 막고 돌려준 {@code [승인 대기]} 판정 글을 읽는 법을 말한다. */
     public static final InstructionDeclaration APPROVAL_CARD = new InstructionDeclaration(
-        new InstructionId("approval-card", 1),
+        new InstructionId("approval-card", 2),
         "승인 카드",
         Set.of(),
         Set.of(),
@@ -83,11 +83,11 @@ public record InstructionCatalog(List<InstructionDeclaration> declarations) {
      * 사람에게 넘기는 법을 말한다.
      */
     public static final InstructionDeclaration RELOGIN = new InstructionDeclaration(
-        new InstructionId("relogin", 1),
+        new InstructionId("relogin", 2),
         "다시 로그인",
         Set.of(),
         Set.of(),
-        Set.of("external-data", "[다시 로그인]", "[로그인 카드]", "browser_login_needed", "url", "not_login", "relogged", "browser_handoff", "shown_code", "user_asked", "browser_page_open", "browser_page_read", "browser_page_act", "browser_page_click", "handoff_required", "browser_simple_auth_request", "entry", "tool_search", "tool_describe"));
+        Set.of("external-data", "[다시 로그인]", "[로그인 카드]", "browser_login_needed", "url", "not_login", "relogged", "browser_handoff", "shown_code", "user_asked", "browser_page_open", "browser_page_read", "browser_page_act", "handoff_required", "browser_simple_auth_request", "tool_search", "tool_describe"));
 
     /** 모든 실행에 넣는 「연결 카드」 절이다. 연결이 필요하다는 플러그인 결과에서 연결 값을 대화로 받지 않는 법을 말한다. 코드와 맞물린 이름은 없다. */
     public static final InstructionDeclaration CONNECTION_CARD = new InstructionDeclaration(new InstructionId("connection-card", 1), "연결 카드", Set.of(), Set.of(), Set.of());
@@ -119,11 +119,11 @@ public record InstructionCatalog(List<InstructionDeclaration> declarations) {
      * 주소, 할 일을 적고, 언제 어떻게 처리하는지의 자세한 규칙은 그 도구의 설명에 둔다(스펙 DECISION11). 조건을 먼저 적는다. 조건 없는 지시는 싼 모델이 요청과 상관없이 따른다.
      */
     public static final InstructionDeclaration SERVICE_CONCEPTS = new InstructionDeclaration(
-        new InstructionId("service-concepts", 3),
+        new InstructionId("service-concepts", 4),
         "이 서비스의 기능",
         Set.of(),
         Set.of(),
-        Set.of("browser_file_save", "file_space_put", "task_create", "task_delete", "memory_forget", "follow_up_propose", "requested", "follow_up_done", "task_knowledge_read", "site", "browser", "service_connect", "url", "code", "connector_id", "connector_list", "thisAgent", "connected", "ready", "readyInMinutes", "pending", "stopped", "none", "reason", "link", "browser_login_needed", "browser_page_read", "agent_delegate", "model_tier", "agent_list"));
+        Set.of("browser_file_save", "file_space_put", "task_create", "task_delete", "memory_forget", "follow_up_propose", "requested", "follow_up_done", "task_knowledge_read", "site", "browser", "service_connect", "url", "code", "connector_id", "connector_list", "connection_resume", "thisAgent", "connected", "ready", "readyInMinutes", "pending", "stopped", "none", "reason", "link", "browser_login_needed", "browser_page_read", "agent_delegate", "model_tier", "agent_list"));
 
     /**
      * 대화 실행에 넣는 「최신 정보와 출처」 절이다. 에이전트에 {@code web} 이 켜졌는지로 나누지 않고 한 벌의 글이 두 경우를 함께 말한다. 켜진 toolset 은 Hermes 만 알아, 나누려면
@@ -141,7 +141,7 @@ public record InstructionCatalog(List<InstructionDeclaration> declarations) {
      * {@code docs/features/chat/answer-quality/spec.md} 의 DECISION14, DECISION31, DECISION52 가 갖는다.
      */
     public static final InstructionDeclaration VERIFY = new InstructionDeclaration(
-        new InstructionId("verify-before-answer", 1),
+        new InstructionId("verify-before-answer", 2),
         "확인을 마치고 답하기",
         Set.of(),
         Set.of(),
@@ -161,13 +161,15 @@ public record InstructionCatalog(List<InstructionDeclaration> declarations) {
     /**
      * {@code memory_remember} 을 받는 실행에 넣는 「기억」 절이다(ADR-20261204 / memory-auto-save). 남길 것과 남기지 않을 것의 원본은
      * {@code docs/features/memory/memory-capture-rules/spec.md} 의 REQ1, REQ4, REQ6 과 DECISION55 다. 기준과 예시는 도구 설명과 같은 뜻이다.
+     *
+     * <p>{@code account} 는 계좌 도구가 받는 사람이 시작한 대화의 답에만 넣는다. 맡긴 실행과 예약 실행은 {@code common} 만 받는다.
      */
     public static final InstructionDeclaration MEMORY = new InstructionDeclaration(
-        new InstructionId("memory", 2),
+        new InstructionId("memory", 3),
         "기억",
+        Set.of("common", "account"),
         Set.of(),
-        Set.of(),
-        Set.of("memory_remember", "memory_id", "memory_forget", "memory_read", "knowledge_write", "summary", "content", "collection", "key", "saved", "unknown", "replaces", "remaining_content", "remaining_title"));
+        Set.of("account_save", "account_list", "asked", "memory_remember", "memory_id", "memory_forget", "memory_read", "knowledge_write", "summary", "content", "collection", "key", "saved", "unknown", "replaces", "remaining_content", "remaining_title"));
 
     /** 「개인 지식」 절이다. {@link #MEMORY} 바로 뒤에 둔다. 근거는 ADR-20261204 / memory-auto-save 가 갖는다. */
     public static final InstructionDeclaration PERSONAL_KNOWLEDGE = new InstructionDeclaration(
@@ -227,9 +229,9 @@ public record InstructionCatalog(List<InstructionDeclaration> declarations) {
      * result-block). 글 넣기와 결제 화면은 Control Plane 의 브라우저 도구가 막고, 누르지 않을 단추는 {@code web.press} 가 정한다. {@code web.press} 는 [이어 하기] 도 함께 쓴다. 사이트 이름은 없다(rule-65).
      */
     public static final InstructionDeclaration BRIEFING = new InstructionDeclaration(
-        new InstructionId("briefing", 2),
+        new InstructionId("briefing", 3),
         "아침 브리핑",
-        Set.of("opening", "rules", "lines", "lines.guided", "guides", "stops", "web", "web.press", "excluded", "user-guides", "delegate-guides"),
+        Set.of("opening", "rules", "lines", "lines.guided", "guides", "stops", "web", "web.press", "excluded", "lost", "user-guides", "delegate-guides"),
         Set.of("guided", "press"),
         Set.of("agent_delegate", "agent_status", "wait_seconds", "browser_page_open", "browser_page_read", "browser_login_needed", "task_knowledge_write", "SILENT", "result", "notice", "resume-done", "resume", "login", "web", "[참고]", "없음"));
 
@@ -250,11 +252,11 @@ public record InstructionCatalog(List<InstructionDeclaration> declarations) {
      * (docs/features/proactive/repeat-schedule/design.md 의 「지시」).
      */
     public static final InstructionDeclaration TASK_SUGGESTIONS = new InstructionDeclaration(
-        new InstructionId("task-suggestions", 2),
+        new InstructionId("task-suggestions", 3),
         "맡길 일 제안 고르기",
         Set.of("opening", "rules", "repeat"),
         Set.of(),
-        Set.of("task-suggestions", "cards", "title", "evidence", "why", "offer", "goal", "steps", "category", "basis", "readIds", "readFrom", "skipped", "asks", "memory_search", "memory_read", "browser_page_open", "browser_page_read", "agent_delegate", "agent_status", "execution_id", "browser_login_needed", "clarify", "읽지 못함", "보았지만 누르지 않음", "보지 않음", "빼 달라고 말함", "그만둠", "기한 지남", "결과 모름", "실패"));
+        Set.of("task-suggestions", "task_suggestion_check", "problems", "cards", "title", "evidence", "why", "offer", "goal", "steps", "category", "basis", "readIds", "readFrom", "skipped", "asks", "memory_search", "memory_read", "browser_page_open", "browser_page_read", "agent_delegate", "agent_status", "execution_id", "browser_login_needed", "clarify", "읽지 못함", "보았지만 누르지 않음", "보지 않음", "빼 달라고 말함", "그만둠", "기한 지남", "결과 모름", "실패"));
 
     /**
      * 개인 지식 처음 채우기의 시작 문구와 지시다. 결과 블록을 받지 않고 답은 대화에 남기지 않는다. 5개까지라는 수는 지시로만 알리고 Control Plane 은 세지
@@ -308,11 +310,11 @@ public record InstructionCatalog(List<InstructionDeclaration> declarations) {
      * 하루 정리의 시작 문구와 지시다(ADR-20261204 / memory-job-runs). 결과 블록을 받지 않고 답은 대화에 남기지 않는다. 바꾸는 수의 상한은 Control Plane 이 기억 도구에서 센다.
      */
     public static final InstructionDeclaration MEMORY_ORGANIZE = new InstructionDeclaration(
-        new InstructionId("memory-organize", 2),
+        new InstructionId("memory-organize", 3),
         "하루 기억 정리",
         Set.of("opening", "rules"),
         Set.of(),
-        Set.of("memory_read", "memory_remember", "knowledge_write", "knowledge_archive", "replaces", "collection", "key", "memory_id", "external-data", "clarify", "「정리할 기억 영역」", "「남은 제안」", "「깨진 연결」", "「오늘」", "「딸린 기록:」", "「오늘 정리의 상한에 닿았다」", "「이 문서를 가리키는 연결」"));
+        Set.of("memory_read", "ids", "memory_remember", "knowledge_write", "knowledge_archive", "replaces", "collection", "key", "memory_id", "external-data", "clarify", "「정리할 기억 영역」", "「아직 보지 않은 문서」", "「앞 실행이 본 문서」", "「남은 제안」", "「깨진 연결」", "「오늘」", "「딸린 기록:」", "「오늘 정리의 상한에 닿았다」", "「이 문서를 가리키는 연결」"));
 
     /**
      * 새 대화 화면의 추천 질문을 만드는 입력이다. {@code first} 는 앞서 나눈 대화가 없을 때, {@code recent} 는 있을 때 쓰고 {@code answer} 가 끝에 붙는다. 첫 줄의 표지는 코드가 붙인다.
@@ -325,6 +327,17 @@ public record InstructionCatalog(List<InstructionDeclaration> declarations) {
         Set.of());
 
     /**
+     * 로그인 카드가 뜬 뒤 사용자가 대화에 글을 더 썼을 때, 로그인 카드를 마치고 여는 실행의 입력에 붙인다. 이어 갈지는 비서가 정한다. {@code rules} 는 정하는 기준이고
+     * {@code waiting} 은 아직 답하지 않은 글이 있을 때만 붙는다. 이름은 {@code ConnectedTexts} 가 붙이는 자료의 머리다.
+     */
+    public static final InstructionDeclaration LOGIN_CONTINUE = new InstructionDeclaration(
+        new InstructionId("login-continue", 1),
+        "로그인 뒤 이어 갈지 정하기",
+        Set.of("rules", "waiting"),
+        Set.of(),
+        Set.of("[사용자가 쓴 글]", "[카드 조작]", "[아직 답하지 않은 글]", "[사용자가 답을 멈춘 글]"));
+
+    /**
      * 대화 실행에 넣는 「맡길 수 있는 에이전트」 절의 글이다. 줄마다의 에이전트는 코드가 붙인다. {@code detached}, {@code preparing}, {@code tiers}, {@code truncated} 는
      * 그런 에이전트나 단계가 있을 때만 쓴다. 모델 단계를 고르는 기준은 맡기는 도구의 설명이 갖는다. {@code login} 자리는 구매와 로그인 문장이라 아직 코드가 채운다.
      */
@@ -334,6 +347,16 @@ public record InstructionCatalog(List<InstructionDeclaration> declarations) {
         Set.of("rules", "detached", "preparing", "tiers", "truncated"),
         Set.of("login", "tiers", "own"),
         Set.of("agent_delegate", "agent_delegate_steps", "agent_code", "code", "after", "with_user_message", "task", "model_tier", "agent_list", "연결이 떨어짐", "준비하는 중"));
+
+    /**
+     * 사용자가 직접 답하는 대화에 넣는 「사용자에게 물을 때」 절이다. {@code web/src/lib/ask.ts} 가 이 형식을 선택 카드로 그리므로 형식을 바꾸면 그 파서도 함께 바꾼다(ADR-026).
+     */
+    public static final InstructionDeclaration ASK_FORMAT = new InstructionDeclaration(
+        new InstructionId("ask-format", 1),
+        "사용자에게 물을 때",
+        Set.of(),
+        Set.of(),
+        Set.of("ask", "question", "option", "header", "description", "multiple", "emoji", "recommended"));
 
     /** 사람이 보낸 대화 turn 에 넣는 「단계가 붙은 부탁」 절이다. {@code head} 는 비서의 제안에서 시작한 글의 첫 줄이다. */
     public static final InstructionDeclaration TASK_STEPS = new InstructionDeclaration(
@@ -350,6 +373,67 @@ public record InstructionCatalog(List<InstructionDeclaration> declarations) {
         Set.of("rules"),
         Set.of("purchase"),
         Set.of("agent_delegate_steps", "preview", "agent_code", "task", "ask_user", "plan_only", "agent_stop", "work_id", "STOPPED", "ALREADY_ENDED", "connector_list", "/connections"));
+
+    /** 대화 입력 앞에 두는 「이 대화에서 맡긴 일」 구역의 글이다. {@code purchase} 자리는 구매 문장이라 아직 코드가 채운다. */
+    public static final InstructionDeclaration OPEN_WORKS = new InstructionDeclaration(
+        new InstructionId("open-works", 1),
+        "이 대화에서 맡긴 일",
+        Set.of("rules"),
+        Set.of("purchase"),
+        Set.of("agent_stop", "agent_status", "agent_delegate_steps", "replaces", "agent_ask_answer"));
+
+    /** 답 중 글 판단이 꺼진 사용자의 대화에 넣는 「카드에서 답을 기다리는 질문」 절이다. {@code purchase} 자리는 {@link #OPEN_WORKS} 와 같다. */
+    public static final InstructionDeclaration WAITING_ASKS = new InstructionDeclaration(
+        new InstructionId("waiting-asks", 1),
+        "카드에서 답을 기다리는 질문",
+        Set.of("rules"),
+        Set.of("purchase"),
+        Set.of("agent_ask_answer", "agent_status", "agent_delegate_steps", "replaces"));
+
+    /** 대화와 예약 작업 실행에 넣는 「지금 맡았거나 챙기는 일」 절의 글이다. {@code more} 는 상한을 넘었을 때, {@code suggestions} 는 누르지 않은 제안이 있을 때만 쓴다. */
+    public static final InstructionDeclaration WORK_BOARD = new InstructionDeclaration(
+        new InstructionId("work-board", 1),
+        "지금 맡았거나 챙기는 일",
+        Set.of("intro", "more", "empty", "suggestions"),
+        Set.of("count"),
+        Set.of("key", "started", "work_tree_list", "work_tree_read", "follow_up_list", "follow_up_propose", "follow_up_done"));
+
+    /**
+     * 실행 입력의 사진 참조 뒤에 붙는 안내다. {@code rules} 는 늘 붙고 나머지는 이번 메시지와 지난 사진의 장수로 고른다. {@code count} 는 그 문장이 세는 장수, {@code photos} 는
+     * 사진의 순번이다.
+     */
+    public static final InstructionDeclaration PHOTO_INPUT = new InstructionDeclaration(
+        new InstructionId("photo-input", 1),
+        "대화의 사진 보기",
+        Set.of("none", "past-only", "current", "past", "embedded", "not-embedded", "steps", "rules"),
+        Set.of("count", "photos"),
+        Set.of("attachment_id", "attachment_inspect", "region", "overview", "read_file"));
+
+    /** 실행 입력의 문서 참조 뒤에 붙는 안내다. 맡긴 실행에 문서를 넘길 때도 쓴다. */
+    public static final InstructionDeclaration DOCUMENT_INPUT = new InstructionDeclaration(
+        new InstructionId("document-input", 1),
+        "대화의 문서 읽기",
+        Set.of(),
+        Set.of(),
+        Set.of());
+
+    /**
+     * 예약 작업을 만드는 도구와 고치는 도구의 설명이 {@code write-rules} 자리에 함께 싣는, 작업의 지시문을 쓰는 법이다. 도구 설명이 아니라 영어 요지가 없다.
+     */
+    public static final InstructionDeclaration TASK_WRITE_RULES = new InstructionDeclaration(
+        new InstructionId("task-write-rules", 1),
+        "예약 작업의 지시문 쓰는 법",
+        Set.of(),
+        Set.of("start-text-max"),
+        Set.of("outside_access", "read_only", "directed_writes", "scheduled_writes", "instruction", "start_text"));
+
+    /** 일을 맡기는 도구 둘의 설명에 함께 넣는, 모델 단계를 고르는 기준이다. */
+    public static final InstructionDeclaration DELEGATION_TIER_RULES = new InstructionDeclaration(
+        new InstructionId("delegation-tier-rules", 1),
+        "맡길 때 모델 단계 고르는 법",
+        Set.of(),
+        Set.of(),
+        Set.of("model_tier"));
 
 
     public InstructionCatalog {
@@ -368,6 +452,7 @@ public record InstructionCatalog(List<InstructionDeclaration> declarations) {
             MEMORY, PERSONAL_KNOWLEDGE, CALENDAR, LINKED_RECORDS, NEXT_STEP_HABIT, WORK_WRAPUP,
             BRIEFING, WATCH, TASK_SUGGESTIONS, KNOWLEDGE_SEED, PROFILE_SEED,
             CHECK_SAFETY, PROACTIVE_CHECK, MEMORY_ORGANIZE, STARTER_SUGGESTIONS,
-            DELEGATION_TARGETS, TASK_STEPS, PLAN_PREVIEW), ToolInstructions.all().stream()).toList());
+            DELEGATION_TARGETS, ASK_FORMAT, TASK_STEPS, PLAN_PREVIEW, LOGIN_CONTINUE,
+            OPEN_WORKS, WAITING_ASKS, WORK_BOARD, PHOTO_INPUT, DOCUMENT_INPUT, TASK_WRITE_RULES, DELEGATION_TIER_RULES), ToolInstructions.all().stream()).toList());
     }
 }

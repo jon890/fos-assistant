@@ -43,6 +43,7 @@ import com.bifos.assistant.hermes.application.port.HermesToolsetClient;
 import com.bifos.assistant.memory.application.MemoryTexts;
 import com.bifos.assistant.memory.infra.repository.MemoryRepository;
 import com.bifos.assistant.model.provider.application.ModelProviderDeclarations;
+import com.bifos.assistant.notification.application.NotificationService;
 import com.bifos.assistant.notification.infra.VapidKeys;
 import com.bifos.assistant.orchestration.delegation.application.AgentDelegationService;
 import com.bifos.assistant.agent.application.HermesProfileProvisioner;
@@ -134,6 +135,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
         ChatService.class,
         ModelTierService.class,
         ModelProviderDeclarations.class,
+        NotificationService.class,
         ContextAssembler.class,
         ConversationEventHub.class,
         ExecutionEventRepository.class,

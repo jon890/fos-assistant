@@ -75,6 +75,7 @@ public class ServicePlaybookEdits {
     @Transactional
     public void createDirectly(Long editor, String site, Map<String, String> contents) {
         Playbook draft = validateNewSite(site, contents);
+        playbooks.changing();
         // 실행 때와 같은 규칙으로 기존 사이트가 맡은 하위 도메인까지 확인한다.
         var existing = playbooks.all();
         var keys = existing.stream().map(Playbook::site).collect(Collectors.toSet());
@@ -94,6 +95,7 @@ public class ServicePlaybookEdits {
     @Transactional
     public void create(Long editor, String site, Map<String, String> contents) {
         validateNewSite(site, contents);
+        playbooks.changing();
         insert(editor, site, contents);
     }
 
@@ -104,6 +106,7 @@ public class ServicePlaybookEdits {
         if (PlaybookFormat.common(site)) {
             throw new ApiException(ErrorCode.VALIDATION_FAILED, "브라우저 공통 요령은 지울 수 없습니다.");
         }
+        playbooks.changing();
         // 편집과 같은 순서로 잠근다. main 을 먼저 잠가 같은 사이트의 저장과 겹치지 않게 한다.
         entries.lockPublicFile(fileKey(site, PlaybookFormat.MAIN)).orElseThrow(ServicePlaybookEdits::notFound);
         Map<String, Memory> files = new LinkedHashMap<>();
@@ -132,7 +135,7 @@ public class ServicePlaybookEdits {
 
     private void insert(Long editor, String site, Map<String, String> contents) {
         Instant now = clock.instant();
-        var files = PlaybookFormat.FILES.stream().map(path -> Memory.accepted(MemoryScope.SERVICE, null, null, path,
+        var files = PlaybookFormat.FILES.stream().map(path -> Memory.accepted(MemoryScope.SERVICE, null, path,
             contents.get(path), new MemoryPlacement(MemoryCollection.TASK_KNOWLEDGE, MemoryRetrieval.SEARCH), editor, now)
             .asDocument(fileKey(site, path)).continuingFrom(revisions.lastDeletedServiceRevision(fileKey(site, path)))).toList();
         // 같은 사이트를 동시에 만들면 파일 key 의 유일 제약이 전체 트랜잭션을 되돌린다.
@@ -150,6 +153,7 @@ public class ServicePlaybookEdits {
 
         String content = newContent.apply(file);
         validate(site, path, content);
+        playbooks.changing();
         Instant now = clock.instant();
         revisions.save(MemoryRevision.of(file, MemoryChangeType.UPDATED, editor, null, now));
         entries.clearFailures(file.id(), expectedRevision);

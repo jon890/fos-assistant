@@ -17,7 +17,7 @@ public record FollowUpProposeArguments(
     @ToolField(name = "start_text", value = OWN + ProposalText.START_TEXT_GUIDE, maxLength = ProposalText.START_TEXT_MAX, asGiven = true) @Nullable String startText) {
 
 
-    private static final String OWN = "스스로 낸 제안에만. ";
+    private static final String OWN = "스스로 낸 제안이거나 사용자가 없을 때 도는 실행이면 언제나 준다. ";
 
     public ProposalText text() {
         return new ProposalText(reason, source, offer, startText);

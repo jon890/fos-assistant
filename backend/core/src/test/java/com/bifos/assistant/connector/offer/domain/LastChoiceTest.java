@@ -71,7 +71,7 @@ class LastChoiceTest {
 
     /** 금액을 모르는 회차다. */
     private static Candidate showtime(String id, String time, Long price, boolean available, Boolean noShipping, List<Variant> options, String group) {
-        return new Candidate(id, "합성 영화", "극장 A", "https://example.com/" + id, null, null, price, null, noShipping, null, null, null, available, options, group, time);
+        return new Candidate(id, "합성 영화", "극장 A", "https://example.com/" + id, null, null, price, null, noShipping, null, null, null, available, options, group, time, null);
     }
 
 
@@ -124,21 +124,6 @@ class LastChoiceTest {
     }
 
 
-    @Test
-    @DisplayName("고른 회차를 상영관을 빼거나 더해 금액 없이 다시 보고해도 같은 회차로 보고, 상영관이나 시각이 다르거나 금액을 읽었으면 다른 후보로 본다")
-    void recognizesPickedSlotWithoutHall() {
-        var picked = showtime("a", "14:30 2관", null, true, true, List.of(), "극장 A, 화요일");
-        for (String label : List.of("14:30 2관", "14:30", " 14:30  2관", "2관 14:30 IMAX")) {
-            assertThat(showtime("b", label, null, true, true, List.of(), "극장 A,  화요일").asksAgain(picked)).as(label).isTrue();
-        }
-        for (String label : List.of("14:30 3관", "16:00 2관", "16:00")) {
-            assertThat(showtime("b", label, null, true, true, List.of(), "극장 A, 화요일").asksAgain(picked)).as(label).isFalse();
-        }
-        assertThat(showtime("b", "14:30", 12000L, true, true, List.of(), "극장 A, 화요일").asksAgain(picked)).isFalse();
-        assertThat(showtime("b", "14:30", null, true, true, List.of(), "극장 B, 화요일").asksAgain(picked)).isFalse();
-    }
-
-
     @TestFactory
     @DisplayName("회차 앞에 붙는 영화 이름은 웹과 같은 표를 따른다")
     Stream<DynamicTest> namesShowtimeLikeWeb() {
@@ -172,7 +157,7 @@ class LastChoiceTest {
 
 
     private static Candidate titled(String id, String title, String group, String label) {
-        return new Candidate(id, title, "극장 A", "https://example.com/a", null, null, null, null, true, null, null, null, true, List.of(), group, label);
+        return new Candidate(id, title, "극장 A", "https://example.com/a", null, null, null, null, true, null, null, null, true, List.of(), group, label, null);
     }
 
 
@@ -835,12 +820,37 @@ class LastChoiceTest {
             """.formatted(CARD.id()), LastChoice.class);
         assertThat(listing.comparisons().getFirst().candidateId()).isNull();
         assertThat(listing.candidates().getFirst().noShipping()).as("알리지 않았으면 배송이 있는 상품이다").isNull();
+        assertThat(listing.candidates().getFirst().difference()).isNull();
+        assertThat(listing.quantityUnit()).isNull();
         assertThat(choice.consents()).isEmpty();
         assertThat(choice.terms().rewards()).isEmpty();
         assertThat(choice.terms().preferred()).isNull();
         assertThat(choice.selectable(listing)).isFalse();
         assertThatThrownBy(() -> choice.choose(listing, item(0, CARD.id()), "BUY", NOW)).isInstanceOf(IllegalArgumentException.class);
         assertThat(choice.preview(listing, item(0, CARD.id()), NOW).asked()).isEqualTo(CARD);
+    }
+
+
+    @Test
+    @DisplayName("우선 카드와 다르다는 표시는 비서가 고른 카드가 남을 때만 남고, 비웠거나 목록에 없거나 사람이 고른 카드로 바뀌면 버린다")
+    void keepsCardChangedOnlyWithItsCard() {
+        var changed = new LastChoice.Preferred(CARD.id(), 0L, "우선 카드가 없어 바꿨어요", false, null, true);
+        var ready = reported(LISTING, with(null, changed));
+        assertThat(ready.terms().preferred().cardChanged()).isTrue();
+        assertThat(reported(LISTING, with(null, new LastChoice.Preferred(CARD.id(), 5001L, null, false, null, true))).terms().preferred().cardChanged())
+            .as("한도를 넘는 포인트만 버리면 카드는 그대로다").isTrue();
+        assertThat(reported(LISTING, with(null, new LastChoice.Preferred(UUID.randomUUID(), 0L, null, false, null, true))).terms().preferred().cardChanged()).isNull();
+        assertThat(new LastChoice.Preferred(CARD.id(), 0L, null, true, null, true).cardChanged()).isNull();
+        assertThat(new LastChoice.Preferred(CARD.id(), 0L, null, false, null, false).cardChanged()).isNull();
+
+        var asked = ready.preview(LISTING, item(1000, CARD.id()), NOW);
+        assertThat(asked.report(LISTING, asked.lookupId(), with(null, changed), NOW).terms().preferred().cardChanged())
+            .as("포인트만 바꿔 다시 읽으면 카드는 그대로다").isTrue();
+        var other = new Terms(2000L, 100L, "집", true, 20000L, 5000L, true, List.of(CARD, OTHER), true, 17000L, 18900L, 2, List.of("색 파랑"), null, null,
+            new LastChoice.Preferred(OTHER.id(), 0L, null, false, null, true), SAME);
+        assertThat(asked.report(LISTING, asked.lookupId(), other, NOW).terms().preferred())
+            .extracting(LastChoice.Preferred::cardId, LastChoice.Preferred::cardChanged)
+            .as("사람이 고른 카드가 비서의 기본값과 다르다").containsExactly(CARD.id(), null);
     }
 
 

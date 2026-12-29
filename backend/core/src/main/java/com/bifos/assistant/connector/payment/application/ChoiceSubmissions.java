@@ -59,6 +59,8 @@ public class ChoiceSubmissions implements PurchaseSubmissions, HandedSheets {
     static final Set<PaymentPhase> AFTER_SENT = EnumSet.of(PaymentPhase.CHECKING, PaymentPhase.WRAPPING, PaymentPhase.LOOKUP);
     private static final String DOUBT_CLOSED = "새 카드를 만들지 않았다. 답을 기다리는 시간이 지나 이 구매를 이미 닫았다. 앞 결제가 됐는지는 확인하지 못했다. 결제하거나 화면을 넘기지 않는다. "
         + "사용자에게 앞 결제의 결과를 모른다고 알리고, 주문 내역을 먼저 직접 확인한 뒤 계속 사려면 새로 부탁해 달라고 하고 끝낸다.";
+    private static final String CHECK_ORDERS_FIRST = "할 일에서 이어 간 결제의 주문 내역을 아직 확인하지 않았다. 받은 지시대로 내역을 읽고 payment_orders_report 로 먼저 보고한다. "
+        + "보고한 답이 새 카드를 열라고 할 때만 다시 연다. 새로 주문하거나 결제하지 않는다.";
 
 
     @Override
@@ -118,6 +120,9 @@ public class ChoiceSubmissions implements PurchaseSubmissions, HandedSheets {
 
     @Override
     public Optional<String> refusal(AgentExecution caller, boolean differentOrder) {
+        if (flows.checkingResumed(caller)) {
+            return Optional.of(CHECK_ORDERS_FIRST);
+        }
         return flows.unsettledSheet(caller).or(() -> differentOrder ? Optional.empty() : PaymentHandoffService.closedChoice(flows.closedPayments(caller)));
     }
 
@@ -147,8 +152,20 @@ public class ChoiceSubmissions implements PurchaseSubmissions, HandedSheets {
 
 
     @Override
+    public Optional<String> unknownPayment(Long userId, Long conversationId, Long subtaskId) {
+        return checks.unknownPayment(userId, new PaymentFlow.Scope(subtaskId, conversationId));
+    }
+
+
+    @Override
     public Optional<String> closedNote(AgentExecution caller) {
         return PaymentHandoffService.closedNote(flows.paymentsToTell(caller));
+    }
+
+
+    @Override
+    public boolean paid(Long paymentRootId) {
+        return flows.peek(paymentRootId).filter(root -> root.flow().phase().confirmed()).isPresent();
     }
 
 
@@ -272,7 +289,7 @@ public class ChoiceSubmissions implements PurchaseSubmissions, HandedSheets {
         // 결제 단추를 누른 직후의 인증 넘기기와 같은 줄을 만든다. 인증을 마치면 같은 묶음의 결과 확인으로 이어 간다
         var row = action(caller, "last-choice-verify:" + locked.first().id() + ":" + now, tab, now);
         row.joinPayment(locked.first().id());
-        openings.open(row, ActionHandoff.open(HandoffNeed.PAYMENT, tab, now), HandoffNotice.of(ControlPlaneActions.TITLE));
+        openings.open(row, ActionHandoff.open(HandoffNeed.PAYMENT, tab, now), HandoffNotice.of(ControlPlaneActions.TITLE).paymentSent());
         bodies.noteHandoff(row, PaymentHandoffService.VERIFY_NOTE);
         flows.seal(locked.first(), locked.flow().handed(null), now);
         locked.first().restartPaymentClock(now);
@@ -294,7 +311,7 @@ public class ChoiceSubmissions implements PurchaseSubmissions, HandedSheets {
         }
         var row = action(caller, "last-choice-verify:" + claim.attempt(), verificationTab, now);
         row.joinPayment(claim.rootId());
-        openings.open(row, ActionHandoff.open(HandoffNeed.PAYMENT, verificationTab, now), HandoffNotice.of(ControlPlaneActions.TITLE));
+        openings.open(row, ActionHandoff.open(HandoffNeed.PAYMENT, verificationTab, now), HandoffNotice.of(ControlPlaneActions.TITLE).paymentSent());
         if (locked.flow().retried()) {
             bodies.noteHandoff(row, PaymentHandoffService.REOPENED_NOTE);
         }

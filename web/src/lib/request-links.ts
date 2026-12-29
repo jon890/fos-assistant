@@ -40,7 +40,7 @@ export const NO_LINKS: RequestLinks = {
 
 /**
  * 연결을 새로 판정한다. 서버가 적은 앞 답이 있으면 그 답의 실행에 묶는다. 닫은 넘기기마다 그 뒤 처음 보이는 더 큰 실행을 그 넘기기를 띄운 실행에 묶는다.
- * 닫은 뒤 사람이 직접 쓴 메시지가 오면 그 뒤 실행은 새 요청이라 묶지 않고 기다림도 끝낸다. 이어 가는 글은 웹과 서버가 모두 `HANDOFF_OTHERS_KEPT` 로 끝낸다.
+ * 닫은 뒤 사람이 직접 쓴 메시지가 오면 그 뒤 실행은 새 요청이라 묶지 않고 기다림도 끝낸다. 이어 가는 글은 서버가 `HANDOFF_OTHERS_KEPT` 로 끝낸다.
  * `waiting` 은 아직 이어 간 실행을 보지 못했고 기다리는 시간(`expired`)이 지나지 않은 넘기기다. 기록이 늘었으면 `changed` 가 참이다.
  */
 export function linkRequests(
@@ -87,7 +87,10 @@ export function linkRequests(
       open(event) &&
       latest > (after.get(event.key) ?? latest) &&
       latest !== event.origin &&
-      !follows.has(latest)
+      // 서버가 적은 앞 답으로 먼저 묶인 실행도 그 넘기기가 이어 간 실행이다. 한 실행은 한 번만 쓴다.
+      (!follows.has(latest) ||
+        (follows.get(latest) === event.origin &&
+          ![...used.values()].includes(latest)))
     ) {
       follows.set(latest, event.origin);
       used.set(event.key, latest);

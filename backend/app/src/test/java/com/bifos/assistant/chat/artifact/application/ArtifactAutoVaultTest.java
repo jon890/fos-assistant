@@ -3,7 +3,6 @@ package com.bifos.assistant.chat.artifact.application;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -93,12 +92,11 @@ class ArtifactAutoVaultTest {
     void setUp() {
         mom = member("auto-mom-" + UUID.randomUUID());
         dad = member("auto-dad-" + UUID.randomUUID());
-        // 아빠가 그룹에 공개한 에이전트를 엄마가 쓴다. 보관 주인은 대화를 연 엄마다.
-        String code = "shared-" + UUID.randomUUID();
-        Agent shared = agents.save(Agent.of(
-            code, "공용", code, "http://agent-runtime.test/p/" + code,
-            CostMode.SUBSCRIPTION, CredentialScope.SHARED_HOUSEHOLD, AgentVisibility.GROUP, dad.id()));
-        momConversation = conversation(mom, shared.id());
+        String code = "auto-" + UUID.randomUUID();
+        Agent helper = agents.save(Agent.of(
+            code, "비서", code, "http://agent-runtime.test/p/" + code,
+            CostMode.SUBSCRIPTION, CredentialScope.SHARED_HOUSEHOLD, mom.id()));
+        momConversation = conversation(mom, helper.id());
     }
 
 
@@ -190,7 +188,7 @@ class ArtifactAutoVaultTest {
         awaitBackground();
 
         assertThat(vault.list(mom.id())).hasSize(1);
-        assertThat(vault.list(dad.id())).as("에이전트 주인에게는 보관하지 않는다").isEmpty();
+        assertThat(vault.list(dad.id())).as("다른 사용자에게는 보관하지 않는다").isEmpty();
     }
 
 

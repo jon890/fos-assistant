@@ -7,16 +7,21 @@ import com.bifos.assistant.connector.offer.domain.LastChoice.OrderCheck;
 import com.bifos.assistant.connector.payment.domain.PaymentOrderReport;
 import com.bifos.assistant.connector.payment.domain.ToldOther;
 import com.bifos.assistant.orchestration.subtask.application.DelegatedAsks;
+import com.bifos.assistant.orchestration.subtask.application.dto.PickedDoubt;
 import com.bifos.assistant.orchestration.subtask.domain.AskContent;
 import com.bifos.assistant.orchestration.subtask.domain.OrderDoubt;
 import com.bifos.assistant.shared.config.ServiceTimeProperties;
+import java.time.Instant;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Predicate;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -45,6 +50,13 @@ public class OrderDoubts {
     static final String DOUBT_OTHER = "사용자가 내역의 주문은 다른 주문이라고 골랐다. 다시 묻지 않고 purchase_candidates 로 지금 가격과 조건의 새 카드를 열어 승인받는다. 앞선 승인으로 결제하지 않는다.";
     static final String DOUBT_SAME = "사용자가 내역의 주문이 이번 주문이라고 골랐다. 새 카드를 열거나 결제하지 않고, 이미 주문됐다고 알리고 이 구매를 끝낸다.";
     static final String DOUBT_UNSURE = "사용자가 내역의 주문이 이번 주문인지 모르겠다고 골랐다. 새 카드를 열거나 결제하지 않고, 확인하지 못했으니 주문 내역을 직접 봐 달라고 알리고 끝낸다.";
+    /** 이번 주문이라는 답과 그 뒤의 내역 확인이 다를 때의 글이다. 어느 쪽이 맞는지 서버가 정하지 않고 사용자에게 다시 묻게 한다. */
+    private static final String DOUBT_DISPUTED = "사용자는 내역의 주문이 이번 주문이라고 골랐는데, 그 뒤에 새로 읽은 내역에서는 이번 주문을 찾지 못했다. 결제됐다거나 안 됐다고 말하지 않고, 새 카드를 열거나 결제하지 않는다. "
+        + "답과 확인 결과가 다르다고 알리고 ask_user 로 한 번 더 묻는다. 그 질문의 why 에 둘이 다르다는 것을 적고, orderCheckId 에 %s 를 넣고 options 와 reason 은 뺀다. "
+        + "다시 이번 주문이 있다고 고르면 이미 주문됐다고 알리고 끝낸다. 다른 답을 골라도 새 카드를 바로 열지 않는다.";
+    /** 이번 주문이라고 했다가 다른 주문이라고 바꾼 뒤의 글이다. 바뀐 답만으로는 열지 않고 내역을 새로 확인하게 한다. */
+    private static final String DOUBT_CHANGED = "사용자가 이번 주문이 있다고 했다가 모두 다른 주문이라고 바꿔 골랐다. 새 카드를 열거나 결제하지 않는다. 주문 내역을 새로 확인해 이번 주문이 없을 때만 이어 갈 수 있다. "
+        + "할 일에 \"지금 하기\" 가 다시 보이면 눌러 달라고 알리고 끝낸다.";
     /** 모르겠다고 고른 구매의 결과를 사용자에게 전하는 비서가 읽는 사실이다. 맡은 에이전트의 짧은 보고에는 직접 확인해 달라는 말이 빠질 수 있다. */
     private static final String TOLD_UNSURE = "사용자가 내역의 주문이 이번 주문인지 모르겠다고 답했고, 그 뒤 새로 결제하지 않았다. 이번 주문이 이미 들어갔는지는 확인하지 못했다. "
         + "사용자가 그 사이트의 주문 내역을 직접 열어 이번 주문인지 확인해야 한다고 알린다.";
@@ -92,38 +104,104 @@ public class OrderDoubts {
     }
 
 
-    /** 이 일에서 사용자가 카드에서 다른 주문이라고 고른 줄이다. */
-    public Set<String> otherOrders(Long subtaskId) {
-        return otherChoices(subtaskId).flatMap(choice -> choice.orderCheck().asked().stream()).map(AskedOrder::key).filter(Objects::nonNull).collect(Collectors.toSet());
+    /** 이 일에서 사용자가 카드에서 다른 주문이라고 고른 줄인지 가린다. 표식이 같은 줄이 여럿이면 질문에 적은 줄 수만큼만 그렇다고 한다. 이번 주문이라고 했다가 바꾼 답은 세지 않아, 그 줄이 다시 보이면 다시 묻는다. 센 수를 기억하므로 보고 하나에 한 번만 쓴다. */
+    public Predicate<PaymentOrderReport.Line> otherOrders(Long subtaskId) {
+        Map<String, Integer> left = new HashMap<>();
+        unchangedOthers(subtaskId).flatMap(check -> check.asked().stream()).map(AskedOrder::key).filter(Objects::nonNull).forEach(key -> left.merge(key, 1, Integer::sum));
+        return line -> key(line).filter(key -> left.merge(key, -1, Integer::sum) >= 0).isPresent();
     }
 
 
     /** 사용자가 다른 주문이라고 고른 주문들이다. 결제를 보낸 뒤의 확인에 쓴다. 그렇게 고른 것이 없으면 비어 있다. */
     public Optional<ToldOther> toldOther(Long subtaskId) {
-        List<AskedOrder> told = subtaskId == null ? List.of() : otherChoices(subtaskId).flatMap(choice -> choice.orderCheck().asked().stream()).toList();
+        return subtaskId == null ? Optional.empty() : told(otherChoices(subtaskId).map(LastChoice::orderCheck));
+    }
+
+
+    private static Optional<ToldOther> told(Stream<OrderCheck> checks) {
+        List<AskedOrder> told = checks.flatMap(check -> check.asked().stream()).toList();
         Set<String> numbers = told.stream().map(AskedOrder::key).filter(Objects::nonNull).map(KEY::matcher).filter(Matcher::matches).map(found -> found.group(1))
             .collect(Collectors.toSet());
         return told.isEmpty() ? Optional.empty() : Optional.of(new ToldOther(numbers, told.stream().anyMatch(order -> order.key() == null)));
     }
 
 
-    /** 읽은 주문을 질문에 다 적지 못한 채 다른 주문이라고 고른 선택들이다. 그 뒤의 질문에 모두 적어 답을 받았으면 비어 있다. 그 선택에서 확인해야 했던 화면은 새로 승인해도 다시 확인한다. */
-    public List<LastChoice> unshown(Long subtaskId) {
-        List<LastChoice> left = new ArrayList<>();
-        otherChoices(subtaskId).forEach(choice -> {
-            if (!choice.orderCheck().partial()) {
-                left.clear();
-            } else {
-                left.add(choice);
-            }
-        });
-        return left;
+    /** 사용자가 카드에서 다른 주문이라고 고른 선택들이다. 앞선 것부터 준다. */
+    public Stream<LastChoice> otherChoices(Long subtaskId) {
+        return offers.doubts(subtaskId).stream().filter(choice -> picked(subtaskId, choice.orderCheck(), OrderDoubt.Answer.OTHER));
     }
 
 
-    /** 사용자가 카드에서 다른 주문이라고 고른 선택들이다. 앞선 것부터 준다. */
-    public Stream<LastChoice> otherChoices(Long subtaskId) {
-        return offers.doubts(subtaskId).stream().filter(choice -> asks.pickedDoubt(subtaskId, choice.orderCheck().lookupId()).filter(OrderDoubt.Answer.OTHER::equals).isPresent());
+    /** 읽은 주문을 질문에 모두 적고 다른 주문이라는 답을 받아, 그 앞에 돌려받은 화면을 다시 확인하지 않아도 되는 확인을 시작한 때다. 이번 주문이라고 했다가 바꾼 답은 세지 않는다. */
+    public List<Instant> answeredChecks(Long subtaskId) {
+        return unchangedOthers(subtaskId).filter(check -> !check.partial()).map(OrderCheck::startedAt).toList();
+    }
+
+
+    /**
+     * 새 승인 뒤의 확인에서 이번 주문으로 찾은 줄이, 이번 주문이라고 했다가 다른 주문이라고 바꾼 그 주문일 수 있는가. 그러면 이미 주문됐다고 닫지 않고 다시 묻는다. 결제를 보낸 뒤의 확인과 같은
+     * 기준({@link ToldOther#apartFrom})으로 가리고, 물은 주문은 답하기 전에 읽은 것이라 답한 때를 경계로 쓴다. 바꾼 답이 없으면 거짓이다.
+     */
+    public boolean maybeChangedOrder(Long subtaskId, PaymentOrderReport.Line line) {
+        var changed = otherChoices(subtaskId).map(LastChoice::orderCheck).filter(check -> changed(subtaskId, check)).toList();
+        return told(changed.stream()).filter(told -> !told.apartFrom(line, changed.stream()
+            .flatMap(check -> asks.pickedDoubt(subtaskId, check.lookupId()).stream()).map(PickedDoubt::at).max(Instant::compareTo).orElseThrow())).isPresent();
+    }
+
+
+    /** 처음부터 다른 주문이라고 고른 확인들이다. 새 승인 뒤의 확인에는 이 답만 쓴다. */
+    private Stream<OrderCheck> unchangedOthers(Long subtaskId) {
+        var disputes = offers.disputes(subtaskId);
+        return otherChoices(subtaskId).map(LastChoice::orderCheck).filter(check -> !disputes.containsKey(check.lookupId()));
+    }
+
+
+    private boolean picked(Long subtaskId, OrderCheck check, OrderDoubt.Answer answer) {
+        return asks.pickedDoubt(subtaskId, check.lookupId()).filter(pick -> pick.answer() == answer).isPresent();
+    }
+
+
+    /**
+     * 보낸 결제의 내역 확인에서 주문이 없는 것으로 정해졌다. 이번 주문인지 묻던 것이 있으면 풀어 새 카드를 열 수 있게 한다. 이번 주문이라고 답해 뒀으면 풀지 않고 다시 묻게 한다.
+     * 내역이 늦게 뜨거나 다른 화면을 읽었을 수 있기 때문이다. 사용자 줄을 잠근 쪽에서 부른다.
+     *
+     * @param startedAt 그 확인을 시작한 때. 가리지 못한 확인보다 먼저 시작했으면 늦게 끝났어도 풀지 않는다
+     */
+    public void ordersAbsent(Long subtaskId, Instant startedAt) {
+        var check = offers.doubtful(subtaskId).filter(found -> startedAt.isAfter(found.startedAt())).orElse(null);
+        if (check == null) {
+            return;
+        }
+        var pick = asks.pickedDoubt(subtaskId, check.lookupId()).orElse(null);
+        if (pick != null && pick.answer() == OrderDoubt.Answer.SAME) {
+            offers.disputeDoubt(subtaskId, pick.askId());
+        } else if (pick == null || !offers.disputes(subtaskId).containsKey(check.lookupId()) || startedAt.isAfter(pick.at())) {
+            offers.settleDoubt(subtaskId, startedAt);
+        }
+    }
+
+
+    /** 이번 주문이라고 했다가 다른 주문이라고 바꾼 뒤에 시작한 확인인가. 바뀐 답으로 줄을 빼지 않고, 읽은 내역 전체에서 이번 주문이 없는지 본다. */
+    public boolean recheckingChangedAnswer(Long subtaskId, Instant startedAt) {
+        return offers.doubtful(subtaskId).filter(check -> changed(subtaskId, check)).flatMap(check -> asks.pickedDoubt(subtaskId, check.lookupId()))
+            .filter(pick -> startedAt.isAfter(pick.at())).isPresent();
+    }
+
+
+    /** 이번 주문이라고 했다가 다른 주문이라고 바꿔, 내역을 새로 확인해야 이어 갈 수 있는가. */
+    public boolean awaitsRecheck(Long subtaskId) {
+        return offers.doubtful(subtaskId).filter(check -> changed(subtaskId, check)).isPresent();
+    }
+
+
+    private boolean changed(Long subtaskId, OrderCheck check) {
+        return offers.disputes(subtaskId).containsKey(check.lookupId()) && picked(subtaskId, check, OrderDoubt.Answer.OTHER);
+    }
+
+
+    /** 이번 주문이라는 답과 그 뒤의 확인이 달라 다시 물어야 하는데 아직 새 답이 없는가. */
+    private boolean disputed(Long subtaskId, OrderCheck check, PickedDoubt pick) {
+        return pick.askId().equals(offers.disputes(subtaskId).get(check.lookupId()));
     }
 
 
@@ -134,9 +212,9 @@ public class OrderDoubts {
 
 
     private String next(Long subtaskId, OrderCheck check) {
-        return asks.pickedDoubt(subtaskId, check.lookupId()).map(answer -> switch (answer) {
-            case OTHER -> DOUBT_OTHER;
-            case SAME -> DOUBT_SAME;
+        return asks.pickedDoubt(subtaskId, check.lookupId()).map(pick -> switch (pick.answer()) {
+            case OTHER -> changed(subtaskId, check) ? DOUBT_CHANGED : DOUBT_OTHER;
+            case SAME -> disputed(subtaskId, check, pick) ? DOUBT_DISPUTED.formatted(check.lookupId()) : DOUBT_SAME;
             case UNSURE -> DOUBT_UNSURE;
         }).orElseGet(() -> MAYBE_ORDERED_NEXT.formatted(check.lookupId()));
     }
@@ -144,31 +222,31 @@ public class OrderDoubts {
 
     /** 사용자가 이번 주문이 있다거나 모르겠다고 골라 더 진행하지 않는 구매의 글이다. 다시 시켜도 할 일이 없다. */
     public Optional<String> ended(Long subtaskId) {
-        return offers.doubtful(subtaskId).flatMap(check -> asks.pickedDoubt(subtaskId, check.lookupId()).filter(answer -> answer != OrderDoubt.Answer.OTHER)
-            .map(answer -> next(subtaskId, check)));
+        return offers.doubtful(subtaskId).filter(check -> asks.pickedDoubt(subtaskId, check.lookupId()).isPresent() && !opens(subtaskId, check))
+            .map(check -> next(subtaskId, check));
     }
 
 
     /** 결과를 전하는 답이 받을 사실이다. 모르겠다고 골라 끝난 구매가 아니면 비어 있다. */
     public Optional<String> told(Long subtaskId) {
-        return picked(subtaskId).filter(OrderDoubt.Answer.UNSURE::equals).map(answer -> TOLD_UNSURE);
+        return offers.doubtful(subtaskId).filter(check -> picked(subtaskId, check, OrderDoubt.Answer.UNSURE)).map(check -> TOLD_UNSURE);
     }
 
 
-    /** 이번 주문이라고 고른 사실이다. 그렇게 고르지 않았으면 비어 있다. */
+    /** 이번 주문이라고 고른 사실이다. 그렇게 고르지 않았거나, 그 뒤의 확인과 달라 다시 물어야 하면 비어 있다. */
     public Optional<String> toldSame(Long subtaskId) {
-        return picked(subtaskId).filter(OrderDoubt.Answer.SAME::equals).map(answer -> TOLD_SAME);
+        return offers.doubtful(subtaskId).filter(check -> asks.pickedDoubt(subtaskId, check.lookupId())
+            .filter(pick -> pick.answer() == OrderDoubt.Answer.SAME && !disputed(subtaskId, check, pick)).isPresent()).map(check -> TOLD_SAME);
     }
 
 
-    private Optional<OrderDoubt.Answer> picked(Long subtaskId) {
-        return offers.doubtful(subtaskId).flatMap(check -> asks.pickedDoubt(subtaskId, check.lookupId()));
+    private boolean opens(Long subtaskId, OrderCheck check) {
+        return picked(subtaskId, check, OrderDoubt.Answer.OTHER) && !changed(subtaskId, check);
     }
 
 
-    /** 사용자가 카드에서 다른 주문이라고 골랐을 때만 새 카드를 연다. 비서가 답을 읽어 다른 주문이라고 밝힌 것은 세지 않는다. */
+    /** 사용자가 카드에서 다른 주문이라고 골랐을 때만 새 카드를 연다. 이번 주문이라고 했다가 바꾼 답이나, 비서가 답을 읽어 다른 주문이라고 밝힌 것은 세지 않는다. */
     public Optional<String> refusal(Long subtaskId) {
-        return offers.doubtful(subtaskId).flatMap(check -> asks.pickedDoubt(subtaskId, check.lookupId()).filter(OrderDoubt.Answer.OTHER::equals).isPresent() ? Optional.empty()
-            : Optional.of("새 카드를 만들지 않았다. " + next(subtaskId, check)));
+        return offers.doubtful(subtaskId).filter(check -> !opens(subtaskId, check)).map(check -> "새 카드를 만들지 않았다. " + next(subtaskId, check));
     }
 }

@@ -3,6 +3,7 @@ package com.bifos.assistant.mcp.tool.knowledge.application.service;
 import com.bifos.assistant.shared.domain.type.McpToolName;
 import com.bifos.assistant.mcp.registry.application.dto.McpToolResult;
 import com.bifos.assistant.mcp.registry.domain.McpArgumentsRejected;
+import com.bifos.assistant.mcp.tool.account.application.service.SecretRefusals;
 import com.bifos.assistant.mcp.tool.knowledge.application.dto.KnowledgeWriteArguments;
 import com.bifos.assistant.mcp.tool.knowledge.application.support.KnowledgeFailures;
 import com.bifos.assistant.mcp.application.McpToolService;
@@ -37,7 +38,7 @@ import org.springframework.stereotype.Component;
  * 모델이 개인 지식 문서를 쓰고 고치는 도구다
  * (docs/features/proactive/personal-knowledge/README.md 의 「정한 규칙」). 계약은 {@code docs/features/memory/memory/flow.md} 의 「지식 문서」 가 갖는다.
  *
- * <p>주인과 범위를 인자로 받지 않는다. 주인은 origin 실행의 사용자, 범위는 {@code USER} 다. 그래서 모델이 그룹 문서를 쓰는 길이 없다. 새 문서의 collection 은
+ * <p>주인과 범위를 인자로 받지 않는다. 주인은 origin 실행의 사용자, 범위는 {@code USER} 다. 그래서 모델이 남의 문서를 쓰는 길이 없다. 새 문서의 collection 은
  * 모델이 고르고 주지 않으면 {@code knowledge} 다. 그 실행이 받지 않는 collection 은 거절한다
  * ({@code docs/features/memory/memory-topic-thread/design.md} 의 「모델이 영역을 고르는 길(PR1)」). 출처와 상관없이 바로 쓰고, 출처 표시는 {@code memory_remember} 와 같은 {@link McpCaptureJudge} 로
  * 정한다(ADR-20261204 / memory-auto-save).
@@ -50,6 +51,7 @@ public class McpKnowledgeWriteTool implements McpTool<KnowledgeWriteArguments> {
     private final MemoryService memories;
     private final McpSimilarTopics similarTopics;
     private final McpCaptureJudge judge;
+    private final SecretRefusals refusals;
 
 
     @Override
@@ -125,7 +127,10 @@ public class McpKnowledgeWriteTool implements McpTool<KnowledgeWriteArguments> {
                 "같은 document_key 의 지식 문서가 이미 있다.", "memory_search 로 그 문서의 번호를 찾아 memory_id 로 고친다")).after(MemorySaveStatus.KEY_EXISTS.line());
         }
         log.info("knowledge write userId={} executionId={} outcome={}", caller.user().id(), origin.id(), result.outcome());
-        return writeResult(result).after(statusOf(result.outcome()).line(result.memoryId(), result.kinds().keys(), result.notReplaced()));
+        McpToolResult written = result.outcome() == Outcome.SECRET_REFUSED
+            ? done(refusals.textFor(caller, title, summary, content))
+            : writeResult(result);
+        return written.after(statusOf(result.outcome()).line(result.memoryId(), result.kinds().keys(), result.notReplaced()));
     }
 
 

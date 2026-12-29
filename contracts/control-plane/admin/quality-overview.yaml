@@ -26,6 +26,12 @@ paths:
             application/json:
               schema:
                 $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+        '503':
+          description: 평가 DB 에 닿지 못했거나 기동 처리를 마치지 않았다(QUALITY_STORE_UNAVAILABLE)
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
       summary: GET /api/v1/admin/quality/eval-bundles/{bundleId}/questions
   /api/v1/admin/quality/eval-bundles/{bundleId}/questions/{questionId}:
     get:
@@ -65,6 +71,12 @@ paths:
             application/json:
               schema:
                 $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+        '503':
+          description: 평가 DB 에 닿지 못했거나 기동 처리를 마치지 않았다(QUALITY_STORE_UNAVAILABLE)
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
       summary: GET /api/v1/admin/quality/eval-bundles/{bundleId}/questions/{questionId}
   /api/v1/admin/quality/evals/{publicId}/comparison:
     get:
@@ -92,6 +104,12 @@ paths:
             application/json:
               schema:
                 $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+        '503':
+          description: 평가 DB 에 닿지 못했거나 기동 처리를 마치지 않았다(QUALITY_STORE_UNAVAILABLE)
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
       summary: GET /api/v1/admin/quality/evals/{publicId}/comparison
   /api/v1/admin/quality/evals/overview:
     get:
@@ -108,6 +126,12 @@ paths:
           type: integer
           format: int32
           default: 14
+      - name: source
+        in: query
+        required: false
+        description: OPERATIONS 면 이 서버가 돌린 평가만, ALL 이면 개발자가 올린 로컬 결과도 함께 센다. 계속 막히는 문항(stuck)과 모델마다의 평균 시간(averageElapsedMs)은 ALL 이어도 로컬 결과를 세지 않는다
+        schema:
+          $ref: '#/components/schemas/EvalOverviewSource'
       responses:
         '200':
           description: OK
@@ -121,12 +145,19 @@ paths:
             application/json:
               schema:
                 $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+        '503':
+          description: 평가 DB 에 닿지 못했거나 기동 처리를 마치지 않았다(QUALITY_STORE_UNAVAILABLE)
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
       summary: GET /api/v1/admin/quality/evals/overview
 components:
   schemas:
-    EvalItemStatus:
+    EvalOverviewSource:
       type: string
-      enum: [RUNNING, PASSED, FAILED, TIMED_OUT, SKIPPED]
+      enum: [OPERATIONS, ALL]
+      default: OPERATIONS
     EvalCauseCounts:
       type: object
       description: 나눔마다의 문항 결과 수다
@@ -383,7 +414,7 @@ components:
           type: array
           description: 실제로 답한 모델. 겹치지 않는다
           items:
-            $ref: './common.yaml#/components/schemas/ServedModel'
+            $ref: '../common/eval.yaml#/components/schemas/ServedModel'
         ran:
           type: integer
           format: int32
@@ -394,7 +425,7 @@ components:
           type: integer
           nullable: true
           format: int64
-          description: 보내서 시간을 잰 문항의 평균 시간. 그런 문항이 없으면 null 이다
+          description: 이 서버가 보내서 시간을 잰 문항의 평균 시간. 로컬 결과는 source=ALL 이어도 넣지 않는다. 그런 문항이 없으면 null 이다
         inputTokens:
           type: integer
           format: int64
@@ -530,7 +561,7 @@ components:
           type: string
           format: uuid
         status:
-          $ref: '#/components/schemas/EvalItemStatus'
+          $ref: '../common/eval.yaml#/components/schemas/EvalItemStatus'
         elapsedMs:
           type: integer
           format: int64
@@ -588,6 +619,9 @@ components:
       description: 문항 하나를 한 번 돌린 결과다
       required:
       - runPublicId
+      - attempt
+      - definitionVersion
+      - source
       - startedAt
       - status
       - cause
@@ -605,14 +639,26 @@ components:
       - costMicros
       - currency
       properties:
+        source:
+          $ref: './common.yaml#/components/schemas/EvalRunSource'
         runPublicId:
           type: string
           format: uuid
+        attempt:
+          type: integer
+          format: int32
+          minimum: 1
+          description: 그 평가에서 이 문항을 돌린 회차
+        definitionVersion:
+          type: integer
+          format: int32
+          nullable: true
+          description: 돈 문항 글의 버전. 이 칸이 생기기 전의 기록과 버전을 찾지 못한 로컬 결과는 null 이다
         startedAt:
           type: string
           format: date-time
         status:
-          $ref: '#/components/schemas/EvalItemStatus'
+          $ref: '../common/eval.yaml#/components/schemas/EvalItemStatus'
         cause:
           description: 통과했거나 건너뛰었으면 null 이다
           oneOf:
@@ -643,7 +689,7 @@ components:
         served:
           type: array
           items:
-            $ref: './common.yaml#/components/schemas/ServedModel'
+            $ref: '../common/eval.yaml#/components/schemas/ServedModel'
         mismatched:
           type: boolean
           description: 정한 모델과 다른 모델이 답했는가

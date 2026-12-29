@@ -6,6 +6,8 @@ import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.browser.application.service.BrowserSeats;
+import com.bifos.assistant.browser.domain.BrowserRef;
 import com.bifos.assistant.browser.infra.repository.UserBrowserRepository;
 import com.bifos.assistant.browser.lock.application.dto.HumanCard;
 import com.bifos.assistant.browser.application.BrowserHumanStops;
@@ -47,7 +49,7 @@ class BrowserHumanChargeTest {
         BrowserTurnProperties properties = new BrowserTurnProperties(Duration.ofSeconds(20), Duration.ofMinutes(5), Duration.ofMinutes(1),
             Duration.ofMinutes(3), Duration.ofMinutes(10), Duration.ofSeconds(15), Duration.ofMinutes(30), Duration.ofMinutes(5));
         turns = new BrowserTurns(charge, (userId, key, human) -> HolderState.ACTIVE, event -> {
-        }, LiveProperties.fixed(BrowserTurnProperties.class, properties), clock, mock(BrowserScreenLifecycle.class));
+        }, LiveProperties.fixed(BrowserTurnProperties.class, properties), clock, mock(BrowserScreenLifecycle.class), mock(BrowserSeats.class));
     }
 
 
@@ -183,7 +185,7 @@ class BrowserHumanChargeTest {
     private UserBrowser browser() {
         UserBrowser browser = UserBrowser.create(USER, "p7", clock.instant());
         browser.beginStart(clock.instant());
-        browser.markRunning("c1", clock.instant());
+        browser.markRunning(new BrowserRef("c1"), clock.instant());
         ReflectionTestUtils.setField(browser, "id", 11L);
         return browser;
     }

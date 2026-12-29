@@ -1,18 +1,22 @@
 package com.bifos.assistant.browser.application;
 
 import com.bifos.assistant.browser.application.port.BrowserStartupCookies;
-import com.bifos.assistant.browser.infra.repository.UserBrowserRepository;
-import com.bifos.assistant.browser.service.application.BrowserImageVersions;
-import com.bifos.assistant.browser.domain.BrowserProfileStore;
-import com.bifos.assistant.browser.domain.BrowserRuntime;
-import com.bifos.assistant.browser.domain.BrowserServiceLink;
+import com.bifos.assistant.browser.application.service.BrowserSeats;
 import com.bifos.assistant.browser.config.BrowserProperties;
+import com.bifos.assistant.browser.config.BrowserSeatProperties;
+import com.bifos.assistant.browser.docker.infra.DockerBrowserHost;
+import com.bifos.assistant.browser.docker.infra.DockerProxyBrowserRuntime;
+import com.bifos.assistant.browser.docker.infra.DockerServiceRoutes;
+import com.bifos.assistant.browser.docker.infra.FileBrowserProfileStore;
+import com.bifos.assistant.browser.domain.BrowserHost;
+import com.bifos.assistant.browser.domain.BrowserRef;
+import com.bifos.assistant.browser.domain.BrowserSeat;
+import com.bifos.assistant.browser.infra.repository.UserBrowserRepository;
 import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.testsupport.FakeBrowserService;
-import java.net.URI;
+import com.bifos.assistant.testsupport.NoopBrowserProfileStore;
 import java.time.Clock;
 import java.time.Duration;
-import java.util.function.BiConsumer;
 import java.util.function.Predicate;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
@@ -23,9 +27,9 @@ public final class UserBrowserServiceTestFactory {
 
     public static UserBrowserService create(
         UserBrowserRepository browsers,
-        BrowserRuntime runtime,
-        BrowserProfileStore profiles,
-        Predicate<URI> chromium,
+        DockerProxyBrowserRuntime runtime,
+        FileBrowserProfileStore profiles,
+        Predicate<BrowserRef> chromium,
         LiveProperties<BrowserProperties> properties,
         Clock clock,
         BrowserScreens screens) {
@@ -34,88 +38,80 @@ public final class UserBrowserServiceTestFactory {
     }
 
 
+    /** {@code chromium} 이 거짓이면 서비스는 살아 있고 Chromium 이 답하지 않는 것이다. */
     public static UserBrowserService create(
         UserBrowserRepository browsers,
-        BrowserRuntime runtime,
-        BrowserProfileStore profiles,
-        Predicate<URI> chromium,
+        DockerProxyBrowserRuntime runtime,
+        FileBrowserProfileStore profiles,
+        Predicate<BrowserRef> chromium,
         LiveProperties<BrowserProperties> properties,
         Clock clock,
         BrowserScreens screens,
         BrowserLoginHold loginHold,
         BrowserStartupCookies startupCookies) {
-        return create(browsers, runtime, profiles, chromium, properties, clock, screens, loginHold, startupCookies, (id, address) -> {
-        });
-    }
-
-
-    /** 켠 직후의 탭 정리를 볼 때 그 대역을 넘긴다. {@code chromium} 이 거짓이면 서비스는 살아 있고 Chromium 이 답하지 않는 것이다. */
-    public static UserBrowserService create(
-        UserBrowserRepository browsers,
-        BrowserRuntime runtime,
-        BrowserProfileStore profiles,
-        Predicate<URI> chromium,
-        LiveProperties<BrowserProperties> properties,
-        Clock clock,
-        BrowserScreens screens,
-        BrowserLoginHold loginHold,
-        BrowserStartupCookies startupCookies,
-        BiConsumer<Long, URI> trim) {
-        return create(
-            browsers, runtime, profiles, FakeBrowserService.chromium(chromium).onTrim(trim), properties, clock, screens, loginHold,
+        return create(browsers, host(runtime, profiles, FakeBrowserService.chromium(chromium), properties, clock), properties, clock, screens, loginHold,
             startupCookies);
     }
 
 
-    /** 서비스의 답과 넘긴 열쇠를 볼 때 그 대역을 넘긴다. */
+    /** 브라우저를 갖고 있는 곳을 되살리기와 함께 쓸 때 그 인스턴스를 넘긴다. */
     public static UserBrowserService create(
         UserBrowserRepository browsers,
-        BrowserRuntime runtime,
-        BrowserProfileStore profiles,
-        BrowserServiceLink service,
+        BrowserHost host,
         LiveProperties<BrowserProperties> properties,
         Clock clock,
         BrowserScreens screens,
         BrowserLoginHold loginHold,
         BrowserStartupCookies startupCookies) {
-        return create(browsers, runtime, profiles, service, properties, clock, screens, loginHold, startupCookies,
-            new BrowserImageVersions(properties, runtime, service));
+        return new UserBrowserService(browsers, host, properties, clock, screens, new BrowserActivityTracker(browsers, clock), event -> {
+        }, loginHold, startupCookies,
+            new BrowserSeats(browsers, LiveProperties.fixed(BrowserSeatProperties.class, new BrowserSeatProperties(1)), properties),
+            browserKey -> new BrowserSeat(browserKey.userId(), 1));
     }
 
 
-    /** 버전 확인을 되살리기와 함께 쓸 때 그 인스턴스를 넘긴다. */
-    public static UserBrowserService create(
-        UserBrowserRepository browsers,
-        BrowserRuntime runtime,
-        BrowserProfileStore profiles,
-        BrowserServiceLink service,
+    /** 대역 컨테이너와 대역 서비스 위에 운영 {@link DockerBrowserHost} 를 얹는다. 지운 열쇠의 프로필 키는 {@code service} 에 적는다. */
+    public static DockerBrowserHost host(
+        DockerProxyBrowserRuntime runtime,
+        FileBrowserProfileStore profiles,
+        FakeBrowserService service,
         LiveProperties<BrowserProperties> properties,
-        Clock clock,
-        BrowserScreens screens,
-        BrowserLoginHold loginHold,
-        BrowserStartupCookies startupCookies,
-        BrowserImageVersions images) {
-        return new UserBrowserService(
-            browsers, runtime, profiles, service, properties, clock, screens, new BrowserActivityTracker(browsers, clock), event -> {
-            }, loginHold, startupCookies,
-            images);
+        Clock clock) {
+        return new DockerBrowserHost(runtime, new DockerServiceRoutes(service), new NoopBrowserProfileStore() {
+            @Override
+            public void ensure(String profileKey) {
+                profiles.ensure(profileKey);
+            }
+
+
+            @Override
+            public void delete(String profileKey) {
+                profiles.delete(profileKey);
+            }
+
+
+            @Override
+            public void deleteServiceKey(String profileKey) {
+                service.dropped().add(profileKey);
+            }
+        }, service, service, properties, clock);
     }
 
 
-    /** 기대 commit 이 없어 태그와 commit 을 비교하지 않는 버전 확인이다. */
-    public static BrowserImageVersions noVersionCheck(BrowserRuntime runtime, BrowserServiceLink service) {
-        return new BrowserImageVersions(LiveProperties.fixed(BrowserProperties.class, new BrowserProperties(
+    /** 기대 commit 이 없어 태그와 commit 을 비교하지 않는 곳이다. 켜지 않고 상태와 목록만 볼 때 쓴다. */
+    public static DockerBrowserHost host(DockerProxyBrowserRuntime runtime, FakeBrowserService service) {
+        return host(runtime, new NoopBrowserProfileStore(), service, LiveProperties.fixed(BrowserProperties.class, new BrowserProperties(
             false, null, null, null, null, null, null, null, 1024, null, null, null, 2,
             Duration.ofMinutes(10), Duration.ofSeconds(30), Duration.ofMinutes(30), Duration.ofMinutes(30),
-            null, Duration.ofSeconds(10), 4, null)), runtime, service);
+            null, Duration.ofSeconds(10), 4, null)), Clock.systemUTC());
     }
 
 
-    /** 켜진 브라우저를 쓰려는 자리의 진입점을 만든다. 서비스 동작을 쓰지 않는 쪽으로 두어 버전을 맞추지 않는다. */
+    /** 켜진 브라우저를 쓰려는 자리의 진입점을 만든다. 서비스가 늘 준비됐다고 답해 버전을 맞추지 않는다. */
     public static UserBrowserRevival revival(
-        UserBrowserService service, UserBrowserRepository browsers, BrowserRuntime runtime) {
+        UserBrowserService service, UserBrowserRepository browsers, DockerProxyBrowserRuntime runtime) {
         return new UserBrowserRevival(
-            service, browsers, runtime, FakeBrowserService.ready(), new BrowserLoginHold(), TestBrowserOwners.noCharge(), Clock.systemUTC(), (userId, since) -> false,
-            noVersionCheck(runtime, FakeBrowserService.ready()));
+            service, browsers, host(runtime, FakeBrowserService.ready()), new BrowserLoginHold(), TestBrowserOwners.noCharge(), Clock.systemUTC(),
+            (userId, since) -> false);
     }
 }

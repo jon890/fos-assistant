@@ -154,6 +154,21 @@ class McpToolCatalogTest {
 
 
     @Test
+    @DisplayName("제안 초안 검사는 서버가 정한 까닭만 돌려줘, 초안만 검사한 실행을 바깥 글을 읽은 대화로 세지 않는다")
+    void suggestionCheckIsInternal() {
+        assertThat(McpCaptureJudge.INTERNAL_TOOLS).contains(McpToolName.TASK_SUGGESTION_CHECK.runName());
+    }
+
+
+    @Test
+    @DisplayName("저장한 계좌의 세 도구는 요청자가 저장한 값만 돌려줘, 계좌만 말한 대화를 바깥 글을 읽은 대화로 세지 않는다")
+    void accountToolsAreInternal() {
+        assertThat(McpCaptureJudge.INTERNAL_TOOLS)
+            .contains(McpToolName.ACCOUNT_LIST.runName(), McpToolName.ACCOUNT_SAVE.runName(), McpToolName.ACCOUNT_CARD.runName());
+    }
+
+
+    @Test
     @DisplayName("도구 이름이 겹치지 않고 호출할 때마다 먼저 살펴보기의 현재 대기 상한을 읽는다")
     @SuppressWarnings("unchecked")
     void keepsUniqueNamesAndReadsCurrentWaitMaxAtEveryCall() {
@@ -323,6 +338,23 @@ class McpToolCatalogTest {
 
 
     @Test
+    @DisplayName("후보 보고 도구는 회차마다 후보를 나누고, 수량을 세는 말과 추천과 다른 점을 보내고, 읽지 못한 값에 확인 못 함이라고 적지 말라고 안내한다")
+    @SuppressWarnings("unchecked")
+    void offerAsksWordsForCard() {
+        LiveProperties<DelegationProperties> settings = mock(LiveProperties.class);
+        when(settings.current()).thenReturn(settings(20));
+        var tools = TestToolCatalogs.catalog(settings).tools();
+        assertThat(description(tools, PurchaseCandidates.OFFER)).contains("회차마다 후보를 하나씩 넣고", "추천과 다른 점 한 줄을 difference 에", "확인한 차이만 적는다. 읽지 못했거나 확인하지 못한 항목은 difference 에 적지 않는다", "금액을 모르는 회차에는 금액 차이를 적지 않는다", "수량을 세는 말을 quantityUnit 에",
+            "0 이나 확인 못 함, 미확인 같은 말로 채우지 않는다");
+        assertThat(description(tools, PurchaseCandidates.REPORT)).contains("cardChanged=true 로 보내고 우선 카드가 없어 바꿨다고 reason 에 적는다",
+            "이번 요청에서 사용자가 다른 카드를 말해 고른 것이면 표시하지 않는다");
+        var offer = schema(tools, PurchaseCandidates.OFFER);
+        assertThat((Map<String, Object>)offer.get("properties")).containsKey("quantityUnit");
+        assertThat((List<String>)offer.get("required")).doesNotContain("quantityUnit");
+    }
+
+
+    @Test
     @DisplayName("후보 보고 도구는 자리를 잡지 않고 볼 수 있는 금액은 읽어 넣고, 아니면 0 을 넣지 않고 priceKrw 를 비우라고 안내한다")
     void offerLeavesUnknownPriceEmpty() {
         LiveProperties<DelegationProperties> settings = mock(LiveProperties.class);
@@ -426,7 +458,7 @@ class McpToolCatalogTest {
         assertThat(description(planned, "agent_delegate")).contains("purchase_scope 로 맡긴다");
         assertThat(description(planned, "agent_delegate_steps"))
             .contains("후보 비교부터 결제 확인까지 하나의 BUY 단계로 맡긴다", "예산이나 옵션을 정하지 않았어도 후보 탐색부터 맡긴다",
-                "사람이 금액 구매 진행을 승인하면 비서가 결제 단추를 누르고")
+                "사람이 그 카드에서 결제를 맡기면 비서가 결제 단추를 누르고")
             .doesNotContain("결제 최종 단추는 사용자가 누른다");
     }
 

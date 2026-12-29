@@ -3,7 +3,6 @@ package com.bifos.assistant.chat.artifact.application;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -328,6 +327,43 @@ class ArtifactMakersTest {
     }
 
 
+    @Test
+    @DisplayName("비서가 결과를 기다리는 동안 맡은 에이전트가 만들거나 고친 HTML 을 기다림이 끝난 비서가 넣으면 비서의 파일로 적지 않고 비워 둔다")
+    void leavesUnknownWhenDelegatorPutsFileOfHelper() {
+        write("secretary-file.html");
+        writeByTool(secretary, "secretary-tool.html", null);
+        AgentExecution delegator = running(secretary);
+        waits.during(delegator.id(), () -> {
+            pause();
+            Instant helperStartedAt = Instant.now();
+            write("new.html");
+            write("secretary-file.html");
+            write("secretary-tool.html");
+            return execution(helper, helperStartedAt, Instant.now());
+        });
+
+        assertThat(put(secretary, "new.html")).as("맡은 에이전트가 새로 만듦").isNull();
+        assertThat(put(secretary, "secretary-file.html")).as("비서가 파일 도구로 쓴 것을 고침").isNull();
+        assertThat(put(secretary, "secretary-tool.html")).as("비서가 artifact_write 로 쓴 것을 고침").isNull();
+    }
+
+
+    @Test
+    @DisplayName("같은 답 안에서 맡은 에이전트가 일을 끝낸 뒤 비서가 그 HTML 을 고치면 맡은 에이전트의 파일로 남지 않고 비서의 파일로 남는다")
+    void recordsSecretaryThatEditedAfterHelperFinishedInSameAnswer() {
+        writeByTool(helper, "put.html", null);
+        writeByTool(helper, "bind.html", null);
+        execution(helper, turnStartedAt.plusSeconds(5), Instant.now());
+        pause();
+        write("put.html");
+        write("bind.html");
+
+        assertThat(put(secretary, "put.html")).as("답에 묶기 전에 넣기 도구로").isEqualTo(secretary.id());
+        recordTurn(secretary);
+        assertThat(vaultAutomatically("bind.html")).as("답에 묶은 뒤 자동 보관").isEqualTo(secretary.id());
+    }
+
+
     private AgentExecution running(Agent agent) {
         AgentExecution saved = execution(agent, turnStartedAt, Instant.now());
         jdbc.update("update agent_execution set status = 'RUNNING', finished_at = null where id = ?", saved.id());
@@ -419,7 +455,6 @@ class ArtifactMakersTest {
     private Agent agent(String name) {
         String code = "makers-" + UUID.randomUUID();
         return agents.save(Agent.of(
-            code, name, code, "http://agent-runtime.test/p/" + code, CostMode.SUBSCRIPTION, CredentialScope.SHARED_HOUSEHOLD,
-            AgentVisibility.PRIVATE, owner.id()));
+            code, name, code, "http://agent-runtime.test/p/" + code, CostMode.SUBSCRIPTION, CredentialScope.SHARED_HOUSEHOLD, owner.id()));
     }
 }

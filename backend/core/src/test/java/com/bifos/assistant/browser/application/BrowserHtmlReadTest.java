@@ -7,6 +7,7 @@ import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.browser.application.dto.BrowserHtmlResponse;
 import com.bifos.assistant.browser.application.dto.RunningBrowser;
+import com.bifos.assistant.browser.domain.BrowserRef;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.Document;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.Done;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.Refused;
@@ -27,7 +28,6 @@ import org.junit.jupiter.params.provider.CsvSource;
 
 class BrowserHtmlReadTest {
 
-    private static final URI CDP = URI.create("http://browser.example.com");
     private static final URI URL = URI.create("https://shop.example.com/item");
     private static final List<OwnedSite> OWNED = List.of(new OwnedSite("owned.example.com", "shop"));
 
@@ -43,8 +43,8 @@ class BrowserHtmlReadTest {
     void setUp() {
         UserBrowser browser = mock(UserBrowser.class);
         when(browser.id()).thenReturn(15L);
-        when(browser.containerId()).thenReturn("container");
-        running = new RunningBrowser(browser, CDP);
+        when(browser.browserRef()).thenReturn(new BrowserRef("container"));
+        running = new RunningBrowser(browser);
     }
 
 
@@ -109,7 +109,7 @@ class BrowserHtmlReadTest {
     void skipsStoppedHeldAndInvalid() {
         assertThat(subject.read(browser(7L), URL.toString(), OWNED).outcome()).isEqualTo("unavailable");
         when(tabs.running(browser(7L))).thenReturn(Optional.of(running));
-        when(humans.human(7L)).thenReturn(true, false);
+        when(humans.human(browser(7L))).thenReturn(true, false);
         assertThat(subject.read(browser(7L), URL.toString(), OWNED).outcome()).isEqualTo("unavailable");
         assertThat(subject.read(browser(7L), "http://shop.example.com/item", OWNED).outcome()).isEqualTo("blocked");
         assertThat(service.calls).isEmpty();
@@ -120,7 +120,7 @@ class BrowserHtmlReadTest {
     @DisplayName("로그인 잠금이 걸린 브라우저에서는 서비스에 요청을 보내지 않는다")
     void skipsLoginHold() {
         when(tabs.running(browser(7L))).thenReturn(Optional.of(running));
-        when(login.held(7L)).thenReturn(true);
+        when(login.held(browser(7L))).thenReturn(true);
         assertThat(subject.read(browser(7L), URL.toString(), OWNED).outcome()).isEqualTo("unavailable");
         assertThat(service.calls).isEmpty();
     }

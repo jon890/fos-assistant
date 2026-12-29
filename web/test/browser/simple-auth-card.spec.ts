@@ -1,6 +1,7 @@
 import type { Page } from "../../node_modules/@playwright/test/index.js";
 import { expect, test } from "./fixtures.ts";
 import { fakeScreen } from "./fake-screen.ts";
+import { resumeByServer } from "./server-resume.ts";
 
 /**
  * 대화의 간편인증 카드다. 서버 응답은 라우트에서 대신 답하고, 카드가 보내는 본문과 닫기만 본다. 동작은
@@ -102,10 +103,15 @@ async function cardWith(
     }
     return route.fulfill({ json: current });
   });
-  await page.route(`**/handoffs/${ID}/close`, (route) => {
+  await page.route(`**/handoffs/${ID}/close`, async (route) => {
     closes.push(route.request().postDataJSON());
     open = false;
-    return route.fulfill({ json: { result: "CONTINUE", siteName: "정부24" } });
+    await resumeByServer(
+      page,
+      conversationId,
+      "간편인증 카드를 마쳤어요. 멈춘 단계부터 이어서 해 주세요.",
+    );
+    return route.fulfill({ json: { result: "RESUMED" } });
   });
   await page.goto(`/chat/${conversationId}`);
   const card = page
@@ -206,6 +212,27 @@ test("간편인증 카드는 빠진 칸만 묻고 요청한 뒤 승인 기다림
     await card.getByRole("button", { name: "인증 요청" }).click();
     await expect(card.getByRole("status")).toContainText("승인해 주세요");
     expect(posts).toEqual([{ phone: "01012345678" }]);
+  });
+
+  await test.step("인증 앱이 스무 개여도 카드가 가로로 넘치지 않고 모두 고를 수 있다", async () => {
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+    /** 앱 단추가 줄을 바꾸지 않아 좁은 화면에서 잘리면 깨진다. */
+    const apps = Array.from({ length: 20 }, (_, index) => ({
+      id: `app-${index}`,
+      name: `가짜인증 ${index}`,
+    }));
+    const { card } = await cardWith(page, { ...FORM, apps, fields: [] });
+    await card.getByRole("button", { name: /정부24 간편인증하기/ }).click();
+    await expect(card.getByRole("radio")).toHaveCount(20);
+    await card.locator("label").filter({ hasText: "가짜인증 19" }).click();
+    await expect(
+      card.getByRole("radio", { name: "가짜인증 19" }),
+    ).toBeChecked();
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= window.innerWidth,
+      ),
+    ).toBe(true);
   });
 
   await test.step("보낸 뒤 화면이 다시 칸과 앱을 물으면 까닭을 알리고 가린 칸만 비운 채 다시 묻는다", async () => {
@@ -324,7 +351,7 @@ test("간편인증 카드를 채우지 못하거나 승인받지 못하거나 �
     /** 닫기 요청이 한 번 실패한 뒤 끝난 카드에 누를 단추가 없어 맡긴 일을 이어 가지 못하면 깨진다. */
     const { card, closes } = await cardWith(page, DONE);
     let fail = true;
-    await page.route(`**/handoffs/${ID}/close`, (route) => {
+    await page.route(`**/handoffs/${ID}/close`, async (route) => {
       if (!fail) return route.fallback();
       fail = false;
       return route.fulfill({

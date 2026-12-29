@@ -44,7 +44,7 @@ public class McpAskTool implements McpTool<AskUserArguments> {
 
     /**
      * 권장은 결정이 아니라 제안이라고 알리는 글이다. 맡긴 지시가 "답을 받기 전에 정하지 말라" 고 하면 맡은 에이전트가 권장 칸을 비워 거절받고 묻지 않고
-     * 끝낸 실패가 있었다(품질 묶음 문항 {@code card-answer-becomes-recommendation}, 2026-12-11). 도구 설명({@code ask_user.md})과 거절 글에 함께 둔다.
+     * 끝낸 실패가 있었다(품질 묶음 문항 {@code card-answer-becomes-recommendation}, 2026-12-11). 도구 설명({@code tool-ask-user} 지시문)과 거절 글에 함께 둔다.
      */
     private static final String RECOMMENDED_IS_SUGGESTION = "선택지가 있으면 권장을 꼭 둔다. 권장은 사람이 고르기 전에 미리 골라 보이는 제안일 뿐 결정이 아니므로, "
         + "맡긴 지시가 답을 받기 전에 정하지 말라고 해도 권장을 둔다. 고를 근거가 없으면 한쪽을 권장하고 reason 에 근거가 없어 먼저 골라 두었다고 쓴다. ";
@@ -64,12 +64,6 @@ public class McpAskTool implements McpTool<AskUserArguments> {
     @Override
     public int order() {
         return 110;
-    }
-
-
-    @Override
-    public String lead() {
-        return "Ask the user with a question card while doing delegated work.";
     }
 
 

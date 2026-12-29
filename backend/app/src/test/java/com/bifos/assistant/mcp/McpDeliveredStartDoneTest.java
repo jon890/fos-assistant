@@ -48,7 +48,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import java.util.stream.Stream;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -123,7 +122,6 @@ class McpDeliveredStartDoneTest {
 
     private final HttpClient client = HttpClient.newHttpClient();
     private final JsonMapper json = JsonMapper.builder().build();
-    private final List<Long> createdUsers = new ArrayList<>();
     private AppUser dad;
     private Agent agent;
     private String token;
@@ -135,7 +133,6 @@ class McpDeliveredStartDoneTest {
 
     @BeforeEach
     void setUp() {
-        McpCallSigner.clearRuns(jdbc, List.of(PROFILE));
         dad = user("아빠");
         token = tokens.issue(PROFILE, "delivered-start").rawToken();
         agent = McpCallSigner.agentFor(agents, PROFILE);
@@ -143,21 +140,6 @@ class McpDeliveredStartDoneTest {
         bill = followUp(BILL);
         book = followUp(BOOK);
         other = followUp(OTHER);
-    }
-
-
-    @AfterEach
-    void tearDown() {
-        for (Long userId : createdUsers) {
-            jdbc.update("DELETE FROM decision_feedback_event WHERE user_id = ?", userId);
-            jdbc.update("DELETE FROM follow_up WHERE user_id = ?", userId);
-            jdbc.update("DELETE FROM delegated_subtask WHERE user_id = ?", userId);
-            jdbc.update("DELETE FROM result_delivery WHERE conversation_id IN (SELECT id FROM conversation WHERE user_id = ?)", userId);
-            jdbc.update("DELETE FROM chat_message WHERE conversation_id IN (SELECT id FROM conversation WHERE user_id = ?)", userId);
-            jdbc.update("DELETE FROM conversation WHERE user_id = ?", userId);
-        }
-        jdbc.update("DELETE FROM execution_event WHERE execution_id IN (SELECT id FROM agent_execution WHERE profile_name = ?)", PROFILE);
-        McpCallSigner.clearRuns(jdbc, List.of(PROFILE));
     }
 
 
@@ -519,7 +501,7 @@ class McpDeliveredStartDoneTest {
     private ChatMessage cardMessage(Long originExecutionId) {
         String text = "결제를 마쳤어요. 이어서 해 주세요";
         return messages.save(ChatMessage.fromUser(conversation.id(), dad.id(), text, Instant.now()).withSentParts(new SentParts(List.of(
-            new SentParts.Part(1L, text.length(), Instant.now(), null, null, null, true, null, originExecutionId)))));
+            new SentParts.Part(1L, text.length(), Instant.now(), null, null, null, true, null, originExecutionId, null)))));
     }
 
 
@@ -628,7 +610,6 @@ class McpDeliveredStartDoneTest {
 
     private AppUser user(String name) {
         AppUser saved = users.save(AppUser.of("delivered-start-" + UUID.randomUUID() + "@example.com", name, 1L, UserRole.MEMBER));
-        createdUsers.add(saved.id());
         return saved;
     }
 

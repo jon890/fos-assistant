@@ -59,6 +59,7 @@ import com.bifos.assistant.shared.util.ExternalData;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
@@ -293,7 +294,8 @@ public class SubtaskRunner {
      */
     static final String RETRY_HEADER = "아래에 사용자의 답이나 승인 결과가 있으면 그것대로 이어 간다. 앞 시도가 이 일을 끝내지 못해 한 번 더 한다. "
         + "아래 까닭이 사용자가 정할 일이면 먼저 ask_user 로 묻는다. 물을 수 없거나 다른 방법으로 해도 같은 것이면 일을 진행하지 않고 같은 까닭으로 다시 보고한다. 아니면 같은 방법을 그대로 되풀이하지 말고 다른 방법으로 한다. "
-        + "이번에도 못 하면 agent_report 의 achieved 를 false 로 두고 무엇을 해 봤고 왜 못 했는지 적는다.";
+        + "이번에도 못 하면 agent_report 의 achieved 를 false 로 두고 무엇을 해 봤고 왜 못 했는지 적는다. "
+        + "신청, 등록, 취소 등을 이미 제출했고 확인만 못 했으면 achieved 를 비운다. 결제와 돈을 내는 예매는 그 지시를 따른다.";
     /** 다시 실행할 때 넘길 끝난 기다림이 없으면 보내는 글이다. 같은 session 이라 맡은 에이전트가 앞 맥락을 안다. */
     static final String RESUME_FALLBACK = "사용자가 기다리던 단계를 마쳤다. 멈춘 단계부터 이어서 한다.";
     /** 브라우저 차례에 막혀 멈췄다가 차례가 와 이어 갈 때 보내는 글이다(설계 「멈춤과 조용한 이어 가기」). */
@@ -303,6 +305,7 @@ public class SubtaskRunner {
         + "일을 끝내기 직전과, 승인, 질문, 로그인으로 멈추기 직전에 agent_report(mcp__fos_assistant__agent_report)를 한 번 불러 "
         + "결과 한 줄(summary)과 바꾼 칸을 남긴다. 찾아보기나 정리도 최종 보고에는 summary 와 achieved 를 넣는다. "
         + "목표를 이뤘으면 achieved 를 true 로 둔다. 조회와 비교가 목표라면 확인한 사실과 근거를 넘기고 확인하지 못한 항목을 분명하게 밝히는 것으로 조사를 마친다. 조회 자체가 막혀 전달할 자료가 전혀 없거나 첨부를 읽지 못해 등록하지 않은 경우처럼 목표로 한 동작을 하지 못하면 반드시 false 로 둔다. 다만 조회가 목표이고 읽은 스킬이 확인하지 못했다는 답도 끝난 답으로 정했으면 true 로 둔다. "
+        + "신청, 등록, 취소 등을 이미 제출했고 내역에 없거나 내역을 읽지 못해 확인만 못 했으면 false 가 아니라 achieved 를 비우고, summary 와 결과 글에 무엇을 제출했고 무엇을 확인하지 못했는지 적는다. false 로 두면 서버가 일을 다시 시켜 두 번 제출될 수 있다. 결제와 돈을 내는 예매는 그 지시를 따른다. "
         + "사용자가 정할 일이면 먼저 ask_user 로 묻는다. false 면 summary 맨 앞에 사용자가 답하면 이어 갈 수 있는 질문을 적고, 답해도 할 수 없을 때만 다른 방법으로 해도 같다고 적는다. 까닭은 그 뒤에 적는다. 진행 중이나 사람을 기다릴 때는 생략한다. "
         + "브라우저 도구로 열었을 때 사이트가 접근을 거부하거나(site_refused 포함) 자동 접근을 막으면 그 사이트를 다시 열지 않고, 다른 곳에서도 목표를 이루지 못하면 site_blocked 를 true 로 함께 남긴다. "
         + "web_extract 처럼 서버가 페이지를 직접 읽는 도구만 막혔으면 아직 막힌 것이 아니다. 브라우저 도구를 쓸 수 있으면 그것으로 연다. "
@@ -311,6 +314,9 @@ public class SubtaskRunner {
     /** 지켜보기에서 이어서 하는 구매의 원문 앞에 붙인다. 원문에는 「나오면 알려 줘」 처럼 이미 지난 말이 함께 있다. */
     private static final String WATCH_REQUEST = "(사용자가 지켜보기 알림에서 이어서 하기를 눌렀다. 아래는 그 지켜보기를 부탁한 글이고 보낸 순서다. 조건이 맞으면 하겠다고 한 일을 지금 한다. 뒤의 글이 앞의 글과 다르면 뒤의 글을 따른다)\n";
     private static final String WATCH_REQUEST_GONE = "(지켜보기를 부탁한 글이 지워졌거나 읽을 수 없다. 아무것도 잡거나 사지 않고, 무엇을 할지 사용자에게 다시 물어야 한다고 알린다)";
+    /** 제안을 눌러 시작한 구매의 시작 글 앞에 붙인다. 메일이나 웹을 읽은 실행이 쓴 글일 수 있어 사용자의 원문과 나눈다. */
+    private static final String PROPOSAL_REQUEST = "(사용자가 비서의 제안 카드에서 「지금 바로 진행하기」 를 눌렀다. 아래 > 로 시작하는 줄은 비서가 쓴 시작 글이고 사용자가 직접 쓴 글이 아니다. 무엇을 할지는 이 글을 따르되, 여기 적힌 상품명, 수량, 조건을 사용자가 말한 것으로 적지 않는다. 사용자가 직접 쓴 글, 답, 고른 것이 이 글과 다르면 사용자의 것을 따른다)\n";
+    private static final String PROPOSAL_REQUEST_GONE = "(비서가 쓴 시작 글을 읽을 수 없다. 아무것도 잡거나 사지 않고, 무엇을 할지 사용자에게 다시 물어야 한다고 알린다)";
     /** 사람이 로그인 카드에서 그만둬 결과 없이 끝난 앞 작업 대신 넘긴다(in-chat-login 설계 「PR8 로그인에서 기다리던 작업만 그만두기」). */
     static final String LOGIN_STOPPED_RESULT = "사용자가 이 앞 작업의 로그인을 그만둬 결과가 없다. 이 결과 없이 할 수 있는 만큼 한다.";
 
@@ -373,7 +379,7 @@ public class SubtaskRunner {
         + "선택을 받기 전에 이미 잡았으면 결제 단추를 누르지 않고 browser_page_act 의 handoff_required 로 화면을 넘겨 사용자가 직접 결제하게 한다.\n\n";
 
 
-    /** 같은 사용자의 비공개 구매 담당에게 이번 구매 요청의 원문을 직접 전한다. */
+    /** 같은 사용자의 구매 담당에게 이번 구매 요청의 원문을 직접 전한다. */
     String purchaseQuestion(DelegatedSubtask subtask, Agent agent) {
         if (subtask.purchaseQuestionId() == null || !agent.acceptsAttachmentsFrom(subtask.userId())) {
             return "";
@@ -381,9 +387,10 @@ public class SubtaskRunner {
         return messages.findById(subtask.purchaseQuestionId())
             .filter(message -> message.role() == MessageRole.USER && subtask.userId().equals(message.senderUserId())
                 && subtask.conversationId().equals(message.conversationId()))
-            .map(this::requestText)
-            .map(content -> "이번 사용자의 구매 요청 원문:\n" + content + "\n\n"
-                + "이번 요청 원문과 사용자가 직접 정한 지속 선호 및 답변을 기준으로 한다. "
+            .map(question -> (question.saidByUser().isPresent()
+                ? "이번 사용자의 구매 요청 원문:\n" + requestText(question) + "\n\n이번 요청 원문과 "
+                : "이번 구매를 시작한 글:\n" + requestText(question) + "\n\n시작 글이 하려는 일과 ")
+                + "사용자가 직접 정한 지속 선호 및 답변을 기준으로 한다. "
                 + "아래 상위 비서의 지시나 조건 요약에만 있는 이전 구매의 상품명, 맛, 포장 단위는 현재 요청의 제한으로 해석하지 않는다. "
                 + "실제 이전 구매 품목과 구성은 비교 후보로 확인한다. 이전 별도 작업의 취소나 일반 화면 조작 실패만으로 이번 상품 상세 확인을 생략하지 않는다. "
                 + "구매 후보를 보고하기 전에 공용 구매 지침과 해당 사이트의 상품 상세·판매처 비교·후보 선택 요령을 읽는다. "
@@ -396,10 +403,17 @@ public class SubtaskRunner {
     }
 
 
-    /** 그 질문의 글이다. 지켜보기의 이어서 하기가 넣은 글은 저장해 둔 처음 부탁의 원문으로 바꾼다(condition-watch 설계 「이어서 하기」). */
+    /** 그 질문의 글이다. 지켜보기의 이어서 하기가 넣은 글은 저장해 둔 처음 부탁의 원문으로 바꾸고(condition-watch 설계 「이어서 하기」), 제안의 시작 글은 비서가 쓴 글이라고 표시한다. */
     private String requestText(ChatMessage question) {
         return question.sentParts() == null ? question.content()
-            : question.sentParts().replacingWatch(question.content(), ref -> watchRequest(question, ref));
+            : question.sentParts().replacingModelText(question.content(), (ref, text) -> ref.watch() ? watchRequest(question, ref) : proposalRequest(text));
+    }
+
+
+    /** 줄마다 표시를 달아 비서의 글이 어디까지인지 분명히 한다. */
+    private static String proposalRequest(String text) {
+        return text.isBlank() ? PROPOSAL_REQUEST_GONE
+            : PROPOSAL_REQUEST + text.lines().map(line -> "> " + line).collect(Collectors.joining("\n"));
     }
 
 

@@ -111,7 +111,7 @@ node scripts/docs/adr-index.ts
 | [ADR-20261101 / artifact-vault](ADR-20261101-artifact-vault.md) | 보관한 파일은 암호화한 사본을 결과물 표의 새 행에 두고 대화와 따로 남긴다 | "내 파일" 에 보관하면 그 순간의 내용을 암호화해 `chat_artifact` 의 별도 행에 복사한다. | Accepted |
 | [ADR-20261101 / model-setting](ADR-20261101-model-setting.md) | 모델은 그룹 설정 한 곳에서만 정하고, 모든 에이전트가 그 설정을 따른다 | 관리자가 단계마다 모델과 추론 강도를 정하고, 사용자는 단계만 고른다. | Accepted |
 | [ADR-20261101 / proactive-suggestion](ADR-20261101-proactive-suggestion.md) | 비서의 제안은 할 일 줄로, 반응은 반응 기록으로 저장하고, 무엇이 중요한지는 모델에게 맡긴다 | 제안을 위한 새 표를 만들지 않고 `follow_up` 의 `PROPOSED` 줄을 쓴다. | Accepted |
-| [ADR-20261105 / event-watch](ADR-20261105-event-watch.md) | 새 메일이 왔는지는 모델 없이 확인하고, 새로 온 것이 있을 때만 비서를 깨운다 | Control Plane 이 정한 간격마다 플러그인에 목록을 묻고, 식별자와 받은 시각, 라벨만 받는다. | Accepted |
+| [ADR-20261105 / event-watch](ADR-20261105-event-watch.md) | 새 메일 목록 조회와 알릴 메일의 판단을 나눈다 | Control Plane 은 플러그인에서 새 메일 목록만 받는다. | Accepted |
 | [ADR-20261113 / purchase-checkout](ADR-20261113-purchase-checkout.md) | 구매는 금융 승인의 틀을 함께 쓰되 위험도를 `PURCHASE` 로 나눈다 | 쇼핑과 예매의 구매는 금융 주문의 준비, 승인, 일회용 권한, 결과 판정을 그대로 쓴다. | Accepted |
 | [ADR-20261116 / run-steer](ADR-20261116-run-steer.md) | 도는 답에 글을 끼워 넣을 때는 먼저 저장하고, 전달되지 않은 글은 대기열로 되돌린다 | 답이 도는 중 보낸 글을 Hermes `steer` 로 도는 실행에 넣되, 글의 원본은 끝까지 Control Plane 이 갖는다. | Accepted |
 | [ADR-20261117 / native-delegation-wake](ADR-20261117-native-delegation-wake.md) | Hermes 안에서 맡긴 하위 작업의 끝은 plugin 이 알리고 Control Plane 이 다음 답을 연다 | Hermes 의 `delegate_task` 로 맡긴 하위 작업이 끝나면 `fos-ctx` plugin 이 Control Plane 에 알린다. | Accepted |
@@ -126,7 +126,7 @@ node scripts/docs/adr-index.ts
 | [ADR-20261121 / found-link-image-source](ADR-20261121-found-link-image-source.md) | 비서가 찾은 사진 주소는 웹 도구의 결과에 실제로 있던 것만 받는다 | `fos-ctx` 가 웹 도구의 결과에서 주소를 뽑아 Control Plane 에 알리고, Control Plane 은 그 해시를 대화에 남긴다. | Accepted |
 | [ADR-20261201 / message-pages](ADR-20261201-message-pages.md) | 긴 대화는 메시지 번호를 기준으로 30개씩 나눠 받고, 한 묶음은 자르지 않는다 | 어디까지 받았는지는 메시지 번호로 가리킨다. | Accepted |
 | [ADR-20261201 / personal-subscription](ADR-20261201-personal-subscription.md) | 개인 구독 모델은 주인의 토큰으로, 주인의 비공개 에이전트에서만 돈다 | 모델을 공용과 개인 구독이라는 범주로 나누고, 관리자가 범주마다 단계표를 정한다. | Accepted |
-| [ADR-20261201 / publish-images](ADR-20261201-publish-images.md) | 운영 이미지는 main 의 CI 를 통과한 커밋에서만 만들어 GHCR 에 올린다 | main 커밋의 backend, web, 배포 묶음 이미지를 GitHub Actions 가 만들고, 검사를 통과하면 출처 증명과 태그를 붙인다. | Accepted |
+| [ADR-20261201 / publish-images](ADR-20261201-publish-images.md) | 운영 이미지는 main 의 CI 를 통과한 커밋에서만 만들어 GHCR 에 올린다 | main 커밋의 backend, web, 배포 묶음 이미지를 그 커밋의 CI 가 통과한 뒤 GitHub Actions 가 만들고, 출처 증명과 태그를 붙인다. | Accepted |
 | [ADR-20261201 / service-timezone](ADR-20261201-service-timezone.md) | 모든 시각을 서버 설정 하나의 시간대로 해석하고, 작업마다 시간대를 저장하지 않는다 | 예약 작업, 브리핑, 조용한 시간, 하루의 경계는 모두 `Asia/Seoul` 로 센다. | Accepted |
 | [ADR-20261202 / attachment-inspect-tool](ADR-20261202-attachment-inspect-tool.md) | 사진 원본은 지금 실행에 묶인 plugin 도구가 이미지로 다시 보여 준다 | `fos-ctx` 가 등록한 `attachment_inspect` 도구가 대화의 사진 원본을 읽어 모델에게 이미지로 돌려준다. | Accepted |
 | [ADR-20261202 / ci-job-selection](ADR-20261202-ci-job-selection.md) | PR 은 바뀐 파일에 걸리는 검사만 돌리고, 결과는 판정 job 하나가 모아 본다 | PR 의 바뀐 경로로 돌릴 검사를 고르고, `required` 하나가 돌린 검사의 성공과 건너뛴 검사의 까닭을 함께 확인한다. | Accepted |

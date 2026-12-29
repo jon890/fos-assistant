@@ -145,7 +145,7 @@ state = { phase: "waiting" } | { phase: "watching", base: string } | { phase: "o
 | `need` | Control Plane, 웹 | 카드 제목 | 「다 했어요」 가 보내는 글 |
 | --- | --- | --- | --- |
 | `bot_check` | `BOT_CHECK` | 「내 브라우저」에서 자동 접속 확인을 풀어 주세요 | 「내 브라우저」에서 자동 접속 확인을 마쳤어요. 멈춘 단계부터 이어서 해 주세요. |
-| `unexpected_page` | `UNEXPECTED_PAGE` | 「내 브라우저」에서 화면을 확인해 주세요 | 「내 브라우저」에서 화면을 확인했어요. 멈춘 단계부터 이어서 해 주세요. |
+| `unexpected_page` | `UNEXPECTED_PAGE` | 「내 브라우저」에서 화면을 확인해 주세요 | 화면 카드를 마쳤어요. 지금 화면을 다시 읽어 주세요. 사람이 할 일이 그대로 남아 있으면 말로만 알리지 말고 다시 넘기고, 없으면 멈춘 단계부터 이어서 해 주세요. |
 
 `bot_check` 는 사이트가 사람인지 의심해 막은 화면이고, 보안문자 그림을 푸는 `captcha` 와 나눈다. `unexpected_page` 는 플러그인이 기대한 자리나 칸을 찾지 못했거나 최종 주소가 기대한 사이트가 아닌 화면이다.
 
@@ -154,7 +154,7 @@ state = { phase: "waiting" } | { phase: "watching", base: string } | { phase: "o
 | Control Plane `HandoffNeed` | `BOT_CHECK("bot_check")`, `UNEXPECTED_PAGE("unexpected_page")`. `connector_action.handoff_need`(`VARCHAR(20)`)에 그대로 들어가 마이그레이션이 없다 |
 | Control Plane `HandoffNeed.title()` | 위 카드 제목. 알림 제목도 같다 |
 | fos-ctx `handoff.py` 의 `NEEDS` | 두 낱말을 더한다. 버전 1.8.0 |
-| 웹 `handoff.ts` | `HANDOFF_NEEDS`, `HANDOFF_TEXT` 에 두 값. 카드, 패널, "다 했어요" 는 이 표를 읽으므로 화면 코드는 바뀌지 않는다 |
+| 웹 `handoff.ts` | `HANDOFF_NEEDS`, `HANDOFF_TITLE` 에 두 값. 카드, 패널, "다 했어요" 는 이 표를 읽으므로 화면 코드는 바뀌지 않는다 |
 
 모르는 낱말은 지금처럼 fos-ctx 가 보내지 않고 Control Plane 이 받지 않으며 웹이 버린다.
 

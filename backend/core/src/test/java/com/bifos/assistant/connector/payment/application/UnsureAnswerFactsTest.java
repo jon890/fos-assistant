@@ -32,8 +32,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.transaction.PlatformTransactionManager;
 
 /** 이번 주문인지 모르겠다고 답한 사실이, 그 뒤에 정해진 결제 결과와 어긋나게 전해지지 않는지 본다. */
 class UnsureAnswerFactsTest {
@@ -64,7 +64,8 @@ class UnsureAnswerFactsTest {
         when(doubts.told(SUBTASK)).thenReturn(Optional.of(TOLD));
         continuations = new PaymentContinuations(actions, codec, choices, doubts, mock(AppUserRepository.class), mock(HandoffLoginContinuation.class),
             mock(SubtaskScheduler.class), new ServiceTimeProperties("Asia/Seoul"), mock(BackgroundTasks.class), mock(SubtaskExecutionRepository.class),
-            mock(ObjectProvider.class), mock(UserBrowserRepository.class), mock(PlatformTransactionManager.class), Clock.systemUTC(), mock(ApplicationEventPublisher.class));
+            mock(ObjectProvider.class), mock(UserBrowserRepository.class), mock(PlatformTransactionManager.class), Clock.systemUTC(),
+            mock(ApplicationEventPublisher.class));
     }
 
 

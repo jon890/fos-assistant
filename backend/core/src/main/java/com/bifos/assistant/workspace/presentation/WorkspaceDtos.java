@@ -32,10 +32,10 @@ public final class WorkspaceDtos {
         }
     }
 
-    public record AgentView(String code, String name, boolean shared) {
+    public record AgentView(String code, String name) {
 
         static AgentView of(WorkspaceAgent agent) {
-            return new AgentView(agent.code(), agent.name(), agent.shared());
+            return new AgentView(agent.code(), agent.name());
         }
     }
 

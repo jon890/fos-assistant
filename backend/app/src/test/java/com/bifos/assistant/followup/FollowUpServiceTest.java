@@ -2,9 +2,9 @@ package com.bifos.assistant.followup;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.within;
 
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -25,7 +25,9 @@ import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import java.sql.Timestamp;
+import java.time.Duration;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -303,6 +305,40 @@ class FollowUpServiceTest {
     }
 
 
+    @Test
+    @DisplayName("평가 사용자의 대화에는 며칠 전에 남겨 끝냈거나 그만둔 할 일을 지난 시각 그대로 만들고, 대화의 할 일을 비우면 함께 지운다")
+    void preparesClosedRowsForEvaluation() {
+        CurrentUser evaluation = member();
+        jdbc.update("UPDATE app_user SET evaluation = TRUE WHERE id = ?", evaluation.id());
+        Conversation conversation = conversationOf(evaluation);
+        Instant before = Instant.now();
+
+        followUps.prepareClosedForEvaluation(evaluation, conversation.id(), TITLE, 20, 19, false);
+        followUps.prepareClosedForEvaluation(evaluation, conversation.id(), TITLE, 7, 6, true);
+
+        assertThat(repository.findByUserIdAndStatusInOrderByIdAsc(evaluation.id(), List.of(FollowUpStatus.values())))
+            .extracting(FollowUp::status).containsExactly(FollowUpStatus.DONE, FollowUpStatus.DROPPED);
+        assertThat(repository.findByUserIdAndStatusInOrderByIdAsc(evaluation.id(), List.of(FollowUpStatus.DONE))).singleElement().satisfies(row -> {
+            assertThat(row.conversationId()).isEqualTo(conversation.id());
+            assertThat(row.acceptedAt()).isCloseTo(before.minus(Duration.ofDays(20)), within(1, ChronoUnit.MINUTES));
+            assertThat(row.closedAt()).isCloseTo(before.minus(Duration.ofDays(19)), within(1, ChronoUnit.MINUTES));
+        });
+        assertThat(followUps.list(evaluation)).isEmpty();
+        assertThat(followUps.deleteForConversation(evaluation, conversation.id())).isEqualTo(2);
+    }
+
+
+    @Test
+    @DisplayName("평가 사용자가 아니면 끝난 할 일을 만들어 달라는 요청을 거절하고 줄을 남기지 않는다")
+    void refusesClosedRowsForPeople() {
+        Conversation conversation = conversationOf(dad);
+
+        assertCode(() -> followUps.prepareClosedForEvaluation(dad, conversation.id(), TITLE, 7, 6, false), ErrorCode.FORBIDDEN);
+
+        assertThat(repository.findByUserIdAndStatusInOrderByIdAsc(dad.id(), List.of(FollowUpStatus.values()))).isEmpty();
+    }
+
+
     private static NewFollowUp input(String title) {
         return new NewFollowUp(title, null, false, null);
     }
@@ -332,7 +368,6 @@ class FollowUpServiceTest {
             "http://agent-runtime.test/p/" + code,
             CostMode.SUBSCRIPTION,
             CredentialScope.SHARED_HOUSEHOLD,
-            AgentVisibility.PRIVATE,
             owner.id()));
         return conversations.save(Conversation.startedBy(owner.id(), "할 일 검사 대화", agent.id(), NOW));
     }

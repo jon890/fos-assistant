@@ -83,7 +83,7 @@ public class BrowserServiceScreens implements BrowserScreenLink {
     public Reply<Tabs> tabs(Target target) {
         byte[] body = json(Map.of("pluginTabs", List.of()));
         return reply(ServiceOperation.SCREEN_TABS, client.call(
-            ServiceOperation.SCREEN_TABS, target.containerId(), target.cdp(), DEADLINE, true, TOOL, body), List.of(), BrowserServiceScreens::readTabs);
+            ServiceOperation.SCREEN_TABS, target.browser(), DEADLINE, true, TOOL, body), List.of(), BrowserServiceScreens::readTabs);
     }
 
 
@@ -109,7 +109,7 @@ public class BrowserServiceScreens implements BrowserScreenLink {
         if (!photo && rules.textFrom() != null) {
             body.put("textFrom", rules.textFrom());
         }
-        return reply(operation, client.call(operation, target.containerId(), target.cdp(), DEADLINE, true, TOOL, json(body)),
+        return reply(operation, client.call(operation, target.browser(), DEADLINE, true, TOOL, json(body)),
             rules.ownedSites(), result -> readScreen(result, photo));
     }
 
@@ -118,7 +118,7 @@ public class BrowserServiceScreens implements BrowserScreenLink {
     public Reply<Document> document(Target target, String url, List<OwnedSite> ownedSites) {
         byte[] body = json(Map.of("url", url, "ownedSites", ownedSites));
         return reply(ServiceOperation.DOCUMENT_READ, client.call(
-            ServiceOperation.DOCUMENT_READ, target.containerId(), target.cdp(), DOCUMENT_DEADLINE, true, TOOL, body), ownedSites,
+            ServiceOperation.DOCUMENT_READ, target.browser(), DOCUMENT_DEADLINE, true, TOOL, body), ownedSites,
             BrowserServiceScreens::readDocument);
     }
 
@@ -133,7 +133,7 @@ public class BrowserServiceScreens implements BrowserScreenLink {
         by(target, request);
         byte[] body = json(request);
         return reply(ServiceOperation.SCREEN_NAVIGATE, client.call(
-            ServiceOperation.SCREEN_NAVIGATE, target.containerId(), target.cdp(), NAVIGATE_DEADLINE, false, TOOL, body), ownedSites,
+            ServiceOperation.SCREEN_NAVIGATE, target.browser(), NAVIGATE_DEADLINE, false, TOOL, body), ownedSites,
             BrowserServiceScreens::readNavigated);
     }
 
@@ -160,7 +160,7 @@ public class BrowserServiceScreens implements BrowserScreenLink {
         by(target, body);
         // 단계마다 요소 하나를 다루는 기다림 상한이 있다. 서비스의 마감 상한을 넘기지 않는다
         Duration deadline = STEP_DEADLINE.multipliedBy(act.steps().size()).plus(ACT_MARGIN);
-        return reply(ServiceOperation.SCREEN_ACT, client.call(ServiceOperation.SCREEN_ACT, target.containerId(), target.cdp(),
+        return reply(ServiceOperation.SCREEN_ACT, client.call(ServiceOperation.SCREEN_ACT, target.browser(),
             deadline.compareTo(MAX_DEADLINE) > 0 ? MAX_DEADLINE : deadline, false, TOOL, json(body)), rules.ownedSites(),
             result -> readActed(result, act.steps().size()));
     }
@@ -178,7 +178,7 @@ public class BrowserServiceScreens implements BrowserScreenLink {
         body.put("steps", List.of(step));
         judged(body, rules);
         by(target, body);
-        return reply(ServiceOperation.SCREEN_ACT, client.call(ServiceOperation.SCREEN_ACT, target.containerId(), target.cdp(), DEADLINE, false, TOOL,
+        return reply(ServiceOperation.SCREEN_ACT, client.call(ServiceOperation.SCREEN_ACT, target.browser(), DEADLINE, false, TOOL,
             json(body)), rules.ownedSites(), result -> readAnswered(result, answer));
     }
 
@@ -195,7 +195,7 @@ public class BrowserServiceScreens implements BrowserScreenLink {
         judged(body, rules);
         by(target, body);
         // 요소 하나를 누르는 기다림 상한에 누른 뒤 지키는 시간을 더한다
-        return reply(ServiceOperation.SCREEN_ENTRY, client.call(ServiceOperation.SCREEN_ENTRY, target.containerId(), target.cdp(),
+        return reply(ServiceOperation.SCREEN_ENTRY, client.call(ServiceOperation.SCREEN_ENTRY, target.browser(),
             STEP_DEADLINE.plus(ENTRY_GUARD).plus(ACT_MARGIN), false, TOOL, json(body)), rules.ownedSites(), BrowserServiceScreens::readEntered);
     }
 
@@ -204,7 +204,7 @@ public class BrowserServiceScreens implements BrowserScreenLink {
     public Reply<Void> stop(Target target, String actId) {
         byte[] body = json(Map.of("actId", actId));
         return reply(ServiceOperation.SCREEN_STOP, client.call(
-            ServiceOperation.SCREEN_STOP, target.containerId(), target.cdp(), STOP_DEADLINE, true, TOOL, body), List.of(), result -> Optional.empty());
+            ServiceOperation.SCREEN_STOP, target.browser(), STOP_DEADLINE, true, TOOL, body), List.of(), result -> Optional.empty());
     }
 
 
@@ -213,7 +213,7 @@ public class BrowserServiceScreens implements BrowserScreenLink {
         byte[] body = json(Map.of("pluginTabs", List.of(), "maxAttached", maxAttached, "guardedTabIds", List.copyOf(guardedTabIds),
             "finishing", finishing));
         return reply(ServiceOperation.SCREEN_TRIM, client.call(
-            ServiceOperation.SCREEN_TRIM, target.containerId(), target.cdp(), DEADLINE, false, SYSTEM, body), List.of(), result -> Optional.empty());
+            ServiceOperation.SCREEN_TRIM, target.browser(), DEADLINE, false, SYSTEM, body), List.of(), result -> Optional.empty());
     }
 
 
@@ -221,7 +221,7 @@ public class BrowserServiceScreens implements BrowserScreenLink {
     public Reply<Void> recover(Target target, String tabId) {
         byte[] body = json(Map.of("tabId", tabId));
         return reply(ServiceOperation.SCREEN_RECOVER, client.call(
-            ServiceOperation.SCREEN_RECOVER, target.containerId(), target.cdp(), DEADLINE, false, TOOL, body), List.of(), result -> Optional.empty());
+            ServiceOperation.SCREEN_RECOVER, target.browser(), DEADLINE, false, TOOL, body), List.of(), result -> Optional.empty());
     }
 
 
@@ -456,10 +456,15 @@ public class BrowserServiceScreens implements BrowserScreenLink {
         if (!DIALOG_KINDS.contains(kind)) {
             return Optional.empty();
         }
-        long number = dialog.path("id").asLong(0);
+        JsonNode cut = dialog.path("truncated");
+        // 잘린 글로는 무엇을 묻는지 다 알 수 없어 번호를 버린다. 이 칸을 모르는 앞 이미지는 상한에서 자르고, 글자 하나가 걸리면 한 칸 앞에서 자른다
+        boolean truncated = message.length() > MAX_DIALOG_MESSAGE
+            || (cut.isBoolean() ? cut.booleanValue() : message.length() >= MAX_DIALOG_MESSAGE - 1);
+        long number = truncated ? 0 : dialog.path("id").asLong(0);
         Optional<String> tab = tabId(dialog.path("tabId")).filter(id -> number > 0);
         return Optional.of(new PageDialog(kind, message.length() > MAX_DIALOG_MESSAGE ? message.substring(0, MAX_DIALOG_MESSAGE) : message,
-            tab.isPresent() ? number : null, tab.orElse(null)));
+            tab.isPresent() ? number : null, tab.orElse(null), tab.isPresent() ? text(dialog.path("url")) : null,
+            tab.isPresent() && dialog.path("arrived").asBoolean(false)));
     }
 
 
@@ -548,9 +553,6 @@ public class BrowserServiceScreens implements BrowserScreenLink {
         target.put("state", sent.state());
         if (sent.rows() != null) {
             target.put("rows", sent.rows());
-        }
-        if (sent.expanded() != null) {
-            target.put("expanded", sent.expanded());
         }
         if (sent.clickMatch() != null) {
             target.put("clickMatch", Map.of("key", sent.clickMatch().key(), "names", sent.clickMatch().names()));

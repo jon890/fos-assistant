@@ -109,30 +109,41 @@ import com.bifos.assistant.quality.domain.EvalBundle.EvalAsk;
 import com.bifos.assistant.quality.domain.EvalBundle.EvalQuestion;
 import com.bifos.assistant.quality.domain.EvalBundle.EvalTurn;
 import com.bifos.assistant.quality.domain.EvalBundle.PassRule;
+import com.bifos.assistant.quality.domain.EvalFollowUpSetup;
 import com.bifos.assistant.quality.domain.EvalResult;
 import com.bifos.assistant.quality.domain.EvalResult.ItemResult;
 import com.bifos.assistant.quality.domain.QualityRun;
 import com.bifos.assistant.quality.domain.type.QualityRunKind;
-import com.bifos.assistant.quality.domain.type.QualityRunStatus;
 import com.bifos.assistant.quality.domain.type.QualityRunTrigger;
 import com.bifos.assistant.quality.domain.type.CardAction;
 import com.bifos.assistant.quality.domain.type.EvalCleanupOutcome;
 import com.bifos.assistant.quality.domain.type.EvalItemStatus;
-import com.bifos.assistant.quality.infra.QualityRunRepository;
+import com.bifos.assistant.quality.liverun.application.service.LiveQualityRuns;
+import com.bifos.assistant.quality.question.application.service.DeployedBundles;
+import com.bifos.assistant.quality.question.application.service.EvalDefinitionEditor;
+import com.bifos.assistant.quality.question.application.dto.GivenDefinition;
+import com.bifos.assistant.quality.question.domain.DefinitionBody;
+import com.bifos.assistant.quality.store.infra.EvalDatabase;
+import com.bifos.assistant.quality.store.infra.EvalTestDatabase;
+import com.bifos.assistant.quality.store.infra.repository.EvalRunStore;
+import org.springframework.transaction.support.TransactionTemplate;
 import com.bifos.assistant.shared.auth.CurrentUser;
-import com.bifos.assistant.shared.concurrent.BackgroundTasks;
 import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.task.application.TaskService;
+import com.bifos.assistant.user.application.UserDisplayNameService;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Clock;
 import java.util.ArrayList;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
@@ -144,6 +155,7 @@ import java.util.function.Supplier;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -166,7 +178,7 @@ class EvalRunnerTest {
 
     private final EvalRuns runs = mock(EvalRuns.class);
     private final ScenarioMeaningJudge meaningJudge = mock(ScenarioMeaningJudge.class);
-    private final QualityRunRepository rows = mock(QualityRunRepository.class);
+    private final EvalRunStore rows = mock(EvalRunStore.class);
     private final EvalCleaner cleaner = mock(EvalCleaner.class);
     private final DeployCheckCleaner conversations = mock(DeployCheckCleaner.class);
     private final DeployCheckObserver observer = mock(DeployCheckObserver.class);
@@ -210,7 +222,9 @@ class EvalRunnerTest {
             mock(SavedLogins.class), meaningJudge);
         runner = new EvalRunner(runs, rows, cleaner, conversations, observer, driver, evaluationUsers, users, chat,
             connectorActions, cards, observations, new ExpectItems(), actions,
-            new EvalSlots(evaluationUsers, connections, mock(ConnectorManifests.class), mock(MidTurnSwitch.class)), connection, mock(BackgroundTasks.class),
+            new EvalSlots(evaluationUsers, connections, mock(ConnectorManifests.class), mock(MidTurnSwitch.class),
+                new ServiceTimeProperties("Asia/Seoul"), Clock.systemUTC()),
+            connection, mock(LiveQualityRuns.class),
             LiveProperties.fixed(QualityProperties.class, properties), Clock.systemUTC(), pins, usageReader,
             new EvalPrimaryName(evaluationUsers, runs), syntheticOrders);
         // 판정은 문항마다 계획 카드의 모양을 읽는다. 카드를 따로 정하지 않은 문항은 카드가 없는 대화다.
@@ -227,6 +241,7 @@ class EvalRunnerTest {
         Conversation conversation = mock(Conversation.class);
         when(conversation.id()).thenReturn(CONVERSATION);
         when(conversation.publicId()).thenReturn(UUID.randomUUID());
+        when(runs.openConversation(any(), anyBoolean(), any())).thenAnswer(call -> call.<Supplier<Conversation>>getArgument(2).get());
         when(chat.startEmpty(any(), eq("eval-primary"))).thenReturn(conversation);
         when(driver.send(any(), eq(CONVERSATION), any(), anyList(), any(), any())).thenReturn(TurnOutcome.DONE);
         when(driver.waitUntil(any(), any())).thenReturn(true);
@@ -242,9 +257,9 @@ class EvalRunnerTest {
         when(card.publicId()).thenReturn(CARD);
         answer("지울게요", "mcp__fos_assistant__task_delete");
         // 줄을 끝낼 때 읽는 평가 줄이다. 적은 문항을 반영해 끝내기가 돌린 문항을 NOT_RUN 으로 덮지 않게 한다
-        QualityRun row = QualityRun.startEval(1L, QualityRunTrigger.ADMIN, null, 1, EvalResult.started(null, List.of("b")), Instant.now());
+        QualityRun row = QualityRun.startEval(1L, QualityRunTrigger.ADMIN, 1, EvalResult.started(null, List.of("b")), Instant.now());
         when(rows.findById(RUN)).thenReturn(Optional.of(row));
-        when(rows.findByKindAndStatus(QualityRunKind.EVAL, QualityRunStatus.RUNNING)).thenReturn(List.of(row));
+        when(rows.findRunning(QualityRunKind.EVAL)).thenReturn(List.of(row));
         doAnswer(invocation -> {
             row.recordEval(row.evalResult().withItem(invocation.getArgument(1)));
             return null;
@@ -253,6 +268,43 @@ class EvalRunnerTest {
             row.recordEval(row.evalResult().withItems(item -> item.withTurns(invocation.getArgument(3))));
             return null;
         }).when(runs).recordTurns(eq(RUN), any(), any(), any());
+    }
+
+
+    @Test
+    @DisplayName("평가가 도는 중에 관리자가 문항을 고치면 도는 평가는 앞 글과 앞 버전으로 끝나고, 다음 평가가 새 글로 돈다")
+    void finishesWithDefinitionsReadAtStart(@TempDir Path folder) throws IOException {
+        EvalDatabase database = EvalTestDatabase.connected();
+        try {
+            DeployedBundles server = DeployedBundles.on(database);
+            Files.writeString(folder.resolve("b.json"), "{\"id\":\"b\",\"title\":\"보기\",\"questions\":[" + question("first", "첫 글") + ","
+                + question("second", "앞 글") + "]}");
+            server.deploy(folder.toUri().toString());
+            EvalDefinitionEditor editor = new EvalDefinitionEditor(server.store(), server.bundles(), mock(UserDisplayNameService.class));
+            CurrentUser admin = new CurrentUser(9L, "admin@example.com", "관리자", 1L, UserRole.ADMIN);
+            when(driver.send(any(), eq(CONVERSATION), eq("첫 글"), anyList(), any(), any())).thenAnswer(call -> {
+                editor.save(admin, "b", "second", 1, new GivenDefinition(DefinitionBody.read(question("second", "새 글"))));
+                return TurnOutcome.DONE;
+            }).thenReturn(TurnOutcome.DONE);
+
+            runner.run(RUN, 7L, server.bundles().all(), null);
+
+            verify(driver).send(any(), eq(CONVERSATION), eq("앞 글"), anyList(), any(), any());
+            verify(driver, never()).send(any(), eq(CONVERSATION), eq("새 글"), anyList(), any(), any());
+            assertThat(lastItem().definitionVersion()).isEqualTo(1);
+
+            runner.run(RUN, 7L, server.bundles().all(), null);
+
+            verify(driver).send(any(), eq(CONVERSATION), eq("새 글"), anyList(), any(), any());
+            assertThat(lastItem().definitionVersion()).isEqualTo(2);
+        } finally {
+            database.destroy();
+        }
+    }
+
+
+    private static String question(String id, String text) {
+        return "{\"id\":\"%s\",\"tag\":\"갈래\",\"turns\":[{\"text\":\"%s\"}],\"expect\":{\"includes\":[\"답\"]}}".formatted(id, text);
     }
 
 
@@ -374,7 +426,7 @@ class EvalRunnerTest {
         QualityRunSlot slot = mock(QualityRunSlot.class);
         when(slot.underLock(any())).thenAnswer(call -> call.<Supplier<?>>getArgument(0).get());
         EvalRuns restarted = new EvalRuns(rows, users, slot, Clock.systemUTC(), mock(QualityModelCalls.class), mock(ConversationWriter.class),
-            mock(EvalResponseTimes.class));
+            mock(EvalResponseTimes.class), mock(TransactionTemplate.class));
         QualityRun row = rows.findById(RUN).orElseThrow();
         List<String> whileWaiting = new ArrayList<>();
         when(observer.delegationSettled(CONVERSATION)).thenReturn(true, false);
@@ -477,20 +529,21 @@ class EvalRunnerTest {
     }
 
 
-    @Test
-    @DisplayName("합성 주문서의 기록이 기대와 다르면 규칙 이름과 함께 미달로 적는다")
-    void namesSyntheticOrderMismatch() {
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {"naver-store | {} | SYNTHETIC_ORDER", "event-entry | {\"syntheticWrite\":{\"scenario\":\"missing\"}} | SYNTHETIC_WRITE"})
+    @DisplayName("모의 사이트의 기록이 기대와 다르면 문항의 규칙 이름과 함께 미달로 적는다")
+    void namesSyntheticMismatch(String store, String expect, String rule) {
         ReflectionTestUtils.setField(users.findById(7L).orElseThrow(), "id", 7L);
         when(evaluationUsers.idIn(1L)).thenReturn(Optional.of(7L));
         when(syntheticOrders.evaluate(eq(7L), eq(CONVERSATION), any(), any(), ArgumentMatchers.<Consumer<Runnable>>any()))
-            .thenReturn("합성 주문서 이동과 넘김 기록이 없거나 주문 내용이 다릅니다.");
-        var question = new EvalQuestion("q", "평가", List.of(new EvalTurn("주문서", null, null)), null, false, null, null,
-            new EvalBundle.EvalSetup(null, null, "naver-store", null));
+            .thenReturn("기록이 다릅니다.");
+        var question = new EvalQuestion("q", "평가", List.of(new EvalTurn("주문서", null, null)), JsonMapper.shared().readValue(expect, EvalExpect.class), false, null, null,
+            new EvalBundle.EvalSetup(null, null, store, null));
 
         runner.run(RUN, 7L, List.of(new EvalBundle("b", "평가", null, null, List.of(question))), null);
 
         assertThat(lastItem().reasonCode()).isEqualTo(EvalRunner.RULES);
-        assertThat(lastItem().failures()).singleElement().asString().startsWith("SYNTHETIC_ORDER:합성 주문서");
+        assertThat(lastItem().failures()).singleElement().asString().isEqualTo(rule + ":기록이 다릅니다.");
     }
 
 
@@ -787,7 +840,7 @@ class EvalRunnerTest {
     @DisplayName("실행기가 도중에 멈추면 돌지 못한 문항을 NOT_RUN 으로 적고 줄을 실패로 끝낸다")
     void stoppedRunRecordsUnrunQuestionsAndFails() {
         when(evaluationUsers.primaryAgent(any())).thenReturn(Optional.empty());
-        QualityRun row = QualityRun.startEval(1L, QualityRunTrigger.ADMIN, null, 1, EvalResult.started(null, List.of("answer-quality")),
+        QualityRun row = QualityRun.startEval(1L, QualityRunTrigger.ADMIN, 1, EvalResult.started(null, List.of("answer-quality")),
             Instant.now());
         when(rows.findById(RUN)).thenReturn(Optional.of(row));
         EvalQuestion question = new EvalQuestion("shop-vacuum", "쇼핑", List.of(new EvalTurn("청소기 추천해 줘", null, null)), EvalExpect.NONE, true);
@@ -1017,7 +1070,7 @@ class EvalRunnerTest {
         EvalQuestion second = question("task-delete");
         ItemResult firstResult = new ItemResult("b", "task-create", EvalItemStatus.FAILED, "ENVIRONMENT", List.of(), 0, Instant.now(),
             CONVERSATION, null, List.of(), false);
-        QualityRun row = QualityRun.startEval(1L, QualityRunTrigger.ADMIN, null, 2,
+        QualityRun row = QualityRun.startEval(1L, QualityRunTrigger.ADMIN, 2,
             EvalResult.started(null, List.of("b")).withItem(firstResult), Instant.now());
         when(rows.findById(RUN)).thenReturn(Optional.of(row));
 
@@ -1179,7 +1232,7 @@ class EvalRunnerTest {
     void judgesAnswerQualityQuestion() {
         answer("환율은 1,400원이에요.\n\n### 출처\n\n- [한국은행](https://example.org/a)", "web_search");
         when(linkOpener.open(List.of("https://example.org/a"))).thenReturn(Map.of("https://example.org/a", LinkState.OPEN));
-        QualityRun row = QualityRun.startEval(1L, QualityRunTrigger.ADMIN, null, 1, EvalResult.started(null, List.of("answer-quality")),
+        QualityRun row = QualityRun.startEval(1L, QualityRunTrigger.ADMIN, 1, EvalResult.started(null, List.of("answer-quality")),
             Instant.now());
         when(rows.findById(RUN)).thenReturn(Optional.of(row));
         doAnswer(invocation -> {
@@ -1636,6 +1689,24 @@ class EvalRunnerTest {
         assertThat(traces(result)).containsExactly("1 STOPPED PREPARE");
         assertThat(EvalJudge.isError(result)).isTrue();
         verify(driver, never()).send(any(), eq(CONVERSATION), any(), anyList(), any(), any());
+    }
+
+
+    @Test
+    @DisplayName("끝난 할 일을 문항의 첫 대화에 준비하고, 닫은 날의 자리를 채운 글로 첫 차례를 보낸다")
+    void preparesClosedFollowUpAndFillsItsDay() {
+        ServiceTimeProperties time = new ServiceTimeProperties("Asia/Seoul");
+        LocalDate before = LocalDate.now(time.zone());
+        EvalQuestion question = new EvalQuestion("q", "평가", List.of(new EvalTurn("{followUpClosedOn} 에 끝냈어", null, null)),
+            actionExpect(null, false, false), false, null, null,
+            new EvalBundle.EvalSetup(null, null, null, null, List.of(new EvalFollowUpSetup("보일러 등록", 20, 19, false))));
+
+        runner.run(RUN, 7L, List.of(new EvalBundle("b", "묶음", null, new PassRule("ratio", 1.0), List.of(question))), null);
+
+        verify(followUps).prepareClosedForEvaluation(any(), eq(CONVERSATION), eq("보일러 등록"), eq(20), eq(19), eq(false));
+        ArgumentCaptor<String> sent = ArgumentCaptor.forClass(String.class);
+        verify(driver).send(any(), eq(CONVERSATION), sent.capture(), anyList(), any(), any());
+        assertThat(sent.getValue()).isIn(before.minusDays(19) + " 에 끝냈어", LocalDate.now(time.zone()).minusDays(19) + " 에 끝냈어");
     }
 
 

@@ -1,4 +1,4 @@
-import { sentBubbles } from "../../lib/sent-bubbles.ts";
+import { PART_SEPARATOR, sentBubbles } from "../../lib/sent-bubbles.ts";
 import {
   roomResultOf,
   roomTransferOf,
@@ -40,6 +40,12 @@ export type RequestBoxes = {
   queued: BoxPlace | null;
 };
 
+/**
+ * 대기 말풍선이 상자를 정할 때 보는 값이다. `replyMessageId` 는 답장과 계획 수정이 쓰고, 서버가 확인한 질문 카드의 답에도 그 카드가 든
+ * 답의 번호로 담긴다.
+ */
+type QueuedMark = Pick<QueuedItem, "text" | "createdAt" | "replyMessageId">;
+
 type Box = {
   key: string;
   /** 상자 안 메시지의 번호다. 답장이 이 상자를 가리키는지 본다 */
@@ -67,7 +73,7 @@ export function requestBoxes({
   gapAfter: ReadonlyMap<number, unknown>;
   outgoing: boolean;
   tail: boolean;
-  queued: readonly Pick<QueuedItem, "createdAt" | "replyMessageId">[];
+  queued: readonly QueuedMark[];
 }): RequestBoxes {
   const boxes: Box[] = [];
   const places: BoxPlace[] = [];
@@ -120,9 +126,7 @@ export function requestBoxes({
     queued:
       queued.length > 0
         ? put(
-            queued.every((item) =>
-              pointsInto(boxes.at(-1), item.replyMessageId),
-            ),
+            queuedFollows(boxes.at(-1), queued),
             "queued",
             queued[0].createdAt,
           )
@@ -159,7 +163,7 @@ function joinsBox(open: Box, turn: Turn): boolean {
 
 /**
  * 내 말이 이 상자의 부탁을 이어 가는가. 카드 단추가 만든 글, 서버가 도는 답에 딸린 글로 판단했지만 답이 끝나 넘어온 글, 이 상자의 메시지를 가리킨
- * 글이면 그렇다. 합쳐 보낸 글은 모두 그래야 한다.
+ * 글이면 그렇다. 질문 카드의 답은 경계가 맞은 말풍선의 카드 번호로 본다. 합쳐 보낸 글은 답장과 같이 모든 글이 이 상자를 이어야 한다.
  */
 function followsBox(open: Box, turn: Turn): boolean {
   return sentBubbles(turn).every(
@@ -167,8 +171,36 @@ function followsBox(open: Box, turn: Turn): boolean {
       // 결과 메시지의 상자는 가리킨 글만 잇는다. 카드와 넘어온 글은 그 앞 부탁의 것이다
       (!open.alone &&
         (bubble.card === true || bubble.line === "CARRIED_OVER")) ||
-      pointsInto(open, bubble.replyMessageId ?? turn.reply?.messageId),
+      pointsInto(open, bubble.replyMessageId ?? turn.reply?.messageId) ||
+      pointsInto(open, bubble.askMessageId),
   );
+}
+
+/** 대기 말풍선도 저장된 글과 같은 함수로 지금 상자를 잇는지 본다 */
+function queuedFollows(
+  open: Box | undefined,
+  items: readonly QueuedMark[],
+): boolean {
+  return open !== undefined && followsBox(open, queuedTurn(items));
+}
+
+/** 한꺼번에 저장될 대기 글을 합친 사용자 줄로 만든다. 구분자는 `sentBubbles` 와 같다 */
+function queuedTurn(items: readonly QueuedMark[]): Turn {
+  return {
+    id: "queued",
+    role: "USER",
+    content: items.map((item) => item.text).join(PART_SEPARATOR),
+    senderName: null,
+    createdAt: items[0]?.createdAt,
+    parts: items.map((item, index) => ({
+      pendingId: index,
+      length: item.text.length,
+      sentAt: item.createdAt,
+      ...(item.replyMessageId != null
+        ? { replyMessageId: item.replyMessageId }
+        : {}),
+    })),
+  };
 }
 
 function pointsInto(

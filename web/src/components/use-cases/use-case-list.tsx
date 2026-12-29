@@ -71,7 +71,7 @@ function CaseCard({
         type="button"
         aria-haspopup="dialog"
         onClick={() => onOpen({ kind: "template", card })}
-        className="flex h-full w-full items-center gap-3 rounded-md border border-border p-3 text-left hover:bg-accent"
+        className="flex h-full w-full items-center gap-3 rounded-lg border border-border bg-card p-3 text-left hover:bg-accent"
       >
         <CardIcon card={card} />
         <CardBody card={card} />

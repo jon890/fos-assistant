@@ -56,12 +56,11 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -150,8 +149,6 @@ class McpTaskOverlayTest {
     private final JsonMapper json = JsonMapper.builder().build();
     private AppUser owner;
     private AppUser other;
-    private AllowedPerson ownerEntry;
-    private AllowedPerson otherEntry;
     private Agent agent;
     private String token;
     private Conversation conversation;
@@ -165,20 +162,13 @@ class McpTaskOverlayTest {
         TestPlaybookData.seed(jdbc);
         owner = users.save(AppUser.of("overlay-owner-" + UUID.randomUUID() + "@example.com", "검사사용자", 1L, UserRole.ADMIN));
         other = users.save(AppUser.of("overlay-other-" + UUID.randomUUID() + "@example.com", "다른사용자", 1L, UserRole.ADMIN));
-        ownerEntry = allowedPeople.save(AllowedPerson.of(owner.email(), owner.displayName(), "overlay-owner"));
-        otherEntry = allowedPeople.save(AllowedPerson.of(other.email(), other.displayName(), "overlay-other"));
+        allowedPeople.save(AllowedPerson.of(owner.email(), owner.displayName(), "overlay-owner"));
+        allowedPeople.save(AllowedPerson.of(other.email(), other.displayName(), "overlay-other"));
         token = tokens.issue(PROFILE, "overlay").rawToken();
         agent = McpCallSigner.agentFor(agents, PROFILE);
         conversation = conversations.save(Conversation.startedBy(owner.id(), "덧댄 요령 검사", agent.id(), Instant.now()));
         root = McpCallSigner.newRoot();
         run = McpCallSigner.running(executions, agents, owner.id(), conversation.id(), PROFILE, root);
-    }
-
-
-    @AfterEach
-    void tearDown() {
-        allowedPeople.delete(ownerEntry);
-        allowedPeople.delete(otherEntry);
     }
 
 
@@ -331,6 +321,68 @@ class McpTaskOverlayTest {
         assertThat(open()).singleElement().satisfies(row -> assertThat(row.content()).contains("위쪽 메뉴"));
         assertThat(write(next)).contains("공용 제안을 저장했다");
         assertThat(open()).singleElement().satisfies(row -> assertThat(row.content()).contains("아래쪽 메뉴"));
+    }
+
+
+    @Test
+    @DisplayName("승인이나 카드를 마친 뒤 이어 간 실행은 앞 실행이 읽은 제안을 다시 읽지 않고 고친다. 빠지면 로그인을 마친 비서의 첫 저장이 거절된다")
+    void continuedRunKeepsReadsOfPreviousRun() throws Exception {
+        trail.visitHost(run.id(), "https://www.coupang.com");
+        write(proposal(SECTION, "위쪽 메뉴에서 내역을 연다."));
+        read(site(SECTION));
+
+        continueRun(true);
+
+        assertThat(write(proposal(SECTION, "아래쪽 메뉴에서 내역을 연다."))).contains("공용 제안을 저장했다");
+        assertThat(open()).singleElement().satisfies(row -> assertThat(row.content()).contains("아래쪽 메뉴"));
+    }
+
+
+    @Test
+    @DisplayName("사용자가 부탁한 일은 카드를 마친 뒤의 실행이 같은 질문을 이으므로 앞에서 읽은 제안을 고친다. 다른 질문의 답은 다시 읽는다")
+    void sameQuestionKeepsReadsOfPreviousRun() throws Exception {
+        ChatMessage question = messages.save(ChatMessage.fromUser(conversation.id(), owner.id(), "내역을 확인해 줘", Instant.now()));
+        ChatMessage another = messages.save(ChatMessage.fromUser(conversation.id(), owner.id(), "다른 일도 해 줘", Instant.now()));
+        questions.link(run.id(), question.id());
+        trail.visitHost(run.id(), "https://www.coupang.com");
+        write(proposal(SECTION, "위쪽 메뉴에서 내역을 연다."));
+        read(site(SECTION));
+
+        continueRun(false);
+        questions.link(run.id(), another.id());
+        assertThat(write(proposal(SECTION, "아래쪽 메뉴에서 내역을 연다."))).as("다른 질문").contains("검토 전 제안이 있다");
+
+        continueRun(false);
+        questions.link(run.id(), question.id());
+        assertThat(write(proposal(SECTION, "아래쪽 메뉴에서 내역을 연다."))).as("같은 질문").contains("공용 제안을 저장했다");
+    }
+
+
+    @Test
+    @DisplayName("이어 간 실행이라도 앞 실행이 읽은 뒤 제안이 바뀌었으면 다시 읽게 한다. 빠지면 그 사이 바뀐 내용이 사라진다")
+    void continuedRunRereadsChangedProposal() throws Exception {
+        trail.visitHost(run.id(), "https://www.coupang.com");
+        write(proposal(SECTION, "위쪽 메뉴에서 내역을 연다."));
+        read(site(SECTION));
+        jdbc.update("UPDATE memory SET revision = revision + 1 WHERE id = ?", open().getFirst().id());
+
+        continueRun(true);
+
+        assertThat(write(proposal(SECTION, "아래쪽 메뉴에서 내역을 연다."))).contains("검토 전 제안이 있다");
+        assertThat(open()).singleElement().satisfies(row -> assertThat(row.content()).contains("위쪽 메뉴"));
+    }
+
+
+    @Test
+    @DisplayName("이어 간 실행이 아닌 다음 답은 같은 session 이어도 앞 답이 읽은 것으로 고치지 못하고 다시 읽는다")
+    void ordinaryNextRunDoesNotKeepReads() throws Exception {
+        trail.visitHost(run.id(), "https://www.coupang.com");
+        write(proposal(SECTION, "위쪽 메뉴에서 내역을 연다."));
+        read(site(SECTION));
+
+        continueRun(false);
+
+        assertThat(write(proposal(SECTION, "아래쪽 메뉴에서 내역을 연다."))).contains("검토 전 제안이 있다");
     }
 
 
@@ -610,7 +662,7 @@ class McpTaskOverlayTest {
         ObjectNode proposal = proposal(SECTION, "위쪽 메뉴에서 내역을 연다.");
         trail.visitHost(run.id(), "https://www.coupang.com");
         write(proposal);
-        writer.submitFromExecution(user(other), new ProposalRequest(-1L, null, null, SITE, SECTION, "위쪽 메뉴에서 내역을 연다.", true, true));
+        writer.submitFromExecution(user(other), new ProposalRequest(-1L, null, null, Set.of(), SITE, SECTION, "위쪽 메뉴에서 내역을 연다.", true, true));
         String pending = "proposal:" + open().getFirst().id() + "@r1";
         read(site(SECTION));
         assertThat(result("failed", null, pending)).contains("1개");
@@ -630,7 +682,7 @@ class McpTaskOverlayTest {
         ObjectNode proposal = proposal(SECTION, "위쪽 메뉴에서 내역을 연다.");
         trail.visitHost(run.id(), "https://www.coupang.com");
         write(proposal);
-        writer.submitFromExecution(user(other), new ProposalRequest(-1L, null, null, SITE, SECTION, "위쪽 메뉴에서 내역을 연다.", true, true));
+        writer.submitFromExecution(user(other), new ProposalRequest(-1L, null, null, Set.of(), SITE, SECTION, "위쪽 메뉴에서 내역을 연다.", true, true));
         Long id = open().getFirst().id();
         read(site(SECTION));
 
@@ -871,26 +923,19 @@ class McpTaskOverlayTest {
     @DisplayName("관리자가 지운 사이트는 다음 실행의 목록과 절 읽기에서 모두 사라진다")
     void hidesDeletedSiteFromNextRun() throws Exception {
         Map<String, Integer> revisions = new LinkedHashMap<>();
-        List<Long> ids = new ArrayList<>();
         PlaybookFormat.FILES.forEach(path -> {
             var file = edits.read(SITE, path).file();
             revisions.put(path, file.revision());
-            ids.add(file.id());
         });
         // 풀 수 없는 이름을 주면 사이트 목록이 온다
         ObjectNode siteList = json.createObjectNode().put("site", "모르는 가게");
         assertThat(read(siteList)).contains("\"" + SITE + "\"");
         assertThat(read(site(SECTION))).contains("결제일을 확인한다");
-        try {
-            edits.delete(owner.id(), SITE, revisions);
-            nextRun();
+        edits.delete(owner.id(), SITE, revisions);
+        nextRun();
 
-            assertThat(read(siteList)).contains("\"oliveyoung\"").doesNotContain("\"" + SITE + "\"");
-            assertThat(read(site(SECTION))).doesNotContain("결제일을 확인한다");
-        } finally {
-            ids.forEach(id -> jdbc.update("DELETE FROM memory_revision WHERE memory_id = ? AND change_type = 'DELETED'", id));
-            TestPlaybookData.seed(jdbc);
-        }
+        assertThat(read(siteList)).contains("\"oliveyoung\"").doesNotContain("\"" + SITE + "\"");
+        assertThat(read(site(SECTION))).doesNotContain("결제일을 확인한다");
     }
 
 
@@ -1039,6 +1084,18 @@ class McpTaskOverlayTest {
     }
 
 
+    /** 같은 session 의 다음 실행이다. {@code linked} 면 카드를 마친 뒤 앞 실행을 이어 간 실행으로 적는다. */
+    private void continueRun(boolean linked) {
+        Long before = run.id();
+        jdbc.update("UPDATE agent_execution SET status = 'SUCCEEDED', finished_at = started_at WHERE id = ?", before);
+        run = McpCallSigner.running(executions, agents, owner.id(), conversation.id(), PROFILE, root);
+        trail.visitHost(run.id(), "https://www.coupang.com");
+        if (linked) {
+            questions.continueFrom(run.id(), before);
+        }
+    }
+
+
     /** 기본 대화가 그날 새 Hermes session 으로 바뀐 뒤의 첫 답이다. */
     private void nextSession(int day) {
         nextRun();
@@ -1059,17 +1116,12 @@ class McpTaskOverlayTest {
     }
 
 
-    /** 관리자가 대상 절을 고친 동안 돌린다. */
+    /** 관리자가 대상 절을 고친 뒤 돌린다. */
     private void withEditedSection(Check check) throws Exception {
         var main = edits.read(SITE, PlaybookFormat.MAIN).file();
-        try {
-            assertThat(edits.save(other.id(), SITE, PlaybookFormat.MAIN, main.revision(),
-                main.content().replace("결제일을 확인한다", "결제일과 금액을 본다")).conflict()).isFalse();
-            check.run();
-        } finally {
-            jdbc.update("DELETE FROM memory_revision WHERE memory_id = ? AND revision >= ?", main.id(), main.revision());
-            jdbc.update("UPDATE memory SET content = ?, revision = ? WHERE id = ?", main.content(), main.revision(), main.id());
-        }
+        assertThat(edits.save(other.id(), SITE, PlaybookFormat.MAIN, main.revision(),
+            main.content().replace("결제일을 확인한다", "결제일과 금액을 본다")).conflict()).isFalse();
+        check.run();
     }
 
 

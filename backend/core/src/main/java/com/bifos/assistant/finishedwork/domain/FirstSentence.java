@@ -26,12 +26,6 @@ public final class FirstSentence {
     private static final String REPLIES = "네|넵|넹|예|응|그래|그래요|좋아|좋아요|알겠어|알겠어요|알겠습니다|알았어|알았어요|오케이";
 
 
-    /** @return 첫 문장. 글이 없으면 null */
-    public static String of(String markdown) {
-        return of(markdown, UnaryOperator.identity());
-    }
-
-
     /**
      * 앞에 붙은 부르는 이름(「지수야,」, 「지수님,」)과 대답 말(「응!」)을 뗀 첫 문장이다. 이름 뒤에 문장 부호가 없으면 「지수 생일을 넣었어」 처럼 문장의 일부일 수 있어 떼지 않는다.
      *

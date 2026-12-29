@@ -20,6 +20,7 @@ import com.bifos.assistant.browser.application.dto.PageActLog;
 import com.bifos.assistant.browser.application.dto.RunningBrowser;
 import com.bifos.assistant.browser.application.port.BrowserUsageHandle;
 import com.bifos.assistant.browser.domain.BrowserKey;
+import com.bifos.assistant.browser.domain.BrowserRef;
 import com.bifos.assistant.browser.domain.BrowserScreenLink;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.Answered;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.Done;
@@ -38,7 +39,6 @@ import com.bifos.assistant.worklog.application.dto.WorkLogContext;
 import com.bifos.assistant.worklog.application.dto.WorkLogEntry;
 import com.bifos.assistant.worklog.domain.entity.WorkLog;
 import com.bifos.assistant.worklog.domain.type.WorkLogResult;
-import java.net.URI;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -74,10 +74,10 @@ class BrowserDialogAnswersTest {
     void setUp() {
         UserBrowser row = mock(UserBrowser.class);
         when(row.id()).thenReturn(11L);
-        RunningBrowser browser = new RunningBrowser(row, URI.create("http://browser-host:9000"));
+        RunningBrowser browser = new RunningBrowser(row);
         when(tabs.running(KEY)).thenReturn(Optional.of(browser));
         when(tabs.rules(KEY, browser, null, List.of())).thenReturn(Optional.of(new Rules(List.of(), Set.of("K1"), Set.of())));
-        when(tabs.acting(KEY, browser.target())).thenReturn(new BrowserScreenLink.Target("c", browser.cdp(), 40L));
+        when(tabs.acting(KEY, browser.target())).thenReturn(new BrowserScreenLink.Target(new BrowserRef("c"), 40L));
         when(stops.watch(anyLong(), any())).thenAnswer(call -> {
             takeOver.set(call.getArgument(1));
             return (BrowserUsageHandle)() -> {
@@ -152,11 +152,11 @@ class BrowserDialogAnswersTest {
     @Test
     @DisplayName("브라우저가 꺼졌거나 지킬 창을 모르거나 기록하지 못했거나 사람이 가져갔으면 보내지 않는다")
     void sendsNothingWhenNotReady() {
-        when(owners.human(7L)).thenReturn(false, true);
+        when(owners.human(KEY)).thenReturn(false, true);
         assertThat(status()).as("보내기 직전에 가져갔다").isEqualTo(DialogAnswerStatus.TAKEN);
-        when(owners.human(7L)).thenReturn(true);
+        when(owners.human(KEY)).thenReturn(true);
         assertThatThrownBy(this::status).isInstanceOf(ApiException.class);
-        when(owners.human(7L)).thenReturn(false);
+        when(owners.human(KEY)).thenReturn(false);
         when(workLogs.record(any())).thenThrow(new IllegalStateException());
         assertThat(status()).isEqualTo(DialogAnswerStatus.NOT_LOGGED);
         when(tabs.rules(any(), any(), any(), any())).thenReturn(Optional.empty());
@@ -168,14 +168,20 @@ class BrowserDialogAnswersTest {
 
 
     @Test
-    @DisplayName("취소에 붙인 글과 500자를 넘는 글은 기록하거나 보내지 않고 거절한다")
+    @DisplayName("취소에 붙인 글과 500자를 넘는 글, 글 없이 확인한 prompt 는 기록하거나 보내지 않고 거절한다")
     void refusesTextServiceWouldReject() {
         assertThat(answers.answer(KEY, "T1", CONFIRM, false, "글", List.of(), LOG).status()).isEqualTo(DialogAnswerStatus.INVALID_TEXT);
         assertThat(answers.answer(KEY, "T1", CONFIRM, true, "가".repeat(501), List.of(), LOG).status()).isEqualTo(DialogAnswerStatus.INVALID_TEXT);
-        assertThat(service.dialogAnswers).isEmpty();
+        PageDialog prompt = new PageDialog("prompt", "이름을 적어 주세요", 3L, "T1");
+        assertThat(answers.answer(KEY, "T1", prompt, true, null, List.of(), LOG).status()).as("사이트의 기본값을 보내지 않는다")
+            .isEqualTo(DialogAnswerStatus.INVALID_TEXT);
         assertThat(logged).isEmpty();
+        assertThat(service.dialogAnswers).isEmpty();
         assertThat(answers.answer(KEY, "T1", CONFIRM, true, "가".repeat(500), List.of(), LOG).status()).isNotEqualTo(DialogAnswerStatus.INVALID_TEXT);
         assertThat(service.dialogAnswers).hasSize(1);
+        service.reset();
+        service.answering = answer -> new Done<>(new Answered("T1", prompt, null));
+        assertThat(answers.answer(KEY, "T1", prompt, false, null, List.of(), LOG).status()).as("취소는 글 없이 된다").isEqualTo(DialogAnswerStatus.ANSWERED);
     }
 
 

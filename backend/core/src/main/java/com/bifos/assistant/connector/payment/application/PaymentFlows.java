@@ -437,6 +437,13 @@ public class PaymentFlows implements PaymentFlowHooks {
     }
 
 
+    /** 이 하위 작업에서 할 일의 "지금 하기" 로 이어 간 결제의 주문 내역을 아직 확인하는 중인가. 확인하기 전에는 새 카드를 열지 않는다. */
+    boolean checkingResumed(AgentExecution origin) {
+        return origin.subtaskId() != null && roots(origin.userId(), origin.conversationId()).stream().map(PaymentRoot::flow)
+            .anyMatch(flow -> flow.resumed() && flow.phase() == PaymentPhase.LOOKUP && origin.subtaskId().equals(flow.scope().subtaskId()));
+    }
+
+
     /**
      * 이 하위 작업에서 넘긴 주문서가 정리되지 않아 새 카드로 고르거나 결제하지 못하는 까닭이다. {@link #handedSheetEnded} 에 사람이 아직 쥐고 있거나 확인하는 중인
      * 주문서와 다시 여는 중인 주문서를 더해 본다. 사람이 끝냄이나 그만둠으로 닫은 결제는 {@link #closedPayments} 가 본다.
@@ -1099,7 +1106,7 @@ public class PaymentFlows implements PaymentFlowHooks {
             PaymentOrderReport read = locked.flow().kind() == PaymentKind.ORDER_SHEET ? report.ordersOnly() : report;
             // 결제 전에 사용자가 다른 주문이라고 고른 줄은 이번 결제가 아니다. 판정에서만 빼고, 읽었는지와 중복 결제일 수 있는지는 빼기 전의 보고로 본다
             ToldOther told = choice ? doubts.toldOther(subtaskId).orElse(null) : null;
-            PaymentOrderReport judged = told == null ? read : read.without(told::includes);
+            PaymentOrderReport judged = told == null || doubts.recheckingChangedAnswer(subtaskId, locked.flow().lookup().startedAt()) ? read : read.without(told::includes);
             boolean onlyTold = judged.orders().isEmpty() && !read.orders().isEmpty();
             Optional<PaymentOrderMatch.Result> settled = PaymentOrderMatch.settled(locked.flow(), opened, judged)
                 .or(() -> onlyTold ? Optional.of(PaymentOrderMatch.Result.AMBIGUOUS) : Optional.empty());
@@ -1129,7 +1136,7 @@ public class PaymentFlows implements PaymentFlowHooks {
             boolean limited = !twin && verdict.result() == PaymentOrderMatch.Result.FOUND && result == PaymentOrderMatch.Result.AMBIGUOUS;
             boolean found = result == PaymentOrderMatch.Result.FOUND || result == PaymentOrderMatch.Result.PAYMENT_FOUND;
             boolean maybeTold = target.told() != null && found && !target.told().apartFrom(verdict.line(target.report()), locked.flow().choice().current().sentAt());
-            boolean toldNone = target.told() != null && result == PaymentOrderMatch.Result.NONE;
+            boolean toldNone = target.told() != null && result == PaymentOrderMatch.Result.NONE && !doubts.recheckingChangedAnswer(subtaskId, locked.flow().lookup().startedAt());
             if (maybeTold || toldNone) {
                 // 사용자가 잘못 골랐으면 그 주문이 이번 결제다. 그 줄이 보이지 않아도 없다고 보고 다시 결제하는 길로 가지 않는다
                 result = PaymentOrderMatch.Result.AMBIGUOUS;
@@ -1254,15 +1261,22 @@ public class PaymentFlows implements PaymentFlowHooks {
             close(locked, false, now);
             return flow.submitCountFact() + REPORT_UNKNOWN;
         }
-        boolean retry = lookup.entry() == PaymentEntry.OPEN && lookup.withinResubmit() && deadline != null && now.isBefore(deadline)
+        doubts.ordersAbsent(flow.scope().subtaskId(), lookup.startedAt());
+        // 이번 주문인지 묻던 것이 풀리지 않았으면 다시 준비하지도, 새 카드를 열라고 하지도 않는다
+        var doubt = doubts.next(flow.scope().subtaskId());
+        boolean retry = doubt.isEmpty() && lookup.entry() == PaymentEntry.OPEN && lookup.withinResubmit() && deadline != null && now.isBefore(deadline)
             && !sheetHanded(locked);
+        if (!retry && !awaitingChoice(locked, now)) {
+            // 고르지 않고 시간이 지난 앞 카드가 남아 있으면 새 카드를 열지 못한다
+            choices.releaseFreshSelection(flow.scope().subtaskId(), first.id());
+        }
         choices.recover(first.userId(), flow.choice().current().offerId(), first.id(), now, retry ? deadline : null,
             LastChoice.OrderCheck.of(lookup.lookupId(), lookup.startedAt(), true,
                 new LastChoice.Price(flow.choice().current().orderTotalKrw(), flow.choice().current().chargeKrw())));
         var next = (retry ? flow.withPhase(PaymentPhase.REOPENING) : flow.reapproving()).unpaid(true);
         seal(first, next, now);
         return retry ? REPORT_PAYING_AGAIN
-            : PaymentContinuations.instruction(next, serviceTime.zone());
+            : doubt.orElseGet(() -> PaymentContinuations.instruction(next, serviceTime.zone()));
     }
 
 
@@ -1287,6 +1301,13 @@ public class PaymentFlows implements PaymentFlowHooks {
     boolean awaitingChoice(PaymentRoot locked, Instant now) {
         var flow = locked.flow();
         return flow.kind() == PaymentKind.LAST_CHOICE && choices.freshSelectionLive(flow.scope().subtaskId(), locked.first().id(), now);
+    }
+
+
+    /** 새로 받은 선택 카드를 사람이 보고 있는가. {@link #awaitingChoice} 와 달리 비서가 이어 할 차례면 거짓이다. */
+    boolean choosing(PaymentRoot locked, Instant now) {
+        var flow = locked.flow();
+        return flow.kind() == PaymentKind.LAST_CHOICE && choices.freshSelectionWithPerson(flow.scope().subtaskId(), locked.first().id(), now);
     }
 
 
@@ -1483,7 +1504,7 @@ public class PaymentFlows implements PaymentFlowHooks {
     }
 
 
-    private void postNotice(ConnectorAction first, String text) {
+    void postNotice(ConnectorAction first, String text) {
         if (first.conversationId() != null) {
             notices.post(first.conversationId(), text);
         }
@@ -1971,8 +1992,7 @@ public class PaymentFlows implements PaymentFlowHooks {
         var flow = locked.flow();
         Long amount = line == null ? null : line.amountKrw();
         return switch (flow.kind()) {
-            case ORDER_SHEET -> new PaymentSettlement(line != null && line.orderedAt() != null && line.orderedAt().isBefore(flow.orderSince().truncatedTo(ChronoUnit.MINUTES))
-                ? PaymentSettlement.Payer.UNKNOWN : PaymentSettlement.Payer.PERSON, false, amount);
+            case ORDER_SHEET -> PaymentSettlement.ofSheet(line, flow.orderSince(), serviceTime.zone());
             case AUTH -> new PaymentSettlement(PaymentSettlement.Payer.ASSISTANT, true, amount);
             case LAST_CHOICE -> new PaymentSettlement(paidByAssistant(locked, line == null ? null : line.orderedAt()) ? PaymentSettlement.Payer.ASSISTANT
                 : PaymentSettlement.Payer.UNKNOWN, true, amount, flow.choice().earlier(line != null && PaymentOrderMatch.onlyCurrent(flow.choice(), report, line, serviceTime.zone())));
@@ -2112,14 +2132,17 @@ public class PaymentFlows implements PaymentFlowHooks {
 
 
     /**
-     * "지금 하기" 로 다시 시작한 묶음을 할 일로 돌려 둔다. 할 일이 이미 닫혔거나 없으면 결과 모름으로 닫는다. 대화 알림은 남기지 않는다. 사람이 방금 누른 단추의
-     * 결과라 보고 글이 안내한다.
+     * "지금 하기" 로 다시 시작한 묶음을 할 일로 돌려 둔다. 할 일이 이미 닫혔거나 없으면 결과 모름으로 닫는다. 대화 알림은 남기지 않는다. 비서가 내역을
+     * 보고한 결과면 보고 글이 안내하고, 보고 없이 돌리면 부르는 {@link PaymentTodos} 가 알린다.
      */
     void redefer(PaymentRoot locked, Instant now) {
         PaymentFlow flow = locked.flow();
         if (flow.followUpId() == null || !followUps.isOpen(flow.followUpId())) {
             close(locked, false, now);
             return;
+        }
+        if (flow.kind() == PaymentKind.LAST_CHOICE && flow.phase() == PaymentPhase.REAPPROVING) {
+            choices.releaseFreshSelection(flow.scope().subtaskId(), locked.first().id());
         }
         seal(locked.first(), flow.deferred(flow.followUpId()), now);
         log.info("다시 시작한 결제 묶음을 할 일로 돌려 둠 userId={} rootId={}", locked.first().userId(), locked.first().id());
@@ -2180,6 +2203,17 @@ public class PaymentFlows implements PaymentFlowHooks {
     public Set<Long> reopenedPayments(Collection<ConnectorAction> handoffs) {
         return handoffs.stream()
             .filter(row -> row.paymentRootId() != null && peek(row.paymentRootId()).filter(found -> reopenedSheet(found.flow(), row) || reopenedAuthentication(found.flow(), row)).isPresent())
+            .map(ConnectorAction::id).collect(Collectors.toSet());
+    }
+
+
+    @Override
+    @Transactional(readOnly = true)
+    public Set<Long> sentPayments(Collection<ConnectorAction> handoffs) {
+        // 마지막 선택으로 산 묶음은 결제를 보낸 뒤에만 화면을 넘긴다. 주문서 묶음은 사람이 직접 결제한다
+        return handoffs.stream()
+            .filter(row -> row.handoff().need() == HandoffNeed.PAYMENT
+                && peek(row.paymentRootId()).filter(found -> found.flow().kind() == PaymentKind.LAST_CHOICE).isPresent())
             .map(ConnectorAction::id).collect(Collectors.toSet());
     }
 

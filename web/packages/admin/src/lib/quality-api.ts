@@ -167,7 +167,7 @@ export function fetchBrowserGuide(weeks = 8): Promise<Response> {
   });
 }
 
-/** 서버가 플러그인 도구 호출을 거절한 횟수다. 이유와 도구 모두 많은 것부터 온다. 모든 그룹을 합친 값이고 사용자와 인자는 없다. */
+/** 서버가 플러그인 도구와 화면 도구의 호출을 거절한 횟수다. 이유와 도구 모두 많은 것부터 온다. 모든 그룹을 합친 값이고 사용자와 인자는 없다. */
 export type ToolDenialReport = components["schemas"]["ToolDenialReportView"];
 
 type ToolDenialReason = components["schemas"]["ToolDenialReason"];
@@ -188,6 +188,46 @@ export function toolDenialLabel(reason: string): string {
   return Object.hasOwn(TOOL_DENIAL_LABELS, reason)
     ? TOOL_DENIAL_LABELS[reason as ToolDenialReason]
     : `아직 설명이 없는 이유예요 (${reason})`;
+}
+
+/**
+ * 화면 도구를 거절한 까닭 코드의 쉬운 말이다. 코드는 `:` 로 나눈 앞부분부터 갈래를 가리키므로 가장 긴 앞부분의 글을 쓴다.
+ * 코드는 서버 안전 경계가 바뀌면 늘거나 줄어 계약이 목록을 갖지 않는다.
+ */
+const BROWSER_DENIAL_LABELS: Record<string, string> = {
+  payment_screen: "결제 화면이라 누르거나 조작하지 않았어요",
+  identity_screen: "본인 인증 화면이라 사람에게 넘겨야 해요",
+  observation: "읽은 뒤 화면이 바뀌어 누르지 않았어요",
+  click_observation: "읽은 뒤 누를 대상이 바뀌어 누르지 않았어요",
+  // 아래 넷은 화면이 바뀐 것이 아니라 읽지 않고 조작한 것이다
+  "observation:observation": "먼저 읽지 않은 화면이라 누르지 않았어요",
+  "observation:unread_ref": "먼저 읽지 않은 요소라 누르지 않았어요",
+  "click_observation:observation": "먼저 읽지 않은 화면이라 누르지 않았어요",
+  "click_observation:unread_ref": "먼저 읽지 않은 요소라 누르지 않았어요",
+  "money_press:transfer": "송금하는 단추라 사람에게 넘겨야 해요",
+  "money_press:payment": "돈이 나갈 수 있는 단추라 누르지 않았어요",
+  "money_press:submission": "결제로 이어지는 제출 단추라 누르지 않았어요",
+  "money_press:blocked_handoff":
+    "구매 단추를 막은 화면을 그대로 넘기려 해 거절했어요",
+  "money_recheck:purchase_button:may_charge":
+    "누르면 바로 결제될 수 있다고 판단했어요",
+  "money_recheck:purchase_button:unsure":
+    "눌러도 되는 단추인지 판단하지 못했어요",
+  "money_recheck:purchase_button:repeated":
+    "이미 막은 단추를 다시 누르려 했어요",
+  "money_recheck:purchase_button:page_changed":
+    "판단하는 사이에 화면이 바뀌어 누르지 않았어요",
+};
+
+/** 화면 도구를 거절한 코드 하나의 글이다. 화면은 코드를 늘 함께 보이므로 모르는 코드의 글에는 코드를 넣지 않는다. */
+export function browserDenialLabel(code: string): string {
+  const parts = code.split(":");
+  for (let length = parts.length; length > 0; length -= 1) {
+    const prefix = parts.slice(0, length).join(":");
+    if (Object.hasOwn(BROWSER_DENIAL_LABELS, prefix))
+      return BROWSER_DENIAL_LABELS[prefix];
+  }
+  return "아직 설명이 없는 이유예요";
 }
 
 export function fetchToolDenials(days = 30): Promise<Response> {
@@ -245,10 +285,17 @@ export type EvalOverview = components["schemas"]["EvalOverview"];
 /** 묶음의 문항 하나와 90일 안의 마지막 결과다. */
 export type EvalQuestionRow = components["schemas"]["EvalQuestionRow"];
 
-export function fetchEvalOverview(days: number): Promise<Response> {
-  return fetch(`/api/admin/quality/evals/overview?days=${days}`, {
-    cache: "no-store",
-  });
+/** 집계가 셀 결과다. `OPERATIONS` 는 서버가 돌린 평가만, `ALL` 은 개발자가 올린 로컬 결과도 함께다. */
+export type EvalOverviewSource = components["schemas"]["EvalOverviewSource"];
+
+export function fetchEvalOverview(
+  days: number,
+  source: EvalOverviewSource = "OPERATIONS",
+): Promise<Response> {
+  return fetch(
+    `/api/admin/quality/evals/overview?days=${days}&source=${source}`,
+    { cache: "no-store" },
+  );
 }
 
 export function fetchEvalQuestions(bundleId: string): Promise<Response> {
@@ -294,14 +341,16 @@ export function fetchEvalQuestion(
   );
 }
 
-/** 문항 하나의 화면 주소다. `runPublicId` 를 주면 그 평가의 결과를 펼쳐 보인다. */
+/** 문항 하나의 화면 주소다. `runPublicId` 를 주면 그 평가의 결과를, 같은 문항을 여러 번 돌린 평가면 `attempt` 회차를 펼쳐 보인다. */
 export function evalQuestionHref(
   bundleId: string,
   questionId: string,
   runPublicId?: string,
+  attempt = 1,
 ): string {
   const path = `/admin/quality/questions/${encodeURIComponent(bundleId)}/${encodeURIComponent(questionId)}`;
-  return runPublicId ? `${path}?run=${runPublicId}` : path;
+  if (!runPublicId) return path;
+  return `${path}?run=${runPublicId}${attempt > 1 ? `&attempt=${attempt}` : ""}`;
 }
 
 /** 평가를 시작한다. `bundles` 가 비면 전체, `tier` 가 null 이면 평가 사용자에게 걸리는 기본 단계다. */

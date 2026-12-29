@@ -43,7 +43,7 @@ public class BrowserHtmlRead {
      */
     public BrowserHtmlResponse read(BrowserKey browserKey, String url, List<OwnedSite> ownedSites) {
         Optional<RunningBrowser> running = tabs.running(browserKey);
-        if (running.isEmpty() || owners.human(browserKey.userId()) || loginHold.held(browserKey.userId())) {
+        if (running.isEmpty() || owners.human(browserKey) || loginHold.held(browserKey)) {
             return BrowserHtmlResponse.unavailable();
         }
         try {
@@ -53,7 +53,7 @@ public class BrowserHtmlRead {
             }
             BrowserHtmlResponse response = readInService(running.get(), page, ownedSites);
             // 읽는 사이 사람이 가져갔으면 결과를 주지 않는다
-            return owners.human(browserKey.userId()) ? BrowserHtmlResponse.unavailable() : response;
+            return owners.human(browserKey) ? BrowserHtmlResponse.unavailable() : response;
         } catch (PublicUrlRejectedException | IllegalArgumentException ex) {
             return BrowserHtmlResponse.blocked();
         } catch (UnknownHostException ex) {
@@ -69,7 +69,7 @@ public class BrowserHtmlRead {
     BrowserHtmlResponse readInService(RunningBrowser running, URI page, List<OwnedSite> ownedSites) {
         BrowserScreenLink.Reply<BrowserScreenLink.Document> reply;
         try (BrowserUsageHandle ignored = usage.open(running.browser().id())) {
-            reply = service.document(new BrowserScreenLink.Target(running.browser().containerId(), running.cdp()), page.toString(), ownedSites);
+            reply = service.document(running.target(), page.toString(), ownedSites);
         }
         return switch (reply) {
             case BrowserScreenLink.Refused<BrowserScreenLink.Document> refused -> {

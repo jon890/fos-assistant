@@ -8,7 +8,6 @@ import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -196,7 +195,7 @@ class FollowedAccountTurnTest {
         member = new CurrentUser(user.id(), user.email(), user.displayName(), user.groupId(), user.role());
         String code = "followed-" + suffix;
         agent = agents.save(Agent.of(code, code, code, "http://agent-runtime.test/p/" + code,
-            CostMode.SUBSCRIPTION, CredentialScope.SHARED_HOUSEHOLD, AgentVisibility.PRIVATE, member.id()));
+            CostMode.SUBSCRIPTION, CredentialScope.SHARED_HOUSEHOLD, member.id()));
 
         ModelProviderDeclaration declaration = new ModelProviderDeclaration(CATEGORY, "개인 구독", "개인 구독 이름", PROVIDER,
             List.of(new ModelProviderDeclaration.Model(MODEL, "Personal", List.of("low"))), List.of(), true,
@@ -312,7 +311,7 @@ class FollowedAccountTurnTest {
         ChatMessage card = messages.save(ChatMessage.fromAssistant(conversation.id(), CARD, asked.id(), clock.instant()));
         chooseOther(Account.PERSONAL);
         pendingStore.change(conversation.id(), queue -> queue.withHeld(true));
-        pending.enqueue(member, conversation.id(), "가게: 시장", false, null, PlanEdit.NONE, TextSource.PERSON, null, card.id());
+        pending.enqueue(member, conversation.id(), "가게: 시장", false, null, PlanEdit.NONE, TextSource.PERSON, card.id());
         assertThat(pendingStore.read(conversation.id()).items()).singleElement().satisfies(item -> {
             assertThat(item.followed().executionId()).isEqualTo(asked.id());
             assertThat(item.replyMessageId()).isEqualTo(card.id());
@@ -325,11 +324,11 @@ class FollowedAccountTurnTest {
         backgroundTasks.awaitIdle(Duration.ofSeconds(20));
 
         pendingStore.change(conversation.id(), queue -> queue.withHeld(true));
-        pending.enqueue(member, conversation.id(), "가게: 마트", false, card.id(), PlanEdit.NONE, TextSource.PERSON, null, card.id());
+        pending.enqueue(member, conversation.id(), "가게: 마트", false, card.id(), PlanEdit.NONE, TextSource.PERSON, card.id());
 
         assertThat(providers()).containsExactly(PROVIDER);
         assertThat(pendingStore.read(conversation.id()).items()).singleElement()
-            .satisfies(item -> assertThat(item.followed()).isEqualTo(Followed.NONE));
+            .satisfies(item -> assertThat(item.followed()).isEqualTo(Followed.ofCardAnswer(null)));
         pendingStore.change(conversation.id(), queue -> queue.without(queue.ids()));
     }
 
@@ -428,7 +427,7 @@ class FollowedAccountTurnTest {
 
     private void answer(ChatMessage card, String text) {
         List<ChatEvent> events = new ArrayList<>();
-        chat.stream(member, conversation.id(), text, null, List.of(), null, null, PlanEdit.NONE, TextSource.PERSON, null,
+        chat.stream(member, conversation.id(), text, null, List.of(), null, null, PlanEdit.NONE, TextSource.PERSON,
             card == null ? null : card.id(), events::add);
         assertThat(events).extracting(ChatEvent::type).contains("done");
     }

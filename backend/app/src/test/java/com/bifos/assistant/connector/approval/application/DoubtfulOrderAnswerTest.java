@@ -208,6 +208,29 @@ class DoubtfulOrderAnswerTest extends ChoiceSubmissionTest {
 
 
     @Test
+    @DisplayName("다른 주문이라고 고른 줄과 번호, 금액, 시각이 같은 줄이 하나 더 보이면, 고른 수만큼만 빼고 남은 줄을 다시 묻는다")
+    void sameLookingLineIsAskedAgain() {
+        var other = line("one", 18900L);
+        doubtful(other);
+        picksDoubt(Answer.OTHER);
+        approvesAgain();
+        openedAndClosed();
+        assertThat(pay()).isFalse();
+
+        assertThat(checked(true, List.of(other, other))).contains("ask_user 로 한 번 묻는다");
+        assertThat(submissions.doubtfulOrders(caller).orElseThrow().orders()).hasSize(1);
+        picksDoubt(Answer.OTHER);
+        approvesAgain();
+        openedAndClosed();
+        assertThat(pay()).isFalse();
+        assertThat(checked(true, List.of(other, other))).as("두 줄을 모두 답한 뒤").contains("이 주문이 없다");
+
+        assertThat(pay()).as(refusal).isTrue();
+        assertThat(clicks).hasValue(2);
+    }
+
+
+    @Test
     @DisplayName("주문이 많아 질문에 다 적지 못했으면, 다른 주문이라고 골라 새로 승인해도 내역을 다시 확인한 뒤에만 결제한다")
     void partialQuestionChecksAgain() {
         var many = IntStream.range(0, 20).mapToObj(index -> line("order-" + index, 18900L)).toArray(PaymentHandoffs.Line[]::new);
@@ -247,6 +270,26 @@ class DoubtfulOrderAnswerTest extends ChoiceSubmissionTest {
         assertThat(clicks).hasValue(0);
         assertThat(pay()).as(refusal).isTrue();
         assertThat(clicks).hasValue(1);
+    }
+
+
+    @ParameterizedTest(name = "질문에 모두 적음={0}")
+    @ValueSource(booleans = {true, false})
+    @DisplayName("앞 카드에서 넘긴 화면을 새 카드에서 확인하다 애매해 물었으면, 읽은 주문을 질문에 모두 적고 다른 주문이라는 답을 받은 때만 다시 확인하지 않고 결제한다")
+    void answerCoversScreensOfEarlierCard(boolean shown) {
+        approvedOnTab();
+        plainReturned(HandoffNeed.UNEXPECTED_PAGE);
+        approvedAnew("다시 찾기");
+        assertThat(pay()).as("앞 카드의 화면을 확인하기 전").isFalse();
+        var orders = IntStream.range(0, shown ? 1 : 20).mapToObj(index -> line("order-" + index, 18900L)).toList();
+        judgeRuns.answer("{\"verdict\": \"UNSURE\", \"matchedLine\": null, \"matchedOrder\": null, \"reason\": \"테스트 판정\"}");
+        clock.advance(Duration.ofMinutes(1));
+        assertThat(checked(true, orders)).contains("ask_user 로 한 번 묻는다");
+        picksDoubt(Answer.OTHER);
+        approvesAgain();
+
+        assertThat(pay()).as(refusal).isEqualTo(shown);
+        assertThat(clicks).hasValue(shown ? 1 : 0);
     }
 
 

@@ -1,10 +1,12 @@
 package com.bifos.assistant.browser.domain;
 
+import org.hibernate.annotations.ColumnDefault;
 import com.bifos.assistant.shared.domain.CreatedAtEntity;
 import com.bifos.assistant.browser.domain.type.UserBrowserStatus;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import jakarta.persistence.Column;
+import jakarta.persistence.Convert;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
@@ -23,19 +25,18 @@ import lombok.NoArgsConstructor;
 import lombok.experimental.Accessors;
 
 /**
- * 사용자 한 사람의 브라우저 한 줄이다.
+ * 사용자의 브라우저 하나가 한 줄이다. 한 사람의 브라우저는 자리 번호로 구별한다.
  *
  * <p>상태 전이는 {@code docs/features/browser/user-browser/flow.md} 의 「상태 전이」 가 갖는다. 쿠키와 저장소, 열린 주소는 이 줄에 없다. 로그인 세션은 프로필 디렉터리에만 남는다.
  *
- * <p>{@code human_held_at} 과 {@code agent_control_at} 은 매핑하지 않는 옛 칸이다. 사람이 쥔 화면은 열린 넘기기 카드에서 읽고(일마다 브라우저 스펙 DECISION5),
- * 비서의 조작 스위치는 {@code app_user.browser_agent_off_at} 이다. {@code human_held_at} 은 자리 배정 PR 이 지운다.
+ * <p>사람이 쥔 화면은 열린 넘기기 카드에서 읽고(일마다 브라우저 스펙 DECISION5), 비서의 조작 스위치는 {@code app_user.browser_agent_off_at} 이다.
  *
  * <p>전이는 {@link Version} 의 낙관적 잠금으로 하나씩만 일어난다. 허용하지 않는 전이는 {@link ErrorCode#BROWSER_BUSY} 다.
  */
 @Entity
 @Table(
     name = "user_browser",
-    uniqueConstraints = @UniqueConstraint(name = "uk_user_browser_user", columnNames = "user_id"))
+    uniqueConstraints = @UniqueConstraint(name = "uk_user_browser_seat", columnNames = {"user_id", "seat_no"}))
 @Getter
 @Accessors(fluent = true)
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
@@ -44,12 +45,20 @@ public class UserBrowser extends CreatedAtEntity {
     /** {@code last_active_at} 을 다시 쓰기까지의 최소 간격이다. 화면 입력마다 줄을 고치지 않게 한다. */
     public static final Duration TOUCH_INTERVAL = Duration.ofMinutes(1);
 
+    /** 자리를 나누기 전부터 쓰던 브라우저의 자리다. */
+    public static final int FIRST_SEAT = 1;
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
     @Column(name = "user_id", nullable = false, updatable = false)
     private Long userId;
+
+    /** 사용자 안의 자리 번호다. 1부터 센다. */
+    @ColumnDefault("1")
+    @Column(name = "seat_no", nullable = false, updatable = false)
+    private int seatNo;
 
     @Enumerated(EnumType.STRING)
     @Column(name = "status", nullable = false, length = 16)
@@ -60,15 +69,17 @@ public class UserBrowser extends CreatedAtEntity {
     private String profileKey;
 
     /** 켜져 있을 때만 있다. */
+    @Convert(converter = BrowserRefConverter.class)
     @Column(name = "container_id", length = 80)
-    private String containerId;
+    private BrowserRef browserRef;
 
     /**
-     * 서비스 열쇠 파일을 넘겨받고 뜬 컨테이너의 번호다. {@link #containerId} 와 같을 때만 그 컨테이너가 지금 열쇠를 갖고 있다. 다르면 다음에 쓸 때
-     * 껐다 켠다. 열쇠는 이 줄에 두지 않는다.
+     * 지금 다룰 수 있는 브라우저의 번호다. 서비스 열쇠 파일을 넘겨받고 떴다는 뜻이고, {@link #browserRef} 와 같을 때만 지금 열쇠를 갖고 있다. 다르면
+     * 다음에 쓸 때 껐다 켠다. 열쇠는 이 줄에 두지 않는다.
      */
+    @Convert(converter = BrowserRefConverter.class)
     @Column(name = "service_container_id", length = 80)
-    private String serviceContainerId;
+    private BrowserRef controlledRef;
 
     /** {@code FAILED} 의 까닭이다. Control Plane 이 정한 코드만 넣는다. */
     @Column(name = "last_error", length = 40)
@@ -98,10 +109,17 @@ public class UserBrowser extends CreatedAtEntity {
     }
 
 
-    /** 새 브라우저다. 컨테이너 없이 {@code STOPPED} 로 생긴다. */
+    /** 첫 자리의 새 브라우저다. 컨테이너 없이 {@code STOPPED} 로 생긴다. */
     public static UserBrowser create(Long userId, String profileKey, Instant now) {
+        return seat(userId, FIRST_SEAT, profileKey, now);
+    }
+
+
+    /** 그 번호의 자리에 두는 새 브라우저다. 컨테이너 없이 {@code STOPPED} 로 생긴다. */
+    public static UserBrowser seat(Long userId, int seatNo, String profileKey, Instant now) {
         UserBrowser browser = new UserBrowser();
         browser.userId = userId;
+        browser.seatNo = seatNo;
         browser.profileKey = profileKey;
         browser.status = UserBrowserStatus.STOPPED;
         browser.updatedAt = now;
@@ -113,19 +131,19 @@ public class UserBrowser extends CreatedAtEntity {
     public void beginStart(Instant now) {
         require(UserBrowserStatus.STOPPED, UserBrowserStatus.FAILED);
         this.status = UserBrowserStatus.STARTING;
-        this.containerId = null;
-        this.serviceContainerId = null;
+        this.browserRef = null;
+        this.controlledRef = null;
         this.lastError = null;
         this.updatedAt = now;
     }
 
 
     /** 서비스가 준비됐다고 답했다. 켠 시각과 마지막 활동 시각을 지금으로 두고, 열쇠를 넘긴 컨테이너로 같은 번호를 적는다. */
-    public void markRunning(String containerId, Instant now) {
+    public void markRunning(BrowserRef browser, Instant now) {
         require(UserBrowserStatus.STARTING);
         this.status = UserBrowserStatus.RUNNING;
-        this.containerId = containerId;
-        this.serviceContainerId = containerId;
+        this.browserRef = browser;
+        this.controlledRef = browser;
         this.startedAt = now;
         this.lastActiveAt = now;
         this.lastError = null;
@@ -149,8 +167,8 @@ public class UserBrowser extends CreatedAtEntity {
     public void markServiceFailed(String code, Instant now) {
         require(UserBrowserStatus.RUNNING);
         this.status = UserBrowserStatus.FAILED;
-        this.containerId = null;
-        this.serviceContainerId = null;
+        this.browserRef = null;
+        this.controlledRef = null;
         this.startedAt = null;
         this.lastError = code;
         this.updatedAt = now;
@@ -160,8 +178,8 @@ public class UserBrowser extends CreatedAtEntity {
     /** 끄다 실패해 남은 컨테이너를 지웠다. 줄은 {@code FAILED} 로 두고 컨테이너 번호만 비운다. */
     public void clearLeftoverContainer(Instant now) {
         require(UserBrowserStatus.FAILED);
-        this.containerId = null;
-        this.serviceContainerId = null;
+        this.browserRef = null;
+        this.controlledRef = null;
         this.updatedAt = now;
     }
 
@@ -178,8 +196,8 @@ public class UserBrowser extends CreatedAtEntity {
     public void markStopped(Instant now) {
         require(UserBrowserStatus.STOPPING);
         this.status = UserBrowserStatus.STOPPED;
-        this.containerId = null;
-        this.serviceContainerId = null;
+        this.browserRef = null;
+        this.controlledRef = null;
         this.startedAt = null;
         this.lastError = null;
         this.updatedAt = now;
@@ -187,7 +205,7 @@ public class UserBrowser extends CreatedAtEntity {
 
 
     /**
-     * 실제 컨테이너가 없거나 꺼져 있어 {@code STOPPED} 로 맞춘다. 상태 맞추기만 부른다.
+     * 실제 컨테이너가 없거나 꺼져 있어 {@code STOPPED} 로 맞춘다. 상태 맞추기와, 상한이나 메모리 부족으로 거절된 켜기가 부른다.
      *
      * <p>{@code RUNNING} 인데 컨테이너가 사라졌거나, {@code STARTING} 과 {@code STOPPING} 이 오래 그대로인 줄이다. 남은 컨테이너는 부르는
      * 쪽이 먼저 지운다.
@@ -195,8 +213,8 @@ public class UserBrowser extends CreatedAtEntity {
     public void resetStopped(Instant now) {
         require(UserBrowserStatus.RUNNING, UserBrowserStatus.STARTING, UserBrowserStatus.STOPPING);
         this.status = UserBrowserStatus.STOPPED;
-        this.containerId = null;
-        this.serviceContainerId = null;
+        this.browserRef = null;
+        this.controlledRef = null;
         this.startedAt = null;
         this.lastError = null;
         this.updatedAt = now;
@@ -220,7 +238,7 @@ public class UserBrowser extends CreatedAtEntity {
 
     /** 지금 컨테이너가 서비스 열쇠 파일을 받고 떴는가. Control Plane 이 열쇠를 잃고 줄을 비웠으면 거짓이다. */
     public boolean keyHanded() {
-        return containerId != null && containerId.equals(serviceContainerId);
+        return browserRef != null && browserRef.equals(controlledRef);
     }
 
 

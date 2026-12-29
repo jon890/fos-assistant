@@ -3,6 +3,7 @@ package com.bifos.assistant.browser.lock.application;
 import com.bifos.assistant.browser.lock.application.BrowserTurnLine.BrowserSeatCause;
 import com.bifos.assistant.browser.lock.application.dto.BrowserHeldBy;
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -20,7 +21,7 @@ public class BrowserTurnSeats {
 
     /** 그 열쇠가 승인 카드를 띄워 브라우저를 넘겼다. 쥔 쪽이면 놓고 다음에 차례를 준다(스펙 DECISION22). */
     public void release(Long userId, String key) {
-        turns.change(userId, line -> {
+        turns.change(userId, key, line -> {
             if (line.holds(key)) {
                 line.reserveHolder(BrowserSeatCause.PENDING);
                 line.reservedSince.putIfAbsent(key, turns.now());
@@ -32,26 +33,7 @@ public class BrowserTurnSeats {
 
     /** 일회성 조회를 마치고 차례를 맡겨 두지 않고 놓는다. 쓴 화면은 먼저 정리한 뒤 다음 차례를 준다. */
     public void releaseLookup(Long userId, String key) {
-        boolean cleanup = turns.change(userId, line -> {
-            boolean used = line.holds(key) && line.holder.used;
-            if (line.holds(key)) {
-                line.holder = null;
-            }
-            line.reserved.remove(key);
-            line.reservedSince.remove(key);
-            line.resuming.remove(key);
-            line.waiting.remove(key);
-            line.parking.remove(key);
-            line.blocked.remove(key);
-            line.approvals.remove(key);
-            line.gaveUp.remove(key);
-            line.touch(key);
-            line.forget(key);
-            if (used) {
-                line.cleanupPending = true;
-            }
-            return used;
-        });
+        boolean cleanup = turns.change(userId, key, line -> line.leave(key));
         if (cleanup) {
             turns.refresh(userId);
         }
@@ -64,7 +46,7 @@ public class BrowserTurnSeats {
      */
     public Optional<BrowserHeldBy> heldBy(Long userId, String key) {
         boolean human = turns.humanNow(userId);
-        return turns.read(userId, Optional.empty(), line -> line.heldBy(key, human));
+        return turns.read(userId, key, Optional.empty(), line -> line.heldBy(key, human));
     }
 
 
@@ -74,10 +56,14 @@ public class BrowserTurnSeats {
      * 차례를 준다.
      */
     public void dropConversation(Long userId, Long conversationId) {
-        if (conversationId == null || !turns.read(userId, false, line -> true)) {
+        if (conversationId == null) {
             return;
         }
-        if (turns.change(userId, line -> line.dropConversation(conversationId))) {
+        boolean freed = false;
+        for (BrowserTurnLine found : turns.lines(userId, List.<BrowserTurnLine>of(), BrowserSeatLines::all)) {
+            freed |= turns.change(userId, seats -> found, line -> line.dropConversation(conversationId));
+        }
+        if (freed) {
             turns.refresh(userId);
         }
     }
@@ -85,20 +71,20 @@ public class BrowserTurnSeats {
 
     /** 너무 오래 기다려 포기한 열쇠인가. */
     public boolean gaveUp(Long userId, String key) {
-        return turns.read(userId, false, line -> line.gaveUp.contains(key));
+        return turns.read(userId, key, false, line -> line.gaveUp.contains(key));
     }
 
 
     /** 그 열쇠가 처음 기다리기 시작한 시각이다. 기다리지 않으면 비어 있다. */
     public Optional<Instant> waitingSince(Long userId, String key) {
-        return turns.read(userId, Optional.empty(), line -> Optional.ofNullable(line.since.get(key)));
+        return turns.read(userId, key, Optional.empty(), line -> Optional.ofNullable(line.since.get(key)));
     }
 
 
     /** 너무 오래 기다린 열쇠를 줄에서 빼고 포기한 것으로 적는다. 그 일의 뒤 청하기는 {@code GAVE_UP} 이다(스펙 REQ10, DECISION13). */
     public void giveUp(Long userId, String key) {
-        turns.change(userId, line -> {
-            line.giveUp(key);
+        turns.change(userId, key, line -> {
+            line.giveUp(key, turns.now());
             return null;
         });
     }

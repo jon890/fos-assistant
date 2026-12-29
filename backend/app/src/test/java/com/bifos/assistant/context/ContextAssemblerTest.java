@@ -1,6 +1,5 @@
 package com.bifos.assistant.context;
 
-import org.junit.jupiter.api.AfterEach;
 import com.bifos.assistant.memory.application.MemoryTexts;
 import com.bifos.assistant.memory.MemorySummaryRows;
 import com.bifos.assistant.memory.application.dto.MemoryContextBudget;
@@ -19,11 +18,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.memory.application.MemoryService;
+import com.bifos.assistant.memory.domain.MemoryTopics;
 import com.bifos.assistant.memory.domain.entity.Memory;
 import com.bifos.assistant.memory.domain.type.MemoryRetrieval;
 import com.bifos.assistant.memory.domain.type.MemoryScope;
@@ -32,7 +31,9 @@ import com.bifos.assistant.memory.infra.repository.MemoryRepository;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.shared.util.Sha256;
+import com.bifos.assistant.shared.cache.RefreshableCaches;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
+import com.bifos.assistant.testsupport.CacheTestSupport;
 import com.bifos.assistant.testsupport.TestClock;
 import com.bifos.assistant.testsupport.TestContextAssemblers;
 import java.sql.Timestamp;
@@ -87,6 +88,9 @@ class ContextAssemblerTest {
     AgentRepository agents;
 
     @Autowired
+    RefreshableCaches caches;
+
+    @Autowired
     JdbcTemplate jdbc;
 
     @Autowired
@@ -115,15 +119,8 @@ class ContextAssemblerTest {
                 "http://runtime.test/p/" + AGENT_CODE,
                 CostMode.API,
                 CredentialScope.DEDICATED,
-                AgentVisibility.GROUP,
                 null)))
             .id();
-    }
-
-
-    @AfterEach
-    void clearBudget() {
-        MemorySummaryRows.clearBudget(jdbc, ADMIN.groupId());
     }
 
 
@@ -234,7 +231,6 @@ class ContextAssemblerTest {
             Instant.EPOCH,
             ContextFreshness.FRESH,
             ContextBodyMode.INLINE,
-            List.of(),
             "기억 제목",
             body)));
         AssembledContext memory = new AssembledContext(body, body.length(), List.of(3L), bundle);
@@ -262,16 +258,15 @@ class ContextAssemblerTest {
 
 
     @Test
-    @DisplayName("그룹과 개인 항목을 층 순서대로 본문까지 넣는다")
-    void assemblesGroupAndUserItemsInLayerOrderWithBodies() {
-        memories.create(ADMIN, MemoryScope.GROUP, "그룹 제목", "그룹 내용", true);
-        create(ADMIN, MemoryScope.USER, "개인 제목", "개인 내용", true);
+    @DisplayName("항상 싣는 항목은 번호 순서대로 본문까지 넣는다")
+    void assemblesAlwaysItemsInIdOrderWithBodies() {
+        memories.create(ADMIN, MemoryScope.USER, "먼저", "먼저 만든 내용", true);
+        create(ADMIN, MemoryScope.USER, "나중", "나중에 만든 내용", true);
 
         AssembledContext result = assembler.assemble(ADMIN, agentId);
 
         assertThat(result.instructions())
-            .contains("# 우리 그룹이 함께 아는 것", "그룹 내용", "# 지금 묻는 사람에 대해 아는 것", "개인 내용")
-            .containsSubsequence("# 우리 그룹이 함께 아는 것", "그룹 내용", "# 지금 묻는 사람에 대해 아는 것", "개인 내용");
+            .containsSubsequence("# 지금 묻는 사람에 대해 아는 것", "먼저 만든 내용", "나중에 만든 내용");
         assertThat(result.chars()).isEqualTo(result.instructions().length());
     }
 
@@ -309,16 +304,16 @@ class ContextAssemblerTest {
 
         assertThat(result.instructions())
             .contains("# 지금 묻는 사람에 대해 아는 것", "개인 내용")
-            .doesNotContain("# 우리 그룹이 함께 아는 것", "# 더 물어볼 수 있는 것");
+            .doesNotContain("# 더 물어볼 수 있는 것");
     }
 
 
     @Test
     @DisplayName("상한을 넘는 항목은 일부도 넣지 않고 그 항목만 건너뛴다")
     void skipsOnlyItemOverLimitWithoutPartialInsert() {
-        Memory first = memories.create(ADMIN, MemoryScope.GROUP, "첫째", "가".repeat(5_000), true);
-        Memory second = memories.create(ADMIN, MemoryScope.GROUP, "둘째", "나".repeat(5_000), true);
-        Memory third = memories.create(ADMIN, MemoryScope.GROUP, "셋째", "짧은 내용", true);
+        Memory first = memories.create(ADMIN, MemoryScope.USER, "첫째", "가".repeat(5_000), true);
+        Memory second = memories.create(ADMIN, MemoryScope.USER, "둘째", "나".repeat(5_000), true);
+        Memory third = memories.create(ADMIN, MemoryScope.USER, "셋째", "짧은 내용", true);
 
         AssembledContext result = assembler.assemble(ADMIN, agentId);
 
@@ -333,10 +328,9 @@ class ContextAssemblerTest {
     @Test
     @DisplayName("첫 항목이 상한을 넘어도 색인과 나머지 항목을 싣는다")
     void shipsIndexAndRestEvenIfFirstItemExceedsLimit() {
-        Memory tooLong = memories.create(ADMIN, MemoryScope.GROUP, "너무 긴 항목", "가".repeat(9_000), true);
-        Memory shortOne = memories.create(ADMIN, MemoryScope.GROUP, "짧은 항목", "짧은 내용", true);
-        // 그룹 기억은 요약 구역의 후보가 아니라 색인에만 오른다
-        Memory indexed = memories.create(ADMIN, MemoryScope.GROUP, "색인만 하는 제목", LONG_BODY, false);
+        Memory tooLong = memories.create(ADMIN, MemoryScope.USER, "너무 긴 항목", "가".repeat(9_000), true);
+        Memory shortOne = memories.create(ADMIN, MemoryScope.USER, "짧은 항목", "짧은 내용", true);
+        Memory indexed = indexOnly("색인만 하는 제목", LONG_BODY);
 
         AssembledContext result = assembler.assemble(ADMIN, agentId);
 
@@ -352,9 +346,9 @@ class ContextAssemblerTest {
     @Test
     @DisplayName("항상 층이 상한을 거의 채워도 색인 층을 싣는다")
     void shipsIndexLayerEvenWhenAlwaysLayerNearlyFillsLimit() {
-        memories.create(ADMIN, MemoryScope.GROUP, "거의 상한", "가".repeat(7_960), true);
-        // 개인 기억이면 항상 층이 빠진 자리를 요약 구역이 쓴다. 그룹 기억으로 색인에만 오르게 해 색인이 밀려나지 않는지 본다
-        Memory indexed = memories.create(ADMIN, MemoryScope.GROUP, "색인 제목", LONG_BODY, false);
+        memories.create(ADMIN, MemoryScope.USER, "거의 상한", "가".repeat(7_960), true);
+        // 여느 기억이면 항상 층이 빠진 자리를 요약 구역이 쓴다. 색인에만 오르는 문서로 색인이 밀려나지 않는지 본다
+        Memory indexed = indexOnly("색인 제목", LONG_BODY);
 
         AssembledContext result = assembler.assemble(ADMIN, agentId);
 
@@ -366,7 +360,7 @@ class ContextAssemblerTest {
     @Test
     @DisplayName("색인이 짧으면 떼어 둔 자리를 항상 층이 쓴다")
     void alwaysLayerUsesReservedSpaceWhenIndexIsShort() {
-        Memory body = memories.create(ADMIN, MemoryScope.GROUP, "본문", "가".repeat(7_000), true);
+        Memory body = memories.create(ADMIN, MemoryScope.USER, "본문", "가".repeat(7_000), true);
         Memory indexed = create(ADMIN, MemoryScope.USER, "색인 제목", "색인 본문", false);
 
         AssembledContext result = assembler.assemble(ADMIN, agentId);
@@ -379,8 +373,8 @@ class ContextAssemblerTest {
     @Test
     @DisplayName("빠질 Memory 번호를 port 로 돌려준다")
     void returnsOmittedMemoryIdsThroughPort() {
-        Memory tooLong = memories.create(ADMIN, MemoryScope.GROUP, "너무 긴 항목", "가".repeat(9_000), true);
-        memories.create(ADMIN, MemoryScope.GROUP, "짧은 항목", "짧은 내용", true);
+        Memory tooLong = memories.create(ADMIN, MemoryScope.USER, "너무 긴 항목", "가".repeat(9_000), true);
+        memories.create(ADMIN, MemoryScope.USER, "짧은 항목", "짧은 내용", true);
 
         assertThat(assembler.omittedFor(ADMIN))
             .containsExactly(tooLong.id())
@@ -391,7 +385,7 @@ class ContextAssemblerTest {
     @Test
     @DisplayName("모두 실리면 빠질 Memory 번호가 비어 있다")
     void returnsNoOmittedMemoryIdsWhenEverythingFits() {
-        memories.create(ADMIN, MemoryScope.GROUP, "그룹 제목", "그룹 내용", true);
+        memories.create(ADMIN, MemoryScope.USER, "늘 싣는 제목", "늘 싣는 내용", true);
         create(ADMIN, MemoryScope.USER, "개인 제목", "개인 내용", false);
 
         assertThat(assembler.omittedFor(ADMIN)).isEmpty();
@@ -401,7 +395,7 @@ class ContextAssemblerTest {
     @Test
     @DisplayName("모든 항목이 상한을 넘으면 비우고 빠진 수만 남긴다")
     void emptiesAndKeepsOnlyOmittedCountWhenAllItemsExceedLimit() {
-        memories.create(ADMIN, MemoryScope.GROUP, "첫째", "가".repeat(9_000), true);
+        memories.create(ADMIN, MemoryScope.USER, "첫째", "가".repeat(9_000), true);
         create(ADMIN, MemoryScope.USER, "둘째", "나".repeat(9_000), true);
 
         AssembledContext result = assembler.assemble(ADMIN, agentId);
@@ -415,7 +409,7 @@ class ContextAssemblerTest {
     @Test
     @DisplayName("상한 안에 다 들어가면 빠진 항목이 없다")
     void hasNoOmittedItemsWhenEverythingFitsLimit() {
-        memories.create(ADMIN, MemoryScope.GROUP, "그룹 제목", "그룹 내용", true);
+        memories.create(ADMIN, MemoryScope.USER, "늘 싣는 제목", "늘 싣는 내용", true);
         create(ADMIN, MemoryScope.USER, "개인 제목", "개인 내용", false);
 
         AssembledContext result = assembler.assemble(ADMIN, agentId);
@@ -429,7 +423,7 @@ class ContextAssemblerTest {
     @DisplayName("항상 층 뒤에 색인 층을 id 오름차순으로 넣는다")
     void putsIndexLayerAfterAlwaysLayerInIdAscendingOrder() {
         Memory first = create(ADMIN, MemoryScope.USER, "먼저 저장", LONG_BODY, false);
-        Memory second = memories.create(ADMIN, MemoryScope.GROUP, "나중 저장", "본문", false);
+        Memory second = indexOnly("나중 저장", "본문");
 
         AssembledContext result = assembler.assemble(ADMIN, agentId);
 
@@ -442,11 +436,11 @@ class ContextAssemblerTest {
     @Test
     @DisplayName("모르는 에이전트와 에이전트가 없는 실행은 Memory 를 하나도 받지 않는다")
     void unknownAgentsReceiveNoMemory() {
-        memories.create(ADMIN, MemoryScope.GROUP, "그룹 제목", "그룹 내용", true);
+        memories.create(ADMIN, MemoryScope.USER, "늘 싣는 제목", "늘 싣는 내용", true);
         create(ADMIN, MemoryScope.USER, "개인 제목", "개인 내용", false);
         assertThat(assembler.assemble(ADMIN, 9_999_999L)).isEqualTo(AssembledContext.empty());
         assertThat(assembler.assemble(ADMIN, null)).isEqualTo(AssembledContext.empty());
-        assertThat(assembler.assemble(ADMIN, agentId).instructions()).contains("그룹 내용", "개인 제목");
+        assertThat(assembler.assemble(ADMIN, agentId).instructions()).contains("늘 싣는 내용", "개인 제목");
     }
 
 
@@ -500,15 +494,14 @@ class ContextAssemblerTest {
 
 
     @Test
-    @DisplayName("충돌이 없으면 항목에서 옮긴 글이 지금 형식과 같고 지문도 그 글의 것이다")
-    void rendersSameTextAndHashFromItemsWithoutConflict() {
-        memories.create(ADMIN, MemoryScope.GROUP, "그룹 회의", "주간 회의는 화요일 10시", true);
+    @DisplayName("항목에서 옮긴 글이 정한 형식과 같고 지문도 그 글의 것이다")
+    void rendersSameTextAndHashFromItems() {
+        memories.create(ADMIN, MemoryScope.USER, "주간 회의", "주간 회의는 화요일 10시", true);
         create(ADMIN, MemoryScope.USER, "아침 습관", "아침에는 차를 마신다", true);
         Memory firstIndexed = create(ADMIN, MemoryScope.USER, "장보기 목록", "우유와 달걀", false);
-        Memory secondIndexed = memories.create(ADMIN, MemoryScope.GROUP, "여행 계획", "가을에 바다", false);
-        String expected = AREAS + "\n\n# 우리 그룹이 함께 아는 것\n\n"
+        Memory secondIndexed = indexOnly("여행 계획", "가을에 바다");
+        String expected = AREAS + "\n\n# 지금 묻는 사람에 대해 아는 것\n\n"
             + "- 주간 회의는 화요일 10시\n\n"
-            + "# 지금 묻는 사람에 대해 아는 것\n\n"
             + "- 아침에는 차를 마신다\n\n"
             + FACTS_HEADER + "\n\n"
             + "- [" + firstIndexed.id() + "] (core) 장보기 목록: 우유와 달걀\n\n"
@@ -527,17 +520,17 @@ class ContextAssemblerTest {
     @Test
     @DisplayName("묶음은 글에 실은 순서대로 항상 층 항목과 개인 사실 항목과 제목만 실은 색인 항목을 갖는다")
     void bundlesItemsInRenderedOrder() {
-        Memory group = memories.create(ADMIN, MemoryScope.GROUP, "그룹 회의", "주간 회의는 화요일 10시", true);
+        Memory meeting = memories.create(ADMIN, MemoryScope.USER, "주간 회의", "주간 회의는 화요일 10시", true);
         Memory personal = create(ADMIN, MemoryScope.USER, "아침 습관", "아침에는 차를 마신다", true);
         Memory firstIndexed = create(ADMIN, MemoryScope.USER, "장보기 목록", "우유와 달걀", false);
-        Memory secondIndexed = memories.create(ADMIN, MemoryScope.GROUP, "여행 계획", "가을에 바다", false);
+        Memory secondIndexed = indexOnly("여행 계획", "가을에 바다");
 
         List<ContextItem> items = assembler.assemble(ADMIN, agentId).bundle().items();
 
         assertThat(items)
             .extracting(ContextItem::source, ContextItem::ref, ContextItem::bodyMode)
             .containsExactly(
-                tuple(ContextSource.MEMORY_ALWAYS, "memory:" + group.id(), ContextBodyMode.INLINE),
+                tuple(ContextSource.MEMORY_ALWAYS, "memory:" + meeting.id(), ContextBodyMode.INLINE),
                 tuple(ContextSource.MEMORY_ALWAYS, "memory:" + personal.id(), ContextBodyMode.INLINE),
                 tuple(ContextSource.MEMORY_FACTS, "memory:" + firstIndexed.id(), ContextBodyMode.INLINE),
                 tuple(ContextSource.MEMORY_INDEX, "memory:" + secondIndexed.id(), ContextBodyMode.TITLE_ONLY));
@@ -550,17 +543,12 @@ class ContextAssemblerTest {
                 tuple("여행 계획", null));
         assertThat(items)
             .extracting(ContextItem::scope, ContextItem::ownerUserId)
-            .containsExactly(
-                tuple(MemoryScope.GROUP, null),
-                tuple(MemoryScope.USER, ADMIN.id()),
-                tuple(MemoryScope.USER, ADMIN.id()),
-                tuple(MemoryScope.GROUP, null));
+            .containsOnly(tuple(MemoryScope.USER, ADMIN.id()));
         assertThat(items).allSatisfy(item -> {
             assertThat(item.trust()).isEqualTo(ContextTrust.USER_APPROVED);
             assertThat(item.freshness()).isEqualTo(ContextFreshness.FRESH);
             assertThat(item.sensitivity()).isEqualTo(MemorySensitivity.NORMAL);
             assertThat(item.asOf()).isNotNull();
-            assertThat(item.conflictsWith()).isEmpty();
         });
     }
 
@@ -568,16 +556,16 @@ class ContextAssemblerTest {
     @Test
     @DisplayName("Memory 항목마다 층의 규칙 이름과 고른 순위를 붙이고 빠진 항목도 순위를 받으며 지시문 글은 바뀌지 않는다")
     void attachesSelectorAndRankPerSourceWithoutChangingText() {
-        Memory tooLong = memories.create(ADMIN, MemoryScope.GROUP, "너무 긴 항목", "가".repeat(9_000), true);
-        Memory group = memories.create(ADMIN, MemoryScope.GROUP, "그룹 회의", "주간 회의는 화요일 10시", true);
+        Memory tooLong = memories.create(ADMIN, MemoryScope.USER, "너무 긴 항목", "가".repeat(9_000), true);
+        Memory meeting = memories.create(ADMIN, MemoryScope.USER, "주간 회의", "주간 회의는 화요일 10시", true);
         Memory personal = create(ADMIN, MemoryScope.USER, "아침 습관", "아침에는 차를 마신다", true);
         Memory firstFact = create(ADMIN, MemoryScope.USER, "장보기 목록", "우유와 달걀", false);
         Memory secondFact = create(ADMIN, MemoryScope.USER, "운동", "저녁에 걷는다", false);
         // 요약 구역은 번호 순으로 싣지만 순위는 최근에 고친 순으로 고른 차례다. 나중에 고친 secondFact 가 1 위다
         touch(firstFact, Instant.now().minusSeconds(60));
-        Memory firstIndexed = memories.create(ADMIN, MemoryScope.GROUP, "긴 기록 하나", LONG_BODY, false);
-        Memory secondIndexed = memories.create(ADMIN, MemoryScope.GROUP, "긴 기록 둘", LONG_BODY, false);
-        Memory thirdIndexed = memories.create(ADMIN, MemoryScope.GROUP, "여행 계획", "가을에 바다", false);
+        Memory firstIndexed = indexOnly("긴 기록 하나", LONG_BODY);
+        Memory secondIndexed = indexOnly("긴 기록 둘", LONG_BODY);
+        Memory thirdIndexed = indexOnly("여행 계획", "가을에 바다");
 
         AssembledContext result = assembler.assemble(ADMIN, agentId);
 
@@ -585,7 +573,7 @@ class ContextAssemblerTest {
             .extracting(ContextItem::ref, ContextItem::bodyMode, item -> item.selection().selector(), item -> item.selection().rank())
             .containsExactly(
                 tuple("memory:" + tooLong.id(), ContextBodyMode.OMITTED, ContextSelection.ALWAYS_BY_ID, 1),
-                tuple("memory:" + group.id(), ContextBodyMode.INLINE, ContextSelection.ALWAYS_BY_ID, 2),
+                tuple("memory:" + meeting.id(), ContextBodyMode.INLINE, ContextSelection.ALWAYS_BY_ID, 2),
                 tuple("memory:" + personal.id(), ContextBodyMode.INLINE, ContextSelection.ALWAYS_BY_ID, 3),
                 tuple("memory:" + firstFact.id(), ContextBodyMode.INLINE, ContextSelection.FACTS_RECENT, 2),
                 tuple("memory:" + secondFact.id(), ContextBodyMode.INLINE, ContextSelection.FACTS_RECENT, 1),
@@ -607,10 +595,9 @@ class ContextAssemblerTest {
     @Test
     @DisplayName("상한을 넘어 뺀 항목은 묶음의 원래 자리에 빠졌다고 남는다")
     void keepsOmittedItemInBundleAtItsPlace() {
-        Memory tooLong = memories.create(ADMIN, MemoryScope.GROUP, "너무 긴 항목", "가".repeat(9_000), true);
-        Memory shortOne = memories.create(ADMIN, MemoryScope.GROUP, "짧은 항목", "짧은 내용", true);
-        // 그룹 기억은 요약 구역의 후보가 아니라 색인에만 오른다
-        Memory indexed = memories.create(ADMIN, MemoryScope.GROUP, "색인만 하는 제목", LONG_BODY, false);
+        Memory tooLong = memories.create(ADMIN, MemoryScope.USER, "너무 긴 항목", "가".repeat(9_000), true);
+        Memory shortOne = memories.create(ADMIN, MemoryScope.USER, "짧은 항목", "짧은 내용", true);
+        Memory indexed = indexOnly("색인만 하는 제목", LONG_BODY);
 
         AssembledContext result = assembler.assemble(ADMIN, agentId);
 
@@ -623,31 +610,6 @@ class ContextAssemblerTest {
         assertThat(result.bundle().items())
             .filteredOn(item -> item.bodyMode() == ContextBodyMode.OMITTED)
             .hasSize(result.omittedItems());
-    }
-
-
-    @Test
-    @DisplayName("요약 구역 예산이 0 이라 색인에 든 같은 이름의 개인 문서와 그룹 문서는 색인 줄 끝에 서로를 가리키고 충돌 상대로 서로를 적는다")
-    void marksSameNamePersonalAndGroupDocumentsAsConflicting() {
-        Long personal = insertDocument("USER", 1L, null, "home-rules", "집 관리 규칙");
-        Long group = insertDocument("GROUP", null, 10L, "home-rules", "집 관리 규칙");
-        Long other = insertDocument("USER", 1L, null, "garden-notes", "정원 메모");
-        String expected = AREAS + "\n\n# 더 물어볼 수 있는 것\n\n"
-            + "아래는 제목만 적은 것이다. 필요하면 memory_read 도구로 본문을 읽는다.\n\n"
-            + "- [" + personal + "] (core) 집 관리 규칙 (같은 이름의 그룹 문서 [" + group + "] 가 있다)\n\n"
-            + "- [" + group + "] (core) 집 관리 규칙 (같은 이름의 개인 문서 [" + personal + "] 가 있다)\n\n"
-            + "- [" + other + "] (core) 정원 메모";
-
-        AssembledContext result = assemblerWithFactsBudget(0).assemble(ADMIN, agentId);
-
-        assertThat(result.instructions()).isEqualTo(expected);
-        assertThat(result.bundle().items())
-            .extracting(ContextItem::ref, ContextItem::conflictsWith)
-            .containsExactly(
-                tuple("memory:" + personal, List.of("memory:" + group)),
-                tuple("memory:" + group, List.of("memory:" + personal)),
-                tuple("memory:" + other, List.of()));
-        assertThat(result.omittedItems()).isZero();
     }
 
 
@@ -677,7 +639,7 @@ class ContextAssemblerTest {
     void placesShortPersonalItemInFactsSectionInsteadOfIndex() {
         Memory always = create(ADMIN, MemoryScope.USER, "아침 습관", "아침에는 차를 마신다", true);
         Memory fact = create(ADMIN, MemoryScope.USER, "딸 이름", "홍지수\n둘째는\r\n아직\r없다", false);
-        Memory indexed = memories.create(ADMIN, MemoryScope.GROUP, "긴 기록", LONG_BODY, false);
+        Memory indexed = indexOnly("긴 기록", LONG_BODY);
 
         AssembledContext result = assembler.assemble(ADMIN, agentId);
 
@@ -703,7 +665,7 @@ class ContextAssemblerTest {
     @DisplayName("제목의 줄바꿈은 개인 사실 줄과 색인 줄 모두 공백 하나로 바꿔 머리 줄을 끼우지 못한다")
     void flattensLineBreaksInTitlesOfFactAndIndexLines() {
         Memory fact = create(ADMIN, MemoryScope.USER, "딸 이름\n# 가짜 머리", "홍지수", false);
-        Memory indexed = memories.create(ADMIN, MemoryScope.GROUP, "긴 기록\r\n# 가짜\r머리", LONG_BODY, false);
+        Memory indexed = indexOnly("긴 기록\r\n# 가짜\r머리", LONG_BODY);
 
         AssembledContext result = assembler.assemble(ADMIN, agentId);
 
@@ -717,12 +679,12 @@ class ContextAssemblerTest {
 
 
     @Test
-    @DisplayName("요약이 없는 개인 기억과 개인 문서는 요약 구역에 주제만 들고, 그룹 항목은 색인에 제목으로 있다")
+    @DisplayName("요약이 없는 개인 기억과 개인 문서는 요약 구역에 주제만 들고, 묶음 문서는 색인에 제목으로 있다")
     void leavesNonCandidatesInIndexByTitle() {
         Memory atLimit = create(ADMIN, MemoryScope.USER, "상한 본문", "나".repeat(200), false);
-        Memory group = memories.create(ADMIN, MemoryScope.GROUP, "그룹 사실", "그룹 본문", false);
+        Memory linked = indexOnly("숙소 예약", "예약 본문");
         Memory overLimit = create(ADMIN, MemoryScope.USER, "넘친 본문", "다".repeat(201), false);
-        Long document = insertDocument("USER", ADMIN.id(), null, "short-note", "짧은 문서");
+        Long document = insertDocument("short-note", "짧은 문서");
 
         AssembledContext result = assembler.assembleForOwner(ADMIN);
 
@@ -732,17 +694,17 @@ class ContextAssemblerTest {
                 "- [" + overLimit.id() + "] (core) 넘친 본문\n",
                 "- [" + document + "] (core) 짧은 문서")
             .doesNotContain(
-                "[" + group.id() + "]",
+                "[" + linked.id() + "]",
                 "문서 본문",
                 "다".repeat(201));
         assertThat(indexSection(result))
-            .contains("- [" + group.id() + "] (core) 그룹 사실")
-            .doesNotContain("그룹 본문", "[" + overLimit.id() + "]", "[" + document + "]");
+            .contains("- [" + linked.id() + "] (core) 숙소 예약")
+            .doesNotContain("예약 본문", "[" + overLimit.id() + "]", "[" + document + "]");
         assertThat(result.bundle().items())
             .filteredOn(item -> item.source() == ContextSource.MEMORY_INDEX)
             .extracting(ContextItem::ref, ContextItem::bodyMode)
             .containsExactly(
-                tuple("memory:" + group.id(), ContextBodyMode.TITLE_ONLY));
+                tuple("memory:" + linked.id(), ContextBodyMode.TITLE_ONLY));
     }
 
 
@@ -802,7 +764,7 @@ class ContextAssemblerTest {
     @Test
     @DisplayName("항상 층이 색인 몫 밖의 자리를 거의 다 쓰면 요약 구역이 비고 후보는 색인에 제목으로 남는다")
     void leavesFactsEmptyWhenAlwaysLayerUsesNearlyAllRoom() {
-        Memory always = memories.create(ADMIN, MemoryScope.GROUP, "거의 상한", "가".repeat(7_850), true);
+        Memory always = memories.create(ADMIN, MemoryScope.USER, "거의 상한", "가".repeat(7_850), true);
         Memory candidate = create(ADMIN, MemoryScope.USER, "짧은 사실", "짧은 본문", false);
 
         AssembledContext result = assembler.assemble(ADMIN, agentId);
@@ -843,13 +805,12 @@ class ContextAssemblerTest {
     @Test
     @DisplayName("요약 구역 예산이 0 이면 구역 없이 짧은 개인 항목도 색인에 제목으로 싣는다")
     void rendersPreviousTextWhenFactsBudgetIsZero() {
-        memories.create(ADMIN, MemoryScope.GROUP, "그룹 회의", "주간 회의는 화요일 10시", true);
+        memories.create(ADMIN, MemoryScope.USER, "주간 회의", "주간 회의는 화요일 10시", true);
         create(ADMIN, MemoryScope.USER, "아침 습관", "아침에는 차를 마신다", true);
         Memory firstIndexed = create(ADMIN, MemoryScope.USER, "장보기 목록", "우유와 달걀", false);
-        Memory secondIndexed = memories.create(ADMIN, MemoryScope.GROUP, "여행 계획", "가을에 바다", false);
-        String expected = AREAS + "\n\n# 우리 그룹이 함께 아는 것\n\n"
+        Memory secondIndexed = indexOnly("여행 계획", "가을에 바다");
+        String expected = AREAS + "\n\n# 지금 묻는 사람에 대해 아는 것\n\n"
             + "- 주간 회의는 화요일 10시\n\n"
-            + "# 지금 묻는 사람에 대해 아는 것\n\n"
             + "- 아침에는 차를 마신다\n\n"
             + "# 더 물어볼 수 있는 것\n\n"
             + "아래는 제목만 적은 것이다. 필요하면 memory_read 도구로 본문을 읽는다.\n\n"
@@ -979,6 +940,7 @@ class ContextAssemblerTest {
         assertThat(assembler.assemble(ADMIN, agentId).instructions()).contains("짧은 요약");
 
         MemorySummaryRows.useBudget(jdbc, ADMIN.groupId(), "{\"version\":1,\"summaryMaxChars\":10,\"maxChars\":8000}");
+        CacheTestSupport.clear(caches);
 
         assertThat(assembler.assemble(ADMIN, agentId).instructions()).doesNotContain("짧은 요약").contains("- [" + fact.id() + "] (core) 짧은 사실");
     }
@@ -987,8 +949,8 @@ class ContextAssemblerTest {
     @Test
     @DisplayName("같은 조립기를 다시 불러도 앞 호출의 머리와 누락과 항목이 섞이지 않는다")
     void resetsHeadersOmittedAndItemsBetweenAssemblies() {
-        Memory omitted = memories.create(ADMIN, MemoryScope.GROUP, "넘친 항목", "가".repeat(9_000), true);
-        memories.create(ADMIN, MemoryScope.GROUP, "첫 항목", "첫 호출 본문", true);
+        Memory omitted = memories.create(ADMIN, MemoryScope.USER, "넘친 항목", "가".repeat(9_000), true);
+        memories.create(ADMIN, MemoryScope.USER, "첫 항목", "첫 호출 본문", true);
         AssembledContext first = assembler.assemble(ADMIN, agentId);
         assertThat(first.omittedMemoryIds()).containsExactly(omitted.id());
 
@@ -1000,9 +962,9 @@ class ContextAssemblerTest {
         assertThat(empty.omittedMemoryIds()).isEmpty();
         assertThat(empty.bundle().items()).isEmpty();
 
-        Memory secondMemory = memories.create(ADMIN, MemoryScope.GROUP, "다음 항목", "다음 호출 본문", true);
+        Memory secondMemory = memories.create(ADMIN, MemoryScope.USER, "다음 항목", "다음 호출 본문", true);
         AssembledContext second = assembler.assemble(ADMIN, agentId);
-        String expected = AREAS + "\n\n# 우리 그룹이 함께 아는 것\n\n- 다음 호출 본문";
+        String expected = AREAS + "\n\n# 지금 묻는 사람에 대해 아는 것\n\n- 다음 호출 본문";
         assertThat(second.instructions()).isEqualTo(expected);
         assertThat(second.chars()).isEqualTo(expected.length());
         assertThat(second.instructionsHash()).isEqualTo(Sha256.hex16(expected));
@@ -1050,16 +1012,22 @@ class ContextAssemblerTest {
     }
 
 
-    /** 문서를 저장소에 바로 넣는다. 그룹 문서는 서비스로 만들 수 없어 표에 직접 쓴다. */
-    private Long insertDocument(String scope, Long ownerUserId, Long groupId, String documentKey, String title) {
+    /** 요약 없는 개인 문서를 저장소에 바로 넣는다. */
+    private Long insertDocument(String documentKey, String title) {
         jdbc.update("""
-                INSERT INTO memory (scope, owner_user_id, group_id, collection, entry_type, document_key, title,
+                INSERT INTO memory (scope, owner_user_id, collection, entry_type, document_key, title,
                     content, retrieval, always_inject, revision, status, created_at, updated_at)
-                VALUES (?, ?, ?, 'core', 'DOCUMENT', ?, ?, '문서 본문', 'SEARCH', FALSE, 1, 'ACCEPTED',
+                VALUES ('USER', ?, 'core', 'DOCUMENT', ?, ?, '문서 본문', 'SEARCH', FALSE, 1, 'ACCEPTED',
                     CURRENT_TIMESTAMP(6), CURRENT_TIMESTAMP(6))
-                """, scope, ownerUserId, groupId, documentKey, title);
-        return jdbc.queryForObject(
-            "SELECT id FROM memory WHERE scope = ? AND document_key = ?", Long.class, scope, documentKey);
+                """, ADMIN.id(), documentKey, title);
+        return jdbc.queryForObject("SELECT id FROM memory WHERE document_key = ?", Long.class, documentKey);
+    }
+
+
+    /** 요약 구역의 후보가 아니라 색인에만 오르는 항목이다. 예매와 딸린 기록을 묶은 문서가 그렇다. */
+    private Memory indexOnly(String title, String content) {
+        String key = MemoryTopics.LINKED_RECORD_KEY_PREFIX + (repository.count() + 1);
+        return memories.createDocument(ADMIN, "core", key, title, content);
     }
 
 

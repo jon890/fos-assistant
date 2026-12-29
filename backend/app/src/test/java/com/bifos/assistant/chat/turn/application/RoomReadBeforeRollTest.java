@@ -3,7 +3,6 @@ package com.bifos.assistant.chat.turn.application;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -13,6 +12,7 @@ import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.chat.nextturn.application.RoomSummaryAhead;
 import com.bifos.assistant.chat.room.application.RoomConversations;
 import com.bifos.assistant.chat.turn.application.dto.Routed;
+import com.bifos.assistant.chat.turn.application.dto.SkillScope;
 import com.bifos.assistant.chat.turn.application.dto.TurnIntent;
 import com.bifos.assistant.hermes.StubHermesRunsClient;
 import com.bifos.assistant.hermes.application.dto.HermesRunCommand;
@@ -119,7 +119,7 @@ class RoomReadBeforeRollTest {
         AppUser user = users.save(AppUser.of(profile + "@example.com", "dad", 1L, UserRole.MEMBER));
         agents.save(Agent.of(
             profile, "비서", profile, "http://agent-runtime.test/p/" + profile, CostMode.SUBSCRIPTION,
-            CredentialScope.SHARED_HOUSEHOLD, AgentVisibility.PRIVATE, user.id()));
+            CredentialScope.SHARED_HOUSEHOLD, user.id()));
         dad = new CurrentUser(user.id(), user.email(), user.displayName(), user.groupId(), user.role());
     }
 
@@ -138,7 +138,7 @@ class RoomReadBeforeRollTest {
         String oldSession = conversations.findById(roomId).orElseThrow().hermesSessionId();
         clock.set(DAY_TWO);
         String text = "그중 제일 싼 걸로";
-        Routed routed = routing.routeSend(dad, roomId, text, null, List.of(), null, null);
+        Routed routed = routing.routeSend(dad, roomId, text, null, List.of(), null, null, SkillScope.typed(text));
 
         ahead.runOnce();
         runner.runTurn(dad, routed, text, new TurnIntent.Fresh(), event -> {

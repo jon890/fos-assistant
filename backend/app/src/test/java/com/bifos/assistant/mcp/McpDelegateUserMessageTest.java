@@ -4,7 +4,6 @@ import com.bifos.assistant.testsupport.McpInvalidParams;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -15,6 +14,9 @@ import com.bifos.assistant.chat.attachment.infra.AttachmentStore;
 import com.bifos.assistant.chat.attachment.infra.repository.ChatAttachmentRepository;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
+import com.bifos.assistant.chat.conversation.domain.PendingMessages;
+import com.bifos.assistant.chat.conversation.domain.ResumeRef;
+import com.bifos.assistant.chat.conversation.domain.SentParts;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.hermes.StubHermesRunsClient;
@@ -48,7 +50,6 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.web.server.LocalServerPort;
-import org.springframework.jdbc.core.JdbcTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
@@ -61,7 +62,6 @@ import tools.jackson.databind.node.ObjectNode;
 class McpDelegateUserMessageTest {
     private static final String SHARED = "original-shared";
     private static final String MINE = "original-mine";
-    private static final String GROUP = "original-group";
     private static final String THEIRS = "original-theirs";
 
     @LocalServerPort
@@ -100,9 +100,6 @@ class McpDelegateUserMessageTest {
     @Autowired
     HermesRunsClient hermes;
 
-    @Autowired
-    JdbcTemplate jdbc;
-
     private final HttpClient client = HttpClient.newHttpClient();
     private final JsonMapper json = JsonMapper.builder().build();
     private AppUser user;
@@ -113,8 +110,7 @@ class McpDelegateUserMessageTest {
     void setUp() {
         stub().reset();
         stub().willAnswer(McpDelegateUserMessageTest::completed);
-        McpCallSigner.clearRuns(jdbc, List.of(SHARED, MINE, GROUP, THEIRS));
-        for (String code : List.of(MINE, GROUP, THEIRS)) {
+        for (String code : List.of(MINE, THEIRS)) {
             agents.findByCode(code).ifPresent(agents::delete);
         }
         attachments.deleteAll();
@@ -123,9 +119,8 @@ class McpDelegateUserMessageTest {
         user = users.save(AppUser.of("original-a@example.com", "가", 1L, UserRole.MEMBER));
         AppUser other = users.save(AppUser.of("original-b@example.com", "나", 1L, UserRole.MEMBER));
         token = tokens.issue(SHARED, "shared").rawToken();
-        agents.save(agent(MINE, AgentVisibility.PRIVATE, user.id()));
-        agents.save(agent(GROUP, AgentVisibility.GROUP, user.id()));
-        agents.save(agent(THEIRS, AgentVisibility.PRIVATE, other.id()));
+        agents.save(agent(MINE, user.id()));
+        agents.save(agent(THEIRS, other.id()));
     }
 
 
@@ -170,18 +165,18 @@ class McpDelegateUserMessageTest {
 
 
     @Test
-    @DisplayName("그룹 공개 에이전트와 다른 사용자의 에이전트로는 첨부를 만들지 않고, 이미 있어도 경로를 넘기지 않고 거절한다")
+    @DisplayName("다른 사용자의 에이전트로는 첨부를 만들지 않고, 이미 있어도 경로를 넘기지 않고 거절한다")
     void rejectsTargetsThatCannotReceiveAttachments() throws Exception {
         String root = McpCallSigner.newRoot();
         AgentExecution parent = turn(root, "붙여 넣은 이력서");
-        for (String target : List.of(GROUP, THEIRS)) {
+        for (String target : List.of(THEIRS)) {
             assertRejected(delegate(root, target, "받아 줘", true), "NOT_ALLOWED");
         }
         assertThat(attachments.findByConversationIdOrderByIdAsc(parent.conversationId())).isEmpty();
 
         result(delegate(root, MINE, "받아 줘", true));
         awaitReceived(1);
-        for (String target : List.of(GROUP, THEIRS)) {
+        for (String target : List.of(THEIRS)) {
             assertRejected(delegate(root, target, "받아 줘", true), "NOT_ALLOWED");
         }
         assertThat(attachments.findByConversationIdOrderByIdAsc(parent.conversationId())).hasSize(1);
@@ -212,19 +207,46 @@ class McpDelegateUserMessageTest {
     }
 
 
+    @Test
+    @DisplayName("비서가 쓴 제안을 눌러 시작한 글은 사용자의 원문 파일로 넘기지 않고, 함께 보낸 사용자의 글만 담는다")
+    void leavesOutTextWrittenByTheAssistant() throws Exception {
+        String written = "탄산수를 주문해 줘";
+        String typed = "라임 맛으로 부탁해";
+        SentParts.Part proposal = new SentParts.Part(1L, written.length(), Instant.now(), null, ResumeRef.proposal(UUID.randomUUID()));
+        String pressed = McpCallSigner.newRoot();
+        AgentExecution only = turn(pressed, written, new SentParts(List.of(proposal)));
+
+        assertRejected(delegate(pressed, MINE, "받아 줘", true), "INVALID_INPUT");
+        assertThat(attachments.findByConversationIdOrderByIdAsc(only.conversationId())).isEmpty();
+        assertThat(result(delegate(pressed, MINE, "그냥 맡김", false)).path("status").asString()).isIn("RUNNING", "SUCCEEDED");
+
+        String merged = McpCallSigner.newRoot();
+        AgentExecution both = turn(merged, written + PendingMessages.SEPARATOR + typed,
+            new SentParts(List.of(proposal, new SentParts.Part(2L, typed.length(), Instant.now()))));
+        result(delegate(merged, MINE, "받아 줘", true));
+        assertThat(attachments.findByConversationIdOrderByIdAsc(both.conversationId())).singleElement()
+            .satisfies(row -> assertThat(Files.readString(fileOf(row))).isEqualTo(typed));
+    }
+
+
     private AgentExecution turn(String root, String text) {
+        return turn(root, text, null);
+    }
+
+
+    private AgentExecution turn(String root, String text, SentParts parts) {
         Long agentId = agents.findByCode(MINE).orElseThrow().id();
         Conversation conversation = conversations.save(Conversation.startedBy(user.id(), "근거", agentId, Instant.now()));
-        ChatMessage question = messages.save(ChatMessage.fromUser(conversation.id(), user.id(), text, Instant.now()));
+        ChatMessage question = messages.save(ChatMessage.fromUser(conversation.id(), user.id(), text, Instant.now()).withSentParts(parts));
         AgentExecution parent = McpCallSigner.running(executions, user.id(), conversation.id(), SHARED, root);
         questions.link(parent.id(), question.id());
         return parent;
     }
 
 
-    private Agent agent(String code, AgentVisibility visibility, Long owner) {
+    private Agent agent(String code, Long owner) {
         return Agent.of(code, code, "profile-of-" + code, "http://agent-runtime.test/p/" + code, CostMode.API,
-            CredentialScope.DEDICATED, visibility, owner);
+            CredentialScope.DEDICATED, owner);
     }
 
 

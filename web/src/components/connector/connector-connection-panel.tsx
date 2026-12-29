@@ -7,6 +7,7 @@ import {
   ConnectionSummary,
 } from "@/components/connector/connection-summary";
 import { BrowserLoginNotice } from "@/components/connector/browser-login-notice";
+import { COMPACT_BUTTON } from "@/components/connector/compact-button";
 import { ConnectionEntryFold } from "@/components/connector/connection-entry-fold";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
@@ -298,6 +299,7 @@ export function ConnectorConnectionPanel({
   const manualSubmit = (
     <Button
       type="submit"
+      className={COMPACT_BUTTON}
       disabled={busy || !complete}
       loading={pending === "save"}
       loadingText="연결하는 중…"
@@ -329,9 +331,11 @@ export function ConnectorConnectionPanel({
       )}
       <ScheduledTaskNotice tasks={connection.scheduledTasks} />
       <Card>
-        <CardHeader>
-          <ConnectorHeading connector={connector} title={title} />
-        </CardHeader>
+        {connector ? (
+          <CardHeader>
+            <ConnectorHeading connector={connector} title={title} />
+          </CardHeader>
+        ) : null}
         <CardContent className="space-y-5">
           <ConnectionSummary
             fields={fields}
@@ -398,6 +402,7 @@ export function ConnectorConnectionPanel({
             <Button
               disabled={busy}
               variant="outline"
+              className={COMPACT_BUTTON}
               onClick={() => void act("check")}
               loading={pending === "check"}
               loadingText="확인하는 중…"
@@ -416,6 +421,7 @@ export function ConnectorConnectionPanel({
             <Button
               disabled={busy}
               variant="destructive"
+              className={COMPACT_BUTTON}
               onClick={() => void act("disconnect")}
               loading={pending === "disconnect"}
               loadingText="해제하는 중…"

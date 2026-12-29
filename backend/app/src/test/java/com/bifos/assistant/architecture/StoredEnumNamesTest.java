@@ -2,7 +2,6 @@ package com.bifos.assistant.architecture;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.chat.conversation.domain.type.ConversationPurpose;
@@ -48,7 +47,6 @@ class StoredEnumNamesTest {
     private static final Map<Class<? extends Enum<?>>, List<String>> STORED_ENUMS = Map.ofEntries(
         Map.entry(CostMode.class, List.of("SUBSCRIPTION", "API")),
         Map.entry(CredentialScope.class, List.of("SHARED_HOUSEHOLD", "DEDICATED")),
-        Map.entry(AgentVisibility.class, List.of("PRIVATE", "GROUP")),
         Map.entry(MessageRole.class, List.of("USER", "ASSISTANT", "SYSTEM")),
         Map.entry(ConversationPurpose.class, List.of("CHAT", "CHECK", "ROOM", "CHECK_RUN")),
         Map.entry(NativeResultStatus.class, List.of("SUCCEEDED", "FAILED")),
@@ -83,7 +81,7 @@ class StoredEnumNamesTest {
         Map.entry(CheckOutcome.class, List.of("FINDINGS", "NOTHING_NEW", "INVALID_RESULT")),
         Map.entry(
             CheckInvalidReason.class,
-            List.of("EMPTY_ANSWER", "NO_BLOCK", "NOT_JSON", "BAD_VERSION", "BAD_OUTCOME")),
+            List.of("EMPTY_ANSWER", "NO_BLOCK", "NOT_JSON", "BAD_VERSION", "BAD_OUTCOME", "ALL_DROPPED")),
         Map.entry(FindingKind.class, List.of("NEW", "REFERENCE")),
         Map.entry(FindingReason.class, List.of("NO_SOURCE", "NOT_IN_EVENT")),
         Map.entry(

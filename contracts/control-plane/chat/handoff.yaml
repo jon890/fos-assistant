@@ -195,12 +195,13 @@ components:
       properties:
         outcome:
           type: string
-          description: RETRY 는 하위 작업의 막힌 주문서 준비 넘기기만 받는다. DONE_UNCONFIRMED 는 로그인됐는지 확인하지 못한 로그인 카드를 사람이 그대로 이어 가게 하는 값이고 로그인 넘기기만 받는다. 그 밖의 넘기기는 VALIDATION_FAILED 로 거절한다
+          description: RETRY 는 하위 작업의 막힌 주문서 준비 넘기기만 받는다. DONE_UNCONFIRMED 는 로그인됐는지 확인하지 못한 로그인 카드를 사람이 그대로 이어 가게 하는 값이고, DONE_AUTO 는 로그인이 끝난 카드를 사람이 누르지 않아도 화면이 닫는 값이다. 둘 다 로그인 넘기기만 받는다. 그 밖의 넘기기는 VALIDATION_FAILED 로 거절한다
           enum:
           - DONE
           - STOP
           - RETRY
           - DONE_UNCONFIRMED
+          - DONE_AUTO
     HandoffViewRequest:
       type: object
       required: [state]
@@ -308,6 +309,9 @@ components:
         showtime:
           type: string
           description: 비서가 보낸 예매 결제에서 사람이 승인한 회차의 상품 이름, 극장, 날짜, 시각, 상영관이다. 「달빛 정거장 · 합성극장 별관, 화요일 14:30 2관」처럼 이름과 회차 사이에 가운뎃점을 둔다. 이름은 승인 카드에 보인 글이고, 회차 글에 이미 있으면 한 번만 쓴다. 결제를 보내기 전에 넘긴 주문서와 예매가 아닌 넘기기이거나 읽지 못했으면 생략한다
+        paymentSent:
+          type: boolean
+          description: 비서가 사람의 승인으로 결제를 이미 보낸 뒤 넘긴 결제 넘기기(PAYMENT)인지다. 참이면 결제 전이라고 안내하지 않고, 남은 단계를 마치고 다시 결제하지 말라고 안내한다. 결제를 보내기 전의 주문서와 다른 넘기기에는 참으로 오지 않는다. 없으면 거짓으로 본다
     ConnectionCardView:
       type: object
       required: [connectorId, connectorTitle, status, saved, available, oauth, fields, examples, actionSummary, secretCopied]

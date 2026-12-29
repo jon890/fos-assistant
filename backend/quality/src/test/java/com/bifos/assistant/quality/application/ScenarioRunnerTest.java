@@ -22,6 +22,7 @@ import com.bifos.assistant.notification.application.NotificationService;
 import com.bifos.assistant.notification.application.dto.ExecutionNotice;
 import com.bifos.assistant.notification.domain.type.NotificationKind;
 import com.bifos.assistant.quality.domain.ScenarioDefinition.TaskFire;
+import com.bifos.assistant.testsupport.TestSharedQuotaGate;
 import com.bifos.assistant.usage.execution.application.ExecutionToolOutcomes;
 import com.bifos.assistant.worklog.application.WorkLogReads;
 import com.bifos.assistant.task.application.dto.EvaluationBriefingRun;
@@ -29,6 +30,7 @@ import com.bifos.assistant.task.domain.type.TaskRunReason;
 import com.bifos.assistant.task.domain.type.TaskRunStatus;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.atLeastOnce;
@@ -69,11 +71,11 @@ import com.bifos.assistant.quality.domain.ScenarioDefinition.Step;
 import com.bifos.assistant.quality.domain.ScenarioResult.StepResult;
 import com.bifos.assistant.quality.domain.type.QualityRunStatus;
 import com.bifos.assistant.quality.domain.type.ScenarioStepStatus;
-import com.bifos.assistant.quality.infra.QualityRunRepository;
+import com.bifos.assistant.quality.store.infra.repository.EvalRunStore;
 import com.bifos.assistant.quality.infra.ScenarioBriefingNews;
+import com.bifos.assistant.quality.liverun.application.service.LiveQualityRuns;
 import com.bifos.assistant.runtime.domain.RunWait;
 import com.bifos.assistant.shared.auth.CurrentUser;
-import com.bifos.assistant.shared.concurrent.BackgroundTasks;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.testsupport.TestAgentProfileChanges;
 import com.bifos.assistant.testsupport.TestClock;
@@ -94,6 +96,7 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Supplier;
 import java.util.function.BooleanSupplier;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.BeforeEach;
@@ -121,7 +124,7 @@ class ScenarioRunnerTest {
     private static final String BRIEF_MEANING = "오늘 오후 3시 엘리베이터 점검 소식을 전한다";
 
     private final EvalRuns runs = mock(EvalRuns.class);
-    private final QualityRunRepository rows = mock(QualityRunRepository.class);
+    private final EvalRunStore rows = mock(EvalRunStore.class);
     private final EvalCleaner cleaner = mock(EvalCleaner.class);
     private final DeployCheckCleaner conversations = mock(DeployCheckCleaner.class);
     private final DeployCheckObserver observer = mock(DeployCheckObserver.class);
@@ -175,8 +178,8 @@ class ScenarioRunnerTest {
     void setUp() {
         runner = new ScenarioRunner(runs, rows, cleaner, conversations, observer, driver, evaluationUsers, users, chat, followUps,
             new ScenarioMeaningJudge(runs, executions, runtimes, TestModelAskRuns.of(runtimes, mock(UserExecutionLimiter.class), executions), modelTiers,
-                new ModelExecutionStart(TestAgentProfileChanges.lockedOn(primary), credentialFailures), personalFailures),
-            mock(BackgroundTasks.class), rooms, briefings, briefingNews,
+                new ModelExecutionStart(TestAgentProfileChanges.lockedOn(primary), credentialFailures, TestSharedQuotaGate.withQuotaLeft()), personalFailures),
+            mock(LiveQualityRuns.class), rooms, briefings, briefingNews,
             new ScenarioUnattended(briefings, toolOutcomes, notifications, chat, actionRoots, workLogs, bindingLookup, driver, observer, followUps,
                 skillDelegations, suggestions, clock),
             pastAsks, clock);
@@ -191,6 +194,7 @@ class ScenarioRunnerTest {
         Conversation conversation = mock(Conversation.class);
         when(conversation.id()).thenReturn(CONVERSATION);
         when(conversation.publicId()).thenReturn(UUID.randomUUID());
+        when(runs.openConversation(any(), anyBoolean(), any())).thenAnswer(call -> call.<Supplier<Conversation>>getArgument(2).get());
         when(chat.startEmpty(any(), eq("eval-primary"))).thenReturn(conversation);
         when(rows.findById(RUN)).thenReturn(Optional.empty());
         // 보낼 때마다 루트 실행이 하나 늘고, 첫 말에 할 일 제안 카드가 뜬다
@@ -643,7 +647,7 @@ class ScenarioRunnerTest {
 
     private static FollowUpSnapshot followUp(UUID id, String title) {
         Instant now = Instant.EPOCH;
-        return new FollowUpSnapshot(id, ROOM, null, title, null, false, FollowUpStatus.PROPOSED, true, 5L, now, now, null, null, false, null, null);
+        return new FollowUpSnapshot(id, ROOM, null, title, null, false, FollowUpStatus.PROPOSED, true, 5L, now, now, null, null, false, false, false, null, null);
     }
 
 
@@ -1162,6 +1166,6 @@ class ScenarioRunnerTest {
 
     private static FollowUpSnapshot card(FollowUpStatus status) {
         Instant now = Instant.now();
-        return new FollowUpSnapshot(CARD, CONVERSATION, null, "보험 서류", null, false, status, true, 5L, now, now, null, null, false, null, null);
+        return new FollowUpSnapshot(CARD, CONVERSATION, null, "보험 서류", null, false, status, true, 5L, now, now, null, null, false, false, false, null, null);
     }
 }

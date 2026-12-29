@@ -1,5 +1,9 @@
 package com.bifos.assistant.proactive.check.application;
 
+import static com.bifos.assistant.proactive.check.domain.ProactiveCheck.TIME_LIMIT;
+import static com.bifos.assistant.proactive.check.domain.ProactiveCheck.TOOL_LIMIT;
+
+import com.bifos.assistant.chat.modelchoice.application.dto.SharedQuotaDecision;
 import com.bifos.assistant.instruction.domain.InstructionSet;
 import com.bifos.assistant.proactive.check.infra.repository.ProactiveCheckRepository;
 import com.bifos.assistant.shared.config.ServiceTimeProperties;
@@ -55,12 +59,6 @@ class ProactiveCheckRun implements CheckTurn {
     static final String TIME_LIMIT_NOTICE = "시간 한도에 닿아 살펴보기를 멈췄어요";
     static final String TOOL_LIMIT_NOTICE = "도구 호출 한도에 닿아 살펴보기를 멈췄어요";
 
-    /** 시간 상한으로 멈췄을 때 살펴보기 줄의 {@code error_code} 다. */
-    static final String TIME_LIMIT = "CHECK_TIME_LIMIT";
-
-    /** 도구 호출 상한으로 멈췄을 때 살펴보기 줄의 {@code error_code} 다. */
-    static final String TOOL_LIMIT = "CHECK_TOOL_LIMIT";
-
     /** 상한에 닿은 살펴보기에 멈추기를 부르는 최대 횟수다. 처음 한 번과 다시 시도를 모두 센다. */
     static final int STOP_ATTEMPTS = 3;
 
@@ -69,6 +67,7 @@ class ProactiveCheckRun implements CheckTurn {
 
     private final ProactiveCheck check;
     private final boolean evaluation;
+    private final SharedQuotaDecision quota;
     private final boolean renewSession;
     /** 종류마다 다른 입력, 지시, 답 받기와 끝처리다. */
     private final CheckKind kind;
@@ -120,11 +119,14 @@ class ProactiveCheckRun implements CheckTurn {
     /**
      * @param check 이미 저장한 {@code RUNNING} 살펴보기 줄
      * @param evaluation 품질 평가가 연 살펴보기인지. 하루 한도에서 뺀다
+     * @param quota 여는 쪽이 본 하루 한도의 판정. 한도를 보지 않았으면 null
      * @param renewSession 이번 살펴보기를 새 session 으로 보낼지
      */
-    ProactiveCheckRun(CurrentUser owner, ProactiveCheck check, boolean evaluation, boolean renewSession, CheckKind kind, Deps deps) {
+    ProactiveCheckRun(
+        CurrentUser owner, ProactiveCheck check, boolean evaluation, SharedQuotaDecision quota, boolean renewSession, CheckKind kind, Deps deps) {
         this.check = check;
         this.evaluation = evaluation;
+        this.quota = quota;
         this.renewSession = renewSession;
         this.kind = kind;
         this.deps = deps;
@@ -180,9 +182,22 @@ class ProactiveCheckRun implements CheckTurn {
     }
 
 
+    /** 목록에는 사용자가 연결하지 않은 사이트도 있어 브리핑이 그 이름을 확인하지 못한 서비스로 알릴 수 있다. */
+    @Override
+    public boolean listsPlaybooks() {
+        return check.trigger() != CheckTrigger.BRIEFING;
+    }
+
+
     @Override
     public boolean rollsRoom() {
         return kind.inRoom();
+    }
+
+
+    @Override
+    public SharedQuotaDecision quota() {
+        return quota;
     }
 
 
@@ -269,6 +284,12 @@ class ProactiveCheckRun implements CheckTurn {
             return TOOL_LIMIT_NOTICE;
         }
         return kind.stoppedNotice();
+    }
+
+
+    @Override
+    public String stopReason() {
+        return limits.stopReason();
     }
 
 

@@ -26,7 +26,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.web.servlet.MockMvc;
@@ -48,9 +47,6 @@ class SharedInstructionAdminControllerTest {
     @Autowired
     AppUserRepository users;
 
-    @Autowired
-    JdbcTemplate jdbc;
-
     private MockMvc mvc;
     private Long groupId;
     private CurrentUser admin;
@@ -71,8 +67,6 @@ class SharedInstructionAdminControllerTest {
     @AfterEach
     void tearDown() {
         SecurityContextHolder.clearContext();
-        jdbc.update("DELETE FROM group_setting WHERE group_id = ?", groupId);
-        jdbc.update("DELETE FROM app_user WHERE group_id = ?", groupId);
     }
 
 
