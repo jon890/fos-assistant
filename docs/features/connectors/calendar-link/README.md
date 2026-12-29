@@ -2,7 +2,7 @@
 
 상태: 일부 구현
 
-covers: `connectors/google-calendar/`, `instructions/changes/calendar/1.md`
+covers: `connectors/google-calendar/`, `backend/core/src/main/resources/db/instructions/changes/calendar/1.md`
 
 비서가 타임트리와 구글 캘린더의 일정을 함께 읽고, 부탁받은 일정을 등록하고 고치고 지우는 기능이다.
 **지금은 구글 캘린더의 일정을 읽고 등록하고 고치고 옮기고 지우고 되살리는 것(PR1, PR2)과, 비서가 쓰는 캘린더를 함께 보고 넣을 곳을 고르는 지침(PR3)까지 있다.** 타임트리는 화면으로 읽고 쓰며, 일정을 넣고 고치는 순서를 적은 화면 요령(작업 지식)은 아직 없다. 고르는 지침은 대역 캘린더와 실제 모델로 확인했다.

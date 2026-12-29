@@ -14,7 +14,7 @@ import java.util.regex.Pattern;
  * 코드가 지시문 하나와 맞물리는 자리다. 글은 없다. 글은 DB 가 갖는다
  * (ADR-20261226 / instructions-in-db).
  *
- * <p>{@code title}, {@code parts}, {@code slots}, {@code names} 가 바뀌면 모양 번호를 1 올리고 변경 파일을 함께 싣는다({@code instructions/README.md}).
+ * <p>{@code title}, {@code parts}, {@code slots}, {@code names} 가 바뀌면 모양 번호를 1 올리고 변경 파일을 함께 싣는다({@code db/instructions/README.md}).
  * 공통 지침 절의 넣는 실행과 순서, 짝인 품질 묶음은 그 절 목록이 갖는다. 실행의 종류를 아는 패키지가 이 패키지보다 위에 있기 때문이다.
  *
  * @param title 화면의 이름. 공통 지침이면 실행에 넣는 제목 줄이다

@@ -1,9 +1,9 @@
 package com.bifos.assistant.connector.offer.domain;
 
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.util.regex.MatchResult;
 import java.util.regex.Pattern;
 import java.util.stream.IntStream;
 import lombok.AccessLevel;
@@ -17,6 +17,13 @@ import lombok.NoArgsConstructor;
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 final class ShowtimeName {
     private static final Pattern TIME = Pattern.compile("\\d:\\d\\d|\\d시");
+    /** 시각 바로 뒤의 조사는 허용하되 "2 시사회"와 "14:30 : 12관"은 붙이지 않는다. */
+    private static final String END = "(?=(?:으로|로|에서|에|부터|까지|와|과|랑|하고|보다|이나|나|은|는|이|가|을|를|도|만|의|쯤|께)*(?![\\p{L}\\d]))";
+    /** 웹 정규식의 공백과 맞춰 줄바꿈 없는 공백과 전각 공백도 읽는다. */
+    private static final String SPACE = "[\\s\\p{Z}\\x{FEFF}]";
+    private static final Pattern CLOCK = Pattern.compile("(?<!\\d)(\\d{1,2})%1$s*(?::%1$s*(\\d{2})|시(?:%1$s*(\\d{1,2})%1$s*분)?)".formatted(SPACE) + END);
+    /** 영화 이름을 돌려줄 때는 원문을 쓰도록 시각 안의 공백을 간직한 채 낱말을 나눈다. */
+    private static final Pattern WORD = Pattern.compile("(?:" + CLOCK.pattern() + "|[^" + SPACE + "])++");
     private static final Pattern NUMBER = Pattern.compile("\\d+");
     /** 시각이나 "2관" 처럼 숫자와 글자가 섞인 낱말이다. */
     private static final Pattern MIXED = Pattern.compile("(?=.*\\d)(?=.*\\D).+");
@@ -126,7 +133,18 @@ final class ShowtimeName {
 
 
     private static List<String> split(String value) {
-        return Arrays.asList(value.strip().split("\\s+"));
+        return WORD.matcher(value).results().map(MatchResult::group).toList();
+    }
+
+
+    /** 상영 시간인 "120 분"은 그대로 두고 시각에 딸린 분만 붙여 견준다. */
+    private static String clock(MatchResult match) {
+        String hour = match.group(1);
+        String minute = match.group(2) == null ? match.group(3) : match.group(2);
+        if (minute == null) {
+            return hour + "시";
+        }
+        return hour + ":" + (minute.length() == 1 ? "0" : "") + minute;
     }
 
 
@@ -137,6 +155,6 @@ final class ShowtimeName {
 
     /** 낱말의 앞뒤에 붙은 괄호와 쉼표를 뺀다. */
     private static String bare(String word) {
-        return word.replaceAll("^[(\\[,·]+|[)\\],·]+$", "");
+        return CLOCK.matcher(word).replaceAll(ShowtimeName::clock).replaceAll("^[(\\[,·]+|[)\\],·]+$", "");
     }
 }

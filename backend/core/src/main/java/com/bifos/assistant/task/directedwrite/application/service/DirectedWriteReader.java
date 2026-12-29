@@ -9,8 +9,10 @@ import com.bifos.assistant.connector.connection.application.ConnectorBindingLook
 import com.bifos.assistant.connector.connection.application.dto.ScheduledWriteTool;
 import com.bifos.assistant.connector.site.config.OwnServiceProperties;
 import com.bifos.assistant.shared.auth.CurrentUser;
+import com.bifos.assistant.task.directedwrite.application.dto.DirectedWriteQuestion;
 import com.bifos.assistant.task.domain.Task;
 import com.bifos.assistant.task.domain.TaskRun;
+import com.bifos.assistant.task.domain.WriteTarget;
 import com.bifos.assistant.task.domain.type.TaskRunStatus;
 import com.bifos.assistant.task.infra.repository.TaskRepository;
 import com.bifos.assistant.task.infra.repository.TaskRunRepository;
@@ -84,13 +86,15 @@ public class DirectedWriteReader {
     public DirectedWriting read(CurrentUser owner, Long runId, String instruction, boolean evaluation) {
         try {
             // 근거 글을 모두 지웠으면 근거가 없다. 도구 목록을 읽지 못한 것은 시키지 않은 것이 아니므로 던진 채 아래에서 받는다
-            List<String> requests = transactions.execute(status -> directing(runId, instruction).map(run -> requests(owner, run)).orElse(null));
-            List<ScheduledWriteTool> open = requests == null ? List.of() : lookUpTools(owner);
+            Basis basis = transactions.execute(status -> directing(runId, instruction).map(run -> basis(owner, run)).orElse(null));
+            // 쓸 곳을 정해야 하는 도구는 정하지 않은 작업에서 닫혀 있다
+            List<ScheduledWriteTool> open = basis == null ? List.of()
+                : lookUpTools(owner).stream().filter(tool -> basis.target() != null || !tool.targeted()).toList();
             if (open.isEmpty()) {
                 return DirectedWriting.NONE;
             }
             Agent agent = primaryAgents.of(owner).orElseThrow();
-            Optional<List<String>> judged = judge.judge(owner, agent.id(), instruction, requests, open, evaluation);
+            Optional<List<String>> judged = judge.judge(owner, agent.id(), new DirectedWriteQuestion(instruction, basis.requests(), basis.target(), open), evaluation);
             if (judged.isEmpty()) {
                 return DirectedWriting.UNDECIDED;
             }
@@ -101,8 +105,9 @@ public class DirectedWriteReader {
             // 판단하는 사이에 멈췄거나 지시가 바뀌었으면 적지 않는다
             return transactions.execute(status -> directing(runId, instruction).map(run -> {
                 run.directWrites(directed);
-                return new DirectedWriting(open.stream().filter(tool -> directed.contains(tool.name()))
-                    .map(tool -> new DirectedWriting.Tool(tool.name(), tool.title())).toList(), false);
+                List<ScheduledWriteTool> chosen = open.stream().filter(tool -> directed.contains(tool.name())).toList();
+                return new DirectedWriting(chosen.stream().map(tool -> new DirectedWriting.Tool(tool.name(), tool.title())).toList(), false,
+                    chosen.stream().anyMatch(ScheduledWriteTool::targeted) ? shown(basis.target()) : null);
             }).orElse(DirectedWriting.NONE));
         } catch (RuntimeException ex) {
             log.warn("예약 발화가 시킨 쓰기를 읽지 못해 읽기만 한다 taskRunId={} kind={}", runId, ex.getClass().getSimpleName());
@@ -111,14 +116,29 @@ public class DirectedWriteReader {
     }
 
 
-    /** 대화에서 적은 지시면 근거가 된 사용자의 글, 사용자가 화면에서 정한 지시면 빈 목록이다. 근거 글을 하나도 읽지 못하면 null 이다. */
-    private List<String> requests(CurrentUser owner, TaskRun run) {
+    private static DirectedWriting.Target shown(WriteTarget target) {
+        return new DirectedWriting.Target(target.id(), target.tab(), target.title());
+    }
+
+
+    /**
+     * 판단에 함께 넣을 것이다.
+     *
+     * @param requests 대화에서 적은 지시면 근거가 된 사용자의 글, 사용자가 화면에서 정한 지시면 빈 목록
+     * @param target 묻지 않고 써도 되는 곳. 정하지 않았으면 null
+     */
+    private record Basis(List<String> requests, WriteTarget target) {
+    }
+
+
+    /** 근거 글을 하나도 읽지 못하면 null 이다. */
+    private Basis basis(CurrentUser owner, TaskRun run) {
         Task task = tasks.findById(run.taskId()).orElseThrow();
         if (!task.instructionConfirmable()) {
-            return List.of();
+            return new Basis(List.of(), task.writeTarget());
         }
         List<String> said = List.copyOf(typed.originals(owner.id(), task.requestMessageIds()).values());
-        return said.isEmpty() ? null : said;
+        return said.isEmpty() ? null : new Basis(said, task.writeTarget());
     }
 
 

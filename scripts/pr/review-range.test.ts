@@ -109,6 +109,54 @@ test("diff 의 줄마다 새 파일의 줄 번호를 붙이고 생성물은 이�
   assert.match(rendered.index, /pnpm-lock\.yaml: 도구가 만든/);
 });
 
+test("PR 이 .gitattributes 로 글 파일을 이진 파일이라고 적어도 바뀐 내용을 리뷰한다", (t) => {
+  const { cwd, commit } = repository(t);
+  const names = ["diff.ts", "binary.ts", "driver.ts"];
+  const all = (text: string) =>
+    Object.fromEntries(names.map((name) => [name, text]));
+  const base = commit(all("옛 줄\n"));
+  const head = commit({
+    ...all("숨기려는 줄\n"),
+    ".gitattributes":
+      "diff.ts -diff\nbinary.ts binary\ndriver.ts diff=hidden\n",
+  });
+  git(cwd, ["config", "diff.hidden.binary", "true"]);
+  const files = readDiff(cwd, base, head);
+  for (const name of names) {
+    const file = files.find(({ path }) => path === name);
+    assert.match(renderDiff([file!]).diff, /\+숨기려는 줄/, name);
+  }
+});
+
+test("이미지 같은 이진 파일은 PR 이 글이라고 적어도 내용 없이 이름만 알린다", (t) => {
+  const { cwd, commit } = repository(t);
+  const base = commit({ "a.txt": "1\n" });
+  const head = commit({
+    "a.png": "\x89PNG\0" + "그림\n".repeat(1000),
+    ".gitattributes": "*.png diff\n",
+  });
+  const image = readDiff(cwd, base, head).find(({ path }) => path === "a.png");
+  assert.deepEqual(image, { path: "a.png", hunks: [] });
+});
+
+test("PR 이 .gitmodules 에 ignore = all 을 적어도 서브모듈이 가리키는 커밋의 변경을 리뷰한다", (t) => {
+  const { cwd, commit } = repository(t);
+  commit({
+    ".gitmodules":
+      '[submodule "sub"]\n\tpath = sub\n\turl = ./sub\n\tignore = all\n',
+  });
+  const point = (sha: string) => {
+    git(cwd, ["update-index", "--add", "--cacheinfo", `160000,${sha},sub`]);
+    git(cwd, ["commit", "-q", "-m", "서브모듈"]);
+    return git(cwd, ["rev-parse", "HEAD"]).trim();
+  };
+  const base = point("a".repeat(40));
+  const head = point("b".repeat(40));
+  const { diff } = renderDiff(readDiff(cwd, base, head));
+  assert.match(diff, /^=== sub$/m);
+  assert.match(diff, /\+Subproject commit b{40}/);
+});
+
 test("모든 파일이 순서대로 정확히 한 부분에 들어가고, 크기를 넘는 파일은 혼자 한 부분이 된다", () => {
   const file = (path: string, size: number) => ({
     path,

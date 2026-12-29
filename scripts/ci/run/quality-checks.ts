@@ -151,7 +151,7 @@ function repositoryChecks(input: Input): Check[] {
   const base = input.FRAGMENT_BASE ?? "";
   checks.push(
     {
-      // main 에 있는 지시문 변경 파일을 고치거나 지웠는지 본다. 이미 적용한 파일이 달라지면 서버가 뜨지 않는다(instructions/README.md).
+      // main 에 있는 지시문 변경 파일을 고치거나 지웠는지 본다. 이미 적용한 파일이 달라지면 서버가 뜨지 않는다(backend/core/src/main/resources/db/instructions/README.md).
       name: "지시문 변경 파일 검사",
       commands: [
         node("scripts/checks/repo/check-instruction-changes.ts", base),
@@ -204,7 +204,18 @@ function pluginVersionChecks(input: Input): Check[] {
     {
       name: "플러그인 버전과 바뀐 점 읽기",
       commands: [
-        { args: ["python", "-m", "pip", "install", "PyYAML==6.0.4"] },
+        // 버전 읽기 테스트가 dashboard_profile_api_support 를 불러오고, 그 파일은 starlette 를 바로 import 한다.
+        // hermes job 은 starlette 를 따로 고정하지 않고 mcp==2.3.0 이 함께 설치하게 둔다(ci-hermes.yml).
+        {
+          args: [
+            "python",
+            "-m",
+            "pip",
+            "install",
+            "mcp==2.3.0",
+            "PyYAML==6.0.4",
+          ],
+        },
         node(
           "scripts/checks/hermes/run-hermes-python-tests.ts",
           "hermes/tests/connectors/test_plugin_versions.py",

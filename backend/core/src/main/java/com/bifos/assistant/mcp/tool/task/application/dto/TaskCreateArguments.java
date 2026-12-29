@@ -20,14 +20,17 @@ public record TaskCreateArguments(
     @ToolField(name = "start_text", minLength = 1, maxLength = TaskToolInput.START_TEXT_MAX, nulls = ToolField.Nulls.REJECTED) @Nullable String startText,
     @ToolField(value = "조건이 맞는지 되풀이해 확인하는 지켜보기면 true. cron 이 있어야 하고 notify 와 start_text 는 주지 않는다.", nulls = ToolField.Nulls.REJECTED) @Nullable Boolean watch,
     @ToolField(name = "request_quotes", value = QUOTES, minItems = 1, maxItems = TaskToolInput.QUOTES_MAX, minLength = 1,
-        maxLength = TaskToolInput.INSTRUCTION_MAX, nulls = ToolField.Nulls.REJECTED) @Nullable List<String> requestQuotes) {
+        maxLength = TaskToolInput.INSTRUCTION_MAX, nulls = ToolField.Nulls.REJECTED) @Nullable List<String> requestQuotes,
+    @ToolField(name = "write_target", value = WRITE_TARGET, nulls = ToolField.Nulls.REJECTED) @Nullable TaskWriteTarget writeTarget) {
 
+
+    static final String WRITE_TARGET = "이 작업이 묻지 않고 줄을 더해도 되는 시트 하나. 사용자가 이 예약에 쓰라고 고른 시트만 준다. 지켜보기에는 주지 않는다.";
 
     static final String QUOTES = "이 대화에서 사용자가 직접 쓴 글을 그대로 옮긴 인용. 지켜보기의 부탁이 앞선 글에 있을 때만 준다. 주지 않으면 서버가 사용자의 이번 글을 붙인다. 보통 예약 작업에는 주지 않는다.";
 
     public TaskCreateArguments {
         boolean watching = Boolean.TRUE.equals(watch);
-        if ((cron == null) == (fireAt == null) || cron == null && endDate != null || watching && (cron == null || notifyPolicy != null) || !watching && requestQuotes != null) {
+        if ((cron == null) == (fireAt == null) || cron == null && endDate != null || watching && (cron == null || notifyPolicy != null || writeTarget != null) || !watching && requestQuotes != null) {
             throw new McpArgumentsRejected();
         }
     }
@@ -35,7 +38,7 @@ public record TaskCreateArguments(
 
     public TaskToolInput input() {
         return new TaskToolInput(title, instruction, cron, fireAt, notifyPolicy == null ? null : notifyPolicy.wire(), startText, Boolean.TRUE.equals(watch),
-            requestQuotes == null ? List.of() : requestQuotes, List.of(), null, endDate);
+            requestQuotes == null ? List.of() : requestQuotes, List.of(), null, endDate, writeTarget);
     }
 
 

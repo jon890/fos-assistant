@@ -3548,6 +3548,38 @@ class McpBrowserTabToolsTest {
     }
 
 
+    @ParameterizedTest(name = "카드={0}, 그 뒤 대화={1}, 도구={2} -> 넘김={3}")
+    @CsvSource({"내가 직접 할게,그만둘게,browser_handoff,false", "내가 직접 할게,그만둘게,browser_page_act,false",
+        "그만둘게,내가 직접 할게,browser_handoff,true", "그만둘게,내가 직접 할게,browser_page_act,true"})
+    @DisplayName("질문 카드의 답보다 나중에 대화에 쓴 글이 구매 화면을 넘길지를 정한다. 직접 하겠다고 한 뒤 그만두면 넘기지 않는다")
+    void followsWrittenWordsAfterCard(String picked, String written, String tool, boolean handed) throws Exception {
+        var worker = blockInSubtask();
+        Instant now = Instant.now();
+        answerCard(worker.id(), picked, now.plusMillis(5), now.plusMillis(10));
+        messages.saveAndFlush(ChatMessage.fromUser(conversation.id(), dad.id(), written, now.plusMillis(40)));
+        List<String> seen = new ArrayList<>();
+        judgeRuns.answer(run -> {
+            if (!TakeoverJudge.INSTRUCTIONS.equals(run.instructions())) {
+                return MoneyActionJudge.INSTRUCTIONS.equals(run.instructions()) ? "{\"reason\": \"\", \"verdict\": \"may_charge\"}" : NOT_LOGIN;
+            }
+            seen.add(run.input());
+            String last = run.input().substring(run.input().lastIndexOf("\"picked\""));
+            return "{\"presser\": \"" + (last.contains("내가 직접 할게") ? "user" : "nobody") + "\"}";
+        });
+        if ("browser_page_act".equals(tool)) {
+            readBeforeAction();
+        }
+
+        String result = text(call(tool, "browser_handoff".equals(tool) ? screenHandoff("user_asked") : handLast("payment")));
+        String expected = handed ? "handed_off" : "browser_handoff".equals(tool) ? "직접 하겠다고 한 말이 없어" : "purchase_handoff_refused";
+        String absent = handed ? "purchase_handoff_refused" : "handed_off";
+
+        assertThat(seen).isNotEmpty().allSatisfy(input -> assertThat(input).containsSubsequence(picked, written));
+        assertThat(result).contains(expected).doesNotContain(absent);
+        assertThat(service.acts).isEmpty();
+    }
+
+
     /** 맡은 일의 실행이 구매 단추를 누르려다 막힌 상태를 만든다. */
     private AgentExecution blockInSubtask() throws Exception {
         startPurchasePlan();

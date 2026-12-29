@@ -8,7 +8,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * 코드와 함께 바뀌는 글의 변경 파일 하나다. 앞 모양 번호의 지금 글에 바꿀 짝을 적용해 새 모양 번호의 글을 만든다. 꼴은 {@code instructions/README.md} 가 갖는다.
+ * 코드와 함께 바뀌는 글의 변경 파일 하나다. 앞 모양 번호의 지금 글에 바꿀 짝을 적용해 새 모양 번호의 글을 만든다. 꼴은 {@code db/instructions/README.md} 가 갖는다.
  *
  * @param document 변경 파일의 머리와 본문. 새 지시문이면 그 글이다. 새 지시문이 아니면 머리의 보호 문장은 지금 글에 이미 있는 문장에 더할 것이다
  * @param creates 앞 모양 번호가 없는 새 지시문인가

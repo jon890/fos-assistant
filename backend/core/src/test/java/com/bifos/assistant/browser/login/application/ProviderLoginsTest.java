@@ -85,6 +85,11 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
+import org.slf4j.LoggerFactory;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -3812,6 +3817,30 @@ class ProviderLoginsTest {
     }
 
 
+    private static final String STARTED = "provider login tracking started";
+    private static final String DEADLINE = "provider login tracking deadline reached";
+    private static final String LAST_CHECK = "provider login tracking last check started";
+    private static final String LAST_DONE = "provider login tracking last check completed";
+    private static final String LATE_DONE = "provider login tracking late answer completed";
+
+
+    private static <T> T assertTracking(Supplier<T> attempt, String... expected) {
+        Logger logger = (Logger)LoggerFactory.getLogger(ProviderSteps.class);
+        var logs = new ListAppender<ILoggingEvent>();
+        logs.start();
+        logger.addAppender(logs);
+        try {
+            T result = attempt.get();
+            assertThat(logs.list.stream().map(ILoggingEvent::getFormattedMessage).filter(message -> message.startsWith("provider login tracking")))
+                .as("추적 한 번의 고정 기록이 빠지거나 중복되지 않는다").containsExactly(expected);
+            return result;
+        } finally {
+            logger.detachAppender(logs);
+            logs.stop();
+        }
+    }
+
+
     /** 저장값을 제출한 직후 전체 기다림을 넘기고, 마지막에 볼 화면을 준비한다. */
     private Relogin reloginPastDeadline(String lastUrl) {
         AtomicLong elapsed = new AtomicLong();
@@ -3884,7 +3913,7 @@ class ProviderLoginsTest {
     @Test
     @DisplayName("저장한 비밀번호를 제출한 뒤 시간 상한에 닿아도 마지막 화면에서 로그인 완료를 확인하면 카드 없이 이어 간다")
     void reloginCompletesAtDeadline() {
-        Relogin result = reloginPastDeadline(SITE_HOME);
+        Relogin result = assertTracking(() -> reloginPastDeadline(SITE_HOME), STARTED, DEADLINE, LAST_CHECK, LAST_DONE);
 
         assertThat(result.done()).isTrue();
         assertThat(result.tab()).isNull();
@@ -3898,7 +3927,7 @@ class ProviderLoginsTest {
     @Test
     @DisplayName("시간 상한 뒤에도 마지막 화면에 비밀번호 칸이 남으면 비밀번호를 다시 넣지 않고 카드에 이어 준다")
     void reloginDoesNotFillAgainAtDeadline() {
-        Relogin result = reloginPastDeadline(ACCOUNT_LOGIN);
+        Relogin result = assertTracking(() -> reloginPastDeadline(ACCOUNT_LOGIN), STARTED, DEADLINE, LAST_CHECK);
 
         assertThat(result.done()).isFalse();
         assertThat(result.tab().tab()).isEqualTo(LOGIN_TAB);
@@ -3909,7 +3938,7 @@ class ProviderLoginsTest {
     @Test
     @DisplayName("시간 상한 뒤 마지막 화면을 판단하지 못하면 카드에 이어 준다")
     void reloginOpensCardWhenDeadlineJudgmentFails() {
-        Relogin result = reloginPastDeadline(SITE_BROKEN);
+        Relogin result = assertTracking(() -> reloginPastDeadline(SITE_BROKEN), STARTED, DEADLINE, LAST_CHECK);
 
         assertThat(result.done()).isFalse();
         assertThat(result.step()).isEqualTo(LoginStep.UNKNOWN);
@@ -3935,7 +3964,7 @@ class ProviderLoginsTest {
         """)
     void usesLateTrackingAnswer(String scenario, String site, String stage, LoginStep expected, int calls) {
         onProviderPress = () -> openPopup(POPUP, page(ACCOUNT_LOGIN, List.of("username", "password"), List.of()));
-        choose(LABEL);
+        assertTracking(() -> choose(LABEL), STARTED);
         LoginEntry entry = logins.entry(browser(OWNER), KEY).orElseThrow();
         String lastUrl = "https://" + site + "/last";
         List<String> kinds = switch (stage) {
@@ -3983,7 +4012,14 @@ class ProviderLoginsTest {
         };
         int presses = service.requests(Action.PRESS).size();
 
-        Judged result = steps.afterFill(entry, new Judged(LoginStep.UNKNOWN, null, entry.progress));
+        String[] events = switch (stage) {
+            case "returned" -> new String[] {STARTED, DEADLINE, LATE_DONE};
+            case "moving" -> new String[] {STARTED, DEADLINE, LAST_CHECK, LAST_DONE};
+            case "return-human" -> new String[] {STARTED, DEADLINE, LAST_CHECK};
+            case "done" -> expected == LoginStep.DONE ? new String[] {STARTED, DEADLINE, LAST_CHECK, LAST_DONE} : new String[] {STARTED, DEADLINE};
+            default -> new String[] {STARTED, DEADLINE};
+        };
+        Judged result = assertTracking(() -> steps.afterFill(entry, new Judged(LoginStep.UNKNOWN, null, entry.progress)), events);
 
         assertThat(result.step()).as(scenario).isEqualTo(expected);
         assertThat(judgeInputs.stream().filter(input -> input.contains(lastUrl))).hasSize(calls);
@@ -4015,7 +4051,8 @@ class ProviderLoginsTest {
         steps.timing(Duration.ofMillis(5), Duration.ofMillis(40), Duration.ofSeconds(15), Duration.ZERO);
         int calls = judgeInputs.size();
 
-        Judged result = steps.afterFill(entry, new Judged(LoginStep.UNKNOWN, null, entry.progress));
+        String[] events = state.equals("unreadable") ? new String[] {STARTED, DEADLINE, LAST_CHECK} : new String[] {STARTED, DEADLINE};
+        Judged result = assertTracking(() -> steps.afterFill(entry, new Judged(LoginStep.UNKNOWN, null, entry.progress)), events);
 
         assertThat(result.step()).as(scenario).isEqualTo(LoginStep.UNKNOWN);
         assertThat(judgeInputs).hasSize(calls);

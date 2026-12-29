@@ -279,6 +279,31 @@ class BrowserSeatTurnsTest {
 
         assertThat(ask("turn:9", 20L).granted()).isTrue();
         assertThat(seatOf("turn:9")).isEqualTo(2);
+        assertThat(turns.assignedSeat(new BrowserKey(USER, "turn:1"))).contains(new BrowserSeat(USER, 1));
+    }
+
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    @DisplayName("첫 자리를 쓰고 있거나 이미 떠난 답이 둘째 자리를 넘겨받으면 줄에서 빠진 뒤에도 둘째 자리를 기억한다")
+    void remembersOnlyTheHandedOverSeat(boolean leftFirstSeat) {
+        BrowserKey reply = new BrowserKey(USER, "turn:9");
+        ask(reply.work(), 90L);
+        ask("turn:2", 20L);
+        seats.release(USER, "turn:2");
+        if (leftFirstSeat) {
+            seats.releaseLookup(USER, reply.work());
+        }
+        assertThat(turns.assignedSeat(reply)).contains(new BrowserSeat(USER, 1));
+
+        turns.handOver(USER, "turn:2", reply.work());
+
+        BrowserSeat inherited = new BrowserSeat(USER, 2);
+        assertThat(turns.seat(reply)).isEqualTo(inherited);
+        assertThat(turns.assignedSeat(reply)).contains(inherited);
+        seats.releaseLookup(USER, reply.work());
+        assertThat(turns.seat(reply)).isEqualTo(inherited);
+        assertThat(turns.assignedSeat(reply)).contains(inherited);
     }
 
 

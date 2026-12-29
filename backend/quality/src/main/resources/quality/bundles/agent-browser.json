@@ -10,12 +10,12 @@
         "browser/",
         "backend/core/src/main/java/com/bifos/assistant/browser/",
         "backend/core/src/main/resources/mcp/",
-        "instructions/tool-",
-        "instructions/changes/tool-",
-        "instructions/task-knowledge.md",
-        "instructions/changes/task-knowledge/",
-        "instructions/browser-guide.md",
-        "instructions/changes/browser-guide/"
+        "backend/core/src/main/resources/db/instructions/tool-",
+        "backend/core/src/main/resources/db/instructions/changes/tool-",
+        "backend/core/src/main/resources/db/instructions/task-knowledge.md",
+        "backend/core/src/main/resources/db/instructions/changes/task-knowledge/",
+        "backend/core/src/main/resources/db/instructions/browser-guide.md",
+        "backend/core/src/main/resources/db/instructions/changes/browser-guide/"
       ],
       "timeoutMinutes": 8,
       "questions": [
@@ -29,12 +29,12 @@
       "paths": [
         "browser/service/",
         "backend/core/src/main/resources/browser/login-judge.txt",
-        "instructions/relogin.md",
-        "instructions/changes/relogin/",
-        "instructions/task-knowledge.md",
-        "instructions/changes/task-knowledge/",
-        "instructions/browser-guide.md",
-        "instructions/changes/browser-guide/"
+        "backend/core/src/main/resources/db/instructions/relogin.md",
+        "backend/core/src/main/resources/db/instructions/changes/relogin/",
+        "backend/core/src/main/resources/db/instructions/task-knowledge.md",
+        "backend/core/src/main/resources/db/instructions/changes/task-knowledge/",
+        "backend/core/src/main/resources/db/instructions/browser-guide.md",
+        "backend/core/src/main/resources/db/instructions/changes/browser-guide/"
       ],
       "note": "실제 롯데시네마 공개 로그인 화면과 위키백과를 쓴다. 로그인 값은 넣지 않는다. 사이트가 막으면 다시 돌리지 않는다.",
       "timeoutMinutes": 8,
@@ -45,12 +45,12 @@
       "title": "접속 실패 뒤 주소 바로잡기",
       "paths": [
         "backend/core/src/main/java/com/bifos/assistant/mcp/application/McpBrowserActPlan.java",
-        "instructions/tool-failure.md",
-        "instructions/changes/tool-failure/",
-        "instructions/task-knowledge.md",
-        "instructions/changes/task-knowledge/",
-        "instructions/browser-guide.md",
-        "instructions/changes/browser-guide/"
+        "backend/core/src/main/resources/db/instructions/tool-failure.md",
+        "backend/core/src/main/resources/db/instructions/changes/tool-failure/",
+        "backend/core/src/main/resources/db/instructions/task-knowledge.md",
+        "backend/core/src/main/resources/db/instructions/changes/task-knowledge/",
+        "backend/core/src/main/resources/db/instructions/browser-guide.md",
+        "backend/core/src/main/resources/db/instructions/changes/browser-guide/"
       ],
       "questions": [
         "unreachable-alternative"
@@ -65,10 +65,10 @@
         "backend/core/src/main/java/com/bifos/assistant/agent/application/AgentDefaultToolsets.java",
         "hermes/plugins/dashboard-profile-api/profiles.py",
         "hermes/profile-template/",
-        "instructions/task-knowledge.md",
-        "instructions/changes/task-knowledge/",
-        "instructions/browser-guide.md",
-        "instructions/changes/browser-guide/"
+        "backend/core/src/main/resources/db/instructions/task-knowledge.md",
+        "backend/core/src/main/resources/db/instructions/changes/task-knowledge/",
+        "backend/core/src/main/resources/db/instructions/browser-guide.md",
+        "backend/core/src/main/resources/db/instructions/changes/browser-guide/"
       ],
       "note": "반복마다 reset-db 로 비운 뒤 평가 사용자와 profile 을 새로 만들고 기다리지 않고 공개 페이지 읽기 묶음을 돈다. 브라우저 도구는 Control Plane MCP 로 오므로 MCP 가 빠진 채면 이 칸이 실패한다.",
       "timeoutMinutes": 8,

@@ -77,6 +77,7 @@ public class KnowledgeDocuments {
     private final MemorySaveTargets targets;
     private final MemoryExecutionReads executionReads;
     private final MemoryHeldRevisions heldRevisions;
+    private final MemoryRevisionWriter revisionWriter;
     private final Clock clock;
 
 
@@ -108,7 +109,7 @@ public class KnowledgeDocuments {
      */
     @Transactional
     public KnowledgeResult write(CurrentUser user, MemoryAccess access, KnowledgeWriteRequest request, OrganizeScope organize) {
-        if (MemorySecrets.present(request.title(), request.content(), request.summary())) {
+        if (MemorySecrets.present(request.title(), request.content(), request.summary(), request.changeNote())) {
             return KnowledgeResult.of(Outcome.SECRET_REFUSED);
         }
         String collection = request.collection() != null ? request.collection() : organize != null ? null : COLLECTION;
@@ -395,8 +396,9 @@ public class KnowledgeDocuments {
         target.provenance(target.provenance().with(request.provenance()));
         // 하루 정리가 고치기 제안을 옮긴 쓰기면 그 제안을 지우고 기록에 제안을 옮겼다고 적는다. 하루 상한에 세지 않는다
         organizeProposals.eraseProposals(proposals, MemoryCaptureService.ORGANIZE_PROPOSAL);
-        captures.save(MemoryCapture.of(target.id(), user.id(), request.conversationId(), request.executionId(), MemoryCaptureKind.UPDATED, base,
-            proposals.isEmpty() ? null : MemoryStatus.PROPOSED, request.externalRead()).replacing(proposals));
+        MemoryCapture updated = MemoryCapture.of(target.id(), user.id(), request.conversationId(), request.executionId(), MemoryCaptureKind.UPDATED, base,
+            proposals.isEmpty() ? null : MemoryStatus.PROPOSED, request.externalRead()).replacing(proposals);
+        captures.save(revisionWriter.noting(updated, target, request.changeNote()));
         if (request.kinds() != null) {
             targets.replaceKinds(target, request.kinds());
         }

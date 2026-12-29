@@ -20,6 +20,7 @@ import test, { describe, type TestContext } from "node:test";
 
 import "../../infra/local/shared/test-slot.ts";
 import { stopRunningBrowsers } from "./regress/browsers.ts";
+import { runEval } from "./regress/evaluation.ts";
 import { addEval, newStreak, type Cell } from "./regress/cells.ts";
 import {
   attachConnectors,
@@ -114,6 +115,116 @@ const item = (question: string, status: string, failures: string[] = []) => ({
     ],
     errorCodes: [],
   },
+});
+
+test("고정 모델은 반복마다 답변과 의미 채점의 실제 기록을 확인하고 규칙만 쓴 문항은 답변만 확인한다", async (t) => {
+  const model = item("", "").usage.served[0]!;
+  const answer = {
+    provider: model.provider,
+    model: model.model,
+    executions: 2,
+    judge: false,
+  };
+  const judge = { ...answer, executions: 1, judge: true };
+  const rule = {
+    ...item("photo-read-text", "PASSED"),
+    bundle: "local-photo-reading",
+    usageByModel: [answer],
+  };
+  const meaning = {
+    ...rule,
+    question: "photo-not-shown",
+    usageByModel: [answer, judge],
+  };
+  // 화면 판단은 대화의 합계에는 들지만 답변 모델 목록에서는 빠진다.
+  const withScreenCheck = {
+    ...rule,
+    usageByModel: [
+      { ...answer, executions: 1 },
+      { ...answer, executions: 1, model: "screen" },
+    ],
+  };
+  const rounds = [
+    meaning,
+    { ...meaning, usage: null },
+    { ...meaning, usage: { ...rule.usage, served: [] } },
+    {
+      ...meaning,
+      usage: {
+        ...rule.usage,
+        served: [model, { ...model, provider: "other" }],
+      },
+    },
+    { ...meaning, usageByModel: [answer] },
+    { ...meaning, usageByModel: [answer, { ...judge, executions: 0 }] },
+    { ...meaning, usageByModel: [answer, { ...judge, model: null }] },
+    {
+      ...meaning,
+      usageByModel: [answer, judge, { ...judge, provider: "other" }],
+    },
+    { ...meaning, usageByModel: [{ ...answer, executions: 1 }, judge] },
+    { ...meaning, usageByModel: [{ ...answer, model: "other" }, judge] },
+    { ...meaning, usageByModel: [] },
+    {
+      ...meaning,
+      usageByModel: [
+        { ...answer, executions: 1 },
+        { ...answer, executions: 1, provider: null, model: null },
+        judge,
+      ],
+    },
+  ];
+  t.mock.method(globalThis, "fetch", async () =>
+    Response.json(
+      { status: "PASSED", model, items: [rounds.shift(), withScreenCheck] },
+      { status: 202 },
+    ),
+  );
+  const cells = new Map<string, Cell>();
+  const repeat = rounds.length;
+  for (let i = 0; i < repeat; i++) {
+    const view = await runEval("test", rule.bundle, { model });
+    assert.equal(view.status, i === 0 ? "PASSED" : "FAILED");
+    addEval(cells, "s", view, newStreak(), true);
+  }
+  assert.equal(cells.get("s/photo-read-text")?.passed, repeat);
+  assert.equal(cells.get("s/photo-not-shown")?.passed, 1);
+  assert.equal(cells.get("s/photo-not-shown")?.errored, repeat - 1);
+});
+
+test("고정하지 않은 실행은 기록 없이도 서버 판정을 따르고 고정 실행의 한도 중단과 규칙 미달을 유지한다", async (t) => {
+  const rule = {
+    ...item("photo-read-text", "PASSED"),
+    bundle: "local-photo-reading",
+  };
+  const failed = {
+    ...rule,
+    status: "FAILED",
+    reasonCode: "RULES",
+    failures: ["MISSING_DATE"],
+  };
+  const limited = {
+    ...failed,
+    failures: [],
+    reasonCode: "RUN_FAILED",
+    usage: { ...rule.usage, errorCodes: ["MODEL_QUOTA_EXHAUSTED"] },
+  };
+  t.mock.method(globalThis, "fetch", async () =>
+    Response.json(
+      { status: "FAILED", items: [rule, failed, limited] },
+      { status: 202 },
+    ),
+  );
+  for (const pin of [{}, { tier: "low" }, { model: rule.usage.served[0]! }]) {
+    const view = await runEval("test", rule.bundle, pin);
+    const cells = new Map<string, Cell>();
+    const streak = newStreak();
+    addEval(cells, "s", view, streak, !!pin.model);
+    assert.match(streak.stop!, /MODEL_QUOTA_EXHAUSTED/);
+    const result = cells.get("s/photo-read-text")!;
+    assert.ok(result.failures.includes("MISSING_DATE"));
+    assert.equal(result.passed, "model" in pin ? 0 : 1);
+  }
 });
 
 const cell = (question: string, passed: number): Cell => ({

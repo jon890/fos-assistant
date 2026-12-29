@@ -108,6 +108,7 @@ test("토큰을 받는 job 의 권한은 읽기뿐이고, 이슈를 쓰는 권�
   assert.deepEqual(permissionsOf("plan"), [
     "contents: read",
     "actions: read",
+    "issues: read",
     "pull-requests: read",
   ]);
   assert.deepEqual(permissionsOf("regress"), [
@@ -223,6 +224,11 @@ test("저절로 시작한 실행의 앞뒤 job 은 스택과 고정한 커밋의
   const record = jobs.get("record")!;
   assert.ok(
     record.indexOf("upload-artifact@") < record.indexOf(`${tool} issues`),
+  );
+  assert.ok(
+    record.includes(
+      "STATE_SAVED: ${{ needs.plan.outputs.attempt == github.run_attempt }}",
+    ),
   );
   // 옛 실행의 실패한 job 만 다시 돌리면 plan 의 옛 커밋이 그대로 온다. 새 상태를 덮지 않는다
   assert.match(

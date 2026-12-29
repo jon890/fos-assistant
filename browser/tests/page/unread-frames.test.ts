@@ -906,17 +906,26 @@ for (const framed of [true, false])
       const { pages, site, enter, look, press, paid, asked, refused } =
         await service(t);
       const body = framed ? "안쪽 본문" : "본문";
+      // 문서를 여는 시간도 누른 뒤의 지연에 포함한다. 요청 자체도 화면이 잠잠하다고 보는 300ms보다 오래 둔다.
+      let replyAt = 0;
+      const delayed = (body: string, headers?: Record<string, string>) => ({
+        body,
+        headers,
+        get wait() {
+          return Math.max(400, replyAt - performance.now());
+        },
+      });
       const urls = {
         "ads.example.net/a": {
           body: `${TRIED}<script>${TRY}</script>`,
           wait: 200,
         },
         "ads.example.net/b": { body: `${TRIED}<script src="/b.js"></script>` },
-        "ads.example.net/b.js": { headers: SCRIPT, body: TRY, wait: 1_200 },
+        "ads.example.net/b.js": delayed(TRY, SCRIPT),
         "ads.example.net/c": {
           body: `${TRIED}<script>fetch('/c.txt').then((r)=>r.text()).then(()=>{${TRY}})</script>`,
         },
-        "ads.example.net/c.txt": { body: "", wait: 1_200 },
+        "ads.example.net/c.txt": delayed(""),
         // 누르기에 답한 뒤에 보낸다
         "ads.example.net/d": { body: `${TRIED}<script src="/d.js"></script>` },
         "ads.example.net/d.js": { headers: SCRIPT, body: TRY, wait: 4_500 },
@@ -964,7 +973,9 @@ for (const framed of [true, false])
       );
       for (const label of [...labels, "바로"]) {
         await enter();
-        const { loading } = await press(await look(body), label, framed);
+        const seen = await look(body);
+        replyAt = performance.now() + 1_200;
+        const { loading } = await press(seen, label, framed);
         assert.equal(loading, undefined, label);
         await refused(label);
       }
