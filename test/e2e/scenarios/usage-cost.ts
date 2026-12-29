@@ -1,4 +1,10 @@
-/** 구독형 바인딩의 실행도 API 가격으로 환산해 기록하고 합계를 내는지 본다. */
+/**
+ * 구독형 바인딩의 실행도 API 가격으로 환산해 기록하고 합계를 내는지 본다.
+ *
+ * <p>건수는 시나리오가 돌기 전에 고정한 시각 이후로 센다. 자정을 넘기면 기본 대화
+ * 요약이 하나 더 남으므로, 그 요약을 빼고 시나리오 실행만 기대 건수와 비교한다.
+ * 월 합계는 서비스 시간대의 그 달에 끝난 실행만 본다.
+ */
 import {
   call,
   expect,
@@ -8,6 +14,11 @@ import {
   type Scenario,
 } from "../harness.ts";
 import { DAD_BINDING } from "./binding.ts";
+import {
+  finishedInMonth,
+  splitUsageWindow,
+  USAGE_SERVICE_ZONE,
+} from "./usage-window.ts";
 import { ADDRESS_TURNS, agentAddressScenario } from "./agent-address.ts";
 import { CHAT_TURNS, chatScenario } from "./chat.ts";
 import { MEMORY_CONTEXT_TURNS, memoryScenario } from "./memory.ts";
@@ -40,6 +51,8 @@ const COMPLETED_TURNS =
 
 type ExecutionView = {
   id: number;
+  conversationId: string | null;
+  startedAt: string;
   agentCode: string;
   agentName: string;
   provider: string | null;
@@ -83,12 +96,20 @@ export const usageCostScenario: Scenario = {
       200,
       "사용량 조회",
     ).json<ExecutionView[]>();
+    // 시작에 고정한 구간으로 센다. 자정을 넘기면 기본 대화 요약이 하나 더 남는다.
+    const split = splitUsageWindow(
+      executions,
+      context.countedFrom,
+      STARTER_RUNS,
+      USAGE_SERVICE_ZONE,
+    );
+    const counted = [...split.scenario, ...split.dayRollSummaries];
 
     expect(
-      executions.length === COMPLETED_TURNS,
-      `실행 ${COMPLETED_TURNS}건을 기대했는데 ${executions.length}건이다`,
+      split.scenario.length === COMPLETED_TURNS,
+      `실행 ${COMPLETED_TURNS}건을 기대했는데 시나리오 실행 ${split.scenario.length}건, 날 바뀜 요약 ${split.dayRollSummaries.length}건, 목록 ${executions.length}건이다`,
     );
-    for (const execution of executions) {
+    for (const execution of counted) {
       expect(
         execution.agentCode === "dad" && execution.agentName === "Dad",
         `사용량에 에이전트가 담기지 않았다: ${execution.agentCode} / ${execution.agentName}`,
@@ -105,7 +126,7 @@ export const usageCostScenario: Scenario = {
     }
 
     step("구독형 바인딩의 실행도 API 가격으로 환산해 적는다");
-    for (const execution of executions) {
+    for (const execution of counted) {
       expect(
         execution.costMode === "SUBSCRIPTION",
         `구독형 바인딩이 아니다: ${execution.costMode}`,
@@ -123,42 +144,27 @@ export const usageCostScenario: Scenario = {
         `가격표를 적지 않았다: ${execution.pricingVersion}`,
       );
     }
+    const scenarioMicros = split.scenario.reduce(
+      (sum, execution) => sum + (execution.estimatedCostMicros ?? 0),
+      0,
+    );
+    expect(
+      scenarioMicros === MICROS_PER_RUN * COMPLETED_TURNS,
+      `시나리오 합계가 ${MICROS_PER_RUN * COMPLETED_TURNS} 이 아니다: ${scenarioMicros}`,
+    );
 
-    step("이번 달 합계는 저장된 금액을 더한 값이다");
+    step("이번 달 합계는 그 달에 끝난 실행의 저장된 금액을 더한 값이다");
     const monthly = expectStatus(
       await call(context, "/usage/monthly-cost", { token: context.tokens.dad }),
       200,
       "합계 조회",
     ).json<MonthlyCostView>();
-
-    const expected = MICROS_PER_RUN * COMPLETED_TURNS;
-    expect(
-      monthly.estimatedCostMicros === expected &&
-        monthly.pricedExecutions === COMPLETED_TURNS,
-      `합계가 실행 ${COMPLETED_TURNS}건의 ${expected} 이 아니다: ${JSON.stringify(monthly)}`,
-    );
-    expect(
-      monthly.unpricedExecutions === 0,
-      `가격을 찾지 못한 실행이 있다: ${JSON.stringify(monthly)}`,
-    );
-    expect(
-      monthly.currency === "USD",
-      `합계의 통화가 USD 가 아니다: ${monthly.currency}`,
-    );
-    expect(
-      monthly.totalExecutions ===
-        monthly.pricedExecutions + monthly.unpricedExecutions,
-      `실행 건수가 가격을 찾은 것과 찾지 못한 것의 합이 아니다: ${JSON.stringify(monthly)}`,
-    );
+    expectMonthly(monthly, counted);
 
     step("이 시나리오의 실행은 전부 구독 경로라 실제 청구액이 없다");
     expect(
       monthly.actualCostMicros === 0,
       `구독 경로만 있는데 실제 청구액이 0 이 아니다: ${monthly.actualCostMicros}`,
-    );
-    expect(
-      monthly.subscriptionExecutions === COMPLETED_TURNS,
-      `구독 경로 실행 수가 ${COMPLETED_TURNS} 이 아니다: ${monthly.subscriptionExecutions}`,
     );
 
     step(
@@ -183,8 +189,18 @@ export const usageCostScenario: Scenario = {
         200,
         "실행 중 사용량 조회",
       ).json<ExecutionView[]>();
+      const runningSplit = splitUsageWindow(
+        running,
+        context.countedFrom,
+        STARTER_RUNS,
+        USAGE_SERVICE_ZONE,
+      );
+      const runningCounted = [
+        ...runningSplit.scenario,
+        ...runningSplit.dayRollSummaries,
+      ];
       expect(
-        running.some((execution) => execution.status === "RUNNING"),
+        runningCounted.some((execution) => execution.status === "RUNNING"),
         "RUNNING 실행이 목록에 없다",
       );
 
@@ -199,6 +215,7 @@ export const usageCostScenario: Scenario = {
         whileRunning.unpricedExecutions === 0,
         `RUNNING 실행이 가격 미확인으로 세어졌다: ${JSON.stringify(whileRunning)}`,
       );
+      expectMonthly(whileRunning, runningCounted);
     } finally {
       context.hermes.releaseHeldRun();
       if (pendingTurn !== undefined) {
@@ -211,6 +228,41 @@ export const usageCostScenario: Scenario = {
     }
   },
 };
+
+/** 이번 달 합계가 그 달에 끝난 실행의 건수, 합계, 구독 경로와 같은지 본다. */
+function expectMonthly(
+  monthly: MonthlyCostView,
+  executions: readonly ExecutionView[],
+): void {
+  const finished = finishedInMonth(
+    executions,
+    monthly.month,
+    USAGE_SERVICE_ZONE,
+  );
+  const expected = MICROS_PER_RUN * finished.length;
+  expect(
+    monthly.estimatedCostMicros === expected &&
+      monthly.pricedExecutions === finished.length,
+    `합계가 이번 달 실행 ${finished.length}건의 ${expected} 이 아니다: ${JSON.stringify(monthly)}`,
+  );
+  expect(
+    monthly.unpricedExecutions === 0,
+    `가격을 찾지 못한 실행이 있다: ${JSON.stringify(monthly)}`,
+  );
+  expect(
+    monthly.currency === "USD",
+    `합계의 통화가 USD 가 아니다: ${monthly.currency}`,
+  );
+  expect(
+    monthly.totalExecutions ===
+      monthly.pricedExecutions + monthly.unpricedExecutions,
+    `실행 건수가 가격을 찾은 것과 찾지 못한 것의 합이 아니다: ${JSON.stringify(monthly)}`,
+  );
+  expect(
+    monthly.subscriptionExecutions === finished.length,
+    `구독 경로 실행 수가 이번 달 ${finished.length}건이 아니다: ${monthly.subscriptionExecutions}`,
+  );
+}
 
 async function waitForPendingTurn(
   pendingTurn: Promise<Response>,
