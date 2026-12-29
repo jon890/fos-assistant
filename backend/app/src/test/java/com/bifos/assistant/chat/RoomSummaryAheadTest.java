@@ -18,6 +18,7 @@ import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.chat.delivery.application.dto.AutoTurnResult;
 import com.bifos.assistant.chat.nextturn.application.PendingMessageService;
 import com.bifos.assistant.chat.nextturn.application.RoomSummaryAhead;
+import com.bifos.assistant.chat.reply.application.dto.AskAnswerMark;
 import com.bifos.assistant.chat.room.application.RoomContext;
 import com.bifos.assistant.chat.room.application.RoomConversations;
 import com.bifos.assistant.chat.turn.application.ChatService;
@@ -525,10 +526,10 @@ class RoomSummaryAheadTest {
             assertThat(messages.findByConversationIdOrderByIdAsc(roomId).getLast().id()).isEqualTo(card.id());
             assertThat(turns.findByConversation(roomId).orElseThrow().cardAnswer().executionId()).as("첫 답은 이어 하기다").isEqualTo(run.id());
             second.addAll(pending.enqueue(dad, roomId, "가게: 시장", false, pointsToCard ? card.id() : null, PlanEdit.NONE, TextSource.PERSON,
-                card.id()).items());
+                AskAnswerMark.of(true, card.id())).items());
         });
 
-        chat.stream(dad, roomId, "가게: 마트", null, List.of(), null, null, PlanEdit.NONE, TextSource.PERSON, card.id(), event -> {
+        chat.stream(dad, roomId, "가게: 마트", null, List.of(), null, null, PlanEdit.NONE, TextSource.PERSON, AskAnswerMark.of(true, card.id()), event -> {
         });
         background.awaitIdle(Duration.ofSeconds(20));
 

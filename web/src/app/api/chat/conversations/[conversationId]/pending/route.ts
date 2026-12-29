@@ -21,7 +21,7 @@ export async function GET(_request: Request, context: RouteContext) {
 /**
  * 답이 오는 동안 보낸 글을 대기 메시지로 더한다. 글과 입력창 글인지(`steer`), 지난 선택 카드의 답이 가리킨 메시지 번호, 계획 카드의
  * 「고칠게요」 로 고르던 조건(`planChoices`)과 그 계획의 일 번호(`planWorkId`), 단추가 만든 글인지(`button`),
- * 질문 카드의 답이면 그 카드가 든 답의 번호(`askMessageId`)만 넘긴다.
+ * 질문 카드의 답이라는 표시(`cardAnswer`)와 그 카드가 든 답의 번호(`askMessageId`)만 넘긴다.
  */
 export async function POST(request: Request, context: RouteContext) {
   const { conversationId } = await context.params;

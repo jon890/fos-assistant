@@ -79,6 +79,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.jdbc.core.JdbcTemplate;
 import com.bifos.assistant.chat.conversation.domain.PendingMessages;
+import com.bifos.assistant.chat.reply.application.dto.AskAnswerMark;
 /**
  * 이미 시작한 일을 잇는 turn 이 원래 실행의 AI 계정으로 도는지 본다(docs/features/admin/usage-daily-quota/design.md 의 "이어 하기" 표).
  *
@@ -309,7 +310,7 @@ class FollowedAccountTurnTest {
         ChatMessage card = messages.save(ChatMessage.fromAssistant(conversation.id(), CARD, asked.id(), clock.instant()));
         chooseOther(Account.PERSONAL);
         pendingStore.change(conversation.id(), queue -> queue.withHeld(true));
-        pending.enqueue(member, conversation.id(), "가게: 시장", false, null, PlanEdit.NONE, TextSource.PERSON, card.id());
+        pending.enqueue(member, conversation.id(), "가게: 시장", false, null, PlanEdit.NONE, TextSource.PERSON, AskAnswerMark.of(true, card.id()));
         assertThat(pendingStore.read(conversation.id()).items()).singleElement().satisfies(item -> {
             assertThat(item.followed().executionId()).isEqualTo(asked.id());
             assertThat(item.replyMessageId()).isEqualTo(card.id());
@@ -322,7 +323,7 @@ class FollowedAccountTurnTest {
         backgroundTasks.awaitIdle(Duration.ofSeconds(20));
 
         pendingStore.change(conversation.id(), queue -> queue.withHeld(true));
-        pending.enqueue(member, conversation.id(), "가게: 마트", false, card.id(), PlanEdit.NONE, TextSource.PERSON, card.id());
+        pending.enqueue(member, conversation.id(), "가게: 마트", false, card.id(), PlanEdit.NONE, TextSource.PERSON, AskAnswerMark.of(true, card.id()));
 
         assertThat(providers()).containsExactly(PROVIDER);
         assertThat(pendingStore.read(conversation.id()).items()).singleElement()
@@ -426,7 +427,7 @@ class FollowedAccountTurnTest {
     private void answer(ChatMessage card, String text) {
         List<ChatEvent> events = new ArrayList<>();
         chat.stream(member, conversation.id(), text, null, List.of(), null, null, PlanEdit.NONE, TextSource.PERSON,
-            card == null ? null : card.id(), events::add);
+            card == null ? AskAnswerMark.NONE : AskAnswerMark.of(true, card.id()), events::add);
         assertThat(events).extracting(ChatEvent::type).contains("done");
     }
 

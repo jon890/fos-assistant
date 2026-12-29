@@ -39,6 +39,39 @@ export function findAppliedSkill(text: string, names: readonly string[]) {
   return null;
 }
 
+/**
+ * 서버가 적용한 스킬 이름이 적힌 말풍선과 그 안의 자리다. 서버의 `SkillScope` 와 같은 글에서 찾는다. 단추가 넣은 글은 건너뛰고, 질문 카드의 답은
+ * 메시지의 맨 앞일 때 첫 글자만 보고, 코드 블록은 글마다 따로 본다.
+ */
+export function findSkillBubble(
+  bubbles: readonly {
+    text: string;
+    pressed?: boolean;
+    cardAnswer?: boolean;
+  }[],
+  name: string,
+) {
+  for (const [index, bubble] of bubbles.entries()) {
+    if (bubble.pressed || (bubble.cardAnswer && index > 0)) continue;
+    const found = findAppliedSkill(bubble.text, [name]);
+    if (found && (!bubble.cardAnswer || found.start === 0))
+      return { ...found, index };
+  }
+  return null;
+}
+
+/**
+ * 답이 시작될 때 받은 스킬 이름을 그 답이 답하는 질문 줄에 붙인다. 이력을 다시 읽기 전에도 스킬 표시가 보인다. 답에 끼웠던 글만 넘어와 연
+ * 차례는 이력에서도 표시하지 않으므로 그대로 둔다.
+ */
+export function withAppliedSkill<
+  T extends { role: string; steer?: unknown; appliedSkillName?: string | null },
+>(turns: T[], name: string): T[] {
+  const at = turns.findLastIndex((turn) => turn.role === "USER");
+  if (at < 0 || turns[at]!.steer) return turns;
+  return turns.with(at, { ...turns[at]!, appliedSkillName: name });
+}
+
 function inCodeBlock(text: string, offset: number): boolean {
   for (const block of text.matchAll(CODE)) {
     const end = block.index + block[0].length;
