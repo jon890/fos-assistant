@@ -27,3 +27,12 @@ export const blocked = (
     { stage, reason },
     { detail: { reason } },
   );
+/** 접속하지 않고 답한다. 언제 다시 되는지를 함께 준다. */
+export const waiting = (
+  code: "NAVER_MAIL_PAUSED" | "NAVER_MAIL_RATE_LIMITED",
+  leftMs: number,
+  detail: Record<string, unknown> = {},
+) =>
+  new NaverMailError(code, undefined, {
+    detail: { ...detail, retry_after_seconds: Math.ceil(leftMs / 1000) },
+  });

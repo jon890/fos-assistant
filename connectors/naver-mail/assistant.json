@@ -81,6 +81,11 @@
       "category": "invalid_input",
       "recovery": "recheck"
     },
+    "NAVER_MAIL_PAUSED": {
+      "category": "unavailable",
+      "recovery": "retry_later",
+      "details": ["retry_after_seconds"]
+    },
     "NAVER_MAIL_RATE_LIMITED": {
       "category": "unavailable",
       "recovery": "retry_later",

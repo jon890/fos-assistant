@@ -8,7 +8,7 @@ import {
   IMAP_PORT,
   STOP_MS,
 } from "./constants.ts";
-import { NaverMailError } from "./errors.ts";
+import { NaverMailError, waiting } from "./errors.ts";
 import { ImapSession } from "./imap-session.ts";
 
 export type NaverMailOptions = {
@@ -28,14 +28,14 @@ const connectNaver = () =>
 
 /**
  * 네이버 메일 접속의 문이다. 서버 프로세스 하나가 함께 쓴다.
- * 한 번에 하나만 접속하고, 실패해도 다시 접속하지 않는다. 네이버가 거절하거나 막으면 한동안 접속하지 않고 같은 까닭으로 답한다.
+ * 한 번에 하나만 접속하고, 실패해도 다시 접속하지 않는다. 네이버가 거절하거나 막으면 한동안 접속하지 않고 멈춘 까닭과 남은 시간으로 답한다.
  */
 export class NaverMail {
   private readonly env: Env;
   private readonly connect: () => Socket;
   readonly now: () => number;
   private calls: number[] = [];
-  private stopped: { error: NaverMailError; until: number } | undefined;
+  private stopped: { reason: string; until: number } | undefined;
   private last: Promise<unknown> = Promise.resolve();
 
   constructor(options: NaverMailOptions = {}) {
@@ -58,8 +58,11 @@ export class NaverMail {
     const password = this.env.NAVER_MAIL_APP_PASSWORD?.trim();
     if (!username || !password)
       throw new NaverMailError("NAVER_MAIL_UNAUTHORIZED");
+    // 그사이 사용자가 네이버에서 고쳤을 수 있어 또 거절당한 것처럼 답하지 않는다.
     if (this.stopped && this.now() < this.stopped.until)
-      throw this.stopped.error;
+      throw waiting("NAVER_MAIL_PAUSED", this.stopped.until - this.now(), {
+        reason: this.stopped.reason,
+      });
     this.countCall();
 
     const session = new ImapSession(this.connect());
@@ -76,7 +79,10 @@ export class NaverMail {
         (error.code === "NAVER_MAIL_BLOCKED" ||
           error.code === "NAVER_MAIL_UNAUTHORIZED")
       )
-        this.stopped = { error, until: this.now() + STOP_MS };
+        this.stopped = {
+          reason: String(error.detail?.reason ?? "login_refused"),
+          until: this.now() + STOP_MS,
+        };
       throw error;
     } finally {
       clearTimeout(timer);
@@ -87,13 +93,10 @@ export class NaverMail {
     const now = this.now();
     this.calls = this.calls.filter((at) => now - at < CALLS_WINDOW_MS);
     if (this.calls.length >= CALLS_MAX)
-      throw new NaverMailError("NAVER_MAIL_RATE_LIMITED", undefined, {
-        detail: {
-          retry_after_seconds: Math.ceil(
-            (this.calls[0]! + CALLS_WINDOW_MS - now) / 1000,
-          ),
-        },
-      });
+      throw waiting(
+        "NAVER_MAIL_RATE_LIMITED",
+        this.calls[0]! + CALLS_WINDOW_MS - now,
+      );
     this.calls.push(now);
   }
 }

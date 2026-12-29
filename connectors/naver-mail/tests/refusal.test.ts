@@ -35,7 +35,14 @@ test("네이버가 로그인을 거절하면 다시 접속하지 않고, 10분 �
       expect(JSON.parse(results[0]!.text)).toEqual({
         error: { code: "NAVER_MAIL_UNAUTHORIZED" },
       });
-      expect(results[2]!.value.handoff.code).toBe("NAVER_MAIL_UNAUTHORIZED");
+      // 멈춘 동안에는 거절됐다는 말과 연결 카드를 되풀이하지 않고, 접속하지 않은 까닭과 남은 시간을 준다.
+      expect(JSON.parse(results[2]!.text)).toEqual({
+        error: {
+          code: "NAVER_MAIL_PAUSED",
+          reason: "login_refused",
+          retry_after_seconds: 600,
+        },
+      });
       expect(fake.connections).toBe(1);
       for (const { text } of results)
         for (const secret of [SERVER_TEXT, PASSWORD, USERNAME])
@@ -64,6 +71,16 @@ for (const [title, options, reason] of [
     "server_refused",
   ],
   [
+    "메일함을 열 때의 거절",
+    { replies: { EXAMINE: `TAG NO [CONTACTADMIN] ${SERVER_TEXT}\r\n` } },
+    "server_refused",
+  ],
+  [
+    "찾을 때의 횟수 제한",
+    { replies: { SEARCH: `TAG NO [LIMIT] ${SERVER_TEXT}\r\n` } },
+    "server_refused",
+  ],
+  [
     "첫 인사에서 끊음",
     { greeting: `* BYE ${SERVER_TEXT}\r\n` },
     "server_closed",
@@ -76,13 +93,18 @@ for (const [title, options, reason] of [
 ] as const)
   test(`네이버가 막으면 멈추고 다시 접속하지 않는다: ${title}`, async () => {
     await withNaverMail(options, async ({ call, fake }) => {
-      for (let count = 0; count < 2; count += 1) {
-        const { text } = await call("search_naver_mail");
-        expect(JSON.parse(text)).toEqual({
-          error: { code: "NAVER_MAIL_BLOCKED", reason },
-        });
+      const input = { subject: "예약" };
+      const first = await call("search_naver_mail", input);
+      expect(JSON.parse(first.text)).toEqual({
+        error: { code: "NAVER_MAIL_BLOCKED", reason },
+      });
+      const second = await call("search_naver_mail", input);
+      expect(second.value.error).toMatchObject({
+        code: "NAVER_MAIL_PAUSED",
+        reason,
+      });
+      for (const { text } of [first, second])
         expect(text).not.toContain(SERVER_TEXT);
-      }
       expect(fake.connections).toBe(1);
     });
   });
@@ -94,6 +116,16 @@ test("잠시 답하지 못하는 서버는 막힌 것으로 보지 않고, 스�
       const { value } = await call("list_naver_mail_folders");
       expect(value.error.code).toBe("NAVER_MAIL_UNAVAILABLE");
       expect(fake.connections).toBe(1);
+    },
+  );
+});
+
+test("메일함을 열 때 잠시 답하지 못하면 없는 메일함으로 답하지 않는다", async () => {
+  await withNaverMail(
+    { replies: { EXAMINE: "TAG NO [UNAVAILABLE] later\r\n" } },
+    async ({ call }) => {
+      const { value } = await call("search_naver_mail");
+      expect(value.error.code).toBe("NAVER_MAIL_UNAVAILABLE");
     },
   );
 });
