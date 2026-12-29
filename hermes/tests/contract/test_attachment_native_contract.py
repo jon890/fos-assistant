@@ -31,7 +31,7 @@ class NativeImageContractTest(unittest.TestCase):
         relative, namespace, evict = contract.NATIVE_IMAGE_PLUGIN_LOADER
         tree = ast.parse((pathlib.Path(os.environ["HERMES_SOURCE"]) / relative).read_text())
         selected = [copy.deepcopy(next(node for node in ast.walk(tree)
-            if isinstance(node, ast.FunctionDef) and node.name == name)) for name in (namespace, evict)]
+            if isinstance(node, ast.FunctionDef) and node.name == name)) for name in (namespace, evict, "_home_module_suffix")]
         env = {"sys": types.SimpleNamespace(modules={}), "hashlib": hashlib,
                "manifest_key": lambda manifest: manifest.name, "_NS_PARENT": "hermes_plugins",
                "_BARE_MODULE_SCOPE": {}, "_MODULE_NAMESPACE_LOCK": threading.Lock()}
@@ -45,7 +45,8 @@ class NativeImageContractTest(unittest.TestCase):
         runtime = importlib.import_module(self.plugin.__name__ + ".image_runtime").shared_runtime()
         env["sys"].modules.update({first: object(), first + ".image_runtime": object(),
                                    second: object(), "_fos_owned_image_runtime_v1": runtime})
-        env[evict](first)
+        with patch.dict(sys.modules, {"tools.registry": types.SimpleNamespace(forget_checks_of=lambda name: None)}):
+            env[evict](first)
         self.assertNotIn(first + ".image_runtime", env["sys"].modules)
         self.assertIs(env["sys"].modules["_fos_owned_image_runtime_v1"], runtime)
         self.assertIn(second, env["sys"].modules)
@@ -78,6 +79,9 @@ class NativeImageContractTest(unittest.TestCase):
                     if isinstance(n, ast.FunctionDef) and n.name == name))
                 node.decorator_list = []
                 selected.append(node)
+            if relative == "tools/results.py":
+                selected.append(next(node for node in tree.body if isinstance(node, ast.Assign)
+                    and any(isinstance(target, ast.Name) and target.id == "USER_DECLINED_KEY" for target in node.targets)))
             module = ast.Module(body=[ast.ImportFrom(module="__future__", level=0,
                 names=[ast.alias(name="annotations")]), *selected], type_ignores=[])
             exec(compile(ast.fix_missing_locations(module), relative, "exec"), env)

@@ -22,7 +22,7 @@ id: 6
 data: {"event":"reasoning.available","run_id":"fixture-run","timestamp":1.7,"text":"SYNTHETIC_HIDDEN_REASONING","seq":6}
 
 id: 7
-data: {"event":"approval.request","run_id":"fixture-run","timestamp":1.8,"request_id":"fixture-approval","command":"합성 명령","pattern_key":"fixture-pattern","pattern_keys":["fixture-pattern"],"description":"합성 승인 요청","allow_permanent":true,"allow_session":true,"choices":["once","session","always","deny"],"seq":7}
+data: {"event":"approval.request","run_id":"fixture-run","timestamp":1.8,"request_id":"fixture-approval","command":"합성 명령","pattern_key":"fixture-pattern","pattern_keys":["fixture-pattern"],"description":"합성 승인 요청","why":null,"effect":null,"allow_permanent":true,"allow_session":true,"choices":["once","session","always","deny"],"seq":7}
 
 id: 8
 data: {"event":"approval.responded","run_id":"fixture-run","timestamp":1.9,"request_id":"fixture-approval","choice":"once","resolved":1,"seq":8}

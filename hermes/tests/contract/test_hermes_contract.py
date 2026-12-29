@@ -194,6 +194,11 @@ class FosCtxImportTest(unittest.TestCase):
             cls.moved |= moved
             cls.unread += unread
 
+    def test_pinned_commits_are_full_hashes(self):
+        """고정한 소스 커밋은 옮겨 적다 글자가 빠지지 않은 40자 값이다"""
+        for commit in (contract.HERMES_COMMIT, contract.PROVIDER_PLUGIN_COMMIT):
+            self.assertRegex(commit, r"\A[0-9a-f]{40}\Z")
+
     def test_imports_match_declaration(self):
         """fos-ctx 가 import 하는 Hermes 모듈과 이름이 선언과 같은지 본다."""
         declared = {(module, name) for module, names in contract.FOS_CTX_IMPORTS.items() for name in names}
@@ -814,11 +819,11 @@ class HermesSourceTest(unittest.TestCase):
 
         self.assertEqual([], imports(_top_statements(tree.body)),
                          "모듈 머리에서 import 하면 바꿔 끼운 함수가 쓰이지 않는다")
-        # `@app.middleware("http")` 는 나중에 등록한 것이 바깥에서 먼저 돈다.
+        # `@_http_middleware` 는 나중에 등록한 것이 바깥에서 먼저 돈다.
         middlewares = [node for node in _top_statements(tree.body)
                        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
-                       and any(isinstance(decorator, ast.Call) and isinstance(decorator.func, ast.Attribute)
-                               and decorator.func.attr == "middleware" for decorator in node.decorator_list)]
+                       and any(isinstance(decorator, ast.Name) and decorator.id == "_http_middleware"
+                               for decorator in node.decorator_list)]
         seams = [index for index, function in enumerate(middlewares) if imports(ast.walk(function))]
         self.assertEqual(1, len(seams), "요청마다 %s 를 import 하는 미들웨어가 하나가 아니다" % name)
         seam = middlewares[seams[0]]
@@ -831,6 +836,28 @@ class HermesSourceTest(unittest.TestCase):
                    if any(isinstance(node, ast.Constant) and node.value == flag for node in ast.walk(function))]
         self.assertTrue(readers, "%s 를 읽는 미들웨어가 없다" % flag)
         self.assertLess(max(readers), seams[0], "%s 를 읽는 미들웨어가 토큰 판정보다 먼저 돈다" % flag)
+
+    def test_inline_call_next_points(self):
+        """미들웨어의 `call_next` 에서 안쪽 앱을 꺼내 응답을 모을 수 있다. 바뀌면 새 profile 의 틀 쓰기 같은 뒤처리가 돌지 않는다."""
+        relative, register, middleware = contract.INLINE_MIDDLEWARE
+        function = next(node for node in self.tree(self.root / relative).body
+                        if isinstance(node, ast.FunctionDef) and node.name == register)
+        registered = [ast.unparse(call.args[0]) for call in ast.walk(function)
+                      if isinstance(call, ast.Call) and isinstance(call.func, ast.Attribute)
+                      and call.func.attr == "add_middleware"]
+        self.assertEqual([middleware], registered)
+
+        relative, name, attributes = contract.INLINE_NEXT
+        tree = self.tree(self.root / relative)
+        self.assertTrue(any(isinstance(node, ast.ClassDef) and node.name == middleware for node in tree.body))
+        definition = next(node for node in tree.body if isinstance(node, ast.ClassDef) and node.name == name)
+        init = next(node for node in definition.body if isinstance(node, ast.FunctionDef) and node.name == "__init__")
+        assigned = {}
+        for node in ast.walk(init):
+            if isinstance(node, ast.Assign) and isinstance(node.targets[0], ast.Tuple):
+                assigned.update((target.attr, value.id) for target, value in zip(node.targets[0].elts, node.value.elts))
+        parameters = [arg.arg for arg in init.args.args][1:]
+        self.assertEqual(parameters[:len(attributes)], [assigned.get(attribute) for attribute in attributes])
 
     def test_state_flag_is_read(self):
         flag, files = contract.STATE_FLAG
@@ -1044,10 +1071,15 @@ class HermesSourceTest(unittest.TestCase):
             self.fail("격리 공간에서 사람 승인 관문에 들어갔다")
 
         relative, shell_guard, tool_gate, approved, skip_container = contract.SANDBOX_APPROVAL["guards"]
+        approval_tree = self.tree(self.root / relative)
         guards = {"approval_context": SimpleNamespace(_get_approval_mode=config[mode_reader]),
                   "_floor_block": lambda command, **kwargs: None, "_yolo_active": lambda: False,
                   "hardline_scan_incomplete": lambda command: False, "_presence": human_gate,
-                  "get_current_session_key": human_gate}
+                  "preapproved": SimpleNamespace(is_active=lambda session_key: False),
+                  "get_current_session_key": lambda: "fixture-session",
+                  "_SCAN_INCOMPLETE_DESCRIPTION": "합성 검사 미완료"}
+        for name in ("_SCAN_INCOMPLETE_BLOCK_MESSAGE", "_NO_REVIEWER_BYPASS", "_NO_REVIEWER_PRESENT"):
+            guards[name] = _module_constant(approval_tree, name)
         helpers = contract.SANDBOX_APPROVAL["guard_helpers"]
         selected(relative, (shell_guard, tool_gate, approved, skip_container, *helpers), guards)
         batch = SimpleNamespace(consume_prepared_guard=lambda *args: None)
@@ -1056,12 +1088,41 @@ class HermesSourceTest(unittest.TestCase):
                 with self.subTest(command=command):
                     self.assertEqual({"approved": True, "message": None},
                                      guards[shell_guard](command, "docker", has_host_access=True))
+            # 예약은 gateway 표시가 있어도 사람을 기다리지 않고, 위임은 자동 답변 콜백이 있어도 실행하지 않는다.
+            guards["hardline_scan_incomplete"] = lambda command: True
+            for execution, callback in (("예약", None), ("하위 작업", human_gate)):
+                with self.subTest(execution=execution):
+                    verdict = guards[shell_guard]("합성 셸 명령", "docker", approval_callback=callback,
+                                                  has_host_access=True)
+                    self.assertIs(verdict["approved"], False)
+                    self.assertIn("only a human may approve", verdict["message"])
             blocked = {"approved": False, "message": "blocked"}
             guards["_floor_block"] = lambda command, **kwargs: blocked
-            self.assertEqual(blocked, guards[shell_guard]("rm -rf /", "docker", has_host_access=True))
+            self.assertEqual(blocked, guards[shell_guard]("합성 강제 차단 명령", "docker", has_host_access=True))
         self.assertEqual({"approved": True, "message": None}, guards[tool_gate](
             pattern_key="shell_rc_write", description="승인 경로 쓰기", display_target="~/.bashrc",
             autoapprove_log_prefix="test"))
+
+    def test_plugin_veto_precedes_explicit_tool_approval(self):
+        """plugin 사전 판정이 먼저 실행되고, 차단한 호출은 명시적 도구 승인 관문에 닿지 않는다."""
+        executor = self.tree(self.root / "agent/tool_executor.py")
+        functions = {node.name: node for node in executor.body if isinstance(node, ast.FunctionDef)}
+
+        def calls(node, name):
+            return [call for call in ast.walk(node) if isinstance(call, ast.Call)
+                    and isinstance(call.func, ast.Name) and call.func.id == name]
+
+        phase = functions["_dispatch_authorized_once"]
+        pre_call, = calls(phase, "_pre_tool_block")
+        policy_calls = calls(phase, "tool_policy_block")
+        self.assertTrue(policy_calls)
+        self.assertLess(pre_call.lineno, min(call.lineno for call in policy_calls))
+        gated = [node for node in phase.body if isinstance(node, ast.If) and calls(node, "tool_policy_block")]
+        self.assertEqual(["block_body is None"], [ast.unparse(node.test) for node in gated])
+        veto, = [node for node in phase.body if isinstance(node, ast.Assign)
+                 and any(isinstance(target, ast.Name) and target.id == "block_body" for target in node.targets)]
+        self.assertIn("block_message is None", ast.unparse(veto.value))
+        self.assertTrue(calls(functions["_pre_tool_block"], "_dispatch_pre_tool_call_hooks"))
 
     def test_sandbox_approval_mode_callers(self):
         """승인 대기를 끈 설정에 기대는 함수가 늘면 실행 공간 밖까지 열리는지 확인한다."""
