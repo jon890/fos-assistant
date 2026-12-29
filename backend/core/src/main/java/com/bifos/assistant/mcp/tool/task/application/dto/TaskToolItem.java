@@ -16,6 +16,7 @@ import org.jspecify.annotations.Nullable;
  * @param dailyRuns 되풀이하는 작업이 가장 많이 도는 하루의 횟수. 한 번 도는 작업에는 칸이 없다
  * @param watch 지켜보기의 칸. 보통 작업에는 없다
  * @param startText 시작 글. 저장하지 않았으면 칸이 없다
+ * @param writeTarget 묻지 않고 써도 되는 곳. 정하지 않았으면 칸이 없다
  * @param request 지켜보기에 저장한 부탁. 목록과 읽기에서만 준다
  */
 @Builder(toBuilder = true)
@@ -27,5 +28,6 @@ public record TaskToolItem(
     @JsonProperty("daily_runs") @JsonInclude(JsonInclude.Include.NON_NULL) @Nullable Integer dailyRuns,
     @JsonUnwrapped @Nullable TaskWatchState watch, String link,
     @JsonProperty("start_text") @JsonInclude(JsonInclude.Include.NON_NULL) @Nullable String startText,
+    @JsonProperty("write_target") @JsonInclude(JsonInclude.Include.NON_NULL) @Nullable TaskWriteTarget writeTarget,
     @JsonInclude(JsonInclude.Include.NON_NULL) @Nullable List<TaskRequestText> request) {
 }

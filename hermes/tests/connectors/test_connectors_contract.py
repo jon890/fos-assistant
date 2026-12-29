@@ -453,11 +453,11 @@ def check_connector(root: pathlib.Path, repo: pathlib.Path, load_connector) -> l
                 undeclared = sorted((secret_names & all_args) - set(spec.get("secret_arguments", [])))
                 if undeclared:
                     problems.append("다른 도구가 비밀로 선언한 인자를 secret_arguments 에 적지 않았다: %s %s" % (tool, undeclared))
-                # 이름이 틀리면 한 일 목록에 대상이 보이지 않고, 되돌린 대상을 다시 쓰는 것을 막지 못한다.
+                # 이름이 틀리면 한 일 목록에 대상이 보이지 않고, 되돌린 대상을 다시 쓰는 것을 막지 못한다. target 이 틀리면 예약 쓰기가 모두 거절된다.
                 scheduled = spec.get("scheduled_write")
                 if isinstance(scheduled, dict):
                     undone_args = served.get(scheduled.get("undone_by"), (False, set(), set()))[1]
-                    absent = sorted(({scheduled.get("items")} | ({scheduled["ids"]} if "ids" in scheduled else set())) - top_args - {None})
+                    absent = sorted({scheduled[key] for key in ("items", "ids", "target") if key in scheduled} - top_args)
                     if absent:
                         problems.append("scheduled_write 에 서버의 입력 스키마에 없는 인자가 있다: %s %s" % (tool, absent))
                     if "ids" in scheduled and scheduled["ids"] not in undone_args:
@@ -885,6 +885,7 @@ class ContractCatchesViolationsTest(base.ConnectorGateCase):
                 "undone_by": "restore_messages", **changed})))
         self.assertEqual(declare(), [])
         self.assert_reported(declare(items="titles"), "scheduled_write 에 서버의 입력 스키마에 없는 인자가 있다: trash_messages ['titles']")
+        self.assert_reported(declare(target="mailbox_id"), "scheduled_write 에 서버의 입력 스키마에 없는 인자가 있다: trash_messages ['mailbox_id']")
         self.assert_reported(declare(undone_by="delete_filter"),
                              "scheduled_write 의 되돌리는 도구가 ids 인자를 받지 않는다: trash_messages message_ids")
 

@@ -60,7 +60,7 @@ flowchart TD
 - 바인딩이 `READY` 가 아니면 `NOT_READY` 로 막고, 모델에게 주는 글은 반영 예정, 재시작 대기, 그 밖으로 갈린다.
 - Control Plane 이 hook 의 기다리는 시간 안에 답하지 않으면 hook 이 막는다.
 - `formula_free` 를 선언한 도구의 인자에 수식으로 읽힐 글이 있거나 가리킨 인자의 모양을 읽지 못하면 `FORMULA_REFUSED` 로 거절하고 까닭을 모델에게 알린다.
-- 사람이 없는 실행에서 `attended_only` 도구는 `ATTENDED_ONLY`, 사람이 시작하지 않은 실행(예약 작업, 브리핑, 비서 제안, 하루 정리와 그 밖의 살펴보기)의 쓰기와 살펴보기 트리에서 승인 방식이 `none` 이 아닌 도구는 `READ_ONLY_RUN` 으로 거절하고 승인 줄을 만들지 않는다. 쓰기를 거절할 때는 카드로 제안하라고 알린다. 예외로, 도는 예약 작업의 루트 실행은 사용자가 정한 지시가 시킨 도구를 부를 때 `scheduled_write` 로 선언한 쓰기를 카드 없이 한다([설계](../../proactive/scheduled-write-permission/design.md#판정)).
+- 사람이 없는 실행에서 `attended_only` 도구는 `ATTENDED_ONLY`, 사람이 시작하지 않은 실행(예약 작업, 브리핑, 비서 제안, 하루 정리와 그 밖의 살펴보기)의 쓰기와 살펴보기 트리에서 승인 방식이 `none` 이 아닌 도구는 `READ_ONLY_RUN` 으로 거절하고 승인 줄을 만들지 않는다. 쓰기를 거절할 때는 카드로 제안하라고 알린다. 예외로, 도는 예약 작업의 루트 실행은 사용자가 정한 지시가 시킨 도구를 부를 때 `scheduled_write` 로 선언한 쓰기를 카드 없이 한다([설계](../../proactive/scheduled-write-permission/design.md#판정)). 선언에 `target` 이 있으면 [예약에 저장한 번호](../../proactive/scheduled-write-permission/design.md#정한-곳에만-쓰기)로 부른 호출만이다.
 - 승인한 실행의 결과를 모르면(`UNKNOWN`) 다시 실행하지 않고 카드가 "확인했어요" 를 받는다.
 
 ## 요구

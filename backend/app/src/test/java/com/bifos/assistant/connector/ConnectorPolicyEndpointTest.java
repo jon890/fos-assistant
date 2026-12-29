@@ -108,6 +108,10 @@ class ConnectorPolicyEndpointTest {
         + "그 도구를 쓸 수 없거나 맡은 일이면 하려던 일을 결과에 적어 제안한다. 나머지 일은 이어 간다";
     private static final String TRASH = "mcp__demo__trash_note";
     private static final String TRASH_ARGS = "{\"titles\":\"지난 메모\",\"ids\":\"note-1\"}";
+    private static final String APPEND_BOOK = "mcp__demo__append_book";
+    private static final String BOOK_ARGS = "{\"range\":\"기록!A1\",\"bookId\":\"book-made-up-1\"}";
+    private static final String OTHER_BOOK_ARGS = "{\"range\":\"기록!A1\",\"bookId\":\"book-made-up-2\"}";
+    private static final String OTHER_TARGET_MESSAGE = "이 예약 작업에 정해 둔 곳이 아니라 쓰지 않았다.";
     private static final String PROPOSE_WRITE_MESSAGE = "이 실행에서는 바깥 서비스에 쓰는 이 도구를 쓸 수 없어 실행하지 않았다." + PROPOSE_NEXT;
     private static final String UNKNOWN_TOOL_MESSAGE = "플러그인이 이 도구를 읽기라고 알리지 않아 읽기인지 알 수 없어 막았다." + PROPOSE_NEXT;
     private static final String ATTENDED_WRITE_MESSAGE = "사람이 연 대화에서만 쓸 수 있는 도구라 실행하지 않았다." + PROPOSE_NEXT;
@@ -128,6 +132,8 @@ class ConnectorPolicyEndpointTest {
                 false, List.of(), new ConnectorScheduledWrite("titles", "ids", "write_note")),
             new ConnectorTool("append_rows", "WRITE", "none", "줄 추가", null, List.of(), null, null, null, Boolean.FALSE, null, false, false, false,
                 false, List.of(), null, "values"),
+            new ConnectorTool("append_book", "WRITE", "none", "장부에 줄 추가", null, List.of(), null, null, null, Boolean.FALSE, null, false, false, false,
+                false, List.of(), new ConnectorScheduledWrite("range", null, null, "bookId", null)),
             new ConnectorTool("mail_note", "WRITE", "required", null, Boolean.FALSE),
             new ConnectorTool("purge_notes", "DESTRUCTIVE", "always", null, null),
             new ConnectorTool("pay_invoice", "FINANCIAL", "always", null, null)));
@@ -921,6 +927,39 @@ class ConnectorPolicyEndpointTest {
             assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM connector_action WHERE status IS NOT NULL", Integer.class)).as("승인 줄").isZero();
         } finally {
             sessionBindings.deleteAll();
+            taskRuns.deleteAll();
+            tasks.deleteAll();
+        }
+    }
+
+
+    @Test
+    @DisplayName("쓸 곳을 정해야 하는 쓰기는 예약에 저장한 번호로 부를 때만 허용하고, 다른 번호는 거절해 할 일로 남기게 하며, 정하지 않은 예약에서는 막는다")
+    void targetedWriteOpensOnlySavedTarget() throws Exception {
+        connect(true);
+        String started = startViewOnlyRun(null);
+        Task task = Task.create(owner.id(), agent.id(), "장부 적기", "장부에 한 줄 적어 줘", ConversationMode.NEW_PER_RUN, NotifyPolicy.NEVER);
+        task.reschedule(TriggerType.CRON, "0 9 1 * *", null, Instant.parse("2099-12-01T00:00:00Z"));
+        task.changeMissedPolicy(MissedPolicy.SKIP);
+        task.instructedBy(InstructionSource.SCREEN, true, List.of(), NOW.minusSeconds(60));
+        tasks.save(task);
+        try {
+            TaskRun taskRun = TaskRun.queued(task.id(), owner.id(), NOW, NOW);
+            taskRun.start(NOW);
+            taskRun.directWrites(List.of(APPEND_BOOK));
+            taskRuns.save(taskRun);
+            jdbc.update("UPDATE task_run SET execution_id = (SELECT id FROM agent_execution WHERE hermes_session_id = ?) WHERE id = ?", started,
+                taskRun.id());
+            assertThat(askIn(started, APPEND_BOOK, "append_book", BOOK_ARGS).body()).as("정한 곳이 없다").contains(OTHER_TARGET_MESSAGE);
+
+            jdbc.update("UPDATE task SET briefing_items = ? WHERE id = ?",
+                "{\"v\":1,\"write_target\":{\"id\":\"book-made-up-1\",\"tab\":\"기록\",\"title\":\"가상 장부\"}}", task.id());
+            assertAllowed(askIn(started, APPEND_BOOK, "append_book", BOOK_ARGS));
+            assertThat(askIn(started, APPEND_BOOK, "append_book", OTHER_BOOK_ARGS).body())
+                .contains("\"block\"", OTHER_TARGET_MESSAGE, "follow_up_propose");
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM connector_action WHERE deny_reason = 'READ_ONLY_RUN'", Integer.class)).isEqualTo(2);
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM connector_action WHERE status IS NOT NULL", Integer.class)).as("승인 줄").isZero();
+        } finally {
             taskRuns.deleteAll();
             tasks.deleteAll();
         }

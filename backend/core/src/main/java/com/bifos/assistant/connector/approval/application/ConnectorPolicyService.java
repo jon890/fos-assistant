@@ -57,6 +57,8 @@ import com.bifos.assistant.memory.taskknowledge.application.TaskKnowledgeTrail;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Instant;
+import com.bifos.assistant.connector.approval.application.dto.DirectedGrant;
+import com.bifos.assistant.connector.connection.domain.TargetArgument;
 import java.util.List;
 import java.util.Optional;
 import lombok.extern.slf4j.Slf4j;
@@ -117,6 +119,11 @@ public class ConnectorPolicyService {
         "사람이 연 대화에서만 쓸 수 있는 도구라 실행하지 않았다.", PROPOSE_NEXT);
     private static final ToolFailureText ATTENDED_ONLY_MESSAGE = ToolFailureText.askUser("사람이 연 대화에서만 쓸 수 있는 도구입니다. 예약 작업과 먼저 살펴보기에서는 부르지 않습니다.");
 
+    /** 예약에 정한 곳이 아니라 막은 답의 요약이다. */
+    static final String OTHER_TARGET_NOTE = "예약에 정한 곳이 아니라 막았다";
+    private static final ToolFailureText OTHER_TARGET_MESSAGE = ToolFailureText.alternative(
+        "이 예약 작업에 정해 둔 곳이 아니라 쓰지 않았다. 정해 둔 번호와 똑같은 번호를 줄 때만 쓴다.",
+        "정해 둔 곳에 쓰려던 것이면 이번 실행의 지시에 적힌 번호를 그대로 넣어 다시 부른다. 다른 곳에 쓰려던 것이면 이 도구를 다시 부르지 않고, 하려던 일을 follow_up_propose 로 할 일에 남긴다. 나머지 일은 이어 간다");
     /** 되살린 대상 때문에 막은 답의 요약이다. */
     static final String RESTORED_NOTE = "사용자가 되살린 대상이라 막았다";
     /** 되살린 대상인지 읽지 못해 막은 답의 요약이다. */
@@ -354,7 +361,10 @@ public class ConnectorPolicyService {
         // 살펴보기인지는 직접 부른 호출도 위임 자식의 호출도 같은 트리 루트로 정해진다(ADR-080). 보기만 하는지는 실행 줄이 갖는다.
         // Hermes 내장 위임(delegate_task)의 자식은 서명한 루트와 다른 session 으로 부르므로 시킨 쓰기를 물려받지 않는다.
         boolean askable = sessionId.equals(rootSessionId) && declared.filter(ToolPolicy::opensForDirectedRun).isPresent();
-        CheckBoundary boundary = checkBoundary(origin, askable ? hermesTool : null);
+        Optional<DirectedGrant> grant = askable ? directedGrant(origin, hermesTool) : Optional.empty();
+        // 쓸 곳을 선언한 도구는 예약에 저장한 번호와 같은 호출만 시킨 쓰기로 본다. 다르면 보기만 하는 실행의 쓰기로 거절해 줄을 남긴다.
+        boolean otherTarget = grant.isPresent() && !aimsAtTarget(declared.get(), argsJson, grant.get());
+        CheckBoundary boundary = checkBoundary(origin, grant.isPresent() && !otherTarget);
         ToolPolicyDecision decision = manifest.map(value -> ToolPolicyDecision.decide(
             usable,
             ownServerTool(value, hermesTool),
@@ -429,6 +439,9 @@ public class ConnectorPolicyService {
             if (bindingPending && saved.denyReason() == ActionDenyReason.NOT_READY) {
                 return ConnectorPolicyAnswer.blocked(bindingPendingMessage(binding, origin.id(), now).text(), ConnectorPolicyAnswer.CONNECTION_NOTE);
             }
+            if (otherTarget && saved.denyReason() == ActionDenyReason.READ_ONLY_RUN) {
+                return ConnectorPolicyAnswer.blocked(OTHER_TARGET_MESSAGE.text(), OTHER_TARGET_NOTE);
+            }
             // 결제 넘기기 맥락을 선언한 도구는 허용할 때 그 대화의 마지막 결제 넘기기를 싣는다. 다시 오기(replayed)는 싣지 않는다.
             if (passed) {
                 taskKnowledgeTrail.visitConnector(origin.id(), connection.connectorId());
@@ -465,9 +478,9 @@ public class ConnectorPolicyService {
      * 사람이 시작하지 않은 실행은 승인 방식과 관계없이 쓰기를 막는다. 그 값은 실행을 시작할 때 서버가 실행 줄에 적은 것이라 요청 본문이나 모델이 바꾸지 못한다. 살펴보기 트리는
      * 거기에 더해 승인이 필요한 도구를 읽기도 막는다. 사용자가 단추로 연 살펴보기의 승인 없는 쓰기는 도구 자체의 정책을 따른다.
      *
-     * @param openTool 예약 작업에 열어도 된다고 선언한 도구를 발화의 루트가 불렀으면 그 등록 이름. 아니면 null
+     * @param directed 사용자의 지시가 시킨 쓰기를 발화의 루트가 정한 곳에 부른 호출인가
      */
-    private CheckBoundary checkBoundary(AgentExecution origin, String openTool) {
+    private CheckBoundary checkBoundary(AgentExecution origin, boolean directed) {
         boolean viewOnly = unattendedOrigins.viewOnly(origin.id());
         if (checkGuard.checkOf(origin).isPresent()) {
             return viewOnly ? CheckBoundary.READ_RISK_ONLY : CheckBoundary.READ_ONLY;
@@ -475,7 +488,14 @@ public class ConnectorPolicyService {
         if (!viewOnly) {
             return CheckBoundary.NOT_CHECK;
         }
-        return openTool != null && directed(origin, openTool) ? CheckBoundary.DIRECTED_WRITE : CheckBoundary.VIEW_ONLY;
+        return directed ? CheckBoundary.DIRECTED_WRITE : CheckBoundary.VIEW_ONLY;
+    }
+
+
+    /** 쓸 곳을 선언하지 않은 도구는 번호를 보지 않는다. */
+    private static boolean aimsAtTarget(ToolPolicy policy, String argsJson, DirectedGrant grant) {
+        String argument = policy.scheduledWrite().target();
+        return argument == null || TargetArgument.matches(argsJson, argument, grant.targetId());
     }
 
 
@@ -497,13 +517,16 @@ public class ConnectorPolicyService {
     }
 
 
-    /** 사용자의 지시가 시킨 쓰기인가. 읽지 못하면 쓰지 않는다. */
-    private boolean directed(AgentExecution origin, String openTool) {
+    /** 보기만 하는 실행에서 사용자의 지시가 시킨 쓰기면 그 답이다. 읽지 못하면 쓰지 않는다. */
+    private Optional<DirectedGrant> directedGrant(AgentExecution origin, String openTool) {
+        if (!unattendedOrigins.viewOnly(origin.id())) {
+            return Optional.empty();
+        }
         try {
-            return directedWrites.directs(origin.id(), openTool);
+            return directedWrites.grant(origin.id(), openTool);
         } catch (RuntimeException ex) {
             log.warn("시킨 쓰기인지 읽지 못해 읽기만 하게 했다 executionId={} kind={}", origin.id(), ex.getClass().getSimpleName());
-            return false;
+            return Optional.empty();
         }
     }
 
