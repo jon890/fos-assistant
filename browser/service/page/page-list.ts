@@ -3,6 +3,7 @@
 export const pageList = ({
   command,
   limits,
+  customAllowed,
   purchaseAssigned,
   reading,
   authentication,
@@ -44,6 +45,8 @@ export const pageList = ({
   // 고르기 칸 하나와 한 화면에서 돌려줄 선택지 이름 수의 상한이다
   const MAX_OPTIONS = limits.MAX_OPTIONS;
   const MAX_ALL_OPTIONS = limits.MAX_ALL_OPTIONS;
+  // 파일 칸 하나에서 돌려줄, 이미 고른 파일 이름 수의 상한이다
+  const MAX_CHOSEN = 10;
   let optionCount = 0;
   const elements = [];
   const nodes = [];
@@ -67,6 +70,7 @@ export const pageList = ({
   // 팝업의 입력 칸과 사이트가 띄운 코드다. 칸이 많은 팝업에서도 코드와 단추의 자리를 쓰지 않게 따로 센다
   const floatFields = [];
   const codeFields = [];
+  const customFloats = [];
   const ordinary = !purchaseAssigned && !paymentScreen && !authentication;
   // 비서가 찾는 이름이다. 뒤의 읽기와 조작에서도 같은 요소가 목록에 남게 문서마다 기억한다. 글자 그대로 비교만 한다
   const find = clip(command?.find ?? globalThis.fosFind);
@@ -128,7 +132,22 @@ export const pageList = ({
     );
   const repeated = (row) =>
     (alike.get(shapeOf(row.kind, row.label)) ?? 0) > MAX_ALIKE;
-  for (const el of parts.listed()) {
+  const listed = parts.listed();
+  const hasCustom = parts.hasCustomControls();
+  let candidates = listed;
+  let baseCount = 0;
+  if (hasCustom) {
+    candidates = [];
+    for (const el of listed) {
+      candidates.push(el);
+      if (!parts.customControl(el)) baseCount++;
+      if (candidates.length > MAX_REF) break;
+    }
+  }
+  const customLimit = Math.max(0, MAX_ELEMENTS - baseCount);
+  let customSeen = 0;
+  let baseSeen = 0;
+  for (const el of candidates) {
     if (seen >= MAX_REF) {
       more = true;
       for (const name of groups.keys()) incomplete.add(name);
@@ -140,7 +159,22 @@ export const pageList = ({
     }
     seen++;
     const kind = kindOf(el);
-    const past = seen > MAX_ELEMENTS;
+    const custom = hasCustom && parts.customControl(el);
+    const names = custom ? parts.customNames(el) : null;
+    if (custom && !customAllowed(el, names)) continue;
+    const past = custom
+      ? ++customSeen > customLimit
+      : ++baseSeen > MAX_ELEMENTS;
+    const customLabel = custom ? clip(names[0]) : undefined;
+    const customPopup =
+      past && custom && customFloats.length < MAX_FLOATING && floating(el);
+    if (past && custom) {
+      more = true;
+      if (matchOf(customLabel) < 0 && !customPopup) {
+        if (remembered.has(customLabel)) incomplete.add(customLabel);
+        continue;
+      }
+    }
     const codeField =
       past &&
       kind === "input" &&
@@ -165,8 +199,14 @@ export const pageList = ({
       !find
     )
       continue;
-    const label = labelOf(el, kind);
-    if (kind === "button" || kind === "link") {
+    const originalLabel = customLabel ?? labelOf(el, kind);
+    const privateChoice = parts.privateChoice(el, originalLabel);
+    const choiceNames = privateChoice
+      ? parts.shownChoiceNames(el, originalLabel)
+      : [];
+    const label =
+      privateChoice && !choiceNames.length ? "가린 선택지" : originalLabel;
+    if (!custom && (kind === "button" || kind === "link")) {
       const shape = shapeOf(kind, label);
       alike.set(shape, (alike.get(shape) ?? 0) + 1);
     }
@@ -201,11 +241,14 @@ export const pageList = ({
       (codeField ||
         (!reason &&
           !purchase &&
-          (popupField ||
+          (customPopup ||
+            popupField ||
             ((kind === "button" || kind === "link") &&
+              !custom &&
               floats.length < MAX_FLOATING &&
               !repeated({ kind, label }) &&
               floating(el)))));
+    if (past && custom && !sought && !afloat) continue;
     const retain =
       past && !sought && groupName && !reason && !purchase && !afloat;
     // 되풀이 묶음인지는 끝까지 세어야 안다. 묶음 하나가 자리를 다 쓰지 않게 넉넉히 모은 뒤 고른다
@@ -246,6 +289,11 @@ export const pageList = ({
       else others++;
     }
     const row = { ref: "e" + seen, kind, label };
+    if (kind === "button" || kind === "link") {
+      const expanded = dom.attr(el, "aria-expanded")?.toLowerCase();
+      if (expanded === "true" || expanded === "false")
+        row.expanded = expanded === "true";
+    }
     if (kind === "input")
       row.input_type = cut(
         parts.altered(
@@ -254,6 +302,18 @@ export const pageList = ({
         ),
         20,
       );
+    const file = parts.fileField(el);
+    if (file) {
+      row.file = {
+        accept: cut(file.accept, 200),
+        multiple: file.multiple,
+        chosen: Array.from(file.files, ({ name }) => clip(name)).slice(
+          0,
+          MAX_CHOSEN,
+        ),
+      };
+      if (file.disabled) row.disabled = true;
+    }
     if (dom.get(el, "disabled")) row.disabled = true;
     if (dom.get(el, "readOnly")) row.readonly = true;
     // 스크립트 링크는 쓰기 전용 단추로 다룬다. 실행할 코드를 이동 주소로 보내지 않는다.
@@ -276,18 +336,32 @@ export const pageList = ({
       !(kind === "editor" && parts.secretName(label))
     )
       row.delegatable = true;
+    if (privateChoice) {
+      delete row.delegatable;
+      delete row.disabled;
+      delete row.readonly;
+      // 고른 쪽만 펼침 값이 달라지는 사이트가 있다
+      delete row.expanded;
+      row.value_withheld = true;
+      row.human_only = true;
+      delete row.href;
+    }
     if (toggleOf(el, kind)) {
       row.toggle = true;
       // 라디오 단추는 다시 눌러도 꺼지지 않는다. 고르기로 다룬다
       if ((kind === "input" && el.type === "radio") || roleOf(el) === "radio")
         row.radio = true;
       const checked = checkedOf(el);
-      if (checked !== null) row.checked = checked;
+      if (row.radio && parts.identityFilled()) row.value_withheld = true;
+      else if (checked !== null && !privateChoice) row.checked = checked;
     }
-    if (kind === "select") {
+    if (kind === "select" && privateChoice && choiceNames.length)
+      row.options = choiceNames;
+    if (kind === "select" && !privateChoice) {
       const chosen =
         el.selectedIndex >= 0 ? el.options[el.selectedIndex] : null;
-      if (chosen) row.selected = clip(chosen.label || chosen.text);
+      if (parts.identityFilled()) row.value_withheld = true;
+      else if (chosen) row.selected = clip(chosen.label || chosen.text);
       const names = [];
       for (const option of el.options) {
         // 꺼진 선택지와 꺼진 묶음(optgroup) 안의 선택지는 사람이 고를 수 없어 돌려주지 않는다
@@ -301,14 +375,15 @@ export const pageList = ({
       }
       row.options = names;
     }
-    if (freeOf(el, kind, row)) row.free_click = true;
-    row.effect = effectOf(el, row);
+    if (!custom && freeOf(el, kind, row)) row.free_click = true;
+    if (!privateChoice) row.effect = effectOf(el, row);
     const submits =
       kind === "button" && (paymentScreen || reason === "payment")
         ? submissionOf(el)
         : null;
     if (submits) row.submits = submits;
     if (
+      !privateChoice &&
       kind === "button" &&
       label &&
       label.length < MAX_LABEL - 1 &&
@@ -335,6 +410,10 @@ export const pageList = ({
     }
     if (sought) {
       foundRows[match].push({ row, el });
+      continue;
+    }
+    if (afloat && customPopup) {
+      customFloats.push({ row, el });
       continue;
     }
     if (afloat) {
@@ -364,7 +443,10 @@ export const pageList = ({
     const { kind, label } = elements[index];
     // 상한 안에 이미 있는 팝업 단추를 상한 뒤의 팝업 단추에 내주지 않는다. 팝업 안의 좌석처럼 되풀이되는 묶음은 자리를 낸다
     if (
-      floats.length + floatFields.length + codeFields.length &&
+      floats.length +
+        floatFields.length +
+        codeFields.length +
+        customFloats.length &&
       !repeated(elements[index]) &&
       floating(nodes[index])
     )
@@ -380,8 +462,12 @@ export const pageList = ({
   // 되풀이 묶음이 있으면 그 뒤쪽부터 자리를 낸다
   const crowd = replaceable.filter((index) => repeated(elements[index]));
   const removable = [
-    ...replaceable.filter((index) => !repeated(elements[index])),
-    ...crowd,
+    ...replaceable.filter(
+      (index) =>
+        !parts.customControl(nodes[index]) && !repeated(elements[index]),
+    ),
+    ...crowd.filter((index) => !parts.customControl(nodes[index])),
+    ...replaceable.filter((index) => parts.customControl(nodes[index])),
   ];
   // 찾은 요소를 먼저 담는다. 사람 몫과 결제, 비밀 칸의 표시는 다른 요소와 같다
   const sought = foundRows
@@ -425,6 +511,8 @@ export const pageList = ({
       ].slice(0, Math.min(MAX_SPARE, room)),
     );
   }
+  // 기존 팝업 단추와 묶음 밖 단추의 자리를 먼저 정한 뒤 새 선택 칸을 담는다.
+  retained.push(...customFloats.slice(0, Math.max(0, free - retained.length)));
   retained.push(...sought);
   // 사람 몫과 구매 준비 요소를 그대로 두고 일반 목록의 뒤쪽부터 자리를 낸다.
   retained.sort(

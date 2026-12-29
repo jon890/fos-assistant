@@ -25,6 +25,7 @@ final class CheckResultFields {
     private static final int QUESTION_MAX = 300;
     private static final int FOLLOW_UP_MAX = 200;
     private static final int SOURCE_FAILURE_MAX = 200;
+    private static final int CONNECTOR_ID_MAX = 120;
     private static final int FINDINGS_MAX = 5;
     private static final int QUESTIONS_MAX = 3;
     private static final int FOLLOW_UPS_MAX = 3;
@@ -76,7 +77,7 @@ final class CheckResultFields {
             findings(root.get("findings")),
             texts(root.get("questions"), QUESTIONS_MAX, QUESTION_MAX),
             texts(root.get("followUpCandidates"), FOLLOW_UPS_MAX, FOLLOW_UP_MAX),
-            texts(root.get("sourceFailures"), SOURCE_FAILURES_MAX, SOURCE_FAILURE_MAX),
+            sourceFailures(root.get("sourceFailures")),
             version.asInt() >= 2 ? report(root.get("report")) : null,
             version.asInt() == 3 ? problems(root.get("problemCandidates")) : List.of(),
             suggestions(root.get("suggestions"))));
@@ -126,13 +127,8 @@ final class CheckResultFields {
             exceeds(node.get("facts"), ITEMS_MAX, ITEM_MAX),
             texts(node.get("inferences"), ITEMS_MAX, ITEM_MAX),
             texts(node.get("unknowns"), ITEMS_MAX, ITEM_MAX),
-            next(node.get("next")),
+            next(node.get("next"), NEXT_TEXT_MAX),
             text(node.get("changeSinceLast"), CHANGE_SINCE_LAST_MAX));
-    }
-
-
-    private static Next next(JsonNode node) {
-        return next(node, NEXT_TEXT_MAX);
     }
 
 
@@ -187,6 +183,25 @@ final class CheckResultFields {
                     text(element.get("source"), Integer.MAX_VALUE),
                     text(element.get("offer"), Integer.MAX_VALUE),
                     text(element.get("startText"), Integer.MAX_VALUE))));
+        }
+        return List.copyOf(found);
+    }
+
+
+    /** 읽지 못한 출처를 읽는다. 객체가 아니거나 까닭 글이 없는 원소는 건너뛰고 상한을 넘는 원소는 버린다. */
+    private static List<CheckResultBlock.SourceFailure> sourceFailures(JsonNode array) {
+        List<CheckResultBlock.SourceFailure> found = new ArrayList<>();
+        if (array == null || !array.isArray()) {
+            return found;
+        }
+        for (JsonNode element : array) {
+            if (found.size() >= SOURCE_FAILURES_MAX) {
+                break;
+            }
+            String text = text(element.get("text"), SOURCE_FAILURE_MAX);
+            if (text != null) {
+                found.add(new CheckResultBlock.SourceFailure(text(element.get("connectorId"), CONNECTOR_ID_MAX), text));
+            }
         }
         return List.copyOf(found);
     }

@@ -16,23 +16,24 @@ EVENTS = "/api/connectors/%s/events" % base.DEMO
 PROFILE = "alice"
 SINCE = 1700000000
 
-# 조회 도구다. 검색식의 `after:` 값을 첫 항목 식별자에 넣어 `{since}` 가 바뀐 것을 보인다.
+# 조회 도구다. 받은 `since` 를 첫 항목 식별자에 넣어 `{since}` 가 밀리초 정수로 바뀐 것을 보인다. 정수가 아니면 거절한다.
 # 토큰이 `demo_many_` 나 `demo_slow_` 면 늘 다음 쪽을 내고(뒤엣것은 셋째 쪽부터 답하지 않는다), `demo_bad_` 면 인증 오류를 낸다.
 LIST_MAIL = '''
 
 import asyncio
+from pydantic import StrictInt
 
 def mail_result(body):
     return CallToolResult(content=[TextContent(type="text", text=json.dumps(body, ensure_ascii=False))])
 
 
 @server.tool(annotations=ToolAnnotations(read_only_hint=True), structured_output=False)
-async def list_mail(query: str = "", max_results: int = 25, page_token: str = "") -> CallToolResult:
+async def list_mail(since: StrictInt, page_token: str = "") -> CallToolResult:
     """사건 감지 검사용 조회 도구다. 제목과 요약을 함께 내지만 대시보드가 돌려주면 안 된다."""
     token = os.environ.get("DEMO_TOKEN", "")
     if token.startswith("demo_bad_"):
         return failure("DEMO_UNAUTHORIZED")
-    since = query.rsplit("after:", 1)[-1]
+    since = str(since)
     if token.startswith("demo_slow_") and len(page_token) >= 2:
         await asyncio.sleep(60)
     if token.startswith(("demo_many_", "demo_slow_")):
@@ -51,7 +52,9 @@ async def list_mail(query: str = "", max_results: int = 25, page_token: str = ""
     ], "next_page_token": None})
 '''
 
-WATCH = {"tool": "list_mail", "args": {"query": "in:inbox after:{since}", "max_results": 25},
+QUOTA = {"daily_limit": 5000, "reserved": 1500, "reset_zone": "America/Los_Angeles",
+         "project": {"field": "scope", "pattern": "^([0-9]+)-"}, "unanswered": {"list": 10, "read": 1}}
+WATCH = {"tool": "list_mail", "args": {"since": "{since}"},
          "items": "messages", "page_token": {"result": "next_page_token", "arg": "page_token"},
          "id": "id", "received_at": "date", "labels": "labels", "skip_labels": ["CATEGORY_PROMOTIONS"],
          "noun": "메모", "link": "https://demo.test/notes/{id}"}
@@ -138,7 +141,7 @@ class ConnectorEventsTest(base.ConnectorGateCase):
             status, body = self.events()
         self.assertEqual(status, 200, body)
         self.assertEqual(body, {"ok": True, "truncated": False, "timed_out": False, "items": [
-            {"id": "m%d" % SINCE, "received_at": "2023-11-14T22:13:20Z", "labels": ["INBOX"]},
+            {"id": "m%d" % (SINCE * 1000), "received_at": "2023-11-14T22:13:20Z", "labels": ["INBOX"]},
             {"id": "m2", "received_at": None, "labels": []},
         ]})
         self.assertNotIn("비밀", json.dumps(body, ensure_ascii=False))
@@ -230,6 +233,23 @@ class ConnectorEventsTest(base.ConnectorGateCase):
         self.declare(None)
         self.assertNotIn("event_watch", self.catalog()[0])
 
+    def test_reads_the_daily_quota_and_keeps_it_out_of_the_catalog(self):
+        """하루 한도 선언을 그대로 읽고, 선언하지 않으면 비워 둔다. 아직 쓰는 곳이 없어 카탈로그에는 싣지 않는다."""
+        self.declare({**WATCH, "quota": QUOTA})
+        self.assertEqual(self.plugin._connector_manifest(base.DEMO)["event_watch"]["quota"], QUOTA)
+        self.assertEqual(self.catalog()[0]["event_watch"], {"tool": "list_mail", "noun": "메모", "link": WATCH["link"]})
+        self.declare(WATCH)
+        self.assertIsNone(self.plugin._connector_manifest(base.DEMO)["event_watch"]["quota"])
+
+    def test_a_tool_hidden_from_conversations_still_lists_events(self):
+        """시스템만 부르는 조회 도구는 대화의 도구 목록에서 빠지고, 감지는 그대로 부른다."""
+        self.rewrite("connector.json", lambda value: value["tools"]["list_mail"].update(control_plane_only=True))
+        self.install()
+        manifest = self.plugin._connector_manifest(base.DEMO)
+        self.assertIn("list_mail", manifest["server"]["tools"]["exclude"])
+        status, body = self.events()
+        self.assertEqual((status, body["ok"], len(body["items"])), (200, True, 2), body)
+
     def test_rejects_declarations_that_could_leak_or_write(self):
         """쓰기 도구, 승인이 필요한 도구, 정해 둔 셋 밖의 칸, https 가 아닌 링크를 선언한 플러그인은 카탈로그에서 뺀다."""
         cases = {
@@ -239,6 +259,17 @@ class ConnectorEventsTest(base.ConnectorGateCase):
             "다른 자리": {**WATCH, "args": {"query": "{subject}"}},
             "http 링크": {**WATCH, "link": "http://demo.test/{id}"},
             "자리 없는 링크": {**WATCH, "link": "https://demo.test/notes"},
+            "글에 섞인 시각 자리": {**WATCH, "args": {"query": "after:{since}"}},
+            "미리 넣은 쪽 번호": {**WATCH, "args": {**WATCH["args"], "page_token": "p"}},
+            "없앤 검색 선언": {**WATCH, "requested_args": {"since": "{since}"}},
+            "칸이 빠진 한도": {**WATCH, "quota": {key: value for key, value in QUOTA.items() if key != "unanswered"}},
+            "한도보다 많은 남길 몫": {**WATCH, "quota": {**QUOTA, "reserved": 5000}},
+            "정수가 아닌 한도": {**WATCH, "quota": {**QUOTA, "daily_limit": True}},
+            "시간대가 아닌 글": {**WATCH, "quota": {**QUOTA, "reset_zone": "태평양"}},
+            "비밀값 칸에서 꺼내는 단위": {**WATCH, "quota": {**QUOTA, "project": {"field": "token", "pattern": "^([0-9]+)-"}}},
+            "묶음이 없는 규칙": {**WATCH, "quota": {**QUOTA, "project": {"field": "scope", "pattern": "^[0-9]+"}}},
+            "읽지 못하는 규칙": {**WATCH, "quota": {**QUOTA, "project": {"field": "scope", "pattern": "("}}},
+            "0건으로 세는 호출": {**WATCH, "quota": {**QUOTA, "unanswered": {"list": 0, "read": 1}}},
         }
         for name, watch in cases.items():
             with self.subTest(name):

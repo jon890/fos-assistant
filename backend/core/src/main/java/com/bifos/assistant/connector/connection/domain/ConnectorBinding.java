@@ -3,6 +3,7 @@ package com.bifos.assistant.connector.connection.domain;
 import com.bifos.assistant.shared.domain.CreatedAtEntity;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.connector.connection.domain.type.BindingStatus;
+import com.bifos.assistant.connector.connection.domain.type.BindingOrigin;
 import com.bifos.assistant.connector.connection.domain.type.CyclePhase;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -79,6 +80,10 @@ public class ConnectorBinding extends CreatedAtEntity {
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
     private BindingStatus status;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 16)
+    private BindingOrigin origin = BindingOrigin.MANUAL;
 
     @Column(name = "restart_required", nullable = false)
     private boolean restartRequired;
@@ -176,6 +181,18 @@ public class ConnectorBinding extends CreatedAtEntity {
     }
 
 
+    /** 함께 쓰기로 붙인 줄만 표시한다. */
+    public void attachedAsCompanion() {
+        this.origin = BindingOrigin.COMPANION;
+    }
+
+
+    /** 사용자가 직접 붙인 줄은 준비 상태가 바뀌어도 자동으로 거두지 않는다. */
+    public void keepByOwner() {
+        this.origin = BindingOrigin.MANUAL;
+    }
+
+
     /** 설치에 쓴 서버 이름을 적는다. 옛 바인딩은 확인할 때 여기로 채운다. */
     public void recordServer(String mcpServer) {
         this.mcpServer = mcpServer;
@@ -257,7 +274,7 @@ public class ConnectorBinding extends CreatedAtEntity {
     }
 
 
-    /** 예정한 확인을 시작하기 전에 비운다. 확인은 한 번만 시도한다. */
+    /** 예정한 확인을 시작하기 전에 비운다. 통신 실패를 다시 확인할 시각은 결과에서 새로 적는다. */
     public void clearApplyDue() {
         this.applyDueAt = null;
     }

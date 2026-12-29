@@ -20,6 +20,7 @@ import com.bifos.assistant.instruction.domain.InstructionSet;
 import com.bifos.assistant.model.domain.type.ModelTier;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.config.LiveProperties;
+import com.bifos.assistant.usage.execution.application.ExecutionQuestions;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import java.time.Duration;
 import java.time.Instant;
@@ -48,7 +49,7 @@ class OpenWorksInputTest {
             LiveProperties.fixed(MidTurnProperties.class, new MidTurnProperties(enabled, ModelTier.INSTANT, Duration.ofSeconds(10))),
             new StaticListableBeanFactory().getBeanProvider(MidTurnTestUsers.class));
         return new OpenWorksInput(midTurn, beans.getBeanProvider(OpenWorksSource.class), asks,
-            new StaticListableBeanFactory().getBeanProvider(WaitingConnectionsSource.class));
+            new StaticListableBeanFactory().getBeanProvider(WaitingConnectionsSource.class), mock(ExecutionQuestions.class));
     }
 
 

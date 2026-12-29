@@ -14,6 +14,7 @@ import com.bifos.assistant.instruction.domain.InstructionSet;
 import com.bifos.assistant.proactive.check.config.ProactiveCheckProperties;
 import com.bifos.assistant.proactive.check.application.dto.CheckNow;
 import com.bifos.assistant.proactive.check.application.dto.EventBatch;
+import com.bifos.assistant.proactive.check.application.port.CheckPlugins;
 import com.bifos.assistant.proactive.check.domain.CheckReport;
 import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
 import com.bifos.assistant.proactive.check.domain.ReportedFinding;
@@ -40,6 +41,7 @@ import java.util.stream.Stream;
  */
 class ProactiveCheckInput {
     private static final String UNKNOWN = "모름";
+    private static final String NO_PLUGINS = "붙은 플러그인이 없다.";
     private static final String NO_RECENT_REPORTED = "최근 보고에서 알린 것이 없다.";
     private static final String NO_RECENT_SUGGESTIONS = "최근 제안이 없다.";
     private static final String NO_OPEN_FOLLOW_UPS = "열린 할 일이 없다.";
@@ -59,12 +61,12 @@ class ProactiveCheckInput {
         FollowUpStatus.PROPOSED, "제안됨",
         FollowUpStatus.OPEN, "챙기는 중",
         FollowUpStatus.DONE, "끝남",
-        FollowUpStatus.DROPPED, "그만둠",
+        FollowUpStatus.DROPPED, "하지 않음",
         FollowUpStatus.REJECTED, "거절함"));
 
     /**
      * 입력에 싣는 반응 낱말이다. 노출과 열기는 반응이 아니라 싣지 않는다. {@code DISMISSED} 는 지금 화면에서 숨긴 것과 받아들인 할 일을
-     * 그만둔 것을 함께 가리켜 「내림」 으로 적는다. 어느 쪽인지는 같은 줄의 상태가 보인다.
+     * 하지 않기로 한 것을 함께 가리켜 「내림」 으로 적는다. 어느 쪽인지는 같은 줄의 상태가 보인다.
      */
     private static final Map<FeedbackEventType, String> REACTION_LABELS = new EnumMap<>(Map.of(
         FeedbackEventType.ACCEPTED, "받아들임",
@@ -102,6 +104,7 @@ class ProactiveCheckInput {
         if (event != null) {
             text.append("\n\n").append(eventSection());
         }
+        text.append("\n\n붙은 플러그인\n").append(plugins());
         text.append("\n\n변화 신호\n");
         Optional<ProactiveCheck> last = deps.checks()
             .findFirstByUserIdAndAgentIdAndStatusNotAndSkippedReasonIsNullAndTriggerInOrderByIdDesc(
@@ -133,6 +136,15 @@ class ProactiveCheckInput {
         text.append("\n\n최근 보고에서 알린 것\n").append(recentReported(now));
         text.append("\n\n열린 할 일\n").append(openFollowUps());
         return text.toString();
+    }
+
+
+    /** 이 에이전트와, 맡길 수 있는 다른 에이전트에 붙은 플러그인의 이름과 id 다. 모델이 읽지 못한 출처의 {@code connectorId} 에 이 id 를 옮긴다. */
+    private String plugins() {
+        List<CheckPlugins.Attached> attached = deps.plugins().attachedTo(owner.id(), agentId);
+        return attached.isEmpty()
+            ? NO_PLUGINS
+            : attached.stream().map(each -> "- " + each.title() + " (플러그인 id: " + each.connectorId() + (each.elsewhere() ? ", 다른 에이전트에 붙음)" : ")")).collect(Collectors.joining("\n"));
     }
 
 
@@ -307,7 +319,7 @@ class ProactiveCheckInput {
         String lines = event.ids().stream()
             .map(id -> "- " + id + " · " + event.linkOf(id))
             .collect(Collectors.joining("\n"));
-        return "새 사건\n- 원천: " + event.sourceTitle()
+        return "새 사건\n- 원천: " + event.sourceTitle() + " (플러그인 id: " + event.connectorId() + ")"
             + "\n- 새 " + event.noun() + ": " + event.newCount() + "건, 아래에 " + event.ids().size() + "건을 싣는다\n"
             + ExternalData.wrap(lines);
     }

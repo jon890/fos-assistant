@@ -19,7 +19,6 @@ import {
   isInstalled,
   MANIFEST,
   manifestVersion,
-  OLD_CHANGES_DIR,
   parseFragmentPath,
   PLUGIN_VERSION_BRANCH,
   type Plugin,
@@ -80,25 +79,6 @@ function checkFragmentFiles(
   return errors;
 }
 
-/** 옛 자리에 남은 파일마다 새 자리를 알려 주는 실패 문구다. 버전 봇이 그 자리를 읽지 않아 조용히 빠진다. */
-function misplacedFragments(paths: readonly string[]): string[] {
-  return paths.map(
-    (path) =>
-      `바뀐 점 조각은 ${CHANGES_DIR}<폴더>/ 에 둔다. ${path} 를 ${CHANGES_DIR}${path.slice(OLD_CHANGES_DIR.length)} 로 옮긴다`,
-  );
-}
-
-/** 옛 자리의 조각을 내용 그대로 새 자리로 옮긴 것이다. 위 문구를 따른 PR 이 통과하게 더한 조각으로 세지 않는다. */
-function isMoved(path: string, sources: Sources): boolean {
-  const old = OLD_CHANGES_DIR + path.slice(CHANGES_DIR.length);
-  const body = sources.readBase(old);
-  return (
-    body !== null &&
-    sources.readCurrent(old) === null &&
-    sources.readCurrent(path) === body
-  );
-}
-
 /** 일반 PR 의 실패 문구 목록이다. 비면 통과다. */
 export function checkPluginVersions(
   plugins: Plugin[],
@@ -129,8 +109,7 @@ export function checkPluginVersions(
     const added = changed.filter(
       (path) =>
         parseFragmentPath(path)?.key === plugin.key &&
-        sources.readBase(path) === null &&
-        !isMoved(path, sources),
+        sources.readBase(path) === null,
     );
     const installed = changed.filter((path) => isInstalled(plugin, path));
     if (installed.length > 0 && added.length === 0) {
@@ -227,25 +206,8 @@ export function run(
   const readCurrent: Read = (path) =>
     existsSync(join(cwd, path)) ? readFileSync(join(cwd, path), "utf8") : null;
   const plugins = repositoryPlugins(cwd);
-  // 바뀐 파일만이 아니라 남아 있는 파일을 모두 본다. main 에 들어간 것도 잡는다.
-  const misplaced = misplacedFragments(
-    git(cwd, [
-      "ls-files",
-      "--cached",
-      "--others",
-      "--exclude-standard",
-      "-z",
-      "--",
-      OLD_CHANGES_DIR,
-    ])
-      .split("\0")
-      .filter((path) => path !== "" && existsSync(join(cwd, path))),
-  );
   if (pull.headRef !== PLUGIN_VERSION_BRANCH)
-    return [
-      ...misplaced,
-      ...checkPluginVersions(plugins, changed, { readBase, readCurrent }),
-    ];
+    return checkPluginVersions(plugins, changed, { readBase, readCurrent });
   if (!pull.bot || pull.author !== pull.bot)
     return [`${PLUGIN_VERSION_BRANCH} 브랜치는 버전 봇만 쓴다`];
   const fragments = git(cwd, [
@@ -262,16 +224,13 @@ export function run(
   const changedPlugins = plugins.filter((plugin) =>
     changed.includes(`${plugin.root}/CHANGELOG.md`),
   );
-  return [
-    ...misplaced,
-    ...checkVersionPr(
-      plugins,
-      changed,
-      { readBase, readCurrent },
-      fragmentOrder(point, fragments, cwd),
-      entryDate(changedPlugins, readCurrent),
-    ),
-  ];
+  return checkVersionPr(
+    plugins,
+    changed,
+    { readBase, readCurrent },
+    fragmentOrder(point, fragments, cwd),
+    entryDate(changedPlugins, readCurrent),
+  );
 }
 
 function option(args: string[], name: string): string | undefined {

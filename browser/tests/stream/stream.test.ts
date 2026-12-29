@@ -437,12 +437,15 @@ test("새 팝업의 부모를 가까운 순서로 보내고 다른 세대 입력
     connected.push(cdp);
     return cdp as unknown as InstanceType<typeof ScreenCdp>;
   });
+  /** 사람이 화면을 다뤄 비서가 남긴 감시를 끝낸 탭이다. */
+  const released: string[] = [];
   const windows = {
     order: new WindowOrder(),
     cdp: { pages: async () => [{ id: "A", url: "about:blank" }] },
     hiddenPages: () => new Set(),
     blocked: new BlockedTab(),
     payments: { leave: () => {} },
+    kept: (id: string) => ({ release: () => released.push(id) }),
   } as unknown as BrowserWindows;
   let failures = 0;
   const session = new ScreenSession(
@@ -490,4 +493,5 @@ test("새 팝업의 부모를 가까운 순서로 보내고 다른 세대 입력
   assert.deepEqual(stopped, ["/devtools/browser/test", "/devtools/page/A"]);
   assert.equal(process.listenerCount("message"), listeners);
   slow.resolve({ targetInfos: [], entries: [], currentIndex: 0 });
+  assert.ok(released.length && released.every((id) => id === "A"));
 });

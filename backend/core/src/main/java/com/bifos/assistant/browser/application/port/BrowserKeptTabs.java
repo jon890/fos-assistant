@@ -29,7 +29,8 @@ public interface BrowserKeptTabs {
 
 
     /**
-     * 그 브라우저가 이번에 켜진 뒤 생긴 지킬 탭의 번호다. 그 범위에 구매를 이어 가도록 넘긴 탭은 뺀다. 브라우저 서비스에 읽지 않을 창으로 보낸다
+     * 그 브라우저가 이번에 켜진 뒤 생긴 지킬 탭의 번호다. 그 범위에 구매를 이어 가도록 넘긴 탭과, 그 범위의 비서가 떠난 만료된 결제 화면의 탭은 뺀다. 화면
+     * 조작의 범위({@link BrowserTabScope#acting})면 구매를 이어 가는 탭은 빼지 않는다. 브라우저 서비스에 읽지 않을 창으로 보낸다
      * (docs/features/browser/browser-service/design.md 의 「사이트 판정 순서와 응답」).
      *
      * @throws RuntimeException 읽지 못했다. 부르는 쪽은 서비스에 보내지 않고 접근을 막는다

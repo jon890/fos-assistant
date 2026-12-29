@@ -79,6 +79,7 @@ public class ConnectorSubtaskWaits implements SubtaskWaits {
      */
     static final String NO_RETRY = "같은 동작을 새 승인으로 바로 다시 시도하지 않는다. 결과를 모르면 먼저 결과를 확인한다. "
         + "다른 방법이나 다시 할지를 사람이 정해야 하면 ask_user 로 묻는다.";
+    private static final String UNKNOWN_SPENDING = "구매나 결제 결과를 모른다.";
     /** 막힌 주문서 준비 넘기기를 「다시 하기」 로 닫았을 때의 글이다(docs/features/connectors/purchase-flow/design.md 의 「막힌 넘기기의 다시 하기」). */
     static final String RETRY = "사용자가 같은 판매처와 같은 값으로 주문서 준비를 처음부터 다시 해 달라고 했다. 열린 탭을 닫고 같은 카드 번호로 approval_resume 을 "
         + "다시 부른다.";
@@ -112,6 +113,36 @@ public class ConnectorSubtaskWaits implements SubtaskWaits {
     @Transactional(readOnly = true)
     public SubtaskWaitState ofResumedPayment(Long subtaskId, Instant since, Long paymentRootId) {
         return read(subtaskId, since, paymentRootId).state();
+    }
+
+
+    @Override
+    @Transactional(readOnly = true)
+    public boolean waitedAt(Long subtaskId, Instant at) {
+        return actions.findOfSubtask(subtaskId).stream().anyMatch(action -> openAt(action, at) || offerWaits.sheetDecidedAfter(action, at))
+            || offerWaits.waitedAt(subtaskId, at);
+    }
+
+
+    /**
+     * 그 시각에 열려 있던 넘기기나 끝나지 않은 승인이 그 뒤에 끝났는가. 넘긴 시각은 연결하기를 눌러 로그인 카드로 바뀌거나 같은 연결을 다시 부탁하면 새로 적히므로, 도구 호출이 바로 낸
+     * 카드는 만든 시각으로 본다. 승인 줄에는 넘기기가 나중에 붙을 수 있어 넘긴 시각으로 본다.
+     */
+    private static boolean openAt(ConnectorAction action, Instant at) {
+        var handoff = action.handoff();
+        if (handoff != null && later(handoff.closedAt(), at)) {
+            Instant shown = action.status() == null ? action.createdAt() : handoff.at();
+            if (shown != null && !shown.isAfter(at)) {
+                return true;
+            }
+        }
+        return !action.createdAt().isAfter(at)
+            && Stream.of(action.decidedAt(), action.executedAt(), action.acknowledgedAt()).anyMatch(ended -> later(ended, at));
+    }
+
+
+    private static boolean later(Instant ended, Instant at) {
+        return ended != null && ended.isAfter(at);
     }
 
 
@@ -184,6 +215,24 @@ public class ConnectorSubtaskWaits implements SubtaskWaits {
     }
 
 
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<String> unconfirmedPayment(Long subtaskId, Instant since) {
+        PaymentSubtaskInputs payments = paymentInputs.getIfAvailable();
+        Stream<String> tracked = payments == null ? Stream.empty() : payments.unconfirmedPayment(subtaskId, since).stream();
+        // 결제 묶음에 든 승인은 묶음의 상태가 결과를 갖는다
+        Stream<String> others = actions.findOfSubtask(subtaskId).stream()
+            .filter(action -> action.paymentRootId() == null && action.status() == ActionStatus.UNKNOWN && spends(action) && after(action.executedAt(), since))
+            .map(action -> UNKNOWN_SPENDING + " " + NO_RETRY).distinct();
+        return Stream.concat(tracked, others).reduce((left, right) -> left + "\n" + right);
+    }
+
+
+    private static boolean spends(ConnectorAction action) {
+        return action.risk() == ToolRisk.FINANCIAL || action.risk() == ToolRisk.PURCHASE;
+    }
+
+
     private Optional<String> actionNoRetryReason(Long subtaskId, Instant since) {
         for (ConnectorAction action : actions.findOfSubtask(subtaskId)) {
             if (action.status() == ActionStatus.EXPIRED && after(action.decidedAt(), since)) {
@@ -193,12 +242,12 @@ public class ConnectorSubtaskWaits implements SubtaskWaits {
                 && !ConnectorActionService.TASK_STOPPED.equals(action.errorCode())) {
                 return Optional.of(REJECTED);
             }
-            if ((action.risk() == ToolRisk.FINANCIAL || action.risk() == ToolRisk.PURCHASE)
+            if (spends(action)
                 && action.status() != null && EXECUTED_STATUSES.contains(action.status()) && after(action.executedAt(), since)) {
                 String outcome = switch (action.status()) {
                     case SUCCEEDED -> "구매나 결제를 실행했다.";
                     case FAILED -> "구매나 결제가 실패했다.";
-                    default -> "구매나 결제 결과를 모른다.";
+                    default -> UNKNOWN_SPENDING;
                 };
                 return Optional.of(outcome + " " + NO_RETRY);
             }
@@ -436,6 +485,12 @@ public class ConnectorSubtaskWaits implements SubtaskWaits {
     }
 
 
+    private Optional<String> confirmedPayment(ConnectorAction action) {
+        PaymentSubtaskInputs payments = paymentInputs.getIfAvailable();
+        return payments == null || action.paymentRootId() == null ? Optional.empty() : payments.confirmedInput(action.paymentRootId());
+    }
+
+
     /** 판정 줄의 넘기기가 기준 실행 뒤에 사람이나 Control Plane 손으로 닫혔으면 넘길 글이다. */
     private Optional<String> handoffInput(ConnectorAction action, Long subtaskId, Instant since) {
         var handoff = action.handoff();
@@ -453,8 +508,12 @@ public class ConnectorSubtaskWaits implements SubtaskWaits {
         if (handoff.outcome() == HandoffOutcome.DONE_UNCONFIRMED) {
             return Optional.of(LOGIN_UNCONFIRMED);
         }
-        if (handoff.outcome() == HandoffOutcome.DONE || handoff.outcome() == HandoffOutcome.AWAITING_READY) {
-            return Optional.of(handoff.need().done());
+        if (handoff.outcome() == HandoffOutcome.DONE) {
+            // 결제를 이미 확인한 넘기기에 "단추를 눌렀어요" 만 주면 맡은 에이전트가 내역을 다시 의심해 새 결제인지 되묻는다
+            return confirmedPayment(action).or(() -> Optional.of(handoff.need().doneText(action.handedOutsidePayment())));
+        }
+        if (handoff.outcome() == HandoffOutcome.AWAITING_READY) {
+            return Optional.of(handoff.need().doneText(action.handedOutsidePayment()));
         }
         if (handoff.outcome() == HandoffOutcome.LOGIN_EXPIRED) {
             if (!reopened(action, subtaskId)) {

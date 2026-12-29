@@ -226,7 +226,7 @@ class UserPurgerTest {
 
         assertThat(artifacts.findById(root)).as("앞 단계는 이미 커밋됐다").isEmpty();
         assertThat(notificationRows(userId)).as("실패한 단계에서 지운 알림은 되돌아온다").isEqualTo(1);
-        assertThat(browsers.findByUserId(userId)).isPresent();
+        assertThat(browsers.findByUserIdAndSeatNo(userId, 1)).isPresent();
         assertThat(keys(target)).isEqualTo(1);
         assertThat(users.findById(userId)).isPresent();
 

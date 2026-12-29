@@ -9,6 +9,7 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.instruction.application.dto.InstructionConfirmation;
 import com.bifos.assistant.instruction.application.dto.InstructionVersion;
 import com.bifos.assistant.instruction.domain.IncompleteInstructionsException;
 import com.bifos.assistant.instruction.domain.InstructionCatalog;
@@ -91,7 +92,7 @@ class InstructionStartupTest {
     void neverTouchesExistingRows() {
         InstructionTestSupport.clear(jdbc);
         image(BEFORE, COPY, Map.of()).start();
-        documents.save(BEFORE, "관리자가 고친 글.", 1, 7L);
+        documents.save(BEFORE, "관리자가 고친 글.", 1, 7L, InstructionConfirmation.NONE);
         InstructionCopies newer = mock(InstructionCopies.class);
         Image next = new Image(new InstructionCatalog(List.of(BEFORE)), newer, changes(Map.of()));
 
@@ -153,7 +154,7 @@ class InstructionStartupTest {
         InstructionTestSupport.clear(jdbc);
         Image previous = image(BEFORE, COPY, Map.of());
         previous.start();
-        documents.save(BEFORE, "도구는 old_tool 이다.\n관리자가 고친 문장.", 1, 7L);
+        documents.save(BEFORE, "도구는 old_tool 이다.\n관리자가 고친 문장.", 1, 7L, InstructionConfirmation.NONE);
         Image next = image(AFTER, COPY, CHANGE);
 
         next.start();
@@ -179,12 +180,12 @@ class InstructionStartupTest {
         Image next = image(AFTER, COPY, CHANGE);
         next.start();
         image(BEFORE, COPY, Map.of()).start();
-        documents.save(BEFORE, "도구는 old_tool 이다.\n되돌린 동안 고친 문장.", 1, 7L);
+        documents.save(BEFORE, "도구는 old_tool 이다.\n되돌린 동안 고친 문장.", 1, 7L, InstructionConfirmation.NONE);
 
         next.start();
 
         assertThat(next.sets.current().body(AFTER)).isEqualTo("도구는 new_tool 이다.\n되돌린 동안 고친 문장.");
-        assertThat(documents.versions(AFTER)).extracting(InstructionVersion::revision, InstructionVersion::body, InstructionVersion::savedBy, InstructionVersion::reason)
+        assertThat(documents.history(AFTER).versions()).extracting(InstructionVersion::revision, InstructionVersion::body, InstructionVersion::savedBy, InstructionVersion::reason)
             .containsExactly(
                 tuple(2, "도구는 new_tool 이다.\n되돌린 동안 고친 문장.", null, "CHANGE:sample/2.md"),
                 tuple(1, "도구는 new_tool 이다.\n한 문장으로 알린다.", null, "CHANGE"));
@@ -199,12 +200,12 @@ class InstructionStartupTest {
         image(BEFORE, COPY, Map.of()).start();
         Image next = image(AFTER, COPY, CHANGE);
         next.start();
-        documents.save(AFTER, "도구는 new_tool 이다.\n새 이미지에서 고친 문장.", 1, 7L);
-        documents.save(BEFORE, "도구는 old_tool 이다.\n되돌린 동안 고친 문장.", 1, 7L);
+        documents.save(AFTER, "도구는 new_tool 이다.\n새 이미지에서 고친 문장.", 1, 7L, InstructionConfirmation.NONE);
+        documents.save(BEFORE, "도구는 old_tool 이다.\n되돌린 동안 고친 문장.", 1, 7L, InstructionConfirmation.NONE);
 
         assertStops(image(AFTER, COPY, CHANGE), "사람이 모두 고쳤다");
 
-        documents.restore(BEFORE, 1, 2, 7L);
+        documents.restore(BEFORE, 1, 2, 7L, InstructionConfirmation.NONE);
         next.start();
         assertThat(next.sets.current().body(AFTER)).isEqualTo("도구는 new_tool 이다.\n새 이미지에서 고친 문장.");
     }
@@ -216,7 +217,7 @@ class InstructionStartupTest {
         InstructionTestSupport.clear(jdbc);
         image(BEFORE, COPY, Map.of()).start();
         image(AFTER, COPY, CHANGE).start();
-        documents.save(AFTER, "도구는 new_tool 이다.\n새 이미지에서 고친 문장.", 1, 7L);
+        documents.save(AFTER, "도구는 new_tool 이다.\n새 이미지에서 고친 문장.", 1, 7L, InstructionConfirmation.NONE);
 
         assertStops(image(AFTER, COPY, Map.of(SECOND, change(2, "old_tool", "edited_tool"))), "이미 적용한 변경 파일이 달라졌다");
 
@@ -253,14 +254,14 @@ class InstructionStartupTest {
         InstructionTestSupport.clear(jdbc);
         image(BEFORE, COPY, Map.of()).start();
         image(AFTER, COPY, CHANGE).start();
-        documents.save(BEFORE, "도구 문장을 되돌린 동안 바꿨다.", 1, 7L);
+        documents.save(BEFORE, "도구 문장을 되돌린 동안 바꿨다.", 1, 7L, InstructionConfirmation.NONE);
         InstructionDeclaration third = declared(SECOND.withContract(3), "third_tool");
         Image next = image(third, COPY, Map.of(SECOND, CHANGE.get(SECOND), third.id(), change(3, "new_tool", "third_tool")));
 
         assertStops(next, "sample@1 을 앞 버전으로 되돌린 뒤 그 고침을 sample@2 에 저장한다");
         assertThat(rowCount()).as("판 번호 문서와 앞의 두 글만 있다").isEqualTo(3);
 
-        documents.save(BEFORE, "도구는 old_tool 이다.\n되돌린 동안 고친 문장.", 2, 7L);
+        documents.save(BEFORE, "도구는 old_tool 이다.\n되돌린 동안 고친 문장.", 2, 7L, InstructionConfirmation.NONE);
         next.start();
         assertThat(next.sets.current().body(third)).isEqualTo("도구는 third_tool 이다.\n되돌린 동안 고친 문장.");
     }
@@ -272,7 +273,7 @@ class InstructionStartupTest {
         InstructionTestSupport.clear(jdbc);
         Image previous = image(BEFORE, COPY, Map.of());
         previous.start();
-        documents.save(BEFORE, "도구 문장을 관리자가 바꿨다.", 1, 7L);
+        documents.save(BEFORE, "도구 문장을 관리자가 바꿨다.", 1, 7L, InstructionConfirmation.NONE);
 
         assertStops(image(AFTER, COPY, CHANGE), "sample@2 변경 파일의 1번째 짝에서 바꿀 문장이 지금 글에 꼭 한 번 나오지 않는다");
 
@@ -302,7 +303,7 @@ class InstructionStartupTest {
         image(BEFORE, COPY, Map.of()).check();
         assertThat(rowCount()).as("빈 DB 를 채우지 않는다").isZero();
         image(BEFORE, COPY, Map.of()).start();
-        documents.save(BEFORE, "도구는 old_tool 이다.\n관리자가 고친 문장.", 1, 7L);
+        documents.save(BEFORE, "도구는 old_tool 이다.\n관리자가 고친 문장.", 1, 7L, InstructionConfirmation.NONE);
         List<String> before = rows();
 
         image(AFTER, COPY, CHANGE).check();
@@ -328,7 +329,7 @@ class InstructionStartupTest {
 
         InstructionTestSupport.clear(jdbc);
         image(BEFORE, COPY, Map.of()).start();
-        documents.save(BEFORE, "도구 문장을 관리자가 바꿨다.\n한 문장으로 알린다.", 1, 7L);
+        documents.save(BEFORE, "도구 문장을 관리자가 바꿨다.\n한 문장으로 알린다.", 1, 7L, InstructionConfirmation.NONE);
         before = rows();
 
         assertCheckStops(image(AFTER, COPY, CHANGE), "sample@2 변경 파일의 1번째 짝에서 바꿀 문장이 지금 글에 꼭 한 번 나오지 않는다");
@@ -342,11 +343,11 @@ class InstructionStartupTest {
         InstructionTestSupport.clear(jdbc);
         image(BEFORE, COPY, Map.of()).start();
         image(AFTER, COPY, CHANGE).start();
-        documents.save(BEFORE, "도구는 old_tool 이다.\n되돌린 동안 고친 문장.", 1, 7L);
+        documents.save(BEFORE, "도구는 old_tool 이다.\n되돌린 동안 고친 문장.", 1, 7L, InstructionConfirmation.NONE);
 
         image(AFTER, COPY, CHANGE).check();
 
-        documents.save(AFTER, "도구는 new_tool 이다.\n새 이미지에서 고친 문장.", 1, 7L);
+        documents.save(AFTER, "도구는 new_tool 이다.\n새 이미지에서 고친 문장.", 1, 7L, InstructionConfirmation.NONE);
         assertCheckStops(image(AFTER, COPY, CHANGE), "사람이 모두 고쳤다");
     }
 
@@ -397,7 +398,10 @@ class InstructionStartupTest {
         Image image = realImage(InstructionCatalog.current());
         assertThat(image.sets.current().part(InstructionCatalog.BRIEFING, "web", Map.of("press", "")))
             .contains("그 밖에 필요한 공개 웹 페이지도 별도로 읽을 수 있다.")
-            .doesNotContain("저장, 삭제, 보내기 같은 단추를");
+            .doesNotContain("저장, 삭제, 보내기 같은 단추를")
+            .as("비서가 저장한 값으로 로그인하고, 사람이 할 단계면 요청하지 않고 남긴다")
+            .contains("browser_secret_fill 로 로그인 칸 번호와 종류를 골라 넣고", "휴대폰 승인이나 인증번호를 요청하는 단추", "url 없이 browser_login_needed 를 부른다")
+            .doesNotContain("다시 로그인됐으면 이어서 읽는다");
         assertThat(image.sets.current().part(InstructionCatalog.BRIEFING, "rules"))
             .contains("알릴 내용이 없는 서비스나 날짜는 제목도 항목도 만들지 않는다.")
             .doesNotContain("확인하지 못했다고 짧게 적고");
@@ -419,10 +423,10 @@ class InstructionStartupTest {
         InstructionTestSupport.clear(jdbc);
         InstructionDeclaration now = InstructionCatalog.MEMORY;
         InstructionDeclaration first = new InstructionDeclaration(now.id().withContract(2), now.title(), Set.of(), now.slots(),
-            now.names().stream().filter(name -> !Set.of("account_save", "account_list", "asked").contains(name)).collect(Collectors.toSet()));
+            now.names().stream().filter(name -> !Set.of("account_save", "account_list", "asked", "user_said").contains(name)).collect(Collectors.toSet()));
         Image previous = realImage(replaced(now, first));
         previous.start();
-        documents.save(first, previous.sets.current().body(first) + "\n관리자가 더한 문장.", 1, 7L);
+        documents.save(first, previous.sets.current().body(first) + "\n관리자가 더한 문장.", 1, 7L, InstructionConfirmation.NONE);
         String before = stored(first.id());
 
         realImage(InstructionCatalog.current()).check();
@@ -458,7 +462,10 @@ class InstructionStartupTest {
 
     private static InstructionCatalog previousBriefing(InstructionId first) {
         InstructionDeclaration now = InstructionCatalog.BRIEFING;
-        InstructionDeclaration previous = new InstructionDeclaration(first, now.title(), without(without(now.parts(), "web.press"), "lost"), without(now.slots(), "press"), now.names());
+        // 첫 번호의 글은 비서가 직접 로그인하는 도구와 칸을 말하지 않는다
+        Set<String> names = now.names().stream()
+            .filter(name -> !Set.of("browser_page_click", "browser_secret_fill", "login_result", "signed_in", "rejected", "neededHuman", "method").contains(name)).collect(Collectors.toSet());
+        InstructionDeclaration previous = new InstructionDeclaration(first, now.title(), without(without(now.parts(), "web.press"), "lost"), without(now.slots(), "press"), names);
         return replaced(now, previous);
     }
 

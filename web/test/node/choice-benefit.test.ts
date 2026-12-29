@@ -6,12 +6,10 @@ import {
   consentText,
   defaultReason,
   effectivePrice,
-  foldedComparisons,
   otherCombinations,
   overBudget,
   pickOf,
   rewardOf,
-  unlinkedComparisons,
 } from "../../src/lib/choice-benefit.ts";
 import {
   chargeOf,
@@ -240,34 +238,15 @@ test("체감가는 합계와 적립을 모두 확인했을 때만 있고 확인�
   assert.equal(effectivePrice(undefined, 700), undefined);
 });
 
-test("접힌 목록에는 뺀 상품과 후보에 붙이지 못한 비교만 두고 카드에 없는 후보를 가리키면 붙이지 않는다", () => {
+test("카드에 없는 후보나 옵션을 가리킨 비교는 후보에 붙이지 않는다", () => {
   const choice = parsed({
     comparisons: [
-      compared(),
-      compared({
-        title: "뺀 상품",
-        candidateId: null,
-        optionIds: null,
-        excludedReason: "품절",
-      }),
       compared({ title: "모르는 후보", candidateId: "missing" }),
       compared({ title: "모르는 옵션", optionIds: ["missing"] }),
     ],
   });
-  assert.deepEqual(
-    foldedComparisons(choice).map((row) => row.title),
-    ["뺀 상품", "모르는 후보", "모르는 옵션"],
-  );
-  assert.equal(unlinkedComparisons(choice), false);
-  const row = { title: "예전 비교", expectedTotalKrw: 1000 };
-  assert.equal(unlinkedComparisons(parsed({ comparisons: [row] })), true);
-  assert.equal(
-    unlinkedComparisons(
-      parsed({ comparisons: [{ ...row, excludedReason: "품절" }] }),
-    ),
-    false,
-  );
-  assert.equal(unlinkedComparisons(parsed()), false);
+  assert.equal(choice.comparisons?.length, 2);
+  assert.ok(choice.comparisons?.every((row) => row.candidateId === undefined));
 });
 
 test("적립은 고른 카드와 포인트의 줄만 쓰고 카드의 줄이 없을 때만 어느 카드로나 받는 줄을 쓴다", () => {
@@ -700,7 +679,7 @@ test("카드의 줄만 읽었으면 포인트 전액은 카드 없는 다른 조
   assert.equal(conflictReason(refused, whole), WHY);
 });
 
-test("카드가 없는 주문에서 포인트 전액의 합계를 아직 읽지 않았으면 그만두라고 하지 않고 전액을 골라 합계를 읽으라고 안내한다", () => {
+test("카드를 받지 않는 주문에서 포인트 전액의 합계를 아직 읽지 않았으면 그만두라고 하지 않고 전액을 골라 합계를 읽으라고 안내한다", () => {
   const cardless = (
     whole: Record<string, unknown>[],
     terms: Record<string, unknown> = {},
@@ -708,6 +687,7 @@ test("카드가 없는 주문에서 포인트 전액의 합계를 아직 읽지 
     gift({
       conditions: {
         ...conditions,
+        cardsSupported: false,
         cards: [],
         balanceKrw: 30000,
         usableKrw: 30000,
@@ -751,7 +731,7 @@ test("카드가 없는 주문에서 포인트 전액의 합계를 아직 읽지 
   );
 });
 
-test("카드가 없는 주문의 전액이 예산을 넘으면 합계를 읽기 전에도 읽은 뒤에도 진행할 수 있다고 하지 않고 예산을 넘는다고 알린다", () => {
+test("카드를 받지 않는 주문의 전액이 예산을 넘으면 합계를 읽기 전에도 읽은 뒤에도 진행할 수 있다고 하지 않고 예산을 넘는다고 알린다", () => {
   const rows = [{ pointsKrw: 0, discountKrw: 0, orderTotalKrw: 20000 }];
   const paid = { pointsKrw: 20000, discountKrw: 0, orderTotalKrw: 20000 };
   for (const combinations of [rows, [...rows, paid]]) {
@@ -760,6 +740,7 @@ test("카드가 없는 주문의 전액이 예산을 넘으면 합계를 읽기 
         budgetKrw,
         conditions: {
           ...conditions,
+          cardsSupported: false,
           cards: [],
           balanceKrw: 30000,
           usableKrw: 30000,

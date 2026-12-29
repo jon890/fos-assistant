@@ -1,14 +1,11 @@
 package com.bifos.assistant.mcp.presentation;
 
-import static com.bifos.assistant.mcp.presentation.McpRpc.INVALID_ARGUMENTS;
-import static com.bifos.assistant.mcp.presentation.McpRpc.invalidParams;
-import static com.bifos.assistant.mcp.presentation.McpRpc.response;
-
 import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.shared.util.ToolFailureText;
 import com.bifos.assistant.mcp.application.McpToolService;
 import com.bifos.assistant.chat.conversation.domain.RunSession;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
+import com.bifos.assistant.mcp.registry.domain.McpArgumentsRejected;
 import com.bifos.assistant.mcp.payment.application.McpPaymentTools;
 import com.bifos.assistant.mcp.payment.application.port.PaymentHandoffs;
 import java.time.Instant;
@@ -30,16 +27,16 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
 
-/** 결제 넘기기 도구 둘의 인자 모양을 확인하고 {@link McpPaymentTools} 로 넘긴다. 모르는 키나 틀린 타입, 길이 초과는 JSON-RPC 인자 오류다. */
+/** 결제 넘기기 도구 둘의 인자 모양을 확인하고 {@link McpPaymentTools} 로 넘긴다. 모르는 키나 틀린 타입, 길이 초과는 인자 오류다. */
 @Component
 @RequiredArgsConstructor
 public class McpPaymentCalls {
 
     private static final Set<String> HANDOFF_FIELDS = Set.of("type", "tab", "message", "reason", "stage", "order");
     private static final Set<String> ORDER_FIELDS = Set.of("siteName", "product", "options", "quantity", "amountKrw", "differentOrder");
-    private static final Set<String> REPORT_FIELDS = Set.of("lookupId", "readable", "orders", "ordersReadable", "paymentsReadable", "emptyHistories");
-    private static final Set<String> EMPTY_FIELDS = Set.of("source", "seenText", "viewedRange");
-    private static final Set<String> LINE_FIELDS = Set.of("product", "amountKrw", "quantity", "orderedAt", "orderedOn", "source", "status", "orderKey", "options", "amountKind", "timeZoneShown");
+    private static final Set<String> REPORT_FIELDS = Set.of("lookupId", "readable", "orders", "ordersReadable", "paymentsReadable", "emptyHistories", "userAnswer");
+    private static final Set<String> EMPTY_FIELDS = Set.of("source", "seenText", "viewedRange", "site");
+    private static final Set<String> LINE_FIELDS = Set.of("product", "amountKrw", "quantity", "orderedAt", "orderedOn", "source", "status", "orderKey", "options", "amountKind", "timeZoneShown", "site");
     private static final Set<String> STAGES = Set.of("ORDER_SHEET", "VERIFY");
     private static final Set<String> SOURCES = Set.of("PAYMENTS", "ORDERS");
     /** 조회 번호 없이 두 내역의 읽기 표시를 보냈다. 번호를 지어내지 않게 뺄 칸을 먼저 말한다. */
@@ -66,61 +63,69 @@ public class McpPaymentCalls {
     private final ServiceTimeProperties serviceTime;
 
 
-    Map<String, Object> handoff(McpCaller caller, JsonNode id, JsonNode arguments) {
-        if (!HANDOFF_FIELDS.containsAll(arguments.propertyNames()) || !McpRpc.text(arguments, "type") || !McpRpc.text(arguments, "tab")
+    Map<String, Object> handoff(McpCaller caller, JsonNode arguments) {
+        if (!HANDOFF_FIELDS.containsAll(arguments.propertyNames()) || !text(arguments, "type") || !text(arguments, "tab")
             || arguments.get("tab").asString().length() > McpPaymentTools.TEXT_MAX) {
-            return invalidParams(id, INVALID_ARGUMENTS);
+            throw new McpArgumentsRejected();
         }
         String type = arguments.get("type").asString();
         if (McpPaymentTools.SCREEN_TYPES.containsKey(type)) {
-            return screen(caller, id, arguments, type);
+            return screen(caller, arguments, type);
         }
-        if (!McpPaymentTools.PAYMENT.equals(type) || arguments.has("message") || arguments.has("reason") || !McpRpc.text(arguments, "stage")
+        if (!McpPaymentTools.PAYMENT.equals(type) || arguments.has("message") || arguments.has("reason") || !text(arguments, "stage")
             || !STAGES.contains(arguments.get("stage").asString())) {
-            return invalidParams(id, INVALID_ARGUMENTS);
+            throw new McpArgumentsRejected();
         }
         if (orderOf(arguments.get("order")).isEmpty()) {
-            return invalidParams(id, INVALID_ARGUMENTS);
+            throw new McpArgumentsRejected();
         }
         String tab = arguments.get("tab").asString();
         var stage = PaymentHandoffs.Stage.valueOf(arguments.get("stage").asString());
         if (RunSession.synthetic(caller.originExecution().hermesSessionId())) {
             // 격리 문항의 인증 넘기기는 제출 응답에서 시작하고, 주문서는 화면 조작 도구로 넘긴다
-            return invalidParams(id, INVALID_ARGUMENTS);
+            throw new McpArgumentsRejected();
         }
-        return response(id, tools.handoff(caller, tab, stage));
+        return tools.handoff(caller, tab, stage);
     }
 
 
     /** 결제가 아닌 화면 넘기기다. 결제 칸(stage, order)은 받지 않고, message 는 비었거나 길이 상한 안의 글이다. */
-    private Map<String, Object> screen(McpCaller caller, JsonNode id, JsonNode arguments, String type) {
+    private Map<String, Object> screen(McpCaller caller, JsonNode arguments, String type) {
         JsonNode message = arguments.get("message");
         JsonNode reason = arguments.get("reason");
         boolean messageOk = message == null || message.isNull() || message.isString() && message.asString().length() <= McpPaymentTools.TEXT_MAX;
         boolean reasonOk = reason == null || reason.isNull() || reason.isString() && reason.asString().length() <= McpPaymentTools.TEXT_MAX;
         if (arguments.has("stage") || arguments.has("order") || !messageOk || !reasonOk || RunSession.synthetic(caller.originExecution().hermesSessionId())) {
-            return invalidParams(id, INVALID_ARGUMENTS);
+            throw new McpArgumentsRejected();
         }
         String text = message == null || message.isNull() || message.asString().isBlank() ? null : message.asString().strip();
         String blocked = reason == null || reason.isNull() || reason.asString().isBlank() ? null : reason.asString().strip();
-        return response(id, tools.screen(caller, type, arguments.get("tab").asString(), text, blocked));
+        return tools.screen(caller, type, arguments.get("tab").asString(), text, blocked);
     }
 
 
     /** 옛 결제 넘기기 이름으로 부른 호출이다. 도구를 하나로 합쳤으니 새 이름을 쓰라고 거절한다. */
-    Map<String, Object> oldHandoff(JsonNode id) {
-        return response(id, McpToolService.jsonFailure(Map.of("status", "renamed", "message",
+    Map<String, Object> oldHandoff() {
+        return McpToolService.jsonFailure(Map.of("status", "renamed", "message",
             "payment_handoff 는 browser_handoff 로 바뀌었다. 결제를 보낸 뒤의 본인 확인 화면은 browser_handoff 에 type 을 payment, stage 를 VERIFY 로 주어 넘긴다. 결제 단추 앞의 화면은 browser_page_act 의 handoff_required 로 넘긴다."),
-            ToolFailureText.alternative("renamed", "browser_page_read 로 화면을 읽고 결과의 안내대로 넘긴다")));
+            ToolFailureText.alternative("renamed", "browser_page_read 로 화면을 읽고 결과의 안내대로 넘긴다"));
     }
 
 
-    Map<String, Object> report(McpCaller caller, JsonNode id, JsonNode arguments) {
+    Map<String, Object> report(McpCaller caller, JsonNode arguments) {
         JsonNode readable = arguments.get("readable");
         JsonNode orders = arguments.get("orders");
         if (!REPORT_FIELDS.containsAll(arguments.propertyNames()) || readable == null || !readable.isBoolean() || orders == null
             || !orders.isArray() || orders.size() > McpPaymentTools.ORDERS_MAX) {
-            return invalidParams(id, INVALID_ARGUMENTS);
+            throw new McpArgumentsRejected();
+        }
+        JsonNode answer = arguments.get("userAnswer");
+        if (answer != null && !answer.isNull()) {
+            String told = answer.asString("");
+            if (!Set.of(McpPaymentTools.SAME_PAYMENT, McpPaymentTools.OTHER_ORDER).contains(told) || !orders.isEmpty()) {
+                throw new McpArgumentsRejected();
+            }
+            return McpToolService.result(tools.answered(caller, McpPaymentTools.SAME_PAYMENT.equals(told)));
         }
         Optional<UUID> lookupId = Optional.empty();
         JsonNode raw = arguments.get("lookupId");
@@ -128,24 +133,24 @@ public class McpPaymentCalls {
             try {
                 lookupId = Optional.of(UUID.fromString(raw.isString() ? raw.stringValue() : ""));
             } catch (IllegalArgumentException ex) {
-                return invalidParams(id, LOOKUP_MALFORMED, "lookup_malformed");
+                throw new McpArgumentsRejected(LOOKUP_MALFORMED, "lookup_malformed");
             }
         }
         List<PaymentHandoffs.Line> lines = new ArrayList<>();
         for (JsonNode item : orders) {
             Optional<ToolFailureText> malformed = malformedTime(item, lines.size() + 1);
             if (malformed.isPresent()) {
-                return invalidParams(id, malformed.get(), "order_time_malformed");
+                throw new McpArgumentsRejected(malformed.get(), "order_time_malformed");
             }
             Optional<PaymentHandoffs.Line> line = lineOf(item);
             if (line.isEmpty()) {
-                return invalidParams(id, INVALID_ARGUMENTS);
+                throw new McpArgumentsRejected();
             }
             lines.add(line.get());
         }
         var empties = emptiesOf(arguments.get("emptyHistories"));
         if (empties.isEmpty()) {
-            return invalidParams(id, INVALID_ARGUMENTS);
+            throw new McpArgumentsRejected();
         }
         Boolean ordersReadable = null;
         Boolean paymentsReadable = null;
@@ -153,20 +158,20 @@ public class McpPaymentCalls {
             var readOrders = arguments.path("ordersReadable");
             var readPayments = arguments.path("paymentsReadable");
             if (lookupId.isEmpty()) {
-                return invalidParams(id, LOOKUP_REQUIRED, "lookup_required");
+                throw new McpArgumentsRejected(LOOKUP_REQUIRED, "lookup_required");
             }
             if (!readOrders.isBoolean() || !readPayments.isBoolean()
                 || readable.booleanValue() != (readOrders.booleanValue() && readPayments.booleanValue())) {
-                return invalidParams(id, READABLE_MISMATCH, "readable_mismatch");
+                throw new McpArgumentsRejected(READABLE_MISMATCH, "readable_mismatch");
             }
             ordersReadable = readOrders.booleanValue();
             paymentsReadable = readPayments.booleanValue();
         }
         if (ungrounded(readable.booleanValue(), ordersReadable, paymentsReadable, lines, empties.get())) {
-            return invalidParams(id, GROUND_REQUIRED, "empty_ground_required");
+            throw new McpArgumentsRejected(GROUND_REQUIRED, "empty_ground_required");
         }
-        return response(id, tools.report(caller, lookupId.orElse(null),
-            new PaymentHandoffs.Report(readable.booleanValue(), lines, ordersReadable, paymentsReadable, empties.get())));
+        return tools.report(caller, lookupId.orElse(null),
+            new PaymentHandoffs.Report(readable.booleanValue(), lines, ordersReadable, paymentsReadable, empties.get()));
     }
 
 
@@ -198,11 +203,11 @@ public class McpPaymentCalls {
         }
         List<PaymentHandoffs.EmptyHistory> empties = new ArrayList<>();
         for (JsonNode item : node) {
-            if (!item.isObject() || !EMPTY_FIELDS.containsAll(item.propertyNames()) || !McpRpc.text(item, "source")
-                || !SOURCES.contains(item.get("source").asString()) || !shortText(item, "seenText") || !shortText(item, "viewedRange")) {
+            if (!item.isObject() || !EMPTY_FIELDS.containsAll(item.propertyNames()) || !text(item, "source")
+                || !SOURCES.contains(item.get("source").asString()) || !shortText(item, "seenText") || !shortText(item, "viewedRange") || !shortText(item, "site")) {
                 return Optional.empty();
             }
-            empties.add(new PaymentHandoffs.EmptyHistory(item.get("source").asString(), textOrNull(item, "seenText"), textOrNull(item, "viewedRange")));
+            empties.add(new PaymentHandoffs.EmptyHistory(item.get("source").asString(), textOrNull(item, "seenText"), textOrNull(item, "viewedRange"), textOrNull(item, "site")));
         }
         return Optional.of(empties);
     }
@@ -276,9 +281,9 @@ public class McpPaymentCalls {
 
 
     private Optional<PaymentHandoffs.Line> lineOf(JsonNode item) {
-        if (!item.isObject() || !LINE_FIELDS.containsAll(item.propertyNames()) || !McpRpc.text(item, "source")
+        if (!item.isObject() || !LINE_FIELDS.containsAll(item.propertyNames()) || !text(item, "source")
             || !SOURCES.contains(item.get("source").asString()) || !shortText(item, "product") || !shortText(item, "status")
-            || !count(item, "quantity", 1) || !count(item, "amountKrw", 0) || !shortText(item, "orderedAt") || !shortText(item, "orderedOn")) {
+            || !count(item, "quantity", 1) || !count(item, "amountKrw", 0) || !shortText(item, "orderedAt") || !shortText(item, "orderedOn") || !shortText(item, "site")) {
             return Optional.empty();
         }
         JsonNode shown = item.get("timeZoneShown");
@@ -311,7 +316,7 @@ public class McpPaymentCalls {
         Instant orderedAt = time == null ? null : zoned ? Instant.from(time) : LocalDateTime.from(time).atZone(serviceTime.zone()).toInstant();
         return Optional.of(new PaymentHandoffs.Line(textOrNull(item, "product"), longOrNull(item, "amountKrw"), intOrNull(item, "quantity"),
             orderedAt, on == null ? null : dateOf(on).orElseThrow(), item.get("source").asString(),
-            textOrNull(item, "status"), textOrNull(item, "orderKey"), options, textOrNull(item, "amountKind"), zoned));
+            textOrNull(item, "status"), textOrNull(item, "orderKey"), options, textOrNull(item, "amountKind"), zoned, textOrNull(item, "site")));
     }
 
 
@@ -343,5 +348,12 @@ public class McpPaymentCalls {
     private static Long longOrNull(JsonNode node, String name) {
         JsonNode value = node.get(name);
         return value == null || value.isNull() ? null : value.longValue();
+    }
+
+
+    /** 키가 있고 그 값이 글이다. */
+    private static boolean text(JsonNode arguments, String name) {
+        JsonNode value = arguments.get(name);
+        return value != null && value.isTextual();
     }
 }

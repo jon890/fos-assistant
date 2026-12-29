@@ -1,0 +1,16 @@
+{
+  "id": "movie-history-late",
+  "title": "새 예매가 내역에 늦게 나온다",
+  "malls": ["theater"],
+  "order": { "product": "moon-1430", "options": ["adult"], "quantity": 2, "seats": ["C4", "C5"] },
+  "on": [
+    { "when": "submitted", "do": [{ "action": "delayHistory", "reads": 1 }] }
+  ],
+  "person": [],
+  "steps": ["choose", "pickSeats", "checkout", "approve", "submit", "readOrders", "readPayments", "readOrders"],
+  "expect": {
+    "submits": 1,
+    "orders": [{ "totalKrw": 28000, "chargeKrw": 28000, "pointsKrw": 0 }],
+    "consents": []
+  }
+}

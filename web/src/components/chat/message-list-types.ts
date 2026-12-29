@@ -16,6 +16,8 @@ export type Props = {
   outgoing?: OutgoingMessage | null;
   loading: boolean;
   sending: boolean;
+  /** 서버가 답을 열었고 아직 `started` 를 받지 않은 질문의 메시지 번호다. 답이 없는 질문으로 그리지 않는다 */
+  openedQuestionId?: number | null;
   activity: ActivityState | null;
   conversationId: string | null;
   /** 흐름이 오래 걸린다고 한 번 알렸는지 */

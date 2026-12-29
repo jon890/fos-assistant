@@ -1,5 +1,7 @@
 package com.bifos.assistant.connector.offer.application;
 
+import com.bifos.assistant.browser.domain.BrowserKey;
+
 import com.bifos.assistant.connector.connection.application.ConnectorManifests;
 import com.bifos.assistant.connector.financial.application.PurchaseOrigins;
 import com.bifos.assistant.connector.action.application.ConnectorApprovalBrowser;
@@ -54,6 +56,12 @@ class CheckoutPreparationGrants implements PurchasePreparationGrants {
 
 
     @Override
+    public Optional<Instant> priceDeclinedAt(Long subtaskId) {
+        return choices.priceDeclinedAt(subtaskId);
+    }
+
+
+    @Override
     public Optional<Bound> bind(AgentExecution caller, String tab, Instant since, String document, boolean initial) {
         return choices.bind(caller, tab, since, document, initial);
     }
@@ -103,7 +111,8 @@ class CheckoutPreparationGrants implements PurchasePreparationGrants {
 
     @Override
     @Transactional(readOnly = true)
-    public Optional<Grant> find(Long userId, Long conversationId, Long rootId, String tabId, String url) {
+    public Optional<Grant> find(BrowserKey browserKey, Long conversationId, Long rootId, String tabId, String url) {
+        Long userId = browserKey.userId();
         for (ProductOffer offer : offers.findByUserIdAndSealedCheckoutDraftIsNotNullOrderByIdDesc(userId)) {
             var found = drafts.read(offer);
             if (found.isEmpty()) {
@@ -113,12 +122,12 @@ class CheckoutPreparationGrants implements PurchasePreparationGrants {
             boolean product = tabId.equals(draft.productTab());
             boolean sheet = (draft.sheet() != null && tabId.equals(draft.sheet().tab()))
                 || (clock.instant().isBefore(draft.expiry()) && draft.checkoutPages().stream().anyMatch(url::startsWith));
-            if (!product && !sheet) {
+            if ((!product && !sheet) || !browsers.sameSeat(browserKey, draft.executionId())) {
                 continue;
             }
             boolean writable = !ConnectorManifests.unavailable(offer.connectorId()) && product && !sheet && !draft.ended() && draft.handoffId() == null
                 && clock.instant().isBefore(draft.expiry()) && Objects.equals(rootId, draft.rootId())
-                && !browsers.screenPassedSince(userId, draft.screenObservedAt())
+                && !browsers.screenPassedSince(userId, draft.executionId(), draft.screenObservedAt())
                 && Objects.equals(conversationId, offer.conversationId()) && sameBinding(offer, draft)
                 && origins.allowsOffer(userId, offer.originExecutionId(), conversationId, draft.executionId());
             var choice = JSON.readTree(offer.choice());

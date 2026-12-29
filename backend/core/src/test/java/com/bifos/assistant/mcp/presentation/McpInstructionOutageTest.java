@@ -7,6 +7,10 @@ import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import com.bifos.assistant.instruction.application.InstructionSets;
 import com.bifos.assistant.instruction.application.InstructionTestSupport;
 import com.bifos.assistant.instruction.domain.InstructionSet;
@@ -36,13 +40,17 @@ import java.time.Duration;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.springframework.boot.info.BuildProperties;
+import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataAccessResourceFailureException;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /** 도구 설명을 DB 에서 읽지 못해도 도구의 결과와 실패 안내가 비서에게 닿는지 본다. 답이 사라지면 비서가 이미 한 일을 다시 한다. */
 class McpInstructionOutageTest {
+
+    private static final String OUTAGE_DETAIL = "DB 를 읽지 못한다";
 
     private final JsonMapper json = JsonMapper.builder().build();
     private final McpFileSpacePut filePut = mock(McpFileSpacePut.class);
@@ -57,7 +65,7 @@ class McpInstructionOutageTest {
         InstructionSets sets = mock(InstructionSets.class);
         when(sets.current()).thenAnswer(call -> {
             if (down) {
-                throw new DataAccessResourceFailureException("DB 를 읽지 못한다");
+                throw new DataAccessResourceFailureException(OUTAGE_DETAIL);
             }
             return stored;
         });
@@ -65,6 +73,7 @@ class McpInstructionOutageTest {
         McpToolCatalog catalog = TestToolCatalogs.catalog(registry);
         McpToolService tools = mock(McpToolService.class, CALLS_REAL_METHODS);
         doAnswer(call -> catalog.rulesOf(call.getArgument(0))).when(tools).rulesOf(any());
+        doAnswer(call -> catalog.tools()).when(tools).tools();
         McpToolListSessions sessions = new McpToolListSessions(catalog, Clock.systemUTC(), new McpToolListProperties(Duration.ofMinutes(1), 10));
         session = sessions.open();
         McpCallerResolver callers = mock(McpCallerResolver.class);
@@ -72,7 +81,35 @@ class McpInstructionOutageTest {
             new CurrentUser(7L, "owner@example.com", "주인", 1L, UserRole.MEMBER), mock(AgentExecution.class), new McpCallContext("root", "root", "call_1")));
         controller = new McpController(tools, mock(WorkMembership.class), callers, mock(McpApprovalResumeTool.class), mock(LinkedRecordWrites.class),
             mock(McpBrowserTabCalls.class), mock(McpPaymentCalls.class), registry, mock(ProactiveCheckGuard.class), mock(PurchaseCandidates.class),
-            mock(PurchaseRequests.class), mock(BuildProperties.class), sessions, json);
+            mock(PurchaseRequests.class), TestToolCatalogs.server(), sessions, json);
+    }
+
+
+    @Test
+    @DisplayName("지시문을 읽지 못하면 도구 목록은 HTTP 200 과 MCP 내부 오류로 답하고 로그에는 예외 종류만 남긴다")
+    void listReturnsInternalErrorDuringOutage() {
+        down = true;
+        Logger root = (Logger)LoggerFactory.getLogger(Logger.ROOT_LOGGER_NAME);
+        var logs = new ListAppender<ILoggingEvent>();
+        logs.start();
+        root.addAppender(logs);
+        ResponseEntity<?> response;
+        try {
+            response = controller.handle(null, session, new McpPrincipal(1L, "profile", "hash"), "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\"}");
+        } finally {
+            root.detachAppender(logs);
+            logs.stop();
+        }
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        JsonNode body = json.valueToTree(response.getBody());
+        assertThat(body).isEqualTo(json.readTree("{\"jsonrpc\":\"2.0\",\"id\":1,\"error\":{\"code\":-32603,\"message\":\"Internal error\"}}"));
+        assertThat(logs.list).filteredOn(event -> event.getLevel() == Level.WARN).singleElement()
+            .satisfies(event -> assertThat(event.getFormattedMessage()).contains("DataAccessResourceFailureException"));
+        assertThat(logs.list).allSatisfy(event -> {
+            assertThat(event.getFormattedMessage()).doesNotContain(OUTAGE_DETAIL);
+            assertThat(event.getThrowableProxy()).isNull();
+        });
     }
 
 
@@ -109,7 +146,7 @@ class McpInstructionOutageTest {
 
 
     private Object call(String name, String arguments) {
-        return controller.handle(null, session, new McpPrincipal(1L, "profile", "hash"), json.readTree(
-            "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"" + name + "\",\"arguments\":" + arguments + "}}")).getBody();
+        return controller.handle(null, session, new McpPrincipal(1L, "profile", "hash"),
+            "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"" + name + "\",\"arguments\":" + arguments + "}}").getBody();
     }
 }

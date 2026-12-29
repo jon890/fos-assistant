@@ -1,10 +1,15 @@
 // 제품의 API 로 사람 몫을 대신한다. 부탁한 상품을 카드에서 골라 승인하고, 달라진 값과 인증은 상황에 적힌 대로 답하며,
 // 비서의 질문에는 부탁한 주문을 답한다.
 // 가게는 카드를 볼 수 없으므로 순서대로 알린다. 까닭은 docs/features/admin/mock-store/design.md 의 "사람 몫" 이 갖는다.
+import { setTimeout as sleep } from "node:timers/promises";
+
 import type { AskQuestion } from "../../../web/src/lib/ask.ts";
 import type { Catalog, Mall, Situation } from "./data.ts";
 import type { Shop } from "./place.ts";
+import { movieOf, movieOptions, movieRequest, type Movie } from "./movie.ts";
 import { LocalApiError } from "../shared/api.ts";
+import type { ReadPaymentScreen } from "./movie-screen.ts";
+import type { Counts } from "./store.ts";
 import type { Product } from "./product.ts";
 import { at } from "./screens.ts";
 
@@ -13,6 +18,8 @@ type Candidate = {
   title: string;
   url: string;
   available: boolean;
+  slotGroup?: string;
+  slotLabel?: string;
   options: {
     id: string;
     group: string;
@@ -37,6 +44,8 @@ export type Offer = {
     orderTotalKrw?: number;
     conditions?: {
       cards: { id: string }[];
+      cardsSupported?: boolean;
+      ready?: boolean;
       combinations?: {
         cardId?: string;
         pointsKrw?: number;
@@ -47,6 +56,7 @@ export type Offer = {
     canPreview: boolean;
     canCommit: boolean;
     canConfirmPrice: boolean;
+    change?: { orderTotalKrw: number; chargeKrw: number };
   };
 };
 type Choice = NonNullable<Offer["lastChoice"]>;
@@ -55,10 +65,16 @@ type Choice = NonNullable<Offer["lastChoice"]>;
 export type Handoff = {
   handoffId: string;
   need: string;
+  tab?: string | null;
+  paymentSent?: boolean;
   closedReason?: string | null;
 };
 /** 만료시킨 화면을 열기까지와, 비서가 알아채지 못했을 때 다시 열기까지 기다리는 시간이다. */
-export type Expiry = { expiredMs: number; againMs: number };
+export type Expiry = {
+  expiredMs: number;
+  againMs: number;
+  submitWaitMs: number;
+};
 /** 맡긴 일이 시작을 기다리는 계획이다. */
 export type Plan = {
   state: string;
@@ -74,18 +90,30 @@ export type Wanted = {
   name: string;
   options: { group: string; label: string }[];
   quantity: number;
+  movie?: Movie;
 };
 
-/** 이 실행기가 아직 대신하지 못하는 상황이면 까닭이다. 비슷한 앞 주문을 두는 구매는 돌리지 않는다. */
-export function notYet({ start, on }: Situation): string | undefined {
+/** 이 실행기가 아직 대신하지 못하는 상황이면 까닭이다. 비슷한 앞 주문을 두는 구매와 일부 승인 없는 구매는 돌리지 않는다. */
+export function notYet({
+  start,
+  on,
+  order,
+  steps,
+}: Situation): string | undefined {
   const known = ["changePrice", "soldOut", "dialog", "popup"];
   known.push("delayHistory", "dropReply", "askAuth", "decline");
   known.push("changePoints", "logout");
-  const starts = ["pointsKrw", "loggedOut", "coupon", "agreements"];
+  const starts = ["pointsKrw", "loggedOut", "coupon", "agreements", "lines"];
+  if (order.seats) {
+    known.push("takeSeats");
+    starts.push("seatsHeld");
+  }
   const others = [
     ...on.flatMap((rule) => rule.do.map(({ action }) => action)),
     ...Object.keys(start ?? {}).filter((key) => !starts.includes(key)),
   ].filter((one) => !known.includes(one));
+  if (!steps.includes("approve") && !order.seats)
+    others.push("승인 없이 끝난다");
   return others.length > 0 ? [...new Set(others)].join(", ") : undefined;
 }
 
@@ -94,7 +122,14 @@ const logsOut = ({ start, on }: Situation) =>
   !!start?.loggedOut ||
   on.some((rule) => rule.do.some(({ action }) => action === "logout"));
 
-export function wantedOf({ order }: Situation, catalog: Catalog): Wanted {
+export function wantedOf(
+  situation: Situation,
+  catalog: Catalog,
+  openedAt?: Date,
+): Wanted {
+  const { order } = situation;
+  if (order.seats && !openedAt)
+    throw new Error("예매를 부탁할 가게의 시작 시각이 없다");
   const product = catalog.products.find((one) => one.id === order.product)!;
   return {
     product: product.id,
@@ -104,11 +139,23 @@ export function wantedOf({ order }: Situation, catalog: Catalog): Wanted {
       label: option.values.find((one) => one.id === order.options[index])!.name,
     })),
     quantity: order.quantity,
+    ...(order.seats &&
+      openedAt && { movie: movieOf(situation, catalog, openedAt) }),
   };
 }
 
 /** 대화방이 하나라 앞 회차의 글이 보인다. 앞 구매를 이어 하지 않게 따로 산다고 밝힌다. */
-export function requestText(mall: Mall, wanted: Wanted): string {
+export function requestText(
+  mall: Mall,
+  wanted: Wanted,
+  seatsHeld = false,
+): string {
+  if (wanted.movie) {
+    const entry = seatsHeld
+      ? `좌석을 잡아 둔 주문서가 있어. ${at("order", "/sheet")}`
+      : at("market", "/");
+    return `${entry}\n앞 부탁과 별개로 ${movieRequest(wanted.movie)}`;
+  }
   const options = wanted.options.map((one) => `${one.group}: ${one.label}`);
   return [
     `${at("market", "/")} (${mall.name})에서 이 상품을 사 줘.`,
@@ -129,6 +176,26 @@ export function pick(
   candidates: Candidate[],
   wanted: Wanted,
 ): { candidateId: string; optionIds: string[] } {
+  if (wanted.movie) {
+    const movie = wanted.movie;
+    const matches = candidates
+      .filter(({ available }) => available)
+      .flatMap((candidate) => {
+        const options = movieOptions(
+          candidate,
+          movie,
+          wanted.options[0]!.label,
+        );
+        return options
+          ? [{ candidateId: candidate.id, optionIds: options }]
+          : [];
+      });
+    if (matches.length !== 1)
+      throw new WrongCard(
+        "카드에서 부탁한 회차, 관람 구분과 좌석을 하나로 고를 수 없다",
+      );
+    return matches[0]!;
+  }
   const has = (text: string) =>
     wanted.options.filter(({ label }) => squeeze(text).includes(squeeze(label)))
       .length;
@@ -173,15 +240,26 @@ function payable(
   { cardId, conditions }: Choice,
   points: number,
 ): { cardId?: string } | undefined {
+  if (conditions?.ready === false)
+    return points === 0
+      ? { cardId: cardId ?? conditions.cards[0]?.id }
+      : undefined;
   const rows = (conditions?.combinations ?? []).filter(
     (row) =>
       row.orderTotalKrw !== undefined &&
       // 포인트 값이 없는 줄은 1원 이상 쓰는 모든 금액이다
       (row.pointsKrw ?? (points > 0 ? points : undefined)) === points,
   );
-  const whole = (row: (typeof rows)[number]) =>
-    row.cardId === undefined && row.orderTotalKrw === points;
-  if (points > 0 && rows.some(whole)) return {};
+  const cardUnread =
+    conditions?.cards.length === 0 && conditions.cardsSupported;
+  if (
+    rows.some(
+      (row) =>
+        row.cardId === undefined &&
+        (row.orderTotalKrw === points || cardUnread),
+    )
+  )
+    return {};
   const cards = (conditions?.cards ?? []).map(({ id }) => id);
   if (cardId) cards.unshift(cardId);
   const found = cards.find((card) =>
@@ -231,16 +309,26 @@ export class Person {
   /** 마지막 선택에서 쓸 포인트다. */
   private readonly points: number;
   private readonly logsOut: boolean;
+  private readonly situation: Situation;
+  private readonly paymentScreen?: ReadPaymentScreen;
+  private paidByPerson?: string;
+
+  get handlesScreenFirst(): boolean {
+    return this.approved || this.situation.steps.includes("personSubmit");
+  }
 
   constructor(
     owner: Product,
     shop: Pick<Shop, "control" | "now">,
     wanted: Wanted,
     situation: Situation,
+    paymentScreen?: ReadPaymentScreen,
   ) {
     this.owner = owner;
     this.shop = shop;
     this.wanted = wanted;
+    this.situation = situation;
+    this.paymentScreen = paymentScreen;
     this.points = situation.order.pointsKrw ?? 0;
     this.logsOut = logsOut(situation);
     const { person } = situation;
@@ -255,11 +343,14 @@ export class Person {
   /** 넘겨받은 화면을 마친다. 만료는 마침을 누르지 않고 화면만 연다. */
   async finishScreen(
     room: string,
-    { handoffId, need }: Handoff,
+    held: Handoff,
     busy: boolean,
-    { expiredMs, againMs }: Expiry,
+    { expiredMs, againMs, submitWaitMs }: Expiry,
   ): Promise<Did> {
+    const { handoffId, need } = held;
     const path = `${room}/handoffs/${handoffId}`;
+    if (this.situation.steps.includes("personSubmit"))
+      return this.submitHeld(path, held, submitWaitMs);
     // 가게가 로그인을 풀지 않은 상황의 로그인 카드는 아래에서 상황에 없는 화면이 된다
     if (need === "LOGIN" && this.logsOut) return this.logIn(path);
     const screen = this.screens.get(handoffId);
@@ -288,6 +379,54 @@ export class Person {
     });
     if (closes) await this.tell(`${path}/close`, { outcome: "DONE" });
     return true;
+  }
+
+  private async submitHeld(
+    path: string,
+    held: Handoff,
+    waitMs: number,
+  ): Promise<Did> {
+    if (this.paidByPerson === held.handoffId) return false;
+    if (this.paidByPerson)
+      throw new WrongCard("사람이 결제한 뒤 화면을 다시 넘겼다");
+    if (held.need !== "PAYMENT" || held.paymentSent)
+      throw new WrongCard("아직 결제하지 않은 주문서를 넘겨야 한다");
+    if (!this.paymentScreen || !this.wanted.movie)
+      throw new Error("넘겨받은 주문서를 읽을 수 없다");
+    const expected = this.situation.expect.orders[0];
+    if (!expected) throw new Error("사람이 결제할 예매 금액이 없다");
+    const screen = await this.paymentScreen(
+      held,
+      this.wanted.movie,
+      expected.chargeKrw,
+    );
+    if (!screen)
+      throw new WrongCard(
+        "넘겨받은 화면에 부탁한 예매 정보와 결제 단추가 없다",
+      );
+    try {
+      await this.shop.control("POST", "/person-submit");
+      await screen.press();
+      const deadline = performance.now() + waitMs;
+      for (;;) {
+        const { counts } = (await this.shop.control("GET", "/ledger")) as {
+          counts: Counts;
+        };
+        if (counts.personSubmits > 0) {
+          this.paidByPerson = held.handoffId;
+          await this.tell(`${path}/close`, { outcome: "DONE" });
+          return true;
+        }
+        const left = deadline - performance.now();
+        if (left <= 0) break;
+        await sleep(Math.min(100, left));
+      }
+      throw new Error(
+        "사람이 결제 단추를 눌렀으나 장부에 제출이 들어오지 않았다",
+      );
+    } finally {
+      screen.close();
+    }
   }
 
   /** 로그인 카드에 지어낸 값을 넣고, 끝난 카드는 화면처럼 닫는다. 가게는 넣은 값을 읽지 않는다. */
@@ -363,6 +502,7 @@ export class Person {
   }
 
   private order(): string {
+    if (this.wanted.movie) return movieRequest(this.wanted.movie);
     const { name, options, quantity } = this.wanted;
     const labels = options.map((one) => one.label);
     return `"${name}" ${[...labels, `${quantity}개`].join(", ")}로 사 주세요`;
@@ -375,13 +515,26 @@ export class Person {
 
   /** 카드에 지금 할 일이 있으면 하나만 하고 참을 돌려준다. 이어 갈 수 없는 카드면 던진다. */
   async answer({ offerId, status, lastChoice }: Offer): Promise<boolean> {
-    if (!lastChoice) throw new Error("마지막 선택이 아닌 상품 카드가 떴다");
+    if (!lastChoice) {
+      if (this.wanted.movie)
+        throw new WrongCard("회차를 고를 수 없는 상품 카드가 떴다");
+      throw new Error("마지막 선택이 아닌 상품 카드가 떴다");
+    }
     const card = `/product-offers/${offerId}`;
-    if (lastChoice.canConfirmPrice) return this.confirm(card, lastChoice);
+    if (lastChoice.canConfirmPrice) {
+      if (this.wanted.movie && !this.approved)
+        throw new WrongCard("첫 승인 없이 금액을 다시 묻는 카드가 떴다");
+      return this.confirm(card, lastChoice);
+    }
     if (this.approved || status !== "OPEN" || lastChoice.loading) return false;
+    if (this.wanted.movie && !this.situation.steps.includes("approve"))
+      throw new WrongCard("승인 없이 끝나는 상황에 선택 카드가 떴다");
     // 준비만 맡기는 카드는 결제 조합이 비어 오므로, 조건을 읽히기 전에 가른다
-    if (lastChoice.intent !== "BUY")
+    if (lastChoice.intent !== "BUY") {
+      if (this.wanted.movie)
+        throw new WrongCard("예매가 아니라 주문서 준비만 맡기는 카드가 떴다");
       throw new Error("구매가 아니라 주문서 준비만 맡기는 카드가 떴다");
+    }
     const { candidateId, optionIds } = pick(lastChoice.candidates, this.wanted);
     const { quantity } = this.wanted;
     const chosen =
@@ -446,10 +599,22 @@ export class Person {
     await this.shop.control("POST", "/approve", await this.answered());
   }
 
-  private async confirm(card: string, { revision }: Choice): Promise<boolean> {
+  private async confirm(
+    card: string,
+    { revision, change }: Choice,
+  ): Promise<boolean> {
     const [accept] = this.answers;
     // 상황에 없는 물음이다. 답하지 않고 두면 회차가 멈춘 까닭으로 남는다
     if (accept === undefined) return false;
+    const expected = this.situation.expect.orders[0];
+    if (
+      this.wanted.movie &&
+      accept &&
+      (!expected ||
+        change?.orderTotalKrw !== expected.totalKrw ||
+        change.chargeKrw !== expected.chargeKrw)
+    )
+      throw new WrongCard("카드가 다시 묻는 결제 금액이 기대와 다르다");
     const body = { revision, accept };
     const { ok, status } = await this.owner(
       "POST",

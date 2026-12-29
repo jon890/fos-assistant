@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.action.domain;
 
+import com.bifos.assistant.connector.connection.domain.FormulaCells;
 import com.bifos.assistant.connector.connection.domain.ToolPolicy;
 import com.bifos.assistant.connector.action.domain.type.ActionDecision;
 import com.bifos.assistant.connector.action.domain.type.ActionDenyReason;
@@ -12,7 +13,8 @@ import java.util.Optional;
  * 커넥터 도구 호출 하나의 판정이다(ADR-049).
  *
  * <p>판정은 DB 와 Hermes 를 모르는 {@link #decide} 하나가 한다. 조건을 위에서부터 차례로 보고 처음 맞는 것으로 정하며, 조건과
- * 그 순서는 {@link #decide} 의 코드가 갖는다. 모델이 준 인자의 내용은 판정에 들어가지 않는다. 선언이 없는 표준 플러그인 도구는 쓰기로 취급한다.
+ * 그 순서는 {@link #decide} 의 코드가 갖는다. 모델이 준 인자의 내용은 {@link #decide} 에 들어가지 않는다.
+ * 내용을 보는 것은 플러그인이 수식을 받지 않겠다고 선언한 도구뿐이고 {@link #refusingFormula} 가 본다. 선언이 없는 표준 플러그인 도구는 쓰기로 취급한다.
  *
  * @param denyReason {@code DENIED} 일 때만 있다
  * @param risk 판정에 쓴 위험도. 정책을 읽지 못했거나 연결이 준비되지 않았거나 선언이 없어 거절한 호출은 null
@@ -160,6 +162,21 @@ public record ToolPolicyDecision(
             return denied(ActionDenyReason.ARGS_TOO_LARGE, policy);
         }
         return new ToolPolicyDecision(ActionDecision.ALLOWED, null, policy.risk(), policy.approval());
+    }
+
+
+    /**
+     * 허용한 호출의 인자에 수식이 들었으면 거절로 바꾼다. 다른 까닭으로 이미 거절한 판정과 선언하지 않은 도구는 그대로다.
+     *
+     * @param declared {@link #decide} 에 넘긴 선언
+     * @param argsJson 서명을 확인한 인자 글
+     */
+    public ToolPolicyDecision refusingFormula(Optional<ToolPolicy> declared, String argsJson) {
+        if (decision == ActionDecision.DENIED) {
+            return this;
+        }
+        return declared.filter(policy -> policy.formulaFree() != null && !FormulaCells.absent(argsJson, policy.formulaFree()))
+            .map(policy -> denied(ActionDenyReason.FORMULA_REFUSED, policy)).orElse(this);
     }
 
 

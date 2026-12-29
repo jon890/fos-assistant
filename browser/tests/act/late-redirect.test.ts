@@ -496,7 +496,7 @@ test("결제 확정을 누르기 직전에 끝내라는 요청이 와도 누르�
   }) as unknown as CDPSession;
   let released = 0;
   const guard = {
-    hold: () => {},
+    retain: () => {},
     release: () => void released++,
   } as unknown as Awaited<ReturnType<typeof fetchGuard>>;
   const watch = new PaymentWatch(session, { ownedSites: [] }, SUBMIT);
@@ -525,7 +525,7 @@ test("끼운 화면을 치운 것은 결제의 끝으로 보지 않고, 다음 �
   const session = Object.assign(events, {
     send: async () => ({ frameTree: { frame: { id: "top" } } }),
   }) as unknown as CDPSession;
-  const guard = { hold: () => {}, release: () => {} } as unknown as Awaited<
+  const guard = { retain: () => {}, release: () => {} } as unknown as Awaited<
     ReturnType<typeof fetchGuard>
   >;
   const watch = new PaymentWatch(session, { ownedSites: [] }, SUBMIT);

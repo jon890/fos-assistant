@@ -6,9 +6,10 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.user.infra.AppUserRepository;
+import com.bifos.assistant.chat.conversation.application.service.EvaluationSessions;
 import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseOutcome;
 import com.bifos.assistant.chat.modelchoice.application.ModelOptionsService;
-import com.bifos.assistant.chat.modelchoice.application.EvaluationModelPins;
 import com.bifos.assistant.chat.conversation.domain.type.ModelSelectionMode;
 import com.bifos.assistant.chat.modelchoice.application.ModelSettingStore;
 import com.bifos.assistant.chat.modelchoice.application.dto.ModelSetting;
@@ -43,7 +44,7 @@ import com.bifos.assistant.testsupport.ConversationTierChoice;
 import com.bifos.assistant.testsupport.OverrideProperties;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.DelegationKey;
-import com.bifos.assistant.user.infra.repository.GroupSettingRepository;
+import com.bifos.assistant.user.infra.repository.InstallationSettingRepository;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -102,13 +103,16 @@ class SubtaskModelTierTest extends SubtaskTestSupport {
     ModelSettingStore settings;
 
     @Autowired
-    GroupSettingRepository groupSettings;
+    InstallationSettingRepository installationSettings;
 
     @Autowired
     TransactionTemplate transactions;
 
     @Autowired
-    EvaluationModelPins pins;
+    EvaluationSessions sessions;
+
+    @Autowired
+    AppUserRepository users;
 
     @Autowired
     ModelProviderDeclarations declarations;
@@ -138,9 +142,9 @@ class SubtaskModelTierTest extends SubtaskTestSupport {
 
     @AfterEach
     void clearTiers() {
-        pins.release(origin.conversationId());
+        jdbc.update("UPDATE conversation SET evaluation_session = NULL WHERE id = ?", origin.conversationId());
         jdbc.update("UPDATE delegated_subtask SET status = 'UNSTARTED', work_finished_at = CURRENT_TIMESTAMP WHERE status = 'PLANNED'");
-        ConversationTierChoice.clear(groupSettings, transactions, dad.groupId());
+        ConversationTierChoice.clear(installationSettings, transactions);
     }
 
 
@@ -241,10 +245,10 @@ class SubtaskModelTierTest extends SubtaskTestSupport {
         Long work = accepted(create(List.of(picked("[처음]", "INSTANT"), picked("[붙잡음]", null)), null));
         Long target = subtasks.findByWorkIdOrderBySeqAsc(work).stream().filter(row -> store.name(row).contains("[처음]")).findFirst().orElseThrow().id();
         eventually(() -> done(target), "처음 지시가 끝난다");
-        ModelSetting current = settings.read(dad.groupId());
+        ModelSetting current = settings.read();
         List<ModelSetting.Stop> tiers = new ArrayList<>(current.tiers());
         tiers.set(ModelTier.INSTANT.ordinal(), ModelSetting.emptyTiers().get(ModelTier.INSTANT.ordinal()));
-        settings.saveTiers(dad.groupId(), tiers, current.defaultTier());
+        settings.saveTiers(tiers, current.defaultTier());
 
         accepted(create(List.of(redo("[다시]", null, target)), work));
         eventually(() -> submitted("[다시]") && done(target), "다시 하기가 끝난다");
@@ -403,7 +407,10 @@ class SubtaskModelTierTest extends SubtaskTestSupport {
     @Test
     @DisplayName("평가가 모델을 고정한 대화는 고른 단계 대신 고정한 모델로 돈다")
     void pinnedConversationIgnoresPickedTier() {
-        pins.pin(origin.conversationId(), ModelChoice.of("example-provider", "pinned-model", null));
+        // 자리는 평가 전용 사용자의 대화에만 적히므로 적는 동안만 표시한다
+        transactions.executeWithoutResult(status -> users.markEvaluation(dad.id(), Instant.now()));
+        sessions.hold(origin.conversationId(), UUID.randomUUID(), Instant.now(), ModelChoice.of("example-provider", "pinned-model", null));
+        jdbc.update("UPDATE app_user SET evaluation = FALSE WHERE id = ?", dad.id());
 
         Long work = accepted(create(List.of(picked("[평가]", "INSTANT")), null));
 
@@ -430,7 +437,7 @@ class SubtaskModelTierTest extends SubtaskTestSupport {
 
 
     private void define(ModelTier tier, String model) {
-        ConversationTierChoice.define(settings, dad.groupId(), tier, ModelChoice.of("example-provider", model, null));
+        ConversationTierChoice.define(settings, tier, ModelChoice.of("example-provider", model, null));
     }
 
 
@@ -449,7 +456,7 @@ class SubtaskModelTierTest extends SubtaskTestSupport {
         modelOptions.invalidate(worker);
         List<ModelSetting.Stop> tiers = new ArrayList<>(ModelSetting.emptyTiers());
         tiers.set(ModelTier.INSTANT.ordinal(), new ModelSetting.Stop(ModelTier.INSTANT, null, PERSONAL_MODEL, null));
-        settings.update(dad.groupId(), current -> current.withPersonal(PERSONAL, new ModelSetting.PersonalCategory(true, tiers)));
+        settings.update(current -> current.withPersonal(PERSONAL, new ModelSetting.PersonalCategory(true, tiers)));
         credentials.put(dad.id(), ProviderCredential.saved(PERSONAL, 1L, "sealed", "sk-a", Instant.now(), "r1"));
         assertThat(transactions.<Integer>execute(status -> conversations.chooseModelIfActive(
             origin.conversationId(), dad.id(), ModelSelectionMode.TIER, ModelTier.INSTANT, PERSONAL))).isEqualTo(1);

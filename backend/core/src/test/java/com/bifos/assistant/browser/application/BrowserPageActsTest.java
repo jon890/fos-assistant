@@ -1,6 +1,7 @@
 package com.bifos.assistant.browser.application;
 
 import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
+import com.bifos.assistant.browser.domain.BrowserHolds;
 import com.bifos.assistant.browser.domain.BrowserKeys;
 import com.bifos.assistant.browser.domain.BrowserRef;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.Cover;
@@ -19,11 +20,12 @@ import com.bifos.assistant.worklog.domain.type.WorkLogResult;
 import com.bifos.assistant.worklog.application.dto.WorkLogContext;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
-import com.bifos.assistant.user.application.GroupSettingStore;
+import com.bifos.assistant.user.application.service.InstallationSettingStore;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -39,6 +41,7 @@ import com.bifos.assistant.browser.application.dto.PageActScreen;
 import com.bifos.assistant.browser.application.dto.PageActStatus;
 import com.bifos.assistant.browser.application.dto.PageClick;
 import com.bifos.assistant.browser.application.dto.PageRead;
+import com.bifos.assistant.browser.application.dto.PageReadStatus;
 import com.bifos.assistant.browser.application.dto.PageStep;
 import com.bifos.assistant.browser.application.dto.ScreenRead;
 import com.bifos.assistant.browser.application.port.BrowserKeptTabs;
@@ -70,9 +73,14 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
 import com.bifos.assistant.shared.concurrent.BackgroundTasks;
+import com.bifos.assistant.testsupport.FakeBrowserFiles;
+import com.bifos.assistant.browser.domain.BrowserFileLink.UploadFile;
+import com.bifos.assistant.browser.domain.BrowserScreenLink.FileRefusal;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.ArgumentMatchers;
 import org.springframework.test.util.ReflectionTestUtils;
 import tools.jackson.databind.json.JsonMapper;
@@ -90,6 +98,10 @@ class BrowserPageActsTest {
         [{"ref":"e1","kind":"input","effect":"blocked","label":"이름","input_type":"text"},
         {"ref":"e2","kind":"button","effect":"blocked","label":"다음"},
         {"ref":"e3","kind":"button","effect":"blocked","label":"신청하기","human_only":true,"reason":"publish"}]""";
+    private static final String LEFT_SCREEN = """
+        [{"ref":"e1","kind":"link","effect":"link:test","label":"주문 상세","href":"https://booking.example.com/orders/1","free_click":true},
+        {"ref":"e2","kind":"select","label":"색상","options":["라벤더"],"effect":"option:test","delegatable":true},
+        {"ref":"e4","kind":"button","effect":"blocked","label":"구매하기","delegatable":true}]""";
     private static final String QUANTITY = """
         [{"ref":"e1","kind":"input","label":"수량","input_type":"number","effect":"quantity:test"},
         {"ref":"e2","kind":"button","effect":"blocked","label":"다음"},
@@ -116,6 +128,7 @@ class BrowserPageActsTest {
 
     private final FakeCdp cdp = new FakeCdp();
     private final FakeBrowserScreens service = FakeBrowserScreens.over(cdp);
+    private final FakeBrowserFiles files = new FakeBrowserFiles();
     private final UserBrowserRepository repository = mock(UserBrowserRepository.class);
     private final BrowserHost host = mock(BrowserHost.class);
     private final BrowserHumanStops stops = mock(BrowserHumanStops.class);
@@ -132,7 +145,7 @@ class BrowserPageActsTest {
     private BrowserPageActs acts;
     private final BrowserCheckoutPages checkoutPages = mock(BrowserCheckoutPages.class);
 
-    private final GroupSettingStore groupSettings = mock(GroupSettingStore.class);
+    private final InstallationSettingStore installationSettings = mock(InstallationSettingStore.class);
     private final AppUserRepository users = mock(AppUserRepository.class);
 
 
@@ -157,9 +170,9 @@ class BrowserPageActsTest {
         show(ELEMENTS);
         agentTabs = new BrowserAgentTabs();
         tabs = new BrowserTabControl(repository, mock(UserBrowserService.class), host, cdp, agentTabs,
-            keptTabs, owners, new BrowserUsage(), new BrowserLoginHold(),
+            keptTabs, owners, new BrowserUsage(), BrowserHolds.login(),
             mock(BrowserStartupCookies.class), new BrowserCurrentScreen(service), mock(UserBrowserRevival.class), service, key -> Optional.of(77L));
-        acts = new BrowserPageActs(tabs, cdp, service, agentTabs, stops, owners, new BrowserUsage(), mock(UserBrowserService.class), workLogs,
+        acts = new BrowserPageActs(tabs, cdp, service, files, agentTabs, stops, owners, new BrowserUsage(), mock(UserBrowserService.class), workLogs,
             workLogResults, INLINE, checkoutPages);
         service.acting = act -> {
             heldDuring.set(agentTabs.held(11L, "T1"));
@@ -438,6 +451,22 @@ class BrowserPageActsTest {
 
 
     @Test
+    @DisplayName("누르기가 띄운 화면이 아직 뜨는 중이면 다 한 결과에도 그 사실을 남긴다")
+    void keepsPageLoading() {
+        service.acting = act -> {
+            Acted all = FakeBrowserScreens.stoppedAt(act, act.steps().size(), null);
+            return new BrowserScreenLink.Done<>(new Acted(all.tabId(), all.done(), null, all.steps(), null, PageDialogs.NONE, null, null, false, true));
+        };
+        List<PageStep> steps = List.of(PageStep.click("e2"));
+        assertThat(act(ELEMENTS, steps, false)).isEqualTo(new PageActResult(PageActStatus.DONE, 1, "T1").loading(true));
+        assertThat(act(ELEMENTS, steps, true)).isEqualTo(new PageActResult(PageActStatus.HANDED_OFF, 1, "T1").loading(true));
+        show("""
+            [{"ref":"e2","kind":"button","effect":"expand:test","label":"더 보기","free_click":true}]""");
+        assertThat(click("e2")).isEqualTo(new PageClick(PageClick.Status.CLICKED, "booking.example.com", PageDialogs.NONE, false, null, true));
+    }
+
+
+    @Test
     @DisplayName("누르다 확인 창이 뜨면 눌렸을 수 있어 멈춤과 결과 모름으로 남기고, 누르기 전에 떠 있었으면 하지 않은 것으로 끝낸다")
     void mapsDialogDuringAndBeforeClick() {
         PageDialogs open = new PageDialogs(new PageDialog("confirm", "정말 신청할까요?"), List.of());
@@ -476,7 +505,7 @@ class BrowserPageActsTest {
 
         show("""
             [{"ref":"e2","kind":"button","effect":"expand:test","label":"더 보기","free_click":true}]""");
-        assertThat(click("e2")).isEqualTo(new PageClick(PageClick.Status.COVERED, "booking.example.com", PageDialogs.NONE, false, cover));
+        assertThat(click("e2")).isEqualTo(new PageClick(PageClick.Status.COVERED, "booking.example.com", PageDialogs.NONE, false, cover, false));
     }
 
 
@@ -754,6 +783,86 @@ class BrowserPageActsTest {
 
         assertThat(acts.actApproved(browser(OWNER), PageActScreen.seen(seen, List.of()), screen(ELEMENTS, steps), steps, false, LOG).status())
             .isEqualTo(PageActStatus.UNKNOWN_TAB);
+        assertThat(service.count("screen.act")).isZero();
+    }
+
+
+    @Test
+    @DisplayName("비서가 떠난 결제 화면의 탭은 카드가 지키는 중에도 그 범위의 링크 누르기와 일반 조작, 사람에게 넘기기를 받는다")
+    void actsOnLeftPaymentTab() {
+        leavePaymentTab();
+        show(LEFT_SCREEN);
+
+        var option = List.of(PageStep.select("e2", "라벤더"));
+        assertThat(acts.act(browser(OWNER), unread().by(PURCHASE_SCOPE), screen(LEFT_SCREEN, option), option, false, LOG))
+            .isEqualTo(new PageActResult(PageActStatus.DONE, 1, "T1"));
+        assertThat(acts.act(browser(OWNER), unread().by(PURCHASE_SCOPE), screen(LEFT_SCREEN, List.of()), List.of(), true, LOG).status())
+            .isEqualTo(PageActStatus.HANDED_OFF);
+        assertThat(acts.click(browser(OWNER), unread().by(PURCHASE_SCOPE), "e1", url -> false).status()).isEqualTo(PageClick.Status.CLICKED);
+    }
+
+
+    @Test
+    @DisplayName("비서가 떠난 결제 화면의 탭에서도 구매 허락, 주문서 준비, 결제 확정, 승인 카드의 조작은 탭 보호에 막힌다")
+    void purchaseStaysBlockedOnLeftPaymentTab() {
+        show(LEFT_SCREEN);
+        ScreenRead seen = tabs.read(browser(OWNER), null, List.of());
+        leavePaymentTab();
+        when(keptTabs.protection(OWNER, "T1", NOW, PURCHASE_SCOPE)).thenReturn(BrowserTabProtection.KEPT);
+        var view = PageActScreen.seen(seen, List.of()).by(PURCHASE_SCOPE);
+        var buy = List.of(PageStep.click("e4"));
+        String screen = screen(LEFT_SCREEN, buy);
+
+        assertThat(List.of(
+            acts.shop(browser(OWNER), view, screen, buy, LOG),
+            acts.shop(browser(OWNER), view, screen, buy, LOG, PURCHASE_SCOPE),
+            acts.assigned(browser(OWNER), view, screen, buy, LOG, NOW),
+            acts.act(browser(OWNER), view, screen, buy, false, true, URL, LOG, PURCHASE_SCOPE),
+            acts.act(browser(OWNER), view, screen, buy, false, true, URL, LOG, null),
+            acts.prepareCheckout(browser(OWNER), view, screen, buy, false, URL, List.of(), LOG),
+            acts.confirmPayment(browser(OWNER), seen, "e4", screen, LOG, PURCHASE_SCOPE, PAYMENT),
+            acts.dismissPaymentPopup(browser(OWNER), view, "e4", LOG, PURCHASE_SCOPE),
+            acts.actApproved(browser(OWNER), view, screen, buy, false, LOG)))
+                .extracting(PageActResult::status).containsOnly(PageActStatus.UNKNOWN_TAB);
+        assertThat(service.count("screen.act")).isZero();
+    }
+
+
+    @Test
+    @DisplayName("비서가 떠난 결제 화면의 탭에서도 결제와 비밀번호, 인증처럼 사람만 누르는 단추는 보내지 않는다")
+    void humanButtonsStayBlockedOnLeftPaymentTab() {
+        leavePaymentTab();
+        for (String reason : List.of("payment", "secret", "authentication")) {
+            String elements = """
+                [{"ref":"e1","kind":"button","effect":"blocked","label":"확인","human_only":true,"reason":"%s","free_click":true}]""".formatted(reason);
+            show(elements);
+            var press = List.of(PageStep.click("e1"));
+
+            assertThat(acts.click(browser(OWNER), unread().by(PURCHASE_SCOPE), "e1", url -> false).status()).as(reason).isEqualTo(PageClick.Status.HUMAN_ONLY);
+            assertThat(acts.act(browser(OWNER), unread().by(PURCHASE_SCOPE), screen(elements, press), press, false, LOG).done()).as(reason).isZero();
+        }
+        assertThat(service.count("screen.act")).isZero();
+    }
+
+
+    @Test
+    @DisplayName("비서가 화면을 읽은 뒤 사용자가 결제 화면을 다시 열면 누르기와 조작을 보내지 않고, 다른 하위 작업의 조작도 보내지 않는다")
+    void actsStopWhenPersonReturnsOrOtherWork() {
+        leavePaymentTab();
+        show(LEFT_SCREEN);
+        ScreenRead seen = tabs.read(browser(OWNER), PURCHASE_SCOPE.forActs(), List.of());
+        assertThat(seen.read().status()).isEqualTo(PageReadStatus.OK);
+        var option = List.of(PageStep.select("e2", "라벤더"));
+        String screen = screen(LEFT_SCREEN, option);
+
+        var other = PageActScreen.seen(seen, List.of()).by(new BrowserTabScope(PURCHASE_SCOPE.conversationId(), 9L));
+        assertThat(acts.act(browser(OWNER), other, screen, option, false, LOG).status()).as("다른 하위 작업").isEqualTo(PageActStatus.UNKNOWN_TAB);
+        assertThat(acts.click(browser(OWNER), other, "e1", url -> false).status()).as("다른 하위 작업").isEqualTo(PageClick.Status.UNKNOWN_TAB);
+
+        when(keptTabs.keptTabs(eq(OWNER), eq(NOW), any())).thenReturn(Set.of("T1"));
+        var view = PageActScreen.seen(seen, List.of()).by(PURCHASE_SCOPE);
+        assertThat(acts.act(browser(OWNER), view, screen, option, false, LOG).status()).as("다시 열었다").isEqualTo(PageActStatus.UNKNOWN_TAB);
+        assertThat(acts.click(browser(OWNER), view, "e1", url -> false).status()).as("다시 열었다").isEqualTo(PageClick.Status.UNKNOWN_TAB);
         assertThat(service.count("screen.act")).isZero();
     }
 
@@ -1332,6 +1441,84 @@ class BrowserPageActsTest {
         assertThat(result.done()).isZero();
         assertThat(result.block()).isEqualTo(PageActBlock.CHECKOUT_UNCHECKED);
         assertThat(service.acts).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("파일 올리기는 화면 판정과 작업 기록을 마친 뒤 사본을 보내고 파일 번호만 담은 쓰기 조작 하나로 한다. 작업 기록에는 개수만 있고 파일 이름이 없다")
+    void uploadsFilesAfterChecks() {
+        UploadFile file = UploadFile.of("모임 안내.pdf", "application/pdf", new byte[] {1, 2, 3});
+        List<PageStep> steps = List.of(PageStep.upload("e2", List.of(file)));
+
+        PageActResult result = acts.act(browser(OWNER), unread(), screen(ELEMENTS, steps), steps, false, LOG);
+
+        assertThat(result).isEqualTo(new PageActResult(PageActStatus.DONE, 1, "T1"));
+        assertThat(files.copies()).containsExactly(file);
+        assertThat(service.acts).singleElement().satisfies(act -> assertThat(act.steps()).singleElement().satisfies(step -> {
+            assertThat(step.action()).isEqualTo("upload");
+            assertThat(step.effect()).isEqualTo("write");
+            assertThat(step.files()).containsExactly(file);
+        }));
+        assertThat(logged).singleElement().satisfies(entry -> {
+            assertThat(entry.summary()).isEqualTo("booking.example.com에서 파일을 올렸다");
+            assertThat(entry.toString()).contains("upload").doesNotContain("모임 안내");
+        });
+    }
+
+
+    @Test
+    @DisplayName("승인 카드, 주문서로 지정한 주소, 비밀 칸이 있는 화면에서는 파일 사본도 보내지 않는다")
+    void refusesUploadBeforeSendingCopies() {
+        List<PageStep> steps = List.of(PageStep.upload("e2", List.of(UploadFile.of("a.pdf", "application/pdf", new byte[] {1}))));
+
+        assertThat(act(ELEMENTS, steps, false).done()).as("승인 카드").isZero();
+        when(checkoutPages.blocked()).thenReturn(url -> url.startsWith(URL));
+        assertThat(acts.act(browser(OWNER), unread(), screen(ELEMENTS, steps), steps, false, LOG).done()).as("주문서 주소").isZero();
+        when(checkoutPages.blocked()).thenReturn(url -> false);
+        String locked = ELEMENTS.replace("blocked", "locked");
+        show(locked);
+        assertThat(acts.act(browser(OWNER), unread(), screen(locked, steps), steps, false, LOG).done()).as("비밀 칸").isZero();
+
+        assertThat(files.copies()).isEmpty();
+        assertThat(service.acts).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("사본을 보내지 못하면 화면을 만지지 않고 보내지 못했다고 답하며 작업 기록을 실패로 채운다")
+    void stopsWhenCopyIsNotSent() {
+        files.breakCopies();
+        List<PageStep> steps = List.of(PageStep.upload("e2", List.of(UploadFile.of("a.pdf", "application/pdf", new byte[] {1}))));
+
+        PageActResult result = acts.act(browser(OWNER), unread(), screen(ELEMENTS, steps), steps, false, LOG);
+
+        assertThat(result).isEqualTo(new PageActResult(PageActStatus.FILE_NOT_SENT, 0, "T1"));
+        assertThat(service.acts).isEmpty();
+        verify(workLogResults).settle(101L, WorkLogResult.FAILED);
+    }
+
+
+    @ParameterizedTest
+    @CsvSource({"ACCEPT,FILE_TYPE_REFUSED,FAILED", "MULTIPLE,FILE_COUNT_REFUSED,FAILED", "NO_CHOOSER,NO_FILE_CHOOSER,UNKNOWN"})
+    @DisplayName("화면이 파일을 받지 않으면 까닭마다 다른 상태로 답한다. 누른 뒤 창이 열리지 않은 것만 결과를 모르는 것으로 남긴다")
+    void tellsWhyFileWasRefused(FileRefusal refusal, PageActStatus status, WorkLogResult recorded) {
+        service.acting = act -> {
+            Acted stopped = FakeBrowserScreens.stoppedAt(act, 0, BrowserScreenLink.REFUSED);
+            return new BrowserScreenLink.Done<>(new Acted(stopped.tabId(), 0, stopped.stopped(), stopped.steps(), null, PageDialogs.NONE, null, refusal));
+        };
+        List<PageStep> steps = List.of(PageStep.upload("e2", List.of(UploadFile.of("a.pdf", "application/pdf", new byte[] {1}))));
+
+        PageActResult result = acts.act(browser(OWNER), unread(), screen(ELEMENTS, steps), steps, false, LOG);
+
+        assertThat(result.status()).isEqualTo(status);
+        assertThat(result.done()).isZero();
+        verify(workLogResults).settle(101L, recorded);
+    }
+
+
+    /** 넘기기 카드가 탭을 지키고, 비서가 결제 화면을 떠난 범위의 일반 조작에만 풀린다. */
+    private void leavePaymentTab() {
+        when(keptTabs.keptTabs(eq(OWNER), eq(NOW), any())).thenAnswer(call -> PURCHASE_SCOPE.forActs().equals(call.getArgument(2)) ? Set.of() : Set.of("T1"));
     }
 
 

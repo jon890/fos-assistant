@@ -26,8 +26,14 @@ import {
   runTaskNow,
 } from "@/lib/task-api";
 import {
+  describeEndDate,
+  describeSchedule,
+  describeWatchSchedule,
+  endDateSuffix,
+  isLastRun,
   runNowText,
   runReasonText,
+  stateLabel,
   type RunNowResult,
   type TaskRunStatus,
   type TaskRunView,
@@ -159,8 +165,8 @@ export function TaskDetail({ taskId }: { taskId: string }) {
       action={
         task ? (
           <>
-            {task.state === "ACTIVE" ? null : (
-              <Badge variant="outline">멈춤</Badge>
+            {stateLabel(task) === null ? null : (
+              <Badge variant="outline">{stateLabel(task)}</Badge>
             )}
             <Button
               variant="outline"
@@ -172,15 +178,17 @@ export function TaskDetail({ taskId }: { taskId: string }) {
             >
               지금 실행
             </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              loading={toggling}
-              loadingText="바꾸는 중"
-              onClick={() => void toggle()}
-            >
-              {task.state === "ACTIVE" ? "멈추기" : "다시 켜기"}
-            </Button>
+            {task.ended && task.state === "ACTIVE" ? null : (
+              <Button
+                variant="outline"
+                size="sm"
+                loading={toggling}
+                loadingText="바꾸는 중"
+                onClick={() => void toggle()}
+              >
+                {task.state === "ACTIVE" ? "멈추기" : "다시 켜기"}
+              </Button>
+            )}
             <Button
               variant="outline"
               size="sm"
@@ -210,6 +218,23 @@ export function TaskDetail({ taskId }: { taskId: string }) {
         <p className="mb-4 text-sm text-muted-foreground">
           작업을 다시 켜면 지금 실행할 수 있어요.
         </p>
+      ) : null}
+      {task ? (
+        <p
+          data-testid="task-schedule"
+          className="mb-4 text-sm text-muted-foreground"
+        >
+          {task.kind === "WATCH"
+            ? describeWatchSchedule(task.schedule)
+            : describeSchedule(task.schedule)}
+          {endDateSuffix(task.schedule)}
+        </p>
+      ) : null}
+      {task?.ended && task.schedule.endDate ? (
+        <Notice className="mb-4" data-testid="task-ended">
+          {describeEndDate(task.schedule.endDate)} 하기로 한 작업이라 끝났어요.
+          다시 하려면 종료일을 뒤로 미루거나 비워 저장해 주세요.
+        </Notice>
       ) : null}
       {task?.lastCheck?.blocked ? (
         <Notice variant="warning" className="mb-4">
@@ -251,6 +276,12 @@ export function TaskDetail({ taskId }: { taskId: string }) {
                         {reason ? (
                           <span className="mt-0.5 block text-sm text-muted-foreground">
                             {reason}
+                          </span>
+                        ) : null}
+                        {isLastRun(task, run) ? (
+                          <span className="mt-0.5 block text-sm text-muted-foreground">
+                            마지막 실행이에요. 종료일이 되어 다음에는 하지
+                            않아요
                           </span>
                         ) : null}
                       </span>

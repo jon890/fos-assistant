@@ -18,7 +18,7 @@ export function candidateTotal(
 export function candidateShipping(candidate: ChoiceCandidate): string | null {
   if (candidate.noShipping) return null;
   if (candidate.shippingKrw === undefined)
-    return "배송비는 주문서에서 확인돼요";
+    return "배송비는 아직 몰라요. 고르면 주문서에서 확인해요.";
   return candidate.shippingKrw === 0
     ? "무료배송"
     : `배송비 ${won(candidate.shippingKrw)} 포함`;
@@ -34,8 +34,13 @@ export function orderShipping(
   const fee = choice.conditions?.shippingKrw;
   if (fee === undefined) return null;
   if (fee > 0) return won(fee);
-  return choice.candidates.find((row) => row.id === choice.candidateId)
-    ?.noShipping
-    ? null
-    : "무료";
+  return shipped(choice) ? "무료" : null;
+}
+
+/** 고른 후보에 배송이 있는가. 비서가 배송이 없는 상품이라고 알리지 않았으면 있는 것으로 본다 */
+export function shipped(
+  choice: Pick<LastChoice, "candidates" | "candidateId">,
+): boolean {
+  return !choice.candidates.find((row) => row.id === choice.candidateId)
+    ?.noShipping;
 }

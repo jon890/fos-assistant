@@ -133,6 +133,13 @@ final class IdentityValues {
     }
 
 
+    /** 더한 뒤에도 새로 받은 것과 다른 통신사가 남았는가. 통신사를 모두 고를 수 없는 화면에서 받은 통신사는 저장하지 않는다. */
+    static boolean keptCarrier(SimpleAuthValues merged, SimpleAuthValues added) {
+        String field = IdentityKind.CARRIER.field();
+        return added.get(field).flatMap(given -> merged.get(field).map(kept -> !Arrays.equals(kept, given))).orElse(false);
+    }
+
+
     /** 두 한 벌의 칸과 값이 모두 같은가. */
     static boolean same(SimpleAuthValues one, SimpleAuthValues other) {
         return one.fields().equals(other.fields()) && one.fields().stream().allMatch(field -> Arrays.equals(one.get(field).orElseThrow(), other.get(field).orElseThrow()));

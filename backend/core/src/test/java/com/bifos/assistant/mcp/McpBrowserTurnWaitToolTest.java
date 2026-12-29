@@ -14,14 +14,20 @@ import com.bifos.assistant.mcp.application.dto.McpCallContext;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.browser.application.BrowserTurnRequests;
 import com.bifos.assistant.mcp.browser.application.McpBrowserTurnWaitTool;
+import com.bifos.assistant.mcp.browser.application.dto.BrowserHolder;
+import com.bifos.assistant.mcp.browser.application.dto.BrowserHolder.Kind;
+import com.bifos.assistant.mcp.browser.application.dto.BrowserHolder.State;
 import com.bifos.assistant.runtime.application.BrowserToolSites;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 /** 하위 작업이 아닌 실행이 브라우저 차례를 기다리는 도구다(docs/features/agent/multi-task-card/design.md 의 「브라우저 차례(PR3)」). */
 class McpBrowserTurnWaitToolTest {
@@ -95,6 +101,20 @@ class McpBrowserTurnWaitToolTest {
 
         assertThat(result.get("isError")).isEqualTo(true);
         assertThat(text(result)).contains("다시 말해 달라", "짧게 끝낸다").doesNotContain("이어 한다", "이어 간다");
+    }
+
+
+    @ParameterizedTest(name = "{0}")
+    @EnumSource(value = BrowserTurnReason.class, names = "GRANTED", mode = EnumSource.Mode.EXCLUDE)
+    @DisplayName("차례가 오지 않은 답은 까닭이 무엇이든 지금 브라우저를 쓰는 일을 함께 싣는다")
+    void refusedAnswerCarriesHolder(BrowserTurnReason reason) {
+        McpCaller caller = caller(null);
+        when(turns.await(caller.originExecution())).thenReturn(BrowserTurnAnswer.refused(reason, 0));
+        when(turns.holder(caller.originExecution()))
+            .thenReturn(Optional.of(new BrowserHolder(Kind.CARD, "쇼핑몰 로그인", State.AWAITING_USER, "/chat/c1", null)));
+
+        assertThat(text(tool.await(caller))).contains("\"holder\":{\"kind\":\"card\",\"name\":\"쇼핑몰 로그인\",\"state\":\"awaiting_user\",\"link\":\"/chat/c1\"}",
+            "끝내거나 그만두면 풀린다");
     }
 
 

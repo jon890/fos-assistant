@@ -12,6 +12,7 @@ import com.bifos.assistant.browser.domain.ScreenFailure;
 import com.bifos.assistant.browser.application.dto.PageRead;
 import com.bifos.assistant.browser.application.dto.PageReadStatus;
 import com.bifos.assistant.browser.application.dto.PageStep;
+import com.bifos.assistant.browser.domain.BrowserFileLink.UploadFile;
 import com.bifos.assistant.browser.application.dto.ScreenRead;
 import com.bifos.assistant.mcp.application.dto.BrowserActRequest;
 import com.bifos.assistant.mcp.browser.application.McpBrowserRetries;
@@ -85,7 +86,7 @@ public class McpBrowserActPlan {
     public static final String PURCHASE_ORDERS_UNCHECKED = "purchase_orders_unchecked";
     private static final String NO_CARD = "handoff_card_unavailable";
     /** 화면을 다시 읽고 이어서 조작하라고 답하는 거절의 상태다. */
-    private static final Set<String> REREAD = Set.of("page_changed", "purchase_page_changed", "purchase_recheck_unsure", "unknown_element", TAKEN_OVER,
+    private static final Set<String> REREAD = Set.of("page_changed", "purchase_page_changed", "unknown_element", TAKEN_OVER,
         BrowserToolAccess.HUMAN_HELD, BrowserToolAccess.NOT_YOUR_TURN, BrowserToolAccess.GIVEN_BACK);
     private static final List<String> DIALOG_FIELDS = List.of("open_dialog", "open_dialog_notice", "closed_alerts", "closed_alerts_notice");
     private static final Map<PageReadStatus, BrowserToolText> READ_FAILURES = Map.of(
@@ -193,9 +194,9 @@ public class McpBrowserActPlan {
         if (result.stoppedByDialog()) {
             return Optional.of(dialogOpen(result, true));
         }
-        Map<String, Object> body = withDialogs(Map.of("status", status, "done", result.done(), "grant", "payment_popup", "message",
+        Map<String, Object> body = withLoading(resources, withDialogs(Map.of("status", status, "done", result.done(), "grant", "payment_popup", "message",
             resources.text(result.status() == PageActStatus.DONE ? BrowserToolText.PAYMENT_POPUP_DONE_MESSAGE : BrowserToolText.ACT_RESULT_MESSAGE)),
-            result.toldDialogs());
+            result.toldDialogs()), result.loading());
         return Optional.of(result.status() == PageActStatus.DONE ? McpToolService.success(JSON.writeValueAsString(body))
             : McpToolService.jsonFailure(body, ToolFailureText.alternative(status, resources.text(BrowserToolText.ACT_RESULT_NEXT))));
     }
@@ -205,8 +206,8 @@ public class McpBrowserActPlan {
     static Map<String, Object> purchaseRequired() {
         return McpToolService.jsonFailure(Map.of("status", "purchase_required",
             "message", "맡은 구매의 주문서라 purchase 가 빠진 단추 누르기는 하지 않는다. 화면이 바뀐 것이 아니다. 아무것도 하지 않았다."),
-            ToolFailureText.alternative("purchase_required", "결제나 주문을 확정하는 단추면 그 클릭 하나에 purchase=true 와 방금 읽은 submission 을 넣어 browser_page_act 로 제출한다. "
-                + "확정하지 않는 단추면 purchase=true 만 넣어 부른다. 체크 칸과 고르기, 글자 넣기는 그 단추와 나눠 보낸다"));
+            ToolFailureText.alternative("purchase_required", "구매, 주문, 결제 단추면 바로 결제되는지 몰라도 그 클릭 하나에 purchase=true 와 방금 읽은 submission 을 넣어 browser_page_act 로 제출한다. "
+                + "그 밖의 단추면 purchase=true 만 넣어 부른다. 체크 칸과 고르기, 글자 넣기는 그 단추와 나눠 보낸다"));
     }
 
 
@@ -410,6 +411,18 @@ public class McpBrowserActPlan {
             result.put("closed_alerts", alerts);
             result.put("closed_alerts_notice", resources.text(BrowserToolText.NOTICE_ALERTS));
         }
+        return result;
+    }
+
+
+    /** 누르기가 띄운 화면이 아직 뜨는 중이면 그 사실과 다음 할 일을 결과에 더한다. */
+    public static Map<String, Object> withLoading(McpBrowserTabDefinitions resources, Map<String, Object> body, boolean loading) {
+        if (!loading) {
+            return body;
+        }
+        Map<String, Object> result = new LinkedHashMap<>(body);
+        result.put("page_loading", true);
+        result.put("page_loading_notice", resources.text(BrowserToolText.NOTICE_PAGE_LOADING));
         return result;
     }
 
@@ -676,7 +689,7 @@ public class McpBrowserActPlan {
         boolean stop = request.stopLabel() != null;
         if (stop) {
             // 거절할 넘기기면 앞 단계도 하지 않는다. 수량처럼 거듭하면 달라지는 단계를 비서가 다시 부르며 두 번 하지 않게 한다
-            Optional<String> refusal = handOffRefusal(caller, request.tabId(), request.stopPayment(), request.sheet());
+            Optional<PaymentHandoffs.Refusal> refusal = handOffRefusal(caller, request.tabId(), request.stopPayment(), request.sheet());
             if (refusal.isPresent()) {
                 return paymentRefused(refusal.get(), 0, Map.of());
             }
@@ -714,10 +727,45 @@ public class McpBrowserActPlan {
                 request.site(), "message", resources.text(BrowserToolText.ACT_BLOCKED_MESSAGE)), result.toldDialogs()),
                 ToolFailureText.alternative(ACT_BLOCKED, resources.text(BrowserToolText.ACT_BLOCKED_NEXT)));
         }
-        Map<String, Object> body = withDialogs(Map.of("status", status, "done", result.done(), "site", request.site(), "message",
-            resources.text(BrowserToolText.ACT_RESULT_MESSAGE)), result.toldDialogs());
+        Optional<UploadReply> upload = UploadReply.of(request, result, status);
+        if (upload.isPresent()) {
+            // 답에서 알릴 파일 이름과 사이트를 함께 준다
+            UploadReply reply = upload.get();
+            var told = withLoading(resources, withDialogs(Map.of("status", reply.status(), "files", reply.files(), "site", request.site(), "message", resources.text(reply.message())),
+                result.toldDialogs()), result.loading());
+            return reply.next() == null ? McpToolService.success(JSON.writeValueAsString(told))
+                : McpToolService.jsonFailure(told, ToolFailureText.alternative(status, resources.text(reply.next())));
+        }
+        Map<String, Object> body = withLoading(resources, withDialogs(Map.of("status", status, "done", result.done(), "site", request.site(), "message",
+            resources.text(BrowserToolText.ACT_RESULT_MESSAGE)), result.toldDialogs()), result.loading());
         return result.status() == PageActStatus.DONE ? McpToolService.success(JSON.writeValueAsString(body))
             : McpToolService.jsonFailure(body, ToolFailureText.alternative(status, resources.text(BrowserToolText.ACT_RESULT_NEXT)));
+    }
+
+
+    /**
+     * 파일을 넣었거나 화면이 받지 않은 결과의 안내다.
+     *
+     * @param next 넣지 못했을 때 비서가 이어서 할 일. 넣었으면 null
+     */
+    private record UploadReply(String status, List<String> files, BrowserToolText message, BrowserToolText next) {
+
+        /** 파일 올리기가 아니거나 다른 까닭으로 멈췄으면 비어 있다. */
+        static Optional<UploadReply> of(BrowserActRequest request, PageActResult result, String status) {
+            PageStep step = request.steps().isEmpty() ? null : request.steps().getFirst().step();
+            if (step == null || step.action() != PageStep.Action.UPLOAD) {
+                return Optional.empty();
+            }
+            List<String> files = step.files().stream().map(UploadFile::name).toList();
+            return Optional.ofNullable(switch (result.status()) {
+                case DONE -> new UploadReply("uploaded", files, result.moved() ? BrowserToolText.UPLOAD_MOVED_MESSAGE : BrowserToolText.UPLOAD_DONE_MESSAGE, null);
+                case FILE_TYPE_REFUSED -> new UploadReply(status, files, BrowserToolText.UPLOAD_TYPE_MESSAGE, BrowserToolText.UPLOAD_TYPE_NEXT);
+                case FILE_COUNT_REFUSED -> new UploadReply(status, files, BrowserToolText.UPLOAD_COUNT_MESSAGE, BrowserToolText.UPLOAD_COUNT_NEXT);
+                case NO_FILE_CHOOSER -> new UploadReply(status, files, BrowserToolText.UPLOAD_NO_CHOOSER_MESSAGE, BrowserToolText.UPLOAD_NO_CHOOSER_NEXT);
+                case FILE_NOT_SENT -> new UploadReply(status, files, BrowserToolText.UPLOAD_NOT_SENT_MESSAGE, BrowserToolText.UPLOAD_NOT_SENT_NEXT);
+                default -> null;
+            });
+        }
     }
 
 
@@ -792,7 +840,7 @@ public class McpBrowserActPlan {
     Map<String, Object> unexpectedOrder(McpCaller caller, String tabId, PurchaseActOutcome outcome, boolean authentication) {
         var opened = payments.getObject().open(caller.user().id(), caller.executionId(), tabId, authentication ? PaymentHandoffs.Stage.VERIFY : PaymentHandoffs.Stage.ORDER_SHEET, null);
         if (!opened.opened()) {
-            return paymentRefused(opened.message(), outcome.body().get("done"), outcome.body());
+            return paymentRefused(opened.refusal(), outcome.body().get("done"), outcome.body());
         }
         return handedOff(outcome.body().get("done"), opened.message(), outcome.body());
     }
@@ -801,10 +849,12 @@ public class McpBrowserActPlan {
     /**
      * 사람이 이미 마쳤거나 그만둔 구매라 결제 화면을 넘기지 않은 결과다.
      *
+     * @param refusal 거절한 까닭과, 사용자가 그만둔 구매인지
      * @param done 거절하기 전에 끝낸 단계 수. 있으면 그 단계를 다시 하지 않게 안내한다. 그만둔 구매는 다시 넘기지 않으므로 안내하지 않는다
      */
-    private Map<String, Object> paymentRefused(String message, Object done, Map<String, Object> met) {
-        boolean stopped = message.contains("사용자가 결제를 그만뒀다");
+    private Map<String, Object> paymentRefused(PaymentHandoffs.Refusal refusal, Object done, Map<String, Object> met) {
+        boolean stopped = refusal.stopped();
+        String message = refusal.message();
         String next = stopped ? message + " 구매를 끝내고 같은 주문서를 다시 넘기지 않는다." : message;
         int finished = done instanceof Number count ? count.intValue() : 0;
         if (finished > 0 && !stopped) {
@@ -841,7 +891,7 @@ public class McpBrowserActPlan {
     Map<String, Object> handOff(BrowserTabRequests requests, McpCaller caller, String tabId, Object done, boolean payment,
         PaymentHandoffs.Order sheet, Map<String, Object> met) {
         // 거절할 구매면 카드를 띄우지 않는다. 띄웠다 닫으면 사용자에게 누를 수 없는 카드의 알림이 간다
-        Optional<String> refusal = handOffRefusal(caller, tabId, payment, sheet);
+        Optional<PaymentHandoffs.Refusal> refusal = handOffRefusal(caller, tabId, payment, sheet);
         if (refusal.isPresent()) {
             return paymentRefused(refusal.get(), done, met);
         }
@@ -862,7 +912,7 @@ public class McpBrowserActPlan {
 
 
     /** 카드를 띄우지 않고 거절할 넘기기의 까닭이다. */
-    private Optional<String> handOffRefusal(McpCaller caller, String tabId, boolean payment, PaymentHandoffs.Order sheet) {
+    private Optional<PaymentHandoffs.Refusal> handOffRefusal(McpCaller caller, String tabId, boolean payment, PaymentHandoffs.Order sheet) {
         if (payments == null) {
             return Optional.empty();
         }

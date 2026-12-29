@@ -3,6 +3,7 @@ package com.bifos.assistant.instruction.infra.repository;
 import com.bifos.assistant.instruction.domain.InstructionId;
 import com.bifos.assistant.instruction.domain.InstructionReason;
 import com.bifos.assistant.instruction.domain.StoredInstruction;
+import com.bifos.assistant.instruction.infra.projection.InstructionLine;
 import com.bifos.assistant.memory.domain.entity.Memory;
 import jakarta.persistence.LockModeType;
 import java.util.Collection;
@@ -31,6 +32,14 @@ public interface InstructionRepository extends Repository<Memory, Long> {
     /** 그 key 의 줄이다. 쿼리 하나로 읽어 판 번호 문서와 글이 서로 다른 때의 것으로 섞이지 않는다. */
     @Query(STORED + "m.serviceDocumentKey in :keys")
     List<StoredInstruction> storedWithKeys(@Param("keys") Collection<String> keys);
+
+
+    /** 그 key 의 줄과 그 글을 저장한 기록이다. 쿼리 하나로 읽어 판 번호 문서와 글이 섞이지 않는다. */
+    @Query("select new com.bifos.assistant.instruction.infra.projection.InstructionLine(" + """
+            m.documentKey, m.revision, m.storedContent, m.acceptedAt, r.changedByUserId, r.changedAt, r.reason)
+        from Memory m left join MemoryRevision r on r.id.memoryId = m.id and r.id.revision = m.revision - 1
+        where m.serviceDocumentKey in :keys""")
+    List<InstructionLine> linesWithKeys(@Param("keys") Collection<String> keys);
 
 
     /** 옛 모양 번호까지 모든 줄이다. */

@@ -70,7 +70,7 @@ class DeferredPaymentStopTest extends ProductOfferTestBase {
 
         assertThat(subtasks.stopInConversation(user.id(), conversationId(), subtaskId)).contains(SubtaskStopResult.PAYMENT_DEFERRED);
         assertThat(subtasks.stopWorkByAssistant(user.id(), conversationId(), subtaskId)).isEqualTo(SubtaskStopResult.PAYMENT_DEFERRED);
-        assertThat(stopByExecution()).contains("할 일로 옮겨 두어", "주문 내역", "끝냄", "그만둠").doesNotContain("지금 하기", "그만두기를 누르라고 안내한다", "다시 맡기거나");
+        assertThat(stopByExecution()).contains("할 일로 옮겨 두어", "주문 내역", "그 할 일을 닫으라고").doesNotContain("끝냄", "그만둠", "지금 하기", "그만두기를 누르라고 안내한다", "다시 맡기거나");
         assertThat(editPurchase()).isEqualTo(Refusal.PURCHASE_NOT_REPLACEABLE);
         assertThat(phase(waiting)).as("미룬 결제도 그대로다").isEqualTo(PaymentPhase.DEFERRED);
         assertThat(subtaskStatus()).isEqualTo(status);

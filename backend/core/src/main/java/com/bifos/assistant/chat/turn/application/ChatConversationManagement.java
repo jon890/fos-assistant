@@ -87,9 +87,9 @@ class ChatConversationManagement {
         String target = category == null || category.isBlank() ? null : category.strip();
         String starting = modelTiers.startingChoice(user).category();
         CategoryChoice choice = categoryChoices.choose(
-            user, agent, modelSettings.read(user.groupId()), conversation, starting, category != null, target, tier);
+            user, agent, modelSettings.read(), conversation, starting, category != null, target, tier);
         if (choice.category() == null && choice.tier() != null) {
-            modelTiers.resolveTier(user, choice.tier(), agent);
+            modelTiers.resolveTier(choice.tier(), agent);
         }
         if (conversations.chooseModelIfActive(conversationId, user.id(), mode, choice.tier(), choice.category()) == 0) {
             throw new ApiException(ErrorCode.CONVERSATION_NOT_FOUND, "this conversation does not exist");

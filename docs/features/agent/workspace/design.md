@@ -65,7 +65,7 @@
 
 | 판정 | 결과 |
 | --- | --- |
-| 넣었다 | `{"saved": true, "already": false, "title", "message"}` |
+| 넣었다 | `{"saved": true, "already": false, "title", "link", "message"}`. `link` 는 `file_space_send` 와 `file_space_read` 에 그대로 넘긴다 |
 | 같은 대화, 경로, 본문의 살아 있는 보관본이 있다 | `{"saved": true, "already": true, ...}`. 새로 만들지 않는다. 그 보관본이 넣기 도구로 넣은 것이면 `vault_message_id` 를 비워 이번 답에 다시 묶는다. 다음 답에 보관본의 파일 줄을 다시 붙인다. 옛 답의 줄은 사라진다 |
 | 받지 않는 형식, 머리 바이트가 형식과 맞지 않음 | `isError`, 까닭 `UNSUPPORTED_TYPE` |
 | 파일 하나나 묶음의 상한을 넘음 | `isError`, 까닭 `TOO_LARGE` |
@@ -354,7 +354,7 @@ PR3a 는 마이그레이션이 없고 계약을 바꾸지 않는다. PR3b 는 PR
 - 본문과 제목 암호문의 자리는 대화 부분에 `conversation:<번호>` 대신 `workspace-import` 를 쓴다(`ArtifactVaultBodies.scope`). 대화가 있는 행의 자리는 그대로라 이미 넣은 암호문이 계속 풀린다
 - 지문은 대화 번호 자리에 null, 경로에 `/workspace/` 를 붙여 만든다. 넣기 도구가 같은 파일을 `PUT_WORKSPACE` 로 넣은 행과는 대화 번호가 달라 다른 건이다
 - 제목 겹침은 그 사용자가 가져온 살아 있는 행끼리 본다. 다른 폴더의 같은 이름 파일은 "이름 2" 가 되고, 같은 경로를 고쳐 다시 가져오면 번호가 늘지 않는다
-- 가져온 행을 지우면 지우기 이력이 바로 지워진다(대화가 없는 행이라 `deleteForgottenOfGoneConversation` 이 고른다). 가져오기는 늘 사용자가 고른 것이라 이력이 필요 없다
+- 가져온 행을 지우면 지우기 이력이 바로 지워진다(대화가 없는 행이라 `countForgottenOfGoneConversation` 이 1 을 준다). 가져오기는 늘 사용자가 고른 것이라 이력이 필요 없다
 - 같은 경로와 본문은 한 건이고 `already` 를 돌려준다. 지운 뒤 다시 가져오면 새로 만든다(스펙 DECISION25)
 - 목록 항목(`VaultItemView`)에 `fromWorkspace`(참이면 작업 폴더에서 가져옴)를 더한다. 화면은 대화 자리에 누를 수 없는 "작업 폴더에서 가져옴" 을 그린다(스펙 REQ13)
 - 작업 폴더 목록의 줄에 가져올 수 있는지(`importable`)를 더한다. 비어 있지 않고 읽을 수 있는 파일이고 `VaultFileType` 이 받는 확장자이며 경로가 500자(`chat_artifact.path` 의 상한) 안일 때만 참이다. 경로가 더 길면 가져오기도 422 로 거절한다. 화면은 참인 줄에만 단추를 그린다. HTML 은 한 파일만 들어가고 부르는 그림과 스타일은 따라오지 않는다

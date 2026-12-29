@@ -9,14 +9,7 @@ import type {
   Posting,
   SourceAdapter,
 } from "../types.ts";
-import {
-  cleanDetail,
-  classify,
-  closeWindow,
-  isContractRole,
-  isNonTargetTitle,
-  isTargetRole,
-} from "../policy.ts";
+import { cleanDetail, classify, closeWindow } from "../policy.ts";
 
 const UA = "Mozilla/5.0 (fos-assistant position recommender)";
 const HOST = "https://kurly.career.greetinghr.com";
@@ -98,8 +91,7 @@ export function parseKurlyPosting(url: string, html: string): Posting | null {
 
   const title = htmlTitle(html);
   const fullText = `${title} ${text}`;
-  if (!title || isContractRole(title)) return null;
-  if (isNonTargetTitle(title) || !isTargetRole(fullText)) return null;
+  if (!title) return null;
 
   const id = url.match(/\/o\/([0-9]+)/)?.[1] ?? url;
   return {
@@ -115,7 +107,8 @@ export function parseKurlyPosting(url: string, html: string): Posting | null {
       "Kurly official GreetingHR detail page is public and shows apply guidance",
     openedAt: "",
     ...closeWindow(""),
-    category: "기술",
+    // 읽는 응답에 직무 분류가 없어 비운다. 회사마다 고정한 값은 비개발 공고에도 붙는다.
+    category: "",
     summary: "컬리 공식 GreetingHR 공고",
     tags: classify(fullText),
     skills: skillsFromText(fullText),

@@ -121,7 +121,7 @@ public class LoginCardExpirySweep {
                 logins.closeFinished(action.publicId(), action.userId());
                 return false;
             }
-            if (paymentExecution(action) || protectedScreen(action.userId(), cutoff)) {
+            if (paymentExecution(action) || protectedScreen(action, cutoff)) {
                 return false;
             }
             // 막힘 표시를 줄에 적지 못했어도 진행 기록에 남은 표시로 다시 열기를 막는다
@@ -179,9 +179,12 @@ public class LoginCardExpirySweep {
     }
 
 
-    private boolean protectedScreen(Long userId, Instant cutoff) {
-        var charge = humanCharge.read(userId);
-        return charge.approved() || charge.human() && charge.activeAt() != null && charge.activeAt().isAfter(cutoff);
+    /** 그 카드를 띄운 일의 브라우저를 사람이나 승인한 실행이 쓰는 중인가. 다른 브라우저의 화면은 보지 않는다. */
+    private boolean protectedScreen(ConnectorAction card, Instant cutoff) {
+        return turns.assignedSeat(keys.of(card)).map(seat -> {
+            var charge = humanCharge.read(seat.userId()).seat(seat.no());
+            return charge.approved() || charge.human() && charge.activeAt() != null && charge.activeAt().isAfter(cutoff);
+        }).orElse(true);
     }
 
 

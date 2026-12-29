@@ -2,6 +2,7 @@ package com.bifos.assistant.mcp.browser.application;
 
 import com.bifos.assistant.browser.application.BrowserTabControl;
 import com.bifos.assistant.browser.application.dto.BrowserTabs;
+import com.bifos.assistant.browser.application.dto.PageLinks;
 import com.bifos.assistant.browser.application.dto.ScreenRead;
 import com.bifos.assistant.browser.login.application.LoginPages;
 import com.bifos.assistant.browser.login.domain.OAuthRequests;
@@ -11,6 +12,7 @@ import com.bifos.assistant.mcp.application.McpToolService;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.application.port.BrowserLoginRequests;
 import com.bifos.assistant.mcp.domain.BrowserToolText;
+import com.bifos.assistant.mcp.registry.application.dto.McpToolResult;
 import com.bifos.assistant.shared.util.ToolFailureText;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -49,9 +51,20 @@ public class LoginBoundary {
     }
 
 
+    /** 등록부의 결과에서 같은 것을 가린다. */
+    public McpToolResult withoutIdentity(McpCaller caller, McpToolResult result) {
+        return new McpToolResult(screens.result(caller.user().id(), result.text()), result.error());
+    }
+
+
     /** 읽은 화면의 글이다. 긴 글을 나눠 줄 때 나눈 자리에 걸린 본인 정보도 가린다. */
     public String pageText(McpCaller caller, ScreenRead screen) {
-        return screens.part(caller.user().id(), screen.textRest().before(), screen.read().text(), screen.textRest().after());
+        return screens.part(caller.user().id(), screen.read().site(), screen.textRest().before(), screen.read().text(), screen.textRest().after());
+    }
+
+
+    public void rememberGenderChoices(McpCaller caller, ScreenRead screen, PageLinks links, boolean fits) {
+        screens.rememberChoiceView(caller.user().id(), caller.originExecution().id(), screen.tabId(), screen.read().site(), links, fits);
     }
 
 

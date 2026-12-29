@@ -13,6 +13,7 @@ import com.bifos.assistant.orchestration.subtask.application.dto.AskClosedReason
 import com.bifos.assistant.orchestration.subtask.application.dto.AskState;
 import com.bifos.assistant.orchestration.subtask.application.dto.DelegatedAskView;
 import com.bifos.assistant.orchestration.subtask.application.dto.WorkSubtaskView;
+import com.bifos.assistant.orchestration.subtask.application.dto.AnsweredAsk;
 import com.bifos.assistant.orchestration.subtask.domain.AskContent;
 import com.bifos.assistant.orchestration.subtask.domain.DelegatedSubtask;
 import com.bifos.assistant.orchestration.subtask.domain.type.SubtaskStatus;
@@ -123,32 +124,45 @@ public class DelegatedAsks implements WaitingAsksSource {
 
 
     public boolean askingUnder(Long executionId, Long rootId) {
+        return !openUnder(executionId, rootId).isEmpty();
+    }
+
+
+    /** 그 실행과 그 아래 실행이 올려 답을 기다리는 질문의 이름과 묻는 까닭이다. 맡은 에이전트가 쓴 글이라 감싸지 않은 채다. */
+    public List<String> questionsUnder(Long executionId, Long rootId) {
+        return described(openUnder(executionId, rootId));
+    }
+
+
+    private List<DelegatedAskRow> openUnder(Long executionId, Long rootId) {
         Long subtaskId = subtaskExecutions.findSubtaskId(executionId);
         DelegatedSubtask subtask = subtaskId == null ? null : subtasks.findById(subtaskId).orElse(null);
         if (subtask == null || subtask.status().terminal()) {
-            return false;
+            return List.of();
         }
         List<DelegatedAskRow> open = openIn(subtask);
         if (open.isEmpty()) {
-            return false;
+            return open;
         }
         Set<Long> inside = DelegationRuns.idsUnder(executionId, executions.findByRootExecutionId(rootId));
-        return open.stream().anyMatch(row -> inside.contains(row.getExecutionId()));
+        return open.stream().filter(row -> inside.contains(row.getExecutionId())).toList();
     }
 
 
     /**
-     * 그 줄에서 답을 기다리는 질문의 이름이다. 고르기 카드에서 골라 지나온 질문은 뺀다. 맡은 에이전트가 쓴 글이라 감싸지 않은 채다. 끝 상태인 줄은 빈 목록이다.
+     * 그 줄에서 답을 기다리는 질문의 이름과 묻는 까닭이다. 고르기 카드에서 골라 지나온 질문은 뺀다. 맡은 에이전트가 쓴 글이라 감싸지 않은 채다. 끝 상태인 줄은 빈 목록이다.
      */
-    List<String> openTitles(DelegatedSubtask row) {
-        if (row.status().terminal()) {
-            return List.of();
-        }
-        return blockingIn(row).stream()
+    List<String> openQuestions(DelegatedSubtask row) {
+        return row.status().terminal() ? List.of() : described(blockingIn(row));
+    }
+
+
+    private List<String> described(List<DelegatedAskRow> rows) {
+        return rows.stream()
             .map(this::content)
             .flatMap(Optional::stream)
             .flatMap(content -> content.questions().stream())
-            .map(AskContent.Question::title)
+            .map(question -> question.title() + " (묻는 까닭: " + question.why() + ")")
             .toList();
     }
 
@@ -268,11 +282,11 @@ public class DelegatedAsks implements WaitingAsksSource {
     /**
      * 그 하위 작업이 {@code at} 뒤에 올려 사용자가 답한 질문이다. 물은 순서가 아니라 답한 순서다. 이어 가는 사이의 답은 시각이 옮겨져 같을 수 있어, 그때는 물은 순서다. 답은 사용자가 카드에서 고르거나 대화에 쓴 것만 저장되고, 비서가 제 뜻으로 적지 못한다.
      */
-    public List<AskContent> answeredSince(Long userId, Long subtaskId, Instant at) {
+    public List<AnsweredAsk> answeredSince(Long userId, Long subtaskId, Instant at) {
         return asks.findBySubtask(subtaskId).stream()
             .filter(row -> userId.equals(row.getUserId()) && row.getAnsweredAt() != null && !row.getAskedAt().isBefore(at))
             .sorted(Comparator.comparing(DelegatedAskRow::getAnsweredAt).thenComparing(DelegatedAskRow::getAskedAt))
-            .flatMap(row -> content(row).stream()).filter(AskContent::hasAnswers).toList();
+            .flatMap(row -> content(row).filter(AskContent::hasAnswers).map(card -> new AnsweredAsk(row.getAnsweredAt(), card)).stream()).toList();
     }
 
 

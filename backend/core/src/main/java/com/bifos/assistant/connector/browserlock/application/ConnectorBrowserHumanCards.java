@@ -76,7 +76,7 @@ public class ConnectorBrowserHumanCards implements BrowserHumanCards {
     }
 
 
-    private HumanCard humanCard(ConnectorAction card) {
+    HumanCard humanCard(ConnectorAction card) {
         String work = keys.of(card).work();
         return new HumanCard(work, BrowserTurnKeys.rootId(work).isPresent() ? card.conversationId() : null);
     }
@@ -86,6 +86,12 @@ public class ConnectorBrowserHumanCards implements BrowserHumanCards {
     public boolean charges(ConnectorAction card, Instant since, Instant humanActiveAt) {
         return card.conversationId() != null && card.handoff().closedAt() == null && card.handoff().at() != null
             && !card.handoff().at().isBefore(since) && holds(card, clock.instant().minus(LOGIN_HOLD), humanActiveAt);
+    }
+
+
+    /** 열린 카드지만 비서나 Control Plane 이 이어 하는 차례라 사람이 할 것이 없는가. 마침을 받아 둔 카드, 비서 차례인 결제 화면, 저장 로그인으로 다시 로그인하는 카드다. */
+    public boolean assistantContinues(ConnectorAction card) {
+        return finished(card) || assistantTurn(card) || reloggingInTurn(card);
     }
 
 
@@ -123,8 +129,7 @@ public class ConnectorBrowserHumanCards implements BrowserHumanCards {
         if (need == HandoffNeed.HUMAN_BROWSER || need == HandoffNeed.CONNECTION) {
             return false;
         }
-        HandoffLoginContinuation continuation = continuations.getIfAvailable();
-        if (continuation != null && continuation.finished(card.publicId())) {
+        if (finished(card)) {
             return false;
         }
         if (!need.signIn()) {
@@ -153,6 +158,12 @@ public class ConnectorBrowserHumanCards implements BrowserHumanCards {
         BrowserQueuedApprovals queue = approvals.getIfAvailable();
         return relogging != null && queue != null && relogging.running(card.publicId())
             && queue.active(card.userId(), BrowserTurnKeys.action(card.publicId()));
+    }
+
+
+    private boolean finished(ConnectorAction card) {
+        HandoffLoginContinuation continuation = continuations.getIfAvailable();
+        return continuation != null && continuation.finished(card.publicId());
     }
 
 

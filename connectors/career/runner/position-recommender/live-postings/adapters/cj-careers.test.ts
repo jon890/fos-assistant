@@ -48,7 +48,6 @@ test("CJ 상세에 공고 본문이 없으면 문장을 지어내지 않고 비�
           "<body><p>잠시 뒤 다시 이용해 주세요</p></body>",
         )) as unknown as typeof fetch;
   const result = await cjCareersAdapter.collect({
-    targetRoleOnly: true,
     wantedLimit: 0,
   });
   expect(result).toMatchObject({

@@ -1,237 +1,13 @@
 openapi: 3.0.3
 info:
   title: Control Plane API
-  version: 68.0.0
+  version: 74.1.1
   description: |
-    68.0.0 은 보내기와 대기 메시지 요청에서 화면이 보내지 않는 `card` 와 `originExecutionId` 를 지운다. 카드를 마친 뒤 이어 가는 일은 서버가 하며, 저장된 메시지의 글 경계 `card` 표시는 그대로 온다.
-    67.1.0 은 `GET /api/v1/chat/model-tiers` 의 `sharedQuota` 에 `whenExhausted` 를 더한다. 오늘 공용 사용량을 다 썼으면 그 에이전트의 새 부탁이 자기 구독으로 이어 가는지(`SWITCH` 와 그 범주 id) 멈추는지(`STOP`)이고, 다 쓰지 않았으면 null 이다
-    67.0.0 은 살펴보기 결과를 받지 못한 까닭(`CheckInvalidReason`)에 비서 제안 카드를 모두 버렸다는 `ALL_DROPPED` 를 더했다.
-    66.0.0 은 알림 종류 `NotificationKind` 에 `SHARED_QUOTA_SWITCHED`(오늘 공용 사용량을 다 써 새 부탁이 자기 구독으로 넘어갔다)를 더한다. 갈 곳은 "AI 구독" 이고 하루에 하나만 온다. 하루 한도로 건너뛴 예약 작업과 아침 브리핑은 있던 종류 `TASK_SKIPPED` 로 하루에 하나만 온다
-    65.4.0 은 관리자 OAuth 앱 줄 `AppView` 에 그 줄을 쓰는 플러그인의 이름 목록 `connectorTitles` 를 더한다. `provider` 에 드라이브와 시트가 쓸 전용 Google 앱인 `google-agent` 가 올 수 있다
-    65.3.0 은 `GET /api/v1/admin/quality/tool-denials` 의 응답에 서버가 거절한 화면 도구 호출을 이유의 정해 둔 코드와 도구 이름으로 센 `browser` 를 더한다.
-    65.2.0 은 구매 카드 `LastChoiceView` 에 `changedShowtime` 을 더한다. 앞 카드에서 고른 예매 회차와 금액이 있는 새 후보의 회차가 다를 때만 오고, 웹은 승인 단추 위에 고른 회차와 새 회차를 함께 보인다
-    65.1.0 은 로컬 결과 받기(`POST /internal/eval-imports`)의 문항에 돌린 글의 `rev` 와 해시를 담는 `definition` 을 더하고, 문항의 결과(`ItemView`, `EvalQuestionResult`)에 돈 글의 버전 `definitionVersion` 을 더한다. `evals/overview` 의 모델마다의 `averageElapsedMs` 는 `source=ALL` 이어도 로컬 결과를 넣지 않는다.
-    65.0.0 은 사건 확인 결과 `EventWatchResult` 와 살펴보기의 건너뛴 까닭 `CheckSkippedReason` 에 `SHARED_QUOTA_EXHAUSTED`(사용자가 오늘 공용 사용량을 다 썼고 이어 갈 자기 구독이 없다)를 더한다. 예약 작업의 발화 까닭에도 같은 값이 오고, 서버가 오류 코드 `SHARED_QUOTA_EXHAUSTED` 를 내기 시작한다
-    64.1.0 은 로컬에서 돌린 평가 결과를 받는 `POST /internal/eval-imports` 와 그 인증값을 그룹마다 하나 두는 `/api/v1/admin/quality/eval-import-token` 을 더한다. 평가(`EvalView`)와 문항의 결과(`EvalQuestionResult`)에 온 곳 `source` 를, 문항의 결과(`ItemView`, `EvalQuestionResult`)에 같은 평가 안의 회차 `attempt` 를 더하고, `evals/overview` 는 `source=ALL` 이면 로컬 결과도 함께 센다. 기본은 운영 결과만이다.
-    64.0.0 은 에이전트를 그룹에 공개하는 기능을 지운다. `PATCH /api/v1/agents/{code}/visibility` 와 에이전트 요청·응답의 `visibility`, 파일 공간 에이전트의 `shared`, 도구의 `requiresPrivate`, 정리 미리보기의 `TRANSFER`, 연결을 막는 까닭 `AGENT_NOT_PRIVATE`, 오류 code `AGENT_TOOLS_REQUIRE_PRIVATE` 와 `AGENT_CONNECTIONS_REQUIRE_PRIVATE` 를 지우고, 관리자의 에이전트 등록은 주인 메일 `ownerEmail` 을 꼭 받는다
-    63.2.0 은 아침 브리핑 설정의 서비스 줄에 권한이 만료돼 다시 연결해야 하는지 알리는 `reconnectRequired` 를 더하고, 만료된 서비스도 목록에 넣는다
-    63.1.0 은 할 일 응답에 결제를 이어 갈 수 없는 까닭인 `paymentWorkEnded`(맡긴 일이 끝남)와 `paymentWorkWaiting`(맡긴 일이 다른 확인을 기다림)을 더하고, 그런 결제의 "지금 하기" 를 거절하는 오류 code PAYMENT_WORK_ENDED 와 PAYMENT_WORK_WAITING(409)을 더한다.
-    63.0.0 은 기억 응답에서 `MemoryView.groupId` 와 그룹 기억의 값 `MemoryScopeView.GROUP`, `MemoryListKind.GROUP` 을 지운다. 기억은 주인만 보고 고친다
-    62.4.0 은 도구 판정 허용 답에 실행의 모델 단계 `modelTier` 와 이름 `modelLabel` 을 선택 칸으로 더한다.
-    62.3.0 은 평가 문항을 평가 DB 에서 읽으므로, 그 DB 에 닿지 못하면 `/api/v1/admin/quality/eval-bundles` 도 503 `QUALITY_STORE_UNAVAILABLE` 로 거절된다. 응답의 모양은 그대로다.
-    62.2.0 은 저장할지 묻는 계좌 카드(`ASK_SAVE`)의 `confirm` 이 고친 이름표(`owner`, `holder`, `bank`, `nickname`)도 받아 저장한다. 번호를 보내면 `VALIDATION_FAILED` 이고, 본문이 없으면 카드에 보인 이름표로 저장한다. 그래서 `AccountCardConfirmRequest` 의 `number` 는 필수 칸이 아니고 `ENTER_NUMBER` 만 받는다
-    62.1.0 은 마지막 선택 카드에 수량을 세는 말(`quantityUnit`), 후보에 추천과 다른 점(`difference`), 결제 조건에 기본 카드가 우선 카드와 다른지(`defaultCardChanged`)를 선택 칸으로 더한다.
-    62.0.0 은 넘기기 닫기 요청의 `outcome` 에 `DONE_AUTO` 를 더한다. 로그인이 끝난 카드를 사람이 누르지 않아도 화면이 닫는 마침이고, 사람이 누른 `DONE` 과 나눈다. 로그인 넘기기만 받는다
-    61.4.0 은 평가 DB 에 닿지 못하면 관리자 품질 평가의 경로가 503 `QUALITY_STORE_UNAVAILABLE` 로 거절된다. 응답의 모양과 비서의 다른 경로는 그대로다.
-    61.3.0 은 대화 메시지의 글 조각 `Part` 에 질문 카드의 답이면 그 카드가 든 답의 번호인 `askMessageId`(선택)를 더한다. 바로 보낸 카드의 답에도 `parts` 가 온다
-    61.2.0 은 연결 해제 응답에 그 서비스의 로그인이 비서 쪽에 남았는지 `browserLogin` 으로 더한다. 저장한 로그인이 남았으면 `REMAINS` 와 사이트 이름, 남지 않았으면 `NONE`, 알 수 없으면 `UNKNOWN` 이다. 브라우저 기능이 켜져 있는지는 `browserEnabled` 로 준다
-    61.1.0 은 내 파일 목록에 만든 에이전트 조건 `agent` 와 지금 파일이 있는 에이전트 `agents` 를 더한다. `agents` 의 `key` 를 `agent` 로 돌려주고, 지운 에이전트는 `name` 이 null 인 하나로 묶인다
-    61.0.0 은 넘기기 닫기의 응답 HandoffCloseView 에서 결과 CONTINUE 와 siteName 을 지운다. 카드를 마친 뒤 이어 가는 일은 모두 서버가 하고 RESUMED 로 답한다.
-    60.1.0 은 하위 작업의 작업 과정 줄 `SubtaskStepView` 에 걸린 시간 `durationMs` 를 더하고, 도구 사건 `ChatStreamEvent` 와 `ExecutionEventView` 에 역할과 상관없이 가린 덧붙임 `shownDetail` 을 더한다. `SubtaskStepView.detail` 도 같은 규칙으로 골라 관리자에게도 명령 원문을 주지 않는다
-    60.0.0 은 본인 정보에 성별을 더한다. `PATCH /api/v1/me/identity` 가 `gender`(`MALE`, `FEMALE`)를 받고, 저장된 칸의 종류 `IdentityKind` 에 `GENDER` 가 생긴다. 값은 응답에 없다
-    59.0.1 은 계약 파일을 영역 폴더와 도메인 파일로 나눈다. 경로와 스키마, 설명은 그대로다.
-    59.0.0 은 구매 후보의 `priceKrw`가 선택 칸이 된다. 자리를 골라야 금액이 나오는 예매 회차면 생략하고, 화면에서 묶을 이름 `slotGroup`과 단추 글 `slotLabel`을 함께 보낸다. 금액이 있는 예매 회차에도 두 칸이 올 수 있다. 결제 넘기기 `HandoffView`에 승인한 상품 이름과 회차 `showtime`을 더한다. 결제를 보낸 뒤의 넘기기에만 있다.
-    58.6.0 은 저장한 계좌 카드의 종류 `AccountCardKind` 에 말만 한 번호를 저장할지 묻는 `ASK_SAVE` 를 더한다. 부탁한 일이 끝난 뒤에만 목록에 나오고, `confirm` 은 본문 없이 저장하며, `number` 는 이 카드의 번호도 준다
-    58.5.0 은 대화에 뜬 저장한 계좌 카드의 `GET /api/v1/chat/conversations/{conversationId}/account-cards` 와 `POST .../{cardId}/confirm`, `POST .../{cardId}/close`, 답을 기다리는 새 번호 전체를 주는 `POST .../{cardId}/number` 를 더한다. 번호를 주는 경로 밖의 응답에는 뒤 네 자리만 있다
-    58.4.1 은 질문 카드의 답 표시 `askMessageId` 의 설명에, 이어 하기로 본 답이 카드를 띄운 실행의 AI 계정으로 돌고 카드와 떨어져 저장되면 그 답을 가리킨 글로 남는다는 것을 더한다. 칸과 값은 바뀌지 않는다.
-    58.4.0 은 공통 지침 절 `SectionView` 에 저장한 글이 설치 전체에 적용되는지 알리는 `installationWide` 를 더한다. 거짓이면 저장한 그룹에만 적용된다.
-    58.3.0 은 예약 작업의 발화가 바깥 서비스에 한 일과 결과(완료, 실패, 결과 모름), 되돌리는 길을 주는 `GET /api/v1/tasks/runs/{runId}/writes` 를 더하고, 대화의 메시지 응답(`MessageView`)에 그 답을 만든 발화의 번호 `taskRunId` 를 싣는다.
-    58.2.0 은 저장한 계좌의 `GET`, `POST`, `DELETE /api/v1/me/accounts` 와 `PATCH`, `DELETE /api/v1/me/accounts/{id}`, 번호 전체를 주는 `POST /api/v1/me/accounts/{id}/number` 를 더한다. 목록에는 번호의 뒤 네 자리만 있다. 오류 code `SAVED_ACCOUNT_NOT_FOUND`, `SAVED_ACCOUNT_LIMIT`, `SAVED_ACCOUNT_NICKNAME_TAKEN`, `SAVED_ACCOUNT_UNAVAILABLE`, `SAVED_ACCOUNT_UNREADABLE`, `SAVED_ACCOUNT_CONFLICT` 를 더한다
-    58.1.0 은 보내기와 대기 저장 요청에 질문 카드의 답이 가리키는 답 번호 `askMessageId`(선택)를, 오류 코드에 사용자가 오늘 공용 사용량을 다 썼다는 `SHARED_QUOTA_EXHAUSTED` 를 더한다. 서버는 아직 이 오류를 내지 않는다.
-    58.0.0 은 먼저 살펴보기의 건너뛴 까닭 `CheckSkippedReason` 에 `NOTICE_LIMIT`(먼저 알리는 하루 횟수를 다 썼다)을 더한다.
-    57.0.0 은 확인 카드의 상태 `FollowUpConfirmState` 에 `UNDONE` 을 더한다. 카드의 할 일을 제안으로 되돌렸으면 지워진 할 일(`MISSING`)과 나눠 알린다.
-    56.0.0 은 `GET /api/v1/browser` 와 `PUT /api/v1/browser/agent-control` 의 답 `BrowserView` 에서 화면이 쓰지 않는 `lastError`, `startedAt`, `lastActiveAt`, `idleTimeoutSeconds`, `owner` 를 뺀다. 화면의 주인은 화면 SSE 의 `owner` 사건으로만 알린다.
-    55.3.0 은 실행 트리의 노드에 관리자에게만 싣는 모델 호출 목록(`modelCalls`)과 빠진 기록 표시(`modelCallsMissing`)를 더한다
-    55.2.0 은 그림 바탕 사진 받기(`/internal/hermes/image-source`)의 200 응답에 웹 페이지의 어느 사진 후보를 받았는지 알리는 선택 머리 `X-Image-Source-Preview`(`og`, `twitter`, `json-ld`)를 더한다.
-    55.1.0 은 오류 코드 `QUALITY_STORE_UNAVAILABLE`(503)을 더한다. 아직 이 코드를 내는 주소는 없다.
-    55.0.0 은 사람마다 한 벌인 본인 정보의 `GET`, `PATCH`, `DELETE /api/v1/me/identity` 와 `PUT /api/v1/me/identity/enabled` 를 더하고, 저장한 로그인 목록에서 간편인증 줄과 그 칸(`kind`, `identity`), `kind` 쿼리를 뺀다. 간편인증 카드 상태에 넣은 값을 저장하는지 알리는 `saving` 을, 칸에 `saving` 과 `onceOptions` 를 더한다
-    54.0.1 은 후보 카드(`LastChoiceView`)의 `closedNote` 가 사용자가 닫은 결제뿐 아니라, 마쳤다고 했지만 주문을 확인하지 못한 결제도 알린다. 칸과 타입은 그대로다.
-    54.0.0 은 원격 화면을 열린 넘기기 카드로만 연다. `GET /api/v1/browser/screen` 과 `POST /api/v1/browser/screen/input` 의 `handoffId` 가 필수이고, 입력마다 카드가 열려 있는지 다시 본다. 화면을 열면 그때부터 사람이 쓰는 것으로 세고, 끊긴 연결을 웹이 스스로 다시 이을 때는 `reconnect=true` 를 보내 세지 않는다. 사람이 브라우저를 가져가고 돌려주는 `POST /api/v1/browser/takeover`, `POST /api/v1/browser/give-back` 과 화면 위 띠의 `POST /api/v1/handoffs/{handoffId}/finish` 를 없앴다. `BrowserOwnerView.human` 에 `TAKEN` 이 없다. 화면 SSE 에 `card` 사건(`passed`)을 더해, 넘긴 화면이 이미 없어 다시 열어도 입력할 수 없는 카드를 알린다.
-    53.2.0 은 아침 브리핑과 예약 작업을 정해진 시각을 기다리지 않고 한 번 돌리는 `POST /api/v1/briefing/runs`, `POST /api/v1/tasks/{taskId}/runs` 를 더한다. 시작했는지, 기다리는지, 이미 진행 중인지, 돌리지 않은 까닭이 무엇인지 `RunNowResult` 로 답한다.
-    53.1.0 은 예약 작업 응답(`TaskView`)에 비서가 적은 지시를 사용자가 아직 확인하지 않았는지 알리는 `instructionUnconfirmed` 를, 고치기 요청에 그 지시를 보고 확인했다는 선택 칸 `confirmInstruction` 을 더한다. 지시에 화면에 보이지 않는 문자가 있으면 `TASK_INSTRUCTION_HIDDEN_CHARACTERS`(400)로 거절한다.
-    53.0.0 은 에이전트마다 읽을 기억 영역을 고르던 `GET`, `PUT /api/v1/admin/agents/{code}/memory-collections` 와 그 요청, 응답 스키마를 지운다. 어느 에이전트든 실행을 요청한 사람의 기억을 모든 영역에서 읽는다.
-    52.9.0 은 고른 비서 아바타 팩의 이름을 저장하는 `PUT /api/v1/me/avatar-pack` 을 더하고, 내 정보(`MeView`)에 `avatarPack` 을 더한다. 고른 적이 없으면 null 이다.
-    52.8.0 은 사용자가 대화에서 부탁해 답이 내린 제안을 읽는 `GET /api/v1/chat/conversations/{conversationId}/follow-up-chat-starts` 와 잘못 내린 제안을 다시 띄우는 `POST /api/v1/follow-ups/{id}/chat-starts/{answerExecutionId}/undo` 를 더한다.
-    52.7.0 은 평가 문항 결과(`ItemView`)에 차례마다의 상태와 시간, 마지막으로 하던 일을 담는 `turns` 와 모델마다의 실행 수, 토큰, 금액을 담는 `usageByModel` 을 더한다. `judge` 가 참인 줄은 답의 뜻을 채점한 모델이고 `usage` 에는 넣지 않은 값이다. 이 칸이 생기기 전의 기록은 두 칸이 빈 목록이다. 통과하지 못한 까닭의 나눔 `cause` 도 더한다. 평가 모아 보기의 `lastStoppedTurn`, `stoppedTurn`, `turn` 은 이제 저장한 차례의 번호다. 문항 결과의 `usage.served` 는 실제 응답대로 provider, 모델, 강도가 null 일 수 있다고 적는다.
-    52.6.1 은 연결 응답의 `lastUsedAt` 이 계정을 바꾼 뒤 아직 쓰지 않았을 때도 null 임을 설명에 적는다.
-    52.6.0 은 완료한 일(`GET /api/v1/finished-work`)의 비서가 한 일 줄은 그 쓰기를 한 답의 첫 문장을 제목으로 주고, 한 답의 쓰기 여럿을 한 줄로 묶는다. 펼친 내용(`FinishedDetail`)에 부탁한 말 `ask` 를 더하고, 쓰기마다 `lines` 한 줄로 준다. 비서가 한 일의 `target` 은 비고 줄의 `target` 이 대신한다.
-    52.5.0 은 관리자가 고른 기간의 평가를 모아 읽는 `GET /api/v1/admin/quality/evals/overview`(합계, 까닭, 계속 막히는 문항, 묶음, 모델, 도는 중인 평가), 앞 결과와 비교하는 `/evals/{publicId}/comparison`, 문항 목록과 문항 하나를 읽는 `/eval-bundles/{bundleId}/questions` 와 `/questions/{questionId}` 를 더한다. 멈춘 차례의 칸은 아직 늘 null 이다.
-    52.4.1 은 후보 카드(`LastChoiceView`)의 설명을 새 규칙에 맞춘다. 주문 합계나 청구액이 승인한 금액보다 1원이라도 오르면 인증이 있는지와 상관없이 같은 카드에서 확인받는다.
-    52.4.0 은 오류 코드 `BROWSER_UNAVAILABLE`(503)을 더한다. 브라우저를 관리하는 프록시에 닿지 못했거나 답을 받지 못해 브라우저를 잠시 쓸 수 없다는 뜻이고, 조금 뒤 다시 시도할 수 있다.
-    52.3.0 은 간편인증 카드의 `notice` 에 사이트가 인증 요청을 받지 않았다는 `refused` 를 더한다
-    52.2.0 은 내 파일의 파일 하나를 연결한 계정 자신에게 보내는 `GET /api/v1/file-sends/targets`, `POST /api/v1/file-sends/previews`, `POST /api/v1/file-sends` 와 오류 code `FILE_SEND_TOO_LARGE`, `FILE_SEND_EXPIRED` 를 더한다.
-    52.1.0 은 넘기기 카드에 그 사이트로 앞서 보낸 간편인증 요청이 갔는지 모르는지 알리는 선택 칸 `authUnconfirmed` 를 더한다. 참이면 웹이 휴대폰을 먼저 확인하라는 안내를 보인다.
-    52.0.0 은 로그인 카드 응답에서 저장 상태와 저장하지 않은 까닭, 전에 저장한 값을 넣지 않았는지를 담던 `valueSaving` 을 없애고, 이 로그인의 아이디와 비밀번호를 저장하는지만 담은 선택 칸 `savesLogin` 을 더한다. 금융 사이트의 로그인도 다른 사이트처럼 저장한다.
-    51.10.0 은 후보 카드(`LastChoiceView`)에 `closedNote` 를 더한다. 같은 일에서 사용자가 앞서 닫은 결제가 있을 때만 오며, 웹은 후보와 함께 그대로 보인다.
-    51.9.0 은 할 일 응답(`FollowUpView`)에 비서가 스스로 낸 제안의 까닭, 출처, 비서가 할 일을 담는 `proposal` 을 더한다. `startText` 를 제안(PROPOSED)에도 주고, `POST /api/v1/follow-ups/{id}/start` 가 제안이면 받아들이기와 시작을 함께 한다. 이 요청은 화면이 제안으로 보고 눌렀는지를 `proposal` 로 받고, 이미 받아들인 제안이면 409 로 답한다.
-    51.8.1 은 로그인 카드와 간편 로그인 제공자의 `siteName`, `publicSiteName` 설명을 웹이 그리는 동작에 맞춘다. 웹은 공개 이름이 있으면 그 이름으로 부르고 이름 아래에 등록 도메인을 함께 보인다. 칸과 값은 그대로다.
-    51.8.0 은 관리자가 확인한 파일 버전으로 한 사이트의 공용 작업 지식을 모두 지우는 `POST /api/v1/admin/task-knowledge/playbooks/{site}/delete` 를 더한다.
-    51.7.0 은 로그인 카드 상태의 `hint` 에 `no_response` 를 더한다. "다시 해 보기" 로 로그인 화면을 다시 열었는데 사이트가 응답하지 않아 값을 넣지 않은 카드이고, 단계는 `REJECTED` 로 남아 다시 해 볼 수 있다. 앞서 사이트가 로그인을 막은 카드면 `no_response_blocked` 이고, 웹은 다시 해 보기를 권하지 않는다.
-    51.6.0 은 `GET /api/v1/admin/quality/tool-denials` 를 더한다. 서버가 플러그인 도구 호출을 거절한 횟수를 기간 안에서 이유, 플러그인, 도구 이름으로 세어 많은 것부터 낸다.
-    51.5.1 은 카드 글의 `originExecutionId` 설명에, 값이 없거나 확인되지 않으면 이어 간 답이 바깥 서비스를 보기만 한다는 규칙을 더한다
-    51.5.0 은 구매 후보에 배송이 없는 상품인지 알리는 선택 칸 `noShipping` 을 더한다. 참이면 화면이 후보와 마지막 확인에서 배송비를 보이지 않는다. 배송비 0원과 모르는 배송비는 지금처럼 `shippingKrw` 로 구분한다.
-    51.4.0 은 시간이 지난 로그인 카드를 다시 여는 경로(POST /api/v1/chat/conversations/{conversationId}/handoffs/{handoffId}/login/reopen)와 오류 코드 `BROWSER_LOGIN_NOT_REOPENABLE` 을 더하고, 넘기기 응답에 `reopen` 을, 맡긴 일 카드의 하위 작업 줄에 `expiredLogin` 을 선택 칸으로 더한다. 상품 카드 상태 `RETRIED` 의 설명에, 서버가 다시 고르게 하려고 끝낸 카드도 이 상태라는 것을 더한다.
-    51.3.0 은 모델 단계 목록에 오늘 공용 사용량의 남은 비율과 상태, 다시 채워지는 시각(`sharedQuota`)을 더한다. 금액은 담지 않는다.
-    51.2.0 은 로그인 카드 응답에 이 로그인의 값을 저장하는지(저장함, 저장하지 않음, 아직 모름)와 저장하지 않은 까닭, 전에 저장한 값을 넣지 않았는지를 담은 선택 칸 `valueSaving` 을 더한다. 같은 응답의 `saved` 는 거부를 만난 값을 이미 저장했다는 뜻에서 카드가 닫힐 때 확인 안 됨으로 저장한다는 뜻으로 바뀐다.
-    51.1.0 은 관리자 연결 목록의 줄에 첫 설치가 실패해 멈췄는지(`installStalled`)와 서버가 스스로 이어 가며 준비하는 중인지(`preparing`)를 더한다. 연결 응답과 에이전트의 연결 목록, 관리자 목록에서 기본 비서의 첫 설치가 실패했지만 서버가 다시 할 예정인 바인딩은 `preparing` 이 참이고 `installStalled` 와 `applyFailed` 가 거짓이다. 세 번 실패해 멈추면 뒤집힌다.
-    51.0.0 은 계획은 로그인을 먼저 확인하지 않고 바로 시작한다. `WorkPlanState` 에서 `STARTING` 이 없어지고, 계획 시작 API 는 대화가 바쁘거나 배포 중이라는 이유로 거절하지 않는다. 로그인은 시작한 하위 작업의 카드에서 받는다.
-    50.2.0 은 보내기와 대기 메시지 요청에 카드 단추가 만든 이어 가기 글(`card`)이 온 카드의 실행 번호를 담는 선택 칸 `originExecutionId` 를 더한다. 이어 간 답을 새 부탁이 아니라 그 카드의 일로 보는 데만 쓴다.
-    50.1.0 은 로그인 카드의 간편 로그인 제공자에 선택 칸 `confirmSite` 를 더한다. 열린 화면의 도메인이 고른 단추의 서비스인지 서버가 확인하지 못했음을 알린다.
-    50.0.0 은 연결마다 전문 에이전트를 만드는 `POST /api/v1/connections/{connectorId}/specialist` 를 없애고, 연결 응답의 `autoSpecialist` 를 붙였는지(`status`)와 붙이지 못한 까닭(`reason`)만 담는 `attachment` 로 바꾼다. 붙일 일이 없었으면 null 이다. 카탈로그 응답의 `singleBinding` 도 쓰는 화면이 없어 뺀다.
-    49.2.0 은 연결의 바인딩과 에이전트의 연결 목록에 서버가 스스로 이어 가며 준비하는 중인지(`preparing`)를 더한다.
-    49.1.0 은 관리자가 정하는 그룹 기본에 범주를 더해, 그룹 단계 조회가 `groupDefaultCategory` 를 내고 저장 요청이 `defaultCategory` 를 받는다.
-    49.0.0 은 예약 작업 목록이 하루 합계를 함께 주는 객체로 바뀌고, 조건 지켜보기의 종류와 마지막 확인, 이어서 하기 경로, 결과 메시지 알림 대상이 생겼다. 처음 부탁이 지워졌으면 이어서 하기가 `REQUEST_GONE` 으로 답하고, 지켜보는 일의 지시문을 바꾸는 요청은 `TASK_WATCH_INSTRUCTION_LOCKED` 로 거절한다. 메시지 보내기, 대기 메시지, 스킬 맡기기 요청과 메시지 조각이 단추가 대신 넣은 글의 표시 `button` 을 더 받고 준다.
-    48.1.0 은 알림 응답에 그 알림이 받는 사람의 조용한 시간에 생겼는지 알리는 `createdInQuietHours` 를 더한다. 만들 때의 설정으로 적어 두므로 뒤에 조용한 시간을 바꿔도 달라지지 않는다.
-    48.0.1 은 넘기기 카드의 `reopened` 가 다시 연 주문서에도 참으로 온다. 같은 일에서 앞서 닫은 결제가 있으면 `note` 는 그 결제의 상품 이름과 닫은 방식을 알린다.
-    48.0.0 은 로그인 카드의 "로그인을 마쳤어요" 뒤 화면을 새로 판단해도 로그인됐는지 알 수 없을 때의 오류 코드 `BROWSER_LOGIN_UNCONFIRMED`(409)를 더하고, 그 카드를 사람이 그대로 이어 가게 하는 닫기 값 `DONE_UNCONFIRMED` 를 더한다.
-    47.7.0 은 화면에 보인 비서 제안 카드의 번호를 적는 `POST /api/v1/task-catalog/suggestions/shown` 을 더한다. 제안을 그날 목록에서만 빼고 빼 달라고 했다고 적는 `POST /api/v1/task-catalog/suggestions/{id}/exclude` 를 더한다.
-    47.6.0 은 연결 카드 응답에 예시 제목(`examples`), 실행 방식(`actionSummary`), 값의 사본이 에이전트 설정에 남는지(`secretCopied`)를, 연결 응답에 `secretCopied` 를 더한다.
-    47.5.0 은 할 일의 "지금 하기" `POST /api/v1/follow-ups/{id}/start` 와 할 일 응답의 `startText` 칸을 더하고, 그 단추로 보낸 글의 출처 `ResumeRef` 에 할 일 id 를 담는 선택 칸 `followUp` 을 더한다.
-    47.4.0 은 구매 승인 카드의 상태 `PurchaseApprovalStatus` 에 `WAITING` 을 더한다. 승인을 눌렀지만 같은 사용자의 다른 구매가 제출 중이라 기다리는 카드이고, 그만두기(`STOP`)만 받는다.
-    47.3.0 은 간편인증 카드 상태의 `notice` 에 `unsure` 를 더한다. 인증 요청의 응답을 잃어 요청이 갔는지 모른다는 뜻이고, 승인 기다림부터 끝까지 남는다.
-    47.2.0 은 마지막 선택 카드의 결제 조건에 선택 칸 `combinations` 를 더한다. 카드와 포인트 조합마다 읽은 할인과 주문 합계, 함께 쓸 수 없는 까닭을 알리고, 줄이 없는 조합은 합계를 읽지 않은 것이라 고를 수 없다. 구매를 맡기기 전의 `orderTotalKrw` 는 카드 할인과 포인트를 쓰지 않은 합계이고 `chargeKrw` 는 그 조합의 합계를 읽었을 때만 온다. 미리 고르려던 포인트를 함께 쓸 수 없어 비웠으면 결제 조건의 선택 칸 `refusedPointsKrw` 가 그 금액을 알린다. 사람이 맡긴 카드에는 선택 칸 `committed` 가 와서, 카드가 닫히거나 시간이 지나도 두 금액이 확정한 값임을 알린다.
-    47.1.1 은 연결 응답의 `autoSpecialist` 는 기본 비서나 독립 기능의 에이전트에 저절로 붙인 결과이고, 읽기 응답에도 다시 붙이기를 멈춘 연결이면 `FAILED` 와 까닭을 담는다. 사용자가 직접 뗀 독립 기능의 연결은 `SKIPPED` 와 `DETACHED_BY_OWNER` 를 담는다.
-    47.1.0 은 로그인 카드 응답에 값을 넣지 않을 때 로그인 화면이 옮겨 가 있던 등록 도메인(refusedSite)을 선택 항목으로 추가한다.
-    47.0.0 은 웹이 부르지 않는 경로를 없앴다. 브라우저를 만들고 켜고 끄는 `POST /api/v1/browser`, `/api/v1/browser/start`, `/api/v1/browser/stop` 이 없고, `GET /api/v1/browser/screen` 은 시작 주소 `url` 을 받지 않는다. 브라우저는 비서가 쓸 때와 화면을 열 때 서버가 켠다.
-    46.0.0 은 로그인 카드 상태의 notice 에서 같은 사이트의 다른 로그인 카드를 기다리던 값 elsewhere 를 지운다.
-    45.1.0 은 관리자의 사람 목록에 오늘 공용 사용량과 하루 한도(`dailyQuota`)를 더하고 한도를 바꾸는 경로를 만든다. 관리자 모델 목록에는 가격을 모르는 모델(`unpricedModels`)을 더한다.
-    45.0.0 은 부르는 곳이 없던 도구 전체 저장 `PUT /api/v1/agents/{code}/tools` 를 없앤다. 화면은 도구 하나만 바꾸는 `PUT /api/v1/agents/{code}/tools/{name}/enabled` 를 쓰고, 관리자 경로는 그대로다.
-    44.5.0 은 관리자 공용 제안에 비서가 화면에서 직접 확인하지 않은 내용(사용자가 말로 알려 준 것 등)이 들어 있는지 알리는 `includesHeard` 를 더한다.
-    44.4.0 은 연결 상태 응답(`ConnectionView`)에 `lastUsedAt` 을 더한다. 비서가 그 연결의 도구를 마지막으로 성공해 쓴 시각이고, 쓴 적이 없으면 `null` 이다.
-    44.3.0 은 `GET /api/v1/browser/screen` 과 `POST /api/v1/browser/screen/input` 이 화면을 넘긴 카드의 번호 `handoffId` 를 받는다. 주면 그 카드가 가리키는 브라우저만 열고 입력한다. 남의 카드, 닫힌 카드, 다른 카드로 연 화면은 `BROWSER_SCREEN_CLOSED` 다.
-    44.2.0 은 로그인 카드 응답에 낸 값을 사이트에 넣지 않은 까닭(refusedReason)을 선택 항목으로 추가한다.
-    44.1.1 은 첨부 원본 조회(`/internal/hermes/attachment-inspect`)의 200 응답 설명에, 바이트 한도를 넘는 JPEG 와 PNG 결과는 화소를 그대로 둔 JPEG 로 압축해 돌려준다고 적는다.
-    44.1.0 은 내 정보 응답에 고른 테마 팩 이름 `themePack` 을 더하고, 요청자의 팩을 저장하는 `PUT /api/v1/me/theme-pack` 을 더한다.
-    44.0.0 은 작업 지식 목록이 사이트별 overlay 줄과 내 검토 전 제안, 주제 요령을 나눠 내고 overlay 수정은 `lines` 를 받으며, 공용으로 제안하는 경로와 합치기를 없애고 제안을 거두는 `DELETE /api/v1/task-knowledge/proposals/{id}` 와 관리자 제안의 `sectionChanged` 를 더하며, 공용 정리 까닭에서 더 내지 않는 `OVERLAP` 을 뺀다.
-    43.1.0 은 일 카드 응답에 `orderExecutionId` 를 더한다. `/` 스킬로 맡겨 답이 없는 카드를 다른 답의 카드와 만든 순서로 놓는 값이다.
-    43.0.0 은 오래 열어 둔 화면이 새 값을 덮지 않게, 예약 작업 고치기는 `baseHash`, 기억 고치기는 `expectedRevision` 을 필수로 받고, 대화의 기억 기록 응답에 돌려보낼 버전 번호 `revision` 을 싣고, 도구 하나만 켜고 끄는 `PUT …/tools/{name}/enabled` 두 경로를 더한다.
-    42.3.0 은 보내기와 대기 메시지 요청에 사용자가 「고칠게요」 를 누른 계획을 가리키는 선택 칸 `planWorkId` 를 더합니다.
-    42.2.0 은 관리자 응답 시간 응답에 도구 시간의 합과 도구 설명을 읽은 왕복 수, 대화 요약 시간 `summaryMs`, 왕복마다의 `reasoningTokens` 와 `cacheWriteTokens`, `describeCalls`, 보낸 지침의 지문과 절별 글자 수 `instructions` 를 더하고, 모델 왕복 기록에 `reasoning_tokens`, `cache_write_tokens`, `describe_calls` 를 더한다.
-    42.1.0 은 로그인 카드 상태에 선택 칸 `hint` 를 더한다. 원격 화면의 "다 했어요" 를 아직 확인하는 중(`checking`), 그 확인이 뒤늦게 끝났는데 로그인이 안 됨(`not_done`), 제출한 칸으로 돌아왔는데 사이트 안내가 없음(`not_accepted`)을 알린다. 제출한 칸으로 돌아온 카드의 `siteMessage` 에 판단이 옮긴 사이트 안내를 넣는다.
-    42.0.0 은 쓰는 곳이 없는 브라우저 중계 서명 비밀을 뺀다. `GET /api/v1/admin/secrets` 응답에서 `browserGateway` 칸을 지우고, `POST /api/v1/admin/secrets/browser-gateway/regenerate` 와 `DELETE /api/v1/admin/secrets/browser-gateway` 경로와 그 스키마를 지운다.
-    41.1.0 은 로그인 카드와 간편 로그인 제공자, 넘기기 목록 응답에 확인한 공개 이름 publicSiteName을 선택 항목으로 추가하고, 카드에는 검증한 파비콘도 선택 항목으로 추가한다. 지금 웹이 그리는 siteName은 이름표나 등록 도메인을 유지한다. 공개 이름은 그 글과 같거나 없으면 생략하고, 로그인 뒤 이어 가는 메시지에는 등록 도메인을 쓴다.
-    41.0.0 은 관리자가 개인 구독 범주에 모델 이름 하나만 추가하거나 지우는 `PATCH /api/v1/admin/model-tiers/personal/{categoryId}/added-models` 를 더하고, 단계표 저장 요청에서 이름 전체를 보내던 칸 `addedModels` 를 없앤다.
-    40.0.0 은 부르는 화면이 없는 '지금 볼 것' 경로(`/api/v1/attention` 과 그 아래 경로, `/api/v1/admin/attention/metrics`), 첫 반응 시간 경로 `/api/v1/admin/usage/latency`, 기억 지우기 확정 경로 `/api/v1/admin/memory/forget/settle` 과 그 스키마, 오류 code `ATTENTION_ITEM_NOT_FOUND` 를 지웁니다.
-    39.11.0 은 보내기와 대기 메시지 요청, 사용자 메시지의 글 경계에 카드 단추가 만든 이어 가기 글을 표시하는 선택 칸 `card` 를 더합니다.
-    39.10.0 은 관리자가 개인 구독 범주에 모델 이름을 추가하는 요청 칸 `addedModels` 를 더하고, 범주 응답에 `modelsRead`, `runtimeVersion`, `addedModels` 와 모델의 `source` 를, 단계 응답에 보일 이름 `modelLabel` 을 더한다. 모델의 `efforts` 는 비어 있을 수 있다.
-    39.9.0 은 로그인 카드의 제출 요청에 값을 받은 카드의 사이트(site)를 선택 항목으로 추가한다.
-    39.8.0 은 로그인 카드 응답에 누르지 못한 간편 로그인 단추의 이름(unpressed)을 선택 항목으로 추가한다.
-    39.7.0 은 알림을 기기로 보내지 않는 조용한 시간(켜짐, 시작, 끝)을 사용자마다 읽고 정하는 `/api/v1/push/settings` 의 GET 과 PUT 을 더한다. 켤 때 시작과 끝이 같으면 VALIDATION_FAILED 로 거절한다.
-    39.6.0 은 에이전트의 연결과 연결을 붙인 에이전트 응답에 없앤 플러그인인지 알리는 `removed` 칸을 더한다. 참이면 쓸 수 없고 떼거나 해제할 수만 있다.
-    39.5.0 은 배포 뒤 확인이 돌 모델의 범주와 단계를 읽고 정하고 비우는 `/api/v1/admin/quality/check-model` 을 더하고, 확인 응답에 고정한 모델 `model` 과 기능마다 실제로 돈 모델 `servedModels` 를 더했다. 기능 결과의 상태에 건너뜀 `SKIPPED` 를 더했다.
-    39.4.0 은 마지막 선택 응답에 후보와 연결한 비교 값, 요청 수량, 카드와 포인트 조합별 적립, 기본값을 고른 까닭, 카드를 비워 둔 표시와 소식 받기 동의 기록을 선택 칸으로 더했다.
-    39.3.0 은 오류 code MODEL_QUOTA_EXHAUSTED 를 더한다. 고른 모델의 사용 한도가 차서 실행이 실패했다는 뜻이고 502 로 답한다. 다른 모델로 넘기지 않는다. 오류 code MODEL_NOT_CONFIGURED 를 더한다. 공용 단계표와 profile 에 쓸 모델이 없어 실행을 보내지 않았다는 뜻이고 409 로 답한다.
-    39.2.0 은 카드 응답의 `failedDeliveries` 항목에 다시 전달 단추를 그릴 메시지 번호 `afterMessageId` 를 더합니다.
-    39.1.0 은 넘기기 카드에 만료된 결제 인증 화면 대신 새로 띄운 화면인지 알리는 선택 칸 `reopened` 를 더했다. 기존 확인 안내 `note` 는 그대로 온다.
-    39.0.0 은 구매 후보 카드의 마지막 선택 상태에 비서가 추천한 후보와 옵션, 추천 이유를 선택 필드로 더했다. 비교한 상품과 구성의 실제 확인한 결제 예상액, 적립 조건도 선택 필드로 전달한다. 미리 읽은 결제 조건에서 미확인 배송비와 할인은 생략할 수 있고 확인 실패 이유를 전달한다.
-    38.1.0 은 로그인 카드에 표시용 등록 도메인 `markSite`를 선택 칸으로 더했다. 옛 서버 응답이면 웹은 `site`를 쓴다.
-    38.0.0 은 대화의 다시 생성 경로는 답을 받지 못한 마지막 질문의 다시 시도만 받으며 이미 답이 있으면 MESSAGE_NOT_LATEST 를 낸다.
-    37.0.0 은 브라우저 플러그인이 쓰던 내부 HTTP와 WebSocket 중계 경로를 제거한다.
-    36.0.0 은 넘기기 카드의 `closedReason` 에 마친 로그인 `DONE` 과 사람이 그만둔 로그인 `STOPPED` 를 더했다. 새 선택 인자 `includeLoginResults` 가 참일 때만 이 둘을 포함해 최근 50개를 돌려주고, 닫힌 카드의 `siteName` 은 카드를 띄울 때 확인한 사이트의 이름이다.
-    35.1.0 은 평가 답의 형식 참고(`FormatCheck`)에서 출처 목록 꼴(`sourceListForm`), 되풀이된 출처(`repeatedSources`), 긴 문단(`longParagraphs`) 칸을 뺐다. 지시하지 않는 형식이라 세지 않는다. 계획 카드의 `purchaseApprovalRequired` 도 뺐다. 구매 준비 계획까지 서버가 바로 시작해, 사람이 시작해야 하는 계획이 없다.
-    35.0.0 은 로그인 카드 상태에 판단이 고른 화면 이름 글 `humanTitle` 과 사람이 고를 화면 단추 `choices` 를 더하고, 단추 쓰임 `LoginButtonUse` 에 이어 가기 `CONTINUE` 와 카드에 오지 않는 금지 쓰임 `PAYMENT`, `WITHDRAW`, `CONSENT`, `SECRET` 을 더했다. 더는 나오지 않는 카드 단계 `RETURNED` 를 없앴다. `NOT_LOGIN` 의 `siteMessage` 에 판단이 쓴 한 줄이 올 수 있다.
-    34.0.0 은 부르는 화면이 없어진 이어서 하기 목록 읽기(`GET /api/v1/task-catalog/resume`)와 `/resume/hide`, `/resume/restore` 경로를 지웠다. 이어 하기(`POST /api/v1/task-catalog/resume`)는 그대로다.
-    33.3.0 은 작업 트리 항목에 이어 하기 열쇠 선택 칸 `resumeKey` 를 더했다.
-    33.2.0 은 로그인 카드의 간편 로그인 선택지(`LoginChoice`)에 제공자 등록 도메인 `site`(null 가능)를 더한다. 화면이 이 도메인으로 로고를 찾는다.
-    33.1.0 은 로그인 카드 상태에 사람 할 일(`HUMAN`)의 방식을 판단이 쓴 글로 담는 칸 `humanMethod` 를 더한다.
-    33.0.0 은 조건을 갖춰 시작한 일 카드에도 계획을 남기고 계획 상태에 STARTED 를 더한다.
-    32.0.0 은 답 아래 맡긴 줄에 하위 작업의 확인 필요, 브라우저 대기, 시간 지남 상태와 상태를 확인한 실행 번호를 더한다.
-    31.1.0 은 비서 답의 결과 항목 사진을 서버가 받아 전하는 `GET /api/v1/chat/conversations/{conversationId}/messages/{messageId}/photo` 와 오류 코드 `ANSWER_PHOTO_UNKNOWN`, `ANSWER_PHOTO_EXPIRED`, `ANSWER_PHOTO_UNAVAILABLE` 을 더한다.
-    31.0.0 은 로그인 카드 단계 SETTLED 를 판단이 사람 할 일로 본 HUMAN 으로 바꾸고, HUMAN 과 CAPTCHA 의 siteMessage 에 판단이 쓴 안내 한 줄을 넣는다.
-    30.4.0 은 맡길 일 비서 제안 카드(TaskCatalogSuggestionCard)와 시작 응답(TaskCatalogSuggestionStart)에 근거 사실 한 줄 evidence 를 선택 칸으로 더한다.
-    30.3.0 은 기억 목록 응답의 합치기 칸(MergeView)에 되돌리기 시간 동안 합친 문서로 풀리는 옛 key 목록 replacedKeys 를 더한다.
-    30.2.1 은 마지막 선택 카드에서 제출 직전 가격을 확인하는 조건과 제출 뒤 가능한 동작을 명시한다.
-    30.2.0 은 로그인 카드 상태의 notice 에 보낸 값을 사이트 화면에 넣지 못해 카드를 접지 않았다는 값 unfilled 를 더하고, 값을 판단하고 넣는 동안의 카드 읽기가 바쁨 오류 대신 판단 중(JUDGING)을 돌려준다.
-    30.1.0 은 기억 목록 응답(MemoryView)에 항목 종류 entryType 을 더하고, 관리자 에이전트 기억 설정 응답(AgentMemoryCollectionView)에 떼지 못하는 영역을 뜻하는 fixed 를 더한다.
-    30.0.0 은 화면 SSE(`GET /api/v1/browser/screen`)가 옛 웹을 위한 `hold` 사건과 `BrowserScreenHold` 스키마를 더 보내지 않는다. 웹은 `owner` 사건만 읽는다.
-    29.3.0 은 저장한 로그인 목록(`GET`, `PATCH`, `DELETE /api/v1/browser/saved-logins`)의 줄마다 할 수 있는 일, 알아 둘 점, 안전 줄을 담은 `guide` 칸을 준다.
-    29.2.0 은 맡긴 일 카드 줄 응답(SubtaskLineView)에 그 줄의 모든 실행이 마지막으로 도구 호출을 마친 시각 lastStepAt 을 더한다. 마친 호출이 없으면 null 이다.
-    29.1.0 은 관리자가 로컬 설치에서 본인 대화를 평가 기대로 판정할 수 있다(`POST /api/v1/admin/quality/self-judge`). 운영 기본값은 꺼짐이다.
-    29.0.0 은 옛 대화 주소를 넘겨 주던 대화 번호 조회 GET /api/v1/chat/conversations/by-number/{number} 와 그 응답 ConversationRefView 를 지운다.
-    28.0.0 은 관리자 모델 목록의 provider 마다 내던 옛 화면용 `reasoningCapable` 표를 뺀다. 화면은 `reasoning` 표를 읽는다.
-    27.3.0 은 맡긴 일 카드 응답(TaskCardView)에 카드가 마지막으로 사람 차례가 된 시각 movedAt 과 그때 대화의 마지막이던 메시지 번호 movedAfterMessageId 를 더하고, 줄의 작업 과정 읽기에 마지막 줄만 받는 선택 인자 last 를 더한다.
-    27.2.0 은 상품 카드에 구매 조건과 마지막 선택 상태를 더하고 미리 읽기, 마지막 선택, 인상 확인 경로를 제공한다.
-    27.1.0 은 관리자가 제안 없이 새 사이트의 공용 작업 지식 파일을 한 번에 등록할 수 있다.
-    27.0.0 은 결제 할 일의 "지금 하기" `POST /api/v1/follow-ups/{id}/resume-payment` 와 할 일 응답의 `paymentResumable` 칸을 더하고, 맡긴 일 카드 상태에 결제를 나중에 하기로 내린 `DEFERRED` 를 더했다.
-    26.1.0 은 넘겨받은 화면을 펼치고 접는 신호 `POST /api/v1/chat/conversations/{conversationId}/handoffs/{handoffId}/view` 와, 결제 넘기기를 닫은 뒤 서버가 결제 화면을 확인하는 중임을 알리는 닫기 결과 `CHECKING` 을 더했다.
-    26.0.0 은 대화에 사이트 변경 카드 조회와 선택 접수를 추가했다. 하위 작업 상태에 LOGIN_EXPIRED, 시간 지남 원인에 LOGIN을 추가하고 대화와 작업 보드에서 로그인 만료의 원인이 된 줄을 알려 준다.
-    25.1.0 은 운영 배포 검사가 켜진 사용자 브라우저의 이미지 태그와 commit 을 읽는 `GET /internal/ops/browser-images` 를 더했다.
-    25.0.0 은 로그인 카드 상태의 `step` 에 누른 뒤 접힌 `WORKING`, 사이트 거부 `REJECTED`, 글 없이 돌아옴 `RETURNED` 를 더하고, 칸 `working`(누른 종류), `siteMessage`(사이트 글), `saved`(확인 안 됨으로 저장한 표시)를 더했다. `POST .../login/retry` 가 `REJECTED` 와 `RETURNED` 의 다시 해 보기도 받는다.
-    24.1.0 은 아침 브리핑에 웹 서비스를 더하고 바꾸고 지우는 `POST /api/v1/briefing/web-services`, `PATCH`, `DELETE /api/v1/briefing/web-services/{id}` 와 설정 응답의 `webServices` 칸, 오류 code `BRIEFING_WEB_READ_REQUIRED`, `BRIEFING_WEB_NOT_HTTPS`, `BRIEFING_WEB_NOT_PUBLIC`, `BRIEFING_WEB_OWNED_SITE`, `BRIEFING_WEB_SITE_MISMATCH`, `BRIEFING_WEB_SERVICE_NOT_FOUND` 를 더했다.
-    24.0.0 은 저장한 로그인의 상태 `SavedLoginStatus` 에 그 값으로 로그인한 적이 없는 `UNVERIFIED`("확인 안 됨")를 더했다. 저장한 로그인 목록 응답의 `status` 가 이 값을 낼 수 있다.
-    23.0.0 은 원격 화면 사건에서 옛 웹을 위한 tabs 사건과 BrowserScreenTabs 스키마를 지우고, 화면 입력의 tab 종류를 거절하며, Control Plane 이 낸 넘기기와 로그인 카드, 간편인증 카드의 tab 을 비운다.
-    22.8.0 은 아침 브리핑에 전체 지침과 서비스 지침을 바꾸는 `PUT /api/v1/briefing/instruction`, `PUT /api/v1/briefing/connectors/{connectorId}/instruction` 과 설정 응답의 `instruction` 칸, 오류 code `BRIEFING_ITEMS_UNREADABLE` 을 더했다.
-    22.7.0 은 공통 오류 코드에 EMPTY_ANSWER 를 더한다. 대화 실행이 성공으로 끝났는데 한 번 다시 물어도 답이 비었을 때다.
-    22.6.0 은 해제 응답의 oauthRevoke 에 다른 연결이 같은 앱을 써서 허락 취소를 건너뛰었는지 알리는 sharedApp 을 더한다.
-    22.5.0 은 오류 코드 BROWSER_LOGIN_NOT_DONE(409)을 더하고, 로그인 카드 상태의 notice 에 다른 로그인 카드를 기다리는 값 elsewhere 를 더한다.
-    22.4.1 은 도구 묶음과 끝난 일, 실행 트리 항목의 칸 안 enum 을 독립 스키마로 빼고, 도메인 enum 과 이름이 겹치는 스키마에는 View 를 붙였다. 진행 글의 브라우저 대기 enum 도 같은 방식으로 뺐다. 응답 JSON 은 같다.
-    22.4.0 은 실행하지 못한 승인의 다시 시도 경로(POST /api/v1/work-tree/approvals/{actionId}/retry)와 오류 코드 CONNECTOR_ACTION_NOT_RETRYABLE 을 더한다.
-    22.3.0 은 간편인증 카드의 GET, POST /api/v1/chat/conversations/{conversationId}/handoffs/{handoffId}/simple-auth 와 넘기기 단계 SIMPLE_AUTH 를 더하고, 저장한 로그인 목록의 줄에 kind 와 identity 를, PATCH 와 DELETE /api/v1/browser/saved-logins/{site} 에 kind 쿼리를 더한다.
-    22.2.0 은 평가 전용 사용자가 구매와 금융 승인 카드 승인, 판매처 고르기, 최종 결제 승인을 보내면 거절하는 오류 code EVALUATION_SPEND_FORBIDDEN 을 더한다.
-    22.1.2 은 할 일 상태 스키마 이름을 FollowUpStatusView 로 맞추고 할 일과 확인 응답을 계약에서 생성한다.
-    22.1.1 은 넘기기 응답 HandoffView 의 siteName 에 상한 maxLength 100 을 적는다. 서버가 100자를 넘는 이름의 앞 100자만 남긴다.
-    22.1.0 은 대화 보내기에서 본문 없이 첨부만 보낼 수 있고, 서버가 첨부를 봐 달라는 질문을 넣는다.
-    22.0.0 은 관리자의 사이트 차단 목록 API와 오류 코드 BROWSER_BLOCKED_SITE_INVALID, 저장한 로그인 목록 응답의 blocked 칸을 지운다.
-    21.0.0 은 화면 사건에 screen(title, url, attached, site)을 더하고, 답의 브라우저 카드에서 tabId 를 빼고 changed 를 더하며, 브라우저 대기 줄의 까닭에 HELD 와 conversationId 를, 대화 사건의 detailKind 에 browser_held 와 detailConversationId 를 더한다.
-    20.6.0 은 관리자 실행 상세가 실행 하나의 준비 시간 칸과 session 별 모델 왕복을 읽는 경로 `/api/v1/admin/usage/executions/{executionId}/response-time` 과 `/api/v1/admin/quality/executions/{executionId}/response-time` 을 더한다. 일반 실행 트리 응답은 바꾸지 않는다.
-    20.5.1 은 첨부 응답의 파일 종류를 공통 스키마로 분리했다.
-    20.5.0 은 넘기기 응답 HandoffView 에 비서 글 guide 와 사이트 이름 siteName 을 더하고, 브라우저 화면 사건 tabs 의 항목마다 등록 도메인 site 를 더한다.
-    20.4.2 은 승인과 상품 제안의 응답과 카드 모델을 공통 계약에서 생성한다.
-    20.4.1 은 플러그인 연결 응답의 열거 값을 독립 스키마로 옮기고 공통 오류와 연결 응답을 계약에서 생성한다. 응답 JSON은 그대로다.
-    20.4.0 은 할 일 끝내기 확인 카드의 목록 경로와 그대로 둠 경로를 더한다.
-    20.3.0 은 브라우저 상태 응답과 원격 화면 사건에 주인과 띠의 일(owner)을, 띠의 다 했어요 API(POST /api/v1/handoffs/{handoffId}/finish)를, 진행 중 도구 줄에 기다리는 까닭(detailKind), 하위 작업 줄에 browserWait, 승인 줄 목록에 browserQueue 를 더한다.
-    20.2.0 은 승인 응답 ActionView 에 브라우저 차례를 기다리는 모양 browserQueue 를 더하고, 대화의 하위 일 줄 SubtaskLineView 에 시간 지남의 까닭 timedOut(브라우저 차례를 너무 오래 기다려 포기한 줄은 BROWSER)을 더하고, 브라우저 돌려주기 요청이 멈춘 넘기기 카드를 가리키는 handoffId 를 받는다.
-    20.1.1 은 기억 영역의 범위 enum 스키마 이름을 MemoryScopeView 로 바꾸고 출처 표시의 종류를 독립 enum 스키마 ProvenanceKind 로 뺀다. 응답 모양은 그대로다.
-    20.1.0 은 로그인 카드에 제공자의 정보 제공 동의 단계 CONSENT 와 계정 고르기 단계 ACCOUNT, 그 칸 consent 와 accounts 를 더했다.
-    20.0.0 은 대화 영역에서 값이 정해진 문자열 칸(결과 전달 상태와 메시지의 결과 전달 상태, 하위 작업 결과 상태, 연결 카드 상태, 연결하기 결과, 로그인 카드 단추 무게, 바꾼 칸 상태, 승인 단추 쓰임)을 공용 enum 스키마로 적는다.
-    19.0.0 은 정형 응답을 내는 내부 경로(/internal)의 응답 검사를 붙이며, 응답 스키마의 항상 오는 칸을 필수로 두고 null 이 오는 칸(토큰 만료 시각, 가장 오래 기다린 시각)을 null 허용으로 적고, 플러그인 넘기기와 값 받기의 빈 응답 모양을 채우고, 배포 받지 않기 상태와 값 받기 거절 까닭을 enum 으로 적고, 토큰 통로의 본문 없는 거절과 profile 토큰 필터의 본문 없는 401, 그림 올리기와 그림 출처의 5XX, 평가 모델 호출 기록의 400 오류 본문을 적는다.
-    18.0.0 은 개인 작업 지식(사용자 작업 지식 목록, 이력, 수정, 삭제, 정리, 공용 제안)의 응답 검사를 붙이며, 사이트별 묶음(TaskKnowledgeGroup)과 이력(TaskKnowledgeRevision)의 모든 칸을 필수로 두고, 이력에서 개인 요령 응답에 오지 않는 deployed 칸을 빼고, 요령 수정에 400 응답을 적는다.
-    17.0.0 은 플러그인 연결 영역(연결, 단추 연결, 전문 에이전트, 승인 요청, 상시 허락, 플러그인 목록, 상품 카드)의 응답에 항상 오는 칸과 null 로 오는 칸을 적고, 연결 상태와 도구 위험도, 승인 방식, 단추 연결 결과, 전문 에이전트 자동 붙이기 결과, 허락 취소 결과, 정기 작업 상태, 링크 종류와 등급을 enum 으로 좁히며, 이 영역의 모든 연산에 5XX 오류 응답을 적는다. 대화 영역 승인 줄에도 쓰는 공용 원고 저장 요약(ContentDraftActionSummary)은 모든 칸을 필수로 두고 stage, errorCode, errorReason 을 null 가능으로 바꾼다.
-    16.0.0 은 대화 영역 작업 경로(맡긴 일, 일, 넘기기와 로그인 카드, 글 초안, 보관함, 끝난 일, 사용 사례)의 항상 오는 필드와 null 로 오는 필드를 실제 응답에 맞추고, 로그인 카드에 간편 로그인 선택지, 인증번호 요청, 보안 질문, 그림 글자 칸과 단계를 더하며, 원고 snapshot 오류의 code 만 담는 응답을 적는다.
-    15.0.0 은 대화와 메시지 API에서 항상 오는 필드와 null 로 오는 필드를 실제 응답에 맞추고, 대화 SSE 이벤트의 위임 줄, 끼어들기, 알림 줄, 글 경계를 공용 스키마로 연결한다.
-    14.0.0 은 관리자, 구독, 사용량 API에서 항상 오는 필드와 null 로 오는 필드를 실제 응답에 맞추고 모델 단계 값을 공용 스키마로 연결한다.
-    13.7.0 은 작업 폴더 파일을 내 파일로 가져오는 POST /api/v1/workspace/import 와 오류 코드 WORKSPACE_IMPORT_TOO_LARGE 를 더하고, 작업 폴더 줄에 importable, 내 파일 항목에 fromWorkspace 를 더한다.
-    13.6.1 은 관리자 시나리오 실행 단계의 `action` 설명에 평가 사용자의 예약 작업을 한 번 발화하는 `task` 를 더한다.
-    13.6.0 은 내 프로필 고치기 본문에 화면이 본 칸 값 expected 를 더하고, 그 값이 잠근 뒤 읽은 지금 값과 다르면 거절하는 오류 code PROFILE_FIELD_CHANGED 를 더했다.
-    13.5.0 은 보내기 거절의 오류 본문(ErrorResponse)과 스트림 error 사건(ChatStreamEvent)에 선택 칸 goneAttachmentIds 를 더한다. 올린 지 하루가 지나 지운 요청자의 첨부를 보내려 하면 410 ATTACHMENT_GONE 과 함께 그 번호를 담는다.
-    13.4.0 은 기억 목록 응답의 기억 항목에 사용자 프로필로 옮기는 중인 칸과 실행에서 빠지는지를 알리는 profileMoving 을 더했다.
-    13.3.0 은 시간이 지난 하위 작업 카드의 다시 찾기 POST /api/v1/product-offers/{offerId}/retry 와 카드 상태 RETRIED, 넘기기 닫기의 RETRY, 구매 승인 카드의 facts 와 choices 를 더한다.
-    13.2.0 은 시나리오 실행 응답의 단계 행동(StepView.action)에 가상 소식으로 아침 브리핑을 한 번 발화하는 brief 를 더하고 send, press, brief 의 뜻을 적는다.
-    13.1.0 은 관리자가 자기 대화 turn 의 응답 시간을 일 종류마다 20건 묶음으로 읽는 경로 `/api/v1/admin/usage/response-times` 와, 같은 품질 묶음의 평가끼리 문항 응답 시간을 비교하는 경로 `/api/v1/admin/quality/eval-bundles/{bundleId}/response-times` 를 더한다.
-    13.0.0 은 맡긴 일 카드의 줄과 카드 상태에 시간 지남(TIMED_OUT)을, 줄에 그 하위 작업이 띄운 상품 고르기 카드 번호(offerIds)를, 보고에 단계 보고(steps)와 칸의 단계 종류(stage)를 더했다.
-    12.2.0 은 맡길 일 탭의 비서 제안 경로 `/api/v1/task-catalog/suggestions`(상태 읽기), `/suggestions/prepare`(준비), `/suggestions/{id}/start`(시작), `/suggestions/{id}/hide`, `/suggestions/{id}/restore` 를 더했다. 시작할 제안이 그날 카드에 없으면 새 오류 코드 `TASK_SUGGESTION_NOT_FOUND` 다.
-    12.1.0 은 내 프로필 읽기와 고치기, 칸 확인 경로와 온보딩 접속, 진행, 단계 끝내기 경로를 더하고 오류 code PROFILE_NOT_READY, PROFILE_FIELD_EMPTY 를 더했다.
-    12.0.0 은 기억 정비 후보 경로(GET /api/v1/memory/maintenance-candidates, PUT /api/v1/memory/maintenance-candidates/{id}/review)와 기억의 자동 보관 허락 칸(MemoryView.archivable, UpdateMemoryRequest.archivable)을 지웠다. 정비 규칙에 걸린 개인 기억은 정비 작업이 바로 보관한다.
-    11.1.0 은 계획 카드의 시작 API와 대화 전송 및 대기 저장의 계획 조건을 추가한다.
-    11.0.0 은 관리자 모델 설정 응답의 필수 필드, null 허용과 갱신 상태를 실제 서버 응답에 맞췄다.
-    10.1.0 은 플러그인이 모델 왕복과 턴 종료 표식을 보내는 내부 경로 `/internal/hermes/model-trace` 를 더한다.
-    10.0.0 은 먼저 살펴보기와 할 일, 예약 작업, 브리핑 응답의 필수 칸과 null 허용, 상태 값을 실제 응답에 맞췄다.
-    9.6.0 은 사용 사례 목록의 카드에 이렇게 할게요 단계(`steps`)를 더한다.
-    9.5.0 은 맡길 일 탭의 이어서 하기 경로 `/api/v1/task-catalog/resume`(읽기, 이어 하기)와 `/resume/hide`, `/resume/restore` 를 더했다. 숨기기의 `requestKey` 는 1자에서 100자이고 같은 열쇠의 재전송은 한 번만 적는다.
-    9.4.0 은 답 중 보낸 글의 판단 상태(PendingJudgment)와 "지금 반영" 경로(POST .../pending/{pendingId}/steer), 질문 조각의 판단 한 줄(line), 말풍선 상태 값 RESENT, STOPPED, ALREADY_DONE 의 설명을 더했다.
-    9.3.0 은 출처별 지우기로 지운 뒤 아직 되돌릴 수 있는 요청자의 줄 번호를 읽는 GET /api/v1/memories/forget-by-provenance 를 더한다.
-    9.2.0 은 작업 보드의 대기와 진행 중 작업을 주는 GET /api/v1/work-tree 를 더하고, 완료한 일의 맡긴 일 줄에 결과물 파일 files 칸을 더한다.
-    9.1.0 은 내 파일 목록에 사진을 제외한 파일 조회 조건을 더하고, 보관본 여러 개를 지운 결과와 지운 뒤의 용량을 한 요청으로 받는다.
-    9.0.0 은 기억의 받아들이기와 거절 경로(POST /api/v1/memories/{id}/accept, /reject)를 지웠다. 남은 제안은 하루 정리가 처리한다.
-    8.0.0 은 에이전트와 스킬, 작업 폴더, 작업 기록의 실제 응답에 맞춰 필수 칸과 null 허용, 응답 상태를 바로잡는다.
-    7.2.0 은 완료한 일에 before 인자와 to, earlier 칸을 더하고, 결과 모름 확인 API 가 실행하지 못한 승인 줄도 받는다.
-    7.1.0 은 관리자 공용 playbook 응답에 브라우저 공통 항목 표시(common), 겹친 줄 까닭(COMMON_OVERLAP, overlapLines), 배포가 바꾼 이력 표시(deployed)를 더하고, 브라우저 공통 요령을 먼저 읽은 비율 API 를 더한다.
-    7.0.0 은 맡긴 일 카드에 시작하지 않은 계획 카드의 상태 PLAN 과 계획(plan), 계획으로 시작한 일의 조건 줄(conditions)을 더한다.
-    6.0.1 은 예약 작업과 아침 브리핑의 질문으로 생긴 일 카드는 연결된 메시지 없이 대화 끝에 표시한다고 명시한다.
-    6.0.0 은 기억의 작업 지식 API 는 개인 요령만 조회하고, 개인 요령과 관리자 공용 파일 목록에 정리 후보와 확인 요청을 더한다.
-    5.0.0 은 상품 카드에 주문서의 결제 조건과 최종 승인 경로를 더했다.
-    4.1.0 은 지운 로그인의 쿠키 삭제가 남아 있는지 저장한 로그인 목록에서 알려 준다.
-    4.0.0 은 플랫폼 응답의 필수 필드와 사용자 역할을 명시하고, 알림의 실행 기록 대상과 생성 및 읽음 이벤트를 실제 응답에 맞춘다.
-    3.1.0 은 개인 사이트 요령을 공용 작업 지식으로 제안하고 관리자가 검토해 공용 파일에 반영할 수 있다.
-    3.0.0 은 내 브라우저 상태와 저장한 로그인 목록의 필수 필드, null 허용 범위, 상태 값, 서버 오류를 실제 API 응답에 맞췄다.
-    2.3.0 은 저장한 로그인 목록의 간편 로그인 방식과 그 고를 거리에 제공자 등록 도메인 site 를 더했다.
-    2.2.0 은 공용 작업 지식을 읽고 관리자가 파일을 편집하거나 되돌리는 경로를 더했다. 구매 품질 응답에 공용 파일 변경일도 표시한다.
-    2.1.0 은 기억 목록 응답에 한 목록으로 그리는 칸(kind, state, key, summary, collection, merge)을 더하고, 기억의 이력, 보관, 되살리기 경로와 출처별 한꺼번에 지우기와 그 되돌리기 경로를 더했다.
-    2.0.0 은 기억 응답에서 항상 오는 필드와 null을 허용하는 필드를 실제 응답에 맞춰 명시한다.
-    1.3.0 은 Firecrawl과 Jina가 모두 읽지 못한 상품 페이지를 실행 사용자의 브라우저에서 읽는 내부 경로를 추가한다.
-    1.2.0 은 개인 작업 지식의 목록, 수정, 삭제, 이력 경로를 더하고 대화의 저장 기록에 작업 지식 표시를 더했다.
-    1.1.0 은 Hermes가 평가 실행의 모델 호출과 턴 종료를 기록하는 내부 경로를 더했다.
-    1.0.0 은 지금 코드에서 처음 뽑은 계약이다.
+    74.1.1 은 동의 화면에서도 카드로 누를 허용 단추가 없으면 `consent.allow` 가 null 임을 `LoginConsent` 설명에 적는다.
+    74.1.0 은 예약 작업의 시각에 되풀이를 끝내는 날 `endDate` 를, 응답에 끝났는지 알리는 `ended` 를 더하고 오류 code `TASK_END_DATE_PAST`, `TASK_END_DATE_NO_RUN` 을 더한다.
+    74.0.0 은 기억 목록에서 합친 옛 문서의 key 를 `merge` 밖의 `replacedKeys` 칸으로 옮겨, 합친 문서를 고쳐 되돌릴 수 없는 동안에도 준다
+    73.2.0 은 보내기와 대기 저장이 질문 카드의 답이라는 표시(`cardAnswer`)를 받아 글의 경계(`Part`)로도 주고, 대화 스트림의 `started` 사건이 적용한 스킬 이름(`appliedSkillName`)을 담는다
+    73.1.0 은 간편인증 카드에서 성별을 고르고 저장한 성별을 인증 화면에 넣을 수 있다.
   license:
     name: Apache-2.0
     url: https://www.apache.org/licenses/LICENSE-2.0.html
@@ -503,8 +279,6 @@ paths:
     $ref: './connectors/connector.yaml#/paths/~1api~1v1~1connectors~1icons'
   /api/v1/file-sends:
     $ref: './connectors/file-send.yaml#/paths/~1api~1v1~1file-sends'
-  /api/v1/file-sends/previews:
-    $ref: './connectors/file-send.yaml#/paths/~1api~1v1~1file-sends~1previews'
   /api/v1/file-sends/targets:
     $ref: './connectors/file-send.yaml#/paths/~1api~1v1~1file-sends~1targets'
   /api/v1/product-offers/{offerId}/cancel:
@@ -601,8 +375,6 @@ paths:
     $ref: './proactive/briefing.yaml#/paths/~1api~1v1~1briefing~1web-services~1{id}'
   /api/v1/follow-ups:
     $ref: './proactive/follow-up.yaml#/paths/~1api~1v1~1follow-ups'
-  /api/v1/follow-ups/{id}:
-    $ref: './proactive/follow-up.yaml#/paths/~1api~1v1~1follow-ups~1{id}'
   /api/v1/follow-ups/{id}/accept:
     $ref: './proactive/follow-up.yaml#/paths/~1api~1v1~1follow-ups~1{id}~1accept'
   /api/v1/follow-ups/{id}/chat-starts/{answerExecutionId}/undo:
@@ -613,12 +385,12 @@ paths:
     $ref: './proactive/follow-up.yaml#/paths/~1api~1v1~1follow-ups~1{id}~1resume-payment'
   /api/v1/follow-ups/{id}/start:
     $ref: './proactive/follow-up.yaml#/paths/~1api~1v1~1follow-ups~1{id}~1start'
+  /api/v1/follow-ups/{id}/redirect:
+    $ref: './proactive/follow-up.yaml#/paths/~1api~1v1~1follow-ups~1{id}~1redirect'
   /api/v1/follow-ups/{id}/done:
     $ref: './proactive/follow-up.yaml#/paths/~1api~1v1~1follow-ups~1{id}~1done'
   /api/v1/follow-ups/{id}/drop:
     $ref: './proactive/follow-up.yaml#/paths/~1api~1v1~1follow-ups~1{id}~1drop'
-  /api/v1/follow-ups/{id}/reject:
-    $ref: './proactive/follow-up.yaml#/paths/~1api~1v1~1follow-ups~1{id}~1reject'
   /api/v1/tasks:
     $ref: './proactive/schedule.yaml#/paths/~1api~1v1~1tasks'
   /api/v1/tasks/{taskId}:
@@ -763,6 +535,12 @@ paths:
     $ref: './admin/secret.yaml#/paths/~1api~1v1~1admin~1secrets~1vapid'
   /api/v1/admin/secrets/vapid/regenerate:
     $ref: './admin/secret.yaml#/paths/~1api~1v1~1admin~1secrets~1vapid~1regenerate'
+  /api/v1/admin/instructions:
+    $ref: './admin/instruction.yaml#/paths/~1api~1v1~1admin~1instructions'
+  /api/v1/admin/instructions/{key}:
+    $ref: './admin/instruction.yaml#/paths/~1api~1v1~1admin~1instructions~1{key}'
+  /api/v1/admin/instructions/{key}/restore:
+    $ref: './admin/instruction.yaml#/paths/~1api~1v1~1admin~1instructions~1{key}~1restore'
   /api/v1/admin/shared-instructions:
     $ref: './admin/shared-instruction.yaml#/paths/~1api~1v1~1admin~1shared-instructions'
   /api/v1/admin/shared-instructions/preview:

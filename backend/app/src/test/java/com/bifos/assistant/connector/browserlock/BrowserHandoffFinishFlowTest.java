@@ -3,6 +3,7 @@ package com.bifos.assistant.connector.browserlock;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.bifos.assistant.browser.domain.BrowserSeat;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -203,7 +204,7 @@ class BrowserHandoffFinishFlowTest {
         assertThat(turnRequests.request(stopped).granted()).isTrue();
 
         UUID card = card("HUMAN_STEP", Instant.now(), stopped, conversation);
-        owners.refreshed(owner.id());
+        owners.refreshed(new BrowserSeat(owner.id(), 1));
         assertThat(turnRequests.request(stopped).reason()).isEqualTo(BrowserTurnReason.HANDED);
         jdbc.update("UPDATE agent_execution SET status = 'SUCCEEDED' WHERE id = ?", stopped.id());
         buttons.close(user(), conversation.id(), card, HandoffCloseOutcome.DONE);

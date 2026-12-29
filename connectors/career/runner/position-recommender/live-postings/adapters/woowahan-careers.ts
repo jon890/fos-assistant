@@ -1,6 +1,5 @@
 // 우아한형제들 채용 수집기.
 // 채용 사이트는 SPA라 HTML에 공고가 없지만, 화면이 쓰는 /w1/recruits API가 공개돼 있어 이걸 단일 출처로 쓴다.
-import { missingCareerEvidence } from "./careers-list.ts";
 import { readPagedCareers } from "./paged-careers.ts";
 import type {
   AdapterCollectionResult,
@@ -12,9 +11,6 @@ import {
   classify,
   closeWindow,
   extractPostingRoleDuties,
-  isContractRole,
-  isNonTargetTitle,
-  isTargetRole,
 } from "../policy.ts";
 
 const UA = "Mozilla/5.0 (fos-assistant position recommender)";
@@ -156,22 +152,15 @@ export function parseWoowahanRecruit(
   return postingFromWoowahanBody(recruit, htmlToText(contents));
 }
 
-function isExcludedWoowahanTitle(title: string): boolean {
-  return isContractRole(title) || isNonTargetTitle(title);
-}
-
 function postingFromWoowahanBody(
   recruit: WoowaRecruit,
   body: string,
 ): Posting | null {
   const title = cleanDetail(recruit.recruitName ?? "", 160);
   const recruitNumber = recruit.recruitNumber ?? "";
-  if (!title || !recruitNumber || isExcludedWoowahanTitle(title)) return null;
+  if (!title || !recruitNumber) return null;
 
   const fullText = `${title} ${body}`;
-  // 제목이 `Server(배차시스템)`처럼 도메인만 담고 스택을 안 적는 경우가 있어 본문까지 함께 본다.
-  if (!isTargetRole(fullText)) return null;
-
   const closesAt = normalizeCloseDate(recruit.recruitEndDate);
   return {
     source: "woowahan-careers",
@@ -185,7 +174,8 @@ function postingFromWoowahanBody(
     activeEvidence: `우아한형제들 공식 채용 API가 ${recruitNumber}를 진행 중 공고로 반환`,
     openedAt: (recruit.recruitOpenDate ?? "").slice(0, 10),
     ...closeWindow(closesAt),
-    category: "기술",
+    // 읽는 응답에 직무 분류가 없어 비운다. 회사마다 고정한 값은 비개발 공고에도 붙는다.
+    category: "",
     summary: "우아한형제들 공식 채용 공고",
     tags: classify(fullText),
     skills: skillsFromText(fullText),
@@ -208,19 +198,6 @@ function postingFromWoowahanBody(
   };
 }
 
-/**
- * 목록 응답에는 recruitContents가 비어 있어 직무를 본문으로 판정하지 못한다.
- * 제목에서 제외가 확실한 공고만 빼고 상세를 받는다.
- */
-export function woowahanListCandidates<T extends { recruitName?: string }>(
-  list: T[],
-): T[] {
-  return list.filter((recruit) => {
-    const title = cleanDetail(recruit.recruitName ?? "", 160);
-    return Boolean(title) && !isExcludedWoowahanTitle(title);
-  });
-}
-
 export const woowahanCareersAdapter: SourceAdapter = {
   id: "woowahan-careers",
   name: "woowahan-careers",
@@ -232,12 +209,11 @@ export const woowahanCareersAdapter: SourceAdapter = {
     );
     const { rows: list, listComplete, listingFailed } = listing;
     const errors = listing.errors.map((error) => `woowahan-careers ${error}`);
-    const candidates = woowahanListCandidates(list);
     const postings: Posting[] = [];
     let failedCount = listing.failedCount;
     let detailWarnings = 0;
-    let skippedCount = list.length - candidates.length;
-    for (const recruit of candidates) {
+    let skippedCount = 0;
+    for (const recruit of list) {
       try {
         const detail = await fetchJson<{ code?: string; data?: WoowaRecruit }>(
           `${HOST}/w1/recruits/${recruit.recruitNumber}`,
@@ -261,12 +237,6 @@ export const woowahanCareersAdapter: SourceAdapter = {
         const body = htmlToText(item.recruitContents ?? "");
         const posting = postingFromWoowahanBody(item, body);
         if (!posting) {
-          const reason = missingCareerEvidence(
-            body,
-            cleanDetail(item.recruitName, 160),
-          );
-          if (reason)
-            throw new Error(`${reason}. 제목만으로 직무를 판단할 수 없다`);
           skippedCount++;
           continue;
         }
@@ -295,7 +265,7 @@ export const woowahanCareersAdapter: SourceAdapter = {
         skippedCount,
         failedCount,
         discoveryModes: ["official-listing", "official-detail"],
-        message: `woowahan-careers: ${listing.message}, detail_candidates=${candidates.length}, accepted=${postings.length}, skipped=${skippedCount}, failed=${failedCount}, detail_warnings=${detailWarnings}, complete=${listComplete}`,
+        message: `woowahan-careers: ${listing.message}, detail_candidates=${list.length}, accepted=${postings.length}, skipped=${skippedCount}, failed=${failedCount}, detail_warnings=${detailWarnings}, complete=${listComplete}`,
       },
       errors,
     };

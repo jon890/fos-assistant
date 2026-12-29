@@ -29,6 +29,8 @@
 미들웨어에서 본문을 읽어도 그 뒤의 처리기가 같은 본문을 다시 읽는다.
 `PUT /api/config` 가 운영에서 그렇게 돈다.
 
+`call_next` 는 응답을 보낸 뒤 돌아온다. 응답을 보고 되돌리거나 바꾸는 요청은 `inline_response.py` 로 응답을 먼저 모은다.
+
 **감싸지 못하면 provider 도 등록하지 않는다.** 여는 자리가 하나뿐이라 그것이 없으면 닫힌 채로 남는다.
 """
 
@@ -76,6 +78,7 @@ from .connector_oauth import OAUTH_ACTIONS, OAUTH_PREFIX, _connector_oauth_reque
 
 from .env import _check_env_update
 
+from .inline_response import _collected_response
 from .skill_list import _with_skill_owners
 from .profiles import (
     _check_profile_create,
@@ -129,7 +132,7 @@ TOOLS_ROUTE_RE = re.compile(r"^/api/connectors/([^/]+)/tools$")
 PREPARE_ROUTE_RE = re.compile(r"^/api/connectors/([^/]+)/prepare$")
 # 사건 감지의 목록 조회 경로다(ADR-20261105 / event-watch).
 EVENTS_ROUTE_RE = re.compile(r"^/api/connectors/([^/]+)/events$")
-# 사용자가 확인한 파일을 연결한 계정 자신에게 보내는 경로다.
+# 사용자가 보내 달라고 한 파일을 연결한 계정 자신에게 보내는 경로다.
 FILE_SEND_ROUTE_RE = re.compile(r"^/api/connectors/([^/]+)/send-file$")
 SNAPSHOT_ROUTE_RE = re.compile(r"^/api/connectors/([^/]+)/snapshot$")
 MODEL_DEFAULTS_RE = re.compile(r"^/api/profiles/([^/]+)/model-defaults$")
@@ -258,24 +261,30 @@ def _install_gate() -> bool:
                 return _rejected("profile 목록을 읽지 못해 만들지 않았다", 500)
             await _disable_credential_copy(request)
 
+        api_toolsets = getattr(request.state, "fos_api_toolsets", None)
+        lists_skills = request.url.path == "/api/skills"
+        if written is None and api_toolsets is None and not lists_skills and not record_created:
+            # 뒤처리가 없다. 안쪽 앱이 응답을 바로 보내고, 돌려받은 값은 읽지 않고 그대로 넘긴다.
+            return await call_next(request)
+
         try:
-            response = await call_next(request)
+            response = await _collected_response(request, call_next)
         except BaseException:
             if written is not None:
                 _restore_config(checked[0], checked[1], written)
             raise
         if written is not None and response.status_code >= 400:
             _restore_config(checked[0], checked[1], written)
-        if response.status_code < 400 and getattr(request.state, "fos_api_toolsets", None) is not None:
-            await asyncio.to_thread(_keep_api_toolsets, *request.state.fos_api_toolsets)
-        if request.url.path == "/api/skills" and response.status_code == 200:
+        if response.status_code < 400 and api_toolsets is not None:
+            await asyncio.to_thread(_keep_api_toolsets, *api_toolsets)
+        if lists_skills and response.status_code == 200:
             return await _with_skill_owners(request.query_params.getlist("profile")[0], response)
         if response.status_code >= 400 or not record_created:
             return response
         after = _profile_names()
         if after is None:
             return _rejected("profile 을 만들었지만 목록을 읽지 못했다. 사람이 확인한다", 500)
-        # 틀 쓰기는 오래 걸려 이벤트 루프 밖에서 한다. kind 는 앞 검사가 judge 만 남겼고, Starlette 가 본문을 들고 있어 다시 읽는다.
+        # 틀 쓰기는 오래 걸려 이벤트 루프 밖에서 한다. kind 는 앞 검사가 judge 만 남겼고, `request` 가 본문을 들고 있어 다시 읽는다.
         created_body = (await _json_object(request)) or {}
         if not await asyncio.to_thread(_provision, after - before, created_body.get("kind"), created_body.get("mcp_token")):
             return _rejected("새 profile 에 안전한 설정 틀을 쓰지 못해 지웠다", 500)

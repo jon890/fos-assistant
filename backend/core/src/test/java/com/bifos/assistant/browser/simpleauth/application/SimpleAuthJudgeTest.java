@@ -43,6 +43,17 @@ class SimpleAuthJudgeTest {
 
 
     @Test
+    @DisplayName("같은 정보로 다시 하면 되는 거절이라고 분명히 답했을 때만 그렇게 알리고, 정보를 고쳐야 하거나 답이 없거나 모양이 다르면 저장하지 않게 한다")
+    void tellsWhetherIdentityWasFine() {
+        assertThat(judge("{\"outcome\":\"refused\",\"text\":0,\"identity\":false}", screen, 40L).identityKept()).isTrue();
+        for (String identity : new String[] {"true", "null", "\"false\"", "0"}) {
+            assertThat(judge("{\"outcome\":\"refused\",\"text\":0,\"identity\":" + identity + "}", screen, 40L).identityKept()).as(identity).isFalse();
+        }
+        assertThat(judge("{\"outcome\":\"refused\",\"text\":0}", screen, 40L).identityKept()).isFalse();
+    }
+
+
+    @Test
     @DisplayName("200자를 넘는 알림 창도 번호를 먼저 가린 뒤 잘라, 끊긴 번호 조각을 모델에 보내지 않는다")
     void masksBeforeCutting() {
         LoginScreenDigest alert = new LoginScreenDigest(List.of(), List.of()).withDialog("가".repeat(190) + "010 1234 5678 로 보낼 수 없습니다");

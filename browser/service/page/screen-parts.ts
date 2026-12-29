@@ -57,6 +57,7 @@ export const screenParts = () => {
     tag: own(Element, "tagName"),
     id: own(Element, "id"),
     attr: own(Element, "getAttribute"),
+    attributeNames: own(Element, "getAttributeNames"),
     has: own(Element, "hasAttribute"),
     closest: own(Element, "closest"),
     matches: own(Element, "matches"),
@@ -72,6 +73,22 @@ export const screenParts = () => {
       namespace(el) === "http://www.w3.org/1999/xhtml"
         ? innerText(el)
         : undefined,
+  };
+
+  /** 주민등록번호 모양으로 붙여 쓴 열세 자리를 번호로 볼지 정한다. 글을 가리는 읽기와 사진 검사가 같은 답을 쓴다. */
+  const residentDigits = (digits) => {
+    const total = (weigh) =>
+      Array.from(digits).reduce(
+        (sum, digit, index) => sum + Number(digit) * weigh(index),
+        0,
+      );
+    const sum = total(
+      (index) => [2, 3, 4, 5, 6, 7, 8, 9, 2, 3, 4, 5, 0][index],
+    );
+    if ((11 - (sum % 11)) % 10 === Number(digits[12])) return true;
+    // 2020년 10월부터 받은 번호는 검증 숫자가 맞지 않는다. 틀려도 번호로 보고, EAN-13 이 맞는 한국 상품 바코드만 뺀다
+    const barcode = total((index) => (index % 2 ? 3 : 1)) % 10 === 0;
+    return !(digits.startsWith("880") && barcode);
   };
 
   const visible = (el) => {
@@ -91,6 +108,147 @@ export const screenParts = () => {
   // 읽기가 번호(e<N>)를 매기는 요소다. 주소(href) 없이 스크립트로만 움직이는 <a> 도 사람은 누른다
   const selector =
     "a[href], a:not([href]), button, input:not([type=hidden]), select, textarea, summary, [role=button], [role=link], [role=checkbox], [role=radio], [role=switch], [role=tab], [role=option], [contenteditable]:not([contenteditable=false])";
+  const popup =
+    ':is([aria-haspopup="true" i], [aria-haspopup="menu" i], [aria-haspopup="listbox" i], [aria-haspopup="tree" i], [aria-haspopup="grid" i], [aria-haspopup="dialog" i]):is([aria-expanded="true" i], [aria-expanded="false" i])';
+  const extra = `[role=combobox], [role=gridcell], ${popup}`;
+  const action = `${selector}, ${extra}, [tabindex], [role=menuitem], [onclick], [onpointerdown], [onmousedown], [onkeydown]`;
+  const associated = (el) =>
+    (dom.attr(el, "aria-labelledby") || "")
+      .split(/\s+/)
+      .filter(Boolean)
+      .map((id) => dom.root(el).getElementById?.(id))
+      .map((label) => label && dom.content(label))
+      .join(" ");
+  const names = (el) => [
+    dom.attr(el, "aria-label"),
+    associated(el),
+    dom.text(el),
+    dom.attr(el, "title"),
+  ];
+  const customNames = (el) =>
+    names(el)
+      .map((name) => (name || "").trim())
+      .filter(Boolean);
+  const day = (el) =>
+    Number(/^(\d{1,2})\s*일?$/.exec((dom.text(el) || "").trim())?.[1]);
+  const calendars = new Map();
+  const inCalendar = (el) => {
+    const grid = dom.closest(el, "[role=grid]");
+    if (!grid || !(day(el) >= 1 && day(el) <= 31)) return false;
+    if (!calendars.has(grid)) {
+      let last = 0;
+      calendars.set(
+        grid,
+        Array.from(dom.all(grid, "[role=gridcell]")).some((cell) => {
+          if (dom.closest(cell, "[role=grid]") !== grid || !visible(cell))
+            return false;
+          const next = day(cell);
+          last = next === last + 1 ? next : next === 1 ? 1 : 0;
+          return last >= 28;
+        }),
+      );
+    }
+    return calendars.get(grid);
+  };
+  const month = "(?:0?[1-9]|1[0-2])";
+  const dayOfMonth = String.raw`(?:0?[1-9]|[12]\d|3[01])`;
+  const yearMonth = String.raw`\d{4}(?:[./-]${month}(?:[./-]${dayOfMonth})?\.?|년\s*${month}월(?:\s*${dayOfMonth}일)?)`;
+  const date = String.raw`(?:${yearMonth}|\d{4}년?|${month}월|\d{1,3}개월)`;
+  const separator = String.raw`\s*[~～–—]\s*`;
+  const period = new RegExp(
+    String.raw`^(?:${date}(?:${separator}${date})?|${yearMonth}(?:\s+|${separator})현재)$`,
+  );
+  const periodName =
+    /^(?=.*(?:날짜|연도|기간|년|월|일))(?:(?:시작|종료|조회|날짜|연도|기간|선택|년|월|일)\s*)+$/;
+  const nearby =
+    /결제|이체|송금|주문|인증|확정|삭제|해지|\b(?:payment|transfer|order|authentication|confirm|delete|unsubscribe)\b/i;
+  const generated = (el, pseudo) =>
+    !/^(?:normal|none|["']\s*["'])?$/.test(
+      getComputedStyle(el, pseudo).content,
+    );
+  const opaque = (el) =>
+    dom.shadow(el) || dom.has(el, "is") || dom.tag(el).includes("-");
+  const decorativeSvg = (el) =>
+    !dom.content(el).trim() &&
+    [el, ...dom.all(el, "*")].every(
+      (node) =>
+        dom.matches(
+          node,
+          "svg,g,path,circle,rect,line,polyline,polygon,ellipse",
+        ) &&
+        !dom.matches(
+          node,
+          "[aria-label],[aria-labelledby],[aria-describedby],[title],[role],[tabindex],[focusable=true],[href],[xlink\\:href]",
+        ) &&
+        !dom.attributeNames(node).some((name) => /^on/i.test(name)),
+    );
+  const eligibleCustom = (el) => {
+    const labels = customNames(el);
+    if (
+      !labels.length ||
+      dom.closest(el, '[aria-hidden="true" i],[inert]') ||
+      dom.root(el) !== document
+    )
+      return false;
+    const isGridcell = dom.matches(el, "[role=gridcell]");
+    const isPeriod = !isGridcell && !dom.matches(el, "[role=combobox]");
+    if (isGridcell) {
+      if (!inCalendar(el)) return false;
+    } else if (isPeriod) {
+      const visibleName = (dom.text(el) || "").trim();
+      if (
+        getComputedStyle(el).cursor !== "pointer" ||
+        !period.test(visibleName) ||
+        labels.some((name) => name !== visibleName && !periodName.test(name))
+      )
+        return false;
+    }
+    for (const node of [el, ...dom.all(el, "*")]) {
+      if (
+        opaque(node) ||
+        dom.matches(node, "iframe,frame,object,embed") ||
+        generated(node, "::before") ||
+        generated(node, "::after")
+      )
+        return false;
+      if (node !== el && dom.matches(node, action)) return false;
+      if (isPeriod && dom.matches(node, 'svg[aria-hidden="true" i]')) {
+        if (!decorativeSvg(node)) return false;
+        continue;
+      }
+      if (
+        dom.matches(node, "img,svg,[role=img]") &&
+        !customNames(node).length &&
+        !dom.attr(node, "alt")?.trim() &&
+        !dom.one(node, "title")
+      )
+        return false;
+    }
+    for (
+      let parent = dom.parent(el), depth = 0;
+      parent;
+      parent = dom.parent(parent), depth++
+    ) {
+      if (opaque(parent) || dom.matches(parent, selector)) return false;
+      if (
+        depth < 3 &&
+        parent !== document.documentElement &&
+        customNames(parent).some(
+          (name) => name.length <= 80 && nearby.test(name),
+        )
+      )
+        return false;
+    }
+    return true;
+  };
+  let custom;
+  const customControls = () =>
+    (custom ??= new Set(
+      Array.from(document.querySelectorAll(extra)).filter(
+        (el) => !dom.matches(el, selector) && visible(el) && eligibleCustom(el),
+      ),
+    ));
+  const customControl = (el) => customControls().has(el);
   // 주소 없는 <a> 가운데 요소로 세지 않는 것이다. 글이 없거나, 다른 조작 요소를 감쌌거나, 이름표만 단 책갈피다.
   const deadAnchor = (el) => {
     if (!dom.matches(el, "a:not([href])") || el.hasAttribute("role"))
@@ -107,9 +265,23 @@ export const screenParts = () => {
       (!!el.name && getComputedStyle(el).cursor !== "pointer")
     );
   };
+  /** 파일을 고르는 칸이면 그 칸, 그 칸을 여는 이름표(label)면 이어진 칸이다. */
+  const fileField = (el) => {
+    const field = dom.matches(el, "label") ? el.control : el;
+    return field && dom.matches(field, "input[type=file i]") ? field : null;
+  };
+  // 파일 칸을 숨기고 이름표만 보이는 화면에서는 이름표를 눌러야 그 칸에 닿는다
+  const fileLabel = (el) => {
+    const field = fileField(el);
+    return !!field && !visible(field);
+  };
   // 번호를 매기는 차례의 요소다. N 번째가 e<N> 이다
   const listed = function* () {
-    for (const el of document.querySelectorAll(selector)) {
+    const added = customControls();
+    for (const el of document.querySelectorAll(
+      added.size ? `${selector}, label, ${extra}` : `${selector}, label`,
+    )) {
+      const base = dom.matches(el, selector);
       // 편집기 안의 편집 가능한 조각은 바깥 편집기 하나로 센다
       const parent = dom.parent(el);
       if (
@@ -118,7 +290,11 @@ export const screenParts = () => {
         dom.get(parent, "isContentEditable")
       )
         continue;
-      if (visible(el) && !deadAnchor(el)) yield el;
+      if (
+        added.has(el) ||
+        ((base || fileLabel(el)) && visible(el) && !deadAnchor(el))
+      )
+        yield el;
     }
   };
 
@@ -212,6 +388,162 @@ export const screenParts = () => {
   const identityFilled = () =>
     document.documentElement.hasAttribute("data-fos-identity") ||
     performance.getEntriesByName("data-fos-identity").length > 0;
+
+  // 선택을 표시하며 단추를 다시 그려도 같은 인증 문서에서 두 선택지의 원래 이름을 기억한다.
+  const choiceMark = "data-fos-gender-choices";
+  const validChoiceLabels = (labels) =>
+    Array.isArray(labels) &&
+    labels.length === 2 &&
+    labels.every(
+      (label) =>
+        typeof label === "string" && label.length > 0 && label.length <= 80,
+    );
+  const choiceLabels = (() => {
+    const recorded = performance.getEntriesByName(choiceMark).at(-1)?.detail;
+    if (validChoiceLabels(recorded)) return recorded;
+    try {
+      const saved = document.documentElement.getAttribute(choiceMark);
+      const labels = saved && saved.length <= 1000 ? JSON.parse(saved) : null;
+      return validChoiceLabels(labels) ? labels : [];
+    } catch {
+      return [];
+    }
+  })();
+  const markChoices = (labels) => {
+    if (!validChoiceLabels(labels)) return;
+    performance.mark(choiceMark, { detail: labels });
+    document.documentElement.setAttribute(choiceMark, JSON.stringify(labels));
+  };
+  const choiceSelector =
+    "button, input[type=button], input[type=radio], [role=button], [role=radio], [role=option], select";
+  const choiceNames = (el) => {
+    if (el instanceof HTMLSelectElement)
+      return Array.from(el.options)
+        .filter((option) => option.value !== "")
+        .map((option) => option.text.trim());
+    return [
+      dom.text(el),
+      dom.attr(el, "aria-label"),
+      dom.attr(el, "title"),
+      el instanceof HTMLInputElement && el.type === "button" ? el.value : "",
+      ...Array.from(el.labels ?? [], (label) => dom.text(label)),
+      // 아이콘만 있는 단추는 옆 문단이 이름이다
+      dom.text(el)?.trim() ? "" : caption(el),
+    ]
+      .filter(Boolean)
+      .map((name) => name.trim())
+      .filter(Boolean);
+  };
+  const escaped = (value) =>
+    Array.from(value, (char) =>
+      "\\^$.*+?()[]{}|".includes(char) ? "\\" + char : char,
+    ).join("");
+  const choiceWord = (name) =>
+    `(?<![\\p{L}\\p{N}])${escaped(name)}(?![\\p{L}\\p{N}])`;
+  /**
+   * 글이 두 선택지 가운데 하나인지 보는 기준을 함께 보이는 글(texts)로 정한다. 서버의 ChoiceNames 와 같게 둔다.
+   *
+   * 이름이 같거나 독립된 낱말로 든 글이 선택지다. "남구" 와 "여권 발급" 은 "남", "여" 가 아니다. 사이트가 선택 표시를 띄어쓰기 없이 붙이면 그
+   * 이름만 찾지 못해 남은 한쪽만 달라 보인다. 그때는 찾지 못한 이름이 든 글도 선택지로 본다. 두 이름을 모두 찾지 못했을 때는 다른 낱말에 흔히
+   * 드는 한 글자 이름을 넓게 찾지 않는다.
+   */
+  const choiceMatcher = (texts) => {
+    const line = (text) => text.replace(/\s+/g, " ");
+    const words = choiceLabels.map(
+      (name) => new RegExp(choiceWord(name), "iu"),
+    );
+    const clear = words.map((word) =>
+      texts.some((text) => word.test(line(text))),
+    );
+    const loose = choiceLabels.map((name, index) =>
+      !clear[index] && (clear.includes(true) || Array.from(name).length > 1)
+        ? new RegExp(escaped(name), "iu")
+        : null,
+    );
+    return (text, index) =>
+      words[index].test(line(text)) ||
+      (loose[index]?.test(line(text)) === true &&
+        !words.some((word) => word.test(line(text))));
+  };
+  let shownControls;
+  // 단추와 라디오는 화면에 보이는 것끼리, 고르기 칸은 그 칸의 선택지끼리 기준을 정한다
+  const matcherOf = (el) =>
+    el instanceof HTMLSelectElement
+      ? choiceMatcher(choiceNames(el))
+      : (shownControls ??= choiceMatcher(
+          Array.from(document.querySelectorAll(choiceSelector))
+            .filter(
+              (each) => !(each instanceof HTMLSelectElement) && visible(each),
+            )
+            .flatMap(choiceNames),
+        ));
+  const privateChoice = (el, label = "") => {
+    if (!choiceLabels.length || !dom.matches(el, choiceSelector)) return false;
+    const names = choiceNames(el);
+    const is = matcherOf(el);
+    // 고르기 칸은 두 이름이 모두 있을 때만 가린다. 지역 목록에 "남구" 나 "남" 만 있으면 그대로 준다
+    return el instanceof HTMLSelectElement
+      ? choiceLabels.every((_, index) => names.some((text) => is(text, index)))
+      : [...names, label].some((text) =>
+          choiceLabels.some((_, index) => is(text, index)),
+        );
+  };
+  // 이름이 그대로인 두 선택지의 이름만 읽을 수 있다. 켜짐과 누를 수 있는지는 따로 가린다.
+  const shownChoiceNames = (el, label) => {
+    if (!privateChoice(el, label)) return [];
+    if (el instanceof HTMLSelectElement) {
+      const options = choiceNames(el).filter(Boolean);
+      return options.length === 2 &&
+        choiceLabels.every((name) => options.includes(name))
+        ? options
+        : [];
+    }
+    if (!choiceLabels.includes(label)) return [];
+    const peers = Array.from(document.querySelectorAll(choiceSelector)).filter(
+      (each) => !(each instanceof HTMLSelectElement) && visible(each),
+    );
+    // 두 선택지에서 제 이름을 뺀 나머지다. 한쪽에만 선택 표시가 붙었으면 다르고, 그때 이름을 주면 남은 쪽으로 고른 쪽을 안다
+    const rests = choiceLabels.map((name) => {
+      const found = peers.filter((each) => choiceNames(each)[0] === name);
+      return found.length === 1
+        ? JSON.stringify(
+            choiceNames(found[0]).map((text) => text.split(name).join("")),
+          )
+        : null;
+    });
+    return rests[0] !== null && rests[0] === rests[1] ? [label] : [];
+  };
+  const choicePattern = () => {
+    const names = new Set(choiceLabels);
+    for (const el of document.querySelectorAll(choiceSelector)) {
+      if (!privateChoice(el)) continue;
+      const is = matcherOf(el);
+      for (const name of choiceNames(el)) {
+        if (choiceLabels.some((_, index) => is(name, index))) names.add(name);
+      }
+    }
+    const sorted = [...names].sort((a, b) => b.length - a.length);
+    const any = (list) =>
+      `(?:(?:${list.map((name) => escaped(name).replace(/\s+/g, "\\s+")).join("|")})\\s*)+`;
+    const long = sorted.filter((name) => Array.from(name).length > 1);
+    // 선택 표시는 이름 앞뒤의 줄바꿈도 바꾼다. 이어진 이름과 그 사이의 공백을 한 덩어리로 가려야 어느 쪽에 붙었는지 남지 않는다
+    const patterns = [
+      `(?<![\\p{L}\\p{N}])${any(sorted)}(?![\\p{L}\\p{N}])`,
+      ...(long.length ? [any(long)] : []),
+    ];
+    return new RegExp(`\\s*(?:${patterns.join("|")})`, "giu");
+  };
+  let privateText;
+  const maskedChoices = (text) =>
+    !choiceLabels.length
+      ? text
+      : text
+          .replace((privateText ??= choicePattern()), " [가린 선택지] ")
+          .trim();
+  const insidePrivateChoice = (el) => {
+    const control = dom.closest(el, choiceSelector);
+    return control && privateChoice(control);
+  };
 
   // 비밀번호 칸이던 칸을 이 문서가 열려 있는 동안 기억한다. "비밀번호 보기" 를 켜면 종류가 text 로 바뀌어 이름만으로는 모를 수 있다.
   // 실행 공간마다 따로 남고 페이지 스크립트는 보지 못한다
@@ -599,14 +931,46 @@ export const screenParts = () => {
     return "";
   };
 
+  // 이름표를 누르는 동안 링크나 다른 조작 요소가 대신 눌리면 안 된다.
+  const safeToggleLabel = (el, label) =>
+    label.control === el &&
+    (() => {
+      const wrapper = near(label, "a,button");
+      return !wrapper || holds(wrapper, el);
+    })() &&
+    !dom.matches(el, ":disabled") &&
+    dom.attr(el, "aria-disabled") !== "true" &&
+    !near(el, "[inert]") &&
+    !near(label, "[inert]") &&
+    visible(label) &&
+    dom.shown(label, { opacityProperty: true, visibilityProperty: true }) &&
+    Array.from(dom.all(label, action)).every((inner) => inner === el);
+  const checkbox = "input[type=checkbox i]";
+  const tinyCheckbox = (el) => {
+    if (!dom.matches(el, checkbox)) return false;
+    const box = dom.box(el);
+    return box.width <= 1 || box.height <= 1;
+  };
+  const checkboxLabel = (el) =>
+    dom.matches(el, checkbox)
+      ? Array.from(el.labels).find(
+          (label) => safeToggleLabel(el, label) && !blockOf(label),
+        )
+      : undefined;
+
   return {
     cuts,
     altered,
     shorten,
     dom,
+    residentDigits,
     visible,
     selector,
+    hasCustomControls: () => customControls().size > 0,
+    customControl,
+    customNames,
     listed,
+    fileField,
     labelText,
     nearTexts,
     caption,
@@ -614,6 +978,11 @@ export const screenParts = () => {
     secretField,
     fieldName,
     identityFilled,
+    markChoices,
+    privateChoice,
+    shownChoiceNames,
+    insidePrivateChoice,
+    maskedChoices,
     watchPasswords,
     wasPassword,
     codeName,
@@ -625,5 +994,8 @@ export const screenParts = () => {
     topAt,
     shownPoint,
     blockOf,
+    safeToggleLabel,
+    tinyCheckbox,
+    checkboxLabel,
   };
 };

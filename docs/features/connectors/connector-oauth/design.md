@@ -244,11 +244,12 @@ Control Plane 의 예약 작업이 10분마다 `READY` 인 OAuth 연결을 훑�
 
 | 제공자 | 해제 | 실패한 흐름의 discard |
 | --- | --- | --- |
-| GitHub | 그 플러그인 App 의 사용자 허락(grant)을 취소한다. 앱 줄이 플러그인마다라(스펙 DECISION9) 값이 다르면 다른 플러그인 연결에 닿지 않는다. 관리자가 두 플러그인의 앱 줄에 같은 App 값을 넣었으면([GitHub 플러그인 스펙](../github/spec.md)의 DECISION6) 취소가 다른 연결의 토큰까지 무효로 만든다. 그래서 같은 사용자의 다른 `READY` 단추 연결의 앱 줄이 해제하는 연결의 앱 줄과 client ID 가 같으면 취소하지 않는다. 앱 줄을 읽지 못한 다른 연결은 같은 App 이 아닌 것으로 본다. 직접 입력한 Google 연결은 다른 서비스라 값을 읽지 못해도 세지 않는다. 같은 GitHub 계정을 두 사용자가 같은 플러그인에 연결했다면 둘 다 끊긴다. 가족 설치에서 드문 일로 받아들인다 | 그 access token 하나만 취소한다. 기존 연결의 허락은 남는다 |
-| Google | 같은 사용자의 다른 `READY` 연결 가운데 `provider` 이름이 같은 Google OAuth 연결이 있으면 취소하지 않는다. 단추 연결끼리는 `google` 과 `google-agent` 의 앱이 달라 서로 세지 않는다. Google 은 토큰 하나를 취소해도 그 앱의 허락 전체가 사라져 다른 Google 플러그인 연결까지 끊기기 때문이다. 같은 앱의 client ID 를 직접 입력한 다른 `READY` 연결이 있으면 `provider` 이름이 달라도 취소하지 않고, 그 값을 읽지 못한 Google 연결도 같은 앱으로 본다([비교하는 연결](../google-drive/design.md#해제할-때-같은-앱의-다른-연결)). 없으면 refresh token 을 취소한다 | 취소하지 않는다. 다시 연결하던 기존 Gmail 연결이 함께 끊기지 않게 한다 |
+| GitHub | 플러그인별 앱의 사용자 허락을 취소한다. 같은 사용자의 다른 준비된 단추 연결이 같은 client ID를 쓰면 허락을 남긴다 | 그 access token 하나만 취소한다. 기존 연결의 허락은 남는다 |
+| Google | 같은 사용자의 다른 Google 연결이 남아 있으면 허락을 남긴다. 마지막 Google 단추 연결의 해제에서 저장된 refresh token으로 취소한다 | 허락을 남긴다. 다시 연결하던 기존 Gmail 연결이 함께 끊기지 않게 한다 |
 
-다른 연결이 같은 앱을 써서 취소를 건너뛴 해제는 `oauthRevoke.status: failed` 와 `sharedApp: true` 로 답한다. Control Plane 은 서비스 이름 없이 앱 줄의 값만 비교한다.
-화면은 `sharedApp` 이 참이면 허락을 직접 거두라는 안내 대신 다른 연결이 같은 앱을 쓰고 있어 허락을 남겼다는 안내를 보인다. 직접 거두면 남은 연결까지 끊기기 때문이다. 이 칸을 읽는 화면 변경은 [GitHub 플러그인 설계](../github/design.md)의 "PR1 화면" 이 맡고, 그 전의 화면은 이 칸을 모르고 직접 거두기 안내를 보인다.
+Google은 OAuth 허락을 프로젝트 단위로 취소한다. 한 프로젝트 안에서 client ID가 다른 앱을 쓴 연결도 함께 끊길 수 있다. 그래서 앱 등록 값이나 연결 방식에 상관없이 단추 연결과 직접 입력한 연결을 함께 확인한다. 다른 연결은 준비된 연결과 연결 값이 남아 있는 대기 연결을 포함한다. [Google OAuth 취소 범위](https://developers.google.com/identity/protocols/oauth2/web-server#tokenrevoke)
+
+다른 연결을 보호하기 위해 취소를 건너뛴 해제는 `oauthRevoke.status: failed`와 `sharedApp: true`로 응답한다. 이때 화면은 허락을 직접 거두라는 안내와 설정 링크를 숨긴다. GitHub의 경우 같은 계정을 두 사용자가 같은 앱으로 연결했다면 취소는 두 연결에 모두 영향을 준다.
 
 ### 웹 화면
 

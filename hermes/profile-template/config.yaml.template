@@ -33,6 +33,14 @@ compression:
 fallback_providers: []
 credential_pool_strategies: {}
 
+# 자동 예약 제안과 이 화면에서 처리하지 않는 Hermes 기능을 끈다.
+cron:
+  proactive: false
+approvals:
+  shared_chat_always: false
+dashboard:
+  replay_coalesce_deltas: false
+
 # 공유 listener 에서는 listener 주인 profile 의 값만 읽힌다. profile 별 gateway 로 되돌릴 때 다시 쓴다.
 max_concurrent_sessions: 2
 

@@ -16,6 +16,7 @@ const BROWSER_TOOLS: readonly string[] = [
   "browser_tab_open",
   "browser_page_act",
   "browser_page_click",
+  "browser_file_upload",
 ];
 
 /** 카탈로그에서 뽑은 사용자 브라우저를 쓰는 플러그인 도구의 끝 이름이다. */
@@ -121,6 +122,7 @@ export function cardLine(
   if (state === "waiting") return "사람을 기다리는 중이에요";
   const bare = bareName(lastTool);
   if (bare === "browser_page_act") return "화면에 입력하고 있어요";
+  if (bare === "browser_file_upload") return "파일을 올리고 있어요";
   if (bare === "browser_page_open") return "주소로 이동하고 있어요";
   if (bare === "browser_tab_open" || bare === "browser_tab_close")
     return "탭을 다루고 있어요";

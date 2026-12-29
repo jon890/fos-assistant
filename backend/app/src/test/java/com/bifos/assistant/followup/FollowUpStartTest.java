@@ -71,6 +71,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
+import java.util.stream.LongStream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -79,6 +80,10 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
+import com.bifos.assistant.followup.application.service.FollowUpProgress;
+import com.bifos.assistant.followup.application.dto.NewFollowUp;
+import jakarta.persistence.EntityManagerFactory;
+import org.hibernate.SessionFactory;
 
 /**
  * 예약 작업에 저장한 시작 글이 할 일에 붙고 「지금 하기」 가 그 글로 새 사용자 메시지를 보내는지 본다(docs/features/connectors/card-statement/design.md 의
@@ -141,6 +146,12 @@ class FollowUpStartTest {
 
     @Autowired
     FollowUpStarts starts;
+
+    @Autowired
+    FollowUpProgress progress;
+
+    @Autowired
+    EntityManagerFactory entityManagers;
 
     @Autowired
     TaskService tasks;
@@ -845,6 +856,225 @@ class FollowUpStartTest {
     }
 
 
+    @Test
+    @DisplayName("지금 하기를 누르면 대기하거나 도는 동안 그 대화로 진행 중이라고 읽히고, 마치지 못하고 끝나면 표시가 사라져 다시 고를 수 있다")
+    void showsRunningOnlyWhileWorkIsLeft() {
+        UUID id = startable();
+        assertThat(running(id)).as("누르기 전").isNull();
+        stub().holdSubmits();
+        starts.start(owner, id, false);
+        awaitUntil("시작 글의 제출", () -> !stub().received().isEmpty());
+
+        assertThat(running(id)).as("도는 실행").isEqualTo(room.publicId());
+        assertThat(progress.of(fixture.user(), List.of(id))).as("다른 사용자").isEmpty();
+        stub().releaseSubmits();
+        awaitSent(1);
+        assertThat(running(id)).as("마치지 못하고 끝남").isNull();
+        assertThat(row("명세서 확인").status()).isEqualTo(FollowUpStatus.OPEN);
+
+        AgentExecution run = executions.findByConversationIdAndQuestionMessageId(room.id(), sent().getLast().id()).getFirst();
+        UUID card = fixture.handoff(run, Instant.now(), null, null);
+        assertThat(running(id)).as("열린 로그인 카드").isEqualTo(room.publicId());
+        followUps.drop(owner, id);
+        assertThat(running(id)).as("닫은 할 일").isNull();
+        closeCard(card, "STOPPED");
+    }
+
+
+    @Test
+    @DisplayName("대기 글도 진행 중이고, 여러 할 일의 진행을 한 번에 읽어도 할 일마다 자기 일만 보며 조회 수가 할 일 수만큼 늘지 않는다")
+    void readsProgressOfManyFollowUpsAtOnce() {
+        UUID ended = startable();
+        startedRun(ended);
+        UUID carded = startedOther("카드가 남은 일");
+        fixture.handoff(executions.findByConversationIdAndQuestionMessageId(room.id(), sent().getLast().id()).getFirst(), Instant.now(), null, null);
+        PendingQueueFixtures.queue(pendingRows, room.id(), "멈춰 둔 글", true, Instant.now());
+        UUID queued = userFollowUp("기다리는 일");
+        starts.redirect(owner, queued, false, "내일 해 줘");
+
+        assertThat(progress.of(owner, List.of(ended, carded, queued))).containsOnlyKeys(carded, queued).containsValue(room.publicId());
+
+        long one = queries(() -> progress.of(owner, List.of(ended)));
+        List<UUID> many = new ArrayList<>(List.of(ended));
+        PendingQueueFixtures.clearAll(jdbc);
+        for (int index = 0; index < 4; index++) {
+            many.add(startedOther("끝난 일 " + index));
+        }
+        assertThat(queries(() -> assertThat(progress.of(owner, many)).isEmpty())).as("할 일 다섯").isLessThanOrEqualTo(one);
+    }
+
+
+    @Test
+    @DisplayName("다르게 하기는 할 일의 글과 사용자가 적은 글을 함께 보내고, 사용자가 적은 글만 직접 한 말로 센다")
+    void redirectSendsSubjectAndDirection() {
+        UUID id = startable();
+
+        assertThat(starts.redirect(owner, id, false, "  메일 말고 문자를 확인해 줘  ")).isEqualTo(new FollowUpStart(true, room.publicId()));
+        awaitSent(1);
+
+        ChatMessage said = sent().getLast();
+        assertThat(said.content()).contains("명세서 확인", START_TEXT).endsWith("\n\n메일 말고 문자를 확인해 줘");
+        assertThat(said.typed()).containsExactly("메일 말고 문자를 확인해 줘");
+        assertThat(questions.outsideTextArrived(room.id(), null)).as("비서가 쓴 제목은 바깥 글처럼 본다").isTrue();
+        AgentExecution run = executions.findByConversationIdAndQuestionMessageId(room.id(), said.id()).getFirst();
+        assertThat(questions.saidByUser(run.id(), owner.id())).contains("메일 말고 문자를 확인해 줘");
+        assertThat(stub().received()).as("한 번의 부탁이다").hasSize(1);
+        assertThat(stub().received().getLast().input()).contains("[할 일에서 시작한 일]", "사용자가 적은 방향: \"메일 말고 문자를 확인해 줘\"", "follow-up:" + id, "due_at");
+        assertThat(row("명세서 확인").startText()).as("시작 글은 그대로다").isEqualTo(START_TEXT);
+    }
+
+
+    @Test
+    @DisplayName("시작 글이 없는 할 일도 다르게 하기로 시작하고, 진행 중에는 지금 하기든 다르게 하기든 다시 눌러도 새로 보내지 않는다")
+    void redirectWithoutStartTextRunsOnce() {
+        UUID mine = userFollowUp("우유 사기");
+        assertCode(() -> starts.start(owner, mine, false), ErrorCode.FOLLOW_UP_STATE_CONFLICT);
+        stub().holdSubmits();
+
+        assertThat(starts.redirect(owner, mine, false, "두유로 바꿔 줘").started()).isTrue();
+        awaitUntil("보낸 글의 제출", () -> !stub().received().isEmpty());
+        assertThat(starts.redirect(owner, mine, false, "그냥 우유로 해 줘")).isEqualTo(new FollowUpStart(false, room.publicId()));
+        assertThat(running(mine)).isEqualTo(room.publicId());
+
+        stub().releaseSubmits();
+        awaitSent(1);
+        assertThat(sent()).singleElement().satisfies(message -> assertThat(message.content()).contains("우유 사기").doesNotContain("그냥 우유로"));
+        assertThat(questions.outsideTextArrived(room.id(), null)).as("제목도 사용자가 썼다").isFalse();
+        assertCode(() -> starts.start(owner, mine, false), ErrorCode.FOLLOW_UP_STATE_CONFLICT);
+        assertThat(starts.redirect(owner, mine, false, "다음 주로 미뤄 줘").started()).as("끝난 뒤에는 다시 고른다").isTrue();
+        awaitSent(2);
+    }
+
+
+    @Test
+    @DisplayName("결제 할 일을 다르게 하기로 보내면 비서가 받는 입력에 이미 결제됐을 수 있다는 사실과 지금 하기 안내가 들어간다")
+    void redirectedPaymentTellsItMayBeDone() {
+        UUID payment = userFollowUp("가게 결제 마치기");
+        jdbc.update("UPDATE follow_up SET payment_action_id = 987654321 WHERE user_id = ?", owner.id());
+        UUID plain = userFollowUp("우유 사기");
+
+        starts.redirect(owner, payment, false, "다른 카드로 해 줘");
+        awaitSent(1);
+        assertThat(stub().received().getLast().input()).contains("follow-up:" + payment + " 는 결제 할 일이고, 이 결제는 이미 됐을 수 있다", "주문 내역부터 확인하라고 안내한다");
+
+        starts.redirect(owner, plain, false, "두유로 바꿔 줘");
+        awaitSent(2);
+        assertThat(stub().received().getLast().input()).contains("follow-up:" + plain).doesNotContain("이미 됐을 수 있다");
+    }
+
+
+    @Test
+    @DisplayName("지금 하기로 시작한 일이 진행 중이면 다르게 하기도 새로 보내지 않는다")
+    void redirectWaitsForStartedWork() {
+        UUID id = startable();
+        stub().holdSubmits();
+        starts.start(owner, id, false);
+        awaitUntil("시작 글의 제출", () -> !stub().received().isEmpty());
+
+        assertThat(starts.redirect(owner, id, false, "문자를 봐 줘").started()).isFalse();
+        stub().releaseSubmits();
+        awaitSent(1);
+
+        assertThat(userTexts()).containsExactly(START_TEXT);
+    }
+
+
+    @Test
+    @DisplayName("비서의 제안을 다르게 하면 받아들이며 시작하고, 사용자가 적어 달라고 한 제안은 받아들이기 전에는 다르게 하지 못한다")
+    void redirectAcceptsOnlyAssistantProposal() {
+        UUID id = proposal();
+        assertCode(() -> starts.redirect(owner, id, false, "금요일에 알려 줘"), ErrorCode.FOLLOW_UP_STATE_CONFLICT);
+        assertThat(starts.redirect(owner, id, true, "금요일에 알려 줘").started()).isTrue();
+        awaitSent(1);
+        assertThat(row("책 반납을 다시 알려 드릴까요?").status()).isEqualTo(FollowUpStatus.OPEN);
+
+        AgentExecution run = fixture.root(owner, agent, room, Instant.now(), Instant.now(), ExecutionStatus.SUCCEEDED);
+        followUps.proposeRequested(owner, room.id(), run.id(), "우산 챙기기", null, false);
+        UUID requested = row("우산 챙기기").publicId();
+        assertCode(() -> starts.redirect(owner, requested, true, "모자로 바꿔 줘"), ErrorCode.FOLLOW_UP_STATE_CONFLICT);
+        assertThat(row("우산 챙기기").status()).isEqualTo(FollowUpStatus.PROPOSED);
+    }
+
+
+    @Test
+    @DisplayName("적은 글이 비었거나 500자를 넘으면 400 이고, 남의 할 일은 찾지 못하며, 닫은 할 일은 다르게 하지 못한다")
+    void refusesInvalidRedirect() {
+        UUID id = userFollowUp("우유 사기");
+
+        for (String wrong : new String[] {null, "  ", "가".repeat(501)}) {
+            assertCode(() -> starts.redirect(owner, id, false, wrong), ErrorCode.VALIDATION_FAILED);
+        }
+        assertCode(() -> starts.redirect(fixture.user(), id, false, "두유로"), ErrorCode.FOLLOW_UP_NOT_FOUND);
+        followUps.drop(owner, id);
+        assertCode(() -> starts.redirect(owner, id, false, "두유로"), ErrorCode.FOLLOW_UP_STATE_CONFLICT);
+        assertThat(userTexts()).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("다르게 하기로 넣은 대기 말풍선을 모두 취소하면 진행 중 표시가 사라지고, 자리가 하나뿐이면 아무 글도 넣지 않는다")
+    void redirectIsAllOrNothing() {
+        UUID id = userFollowUp("우유 사기");
+        PendingQueueFixtures.queue(pendingRows, room.id(), "멈춰 둔 글", true, Instant.now());
+        starts.redirect(owner, id, false, "두유로 바꿔 줘");
+        List<Long> added = queued().stream().filter(item -> item.resume() != null).map(PendingMessage::id).toList();
+        assertThat(added).hasSize(2);
+
+        pending.cancel(owner, room.id(), added.getFirst());
+        assertThat(running(id)).as("사용자가 적은 글이 남았다").isEqualTo(room.publicId());
+        pending.cancel(owner, room.id(), added.getLast());
+        assertThat(running(id)).isNull();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM follow_up WHERE user_id = ? AND detail_json IS NOT NULL", Long.class, owner.id())).isZero();
+
+        for (int index = 0; index < 3; index++) {
+            PendingQueueFixtures.queue(pendingRows, room.id(), "글 " + index, true, Instant.now());
+        }
+        assertCode(() -> starts.redirect(owner, id, false, "두유로 바꿔 줘"), ErrorCode.PENDING_QUEUE_FULL);
+        assertThat(queued()).as("할 일의 글만 남지 않는다").hasSize(4).allMatch(item -> item.resume() == null);
+        assertThat(running(id)).isNull();
+    }
+
+
+    private UUID running(UUID id) {
+        return progress.of(owner, List.of(id)).get(id);
+    }
+
+
+    private UUID userFollowUp(String title) {
+        return followUps.create(owner, new NewFollowUp(title, null, false, null)).publicId();
+    }
+
+
+    /** 한 번 시작해 답이 끝난, 시작 글이 없는 할 일이다. */
+    private UUID startedOther(String title) {
+        int before = sent().size();
+        UUID id = userFollowUp(title);
+        assertThat(starts.redirect(owner, id, false, "해 줘").started()).isTrue();
+        awaitSent(before + 1);
+        return id;
+    }
+
+
+    /** 그 일을 하는 동안 데이터베이스에 보낸 문장 수다. 통계는 서버 전체를 세어 뒤에서 도는 작업의 조회가 섞이므로, 여러 번 재고 가장 적은 수를 쓴다. */
+    private long queries(Runnable read) {
+        return LongStream.range(0, 5).map(ignored -> queriesOnce(read)).min().orElseThrow();
+    }
+
+
+    private long queriesOnce(Runnable read) {
+        var statistics = entityManagers.unwrap(SessionFactory.class).getStatistics();
+        boolean enabled = statistics.isStatisticsEnabled();
+        statistics.setStatisticsEnabled(true);
+        try {
+            long before = statistics.getPrepareStatementCount();
+            read.run();
+            return statistics.getPrepareStatementCount() - before;
+        } finally {
+            statistics.setStatisticsEnabled(enabled);
+        }
+    }
+
+
     /** 비서가 스스로 낸, 아직 누르지 않은 제안이다. */
     private UUID proposal() {
         AgentExecution run = fixture.root(owner, agent, room, Instant.now(), Instant.now(), ExecutionStatus.SUCCEEDED);
@@ -922,7 +1152,7 @@ class FollowUpStartTest {
 
     private Task task(String startText) {
         return tasks.createWithStartText(owner, new TaskInput("명세서 알림", "명세서를 확인할 때가 되면 할 일을 남긴다",
-            new ScheduleInput(TriggerType.CRON, "0 9 1 * *", null, null), null, null, null, null), startText, InstructionSource.ASSISTANT).task();
+            new ScheduleInput(TriggerType.CRON, "0 9 1 * *", null, null), null, null, null, null), startText, List.of(), InstructionSource.ASSISTANT, false).task();
     }
 
 

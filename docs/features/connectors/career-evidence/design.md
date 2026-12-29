@@ -15,7 +15,7 @@
 | REQ4 | `career-evidence` 스킬이 같은 문서인지를 모델 판단으로 정하고 사용자에게 묻는다. 대신하면 이전 버전을 `evidence/` 안 지난 버전 자리로 옮기고 목록에서 뺀다. 링크 근거는 `application-package-writer` 와 `resume-preparer` 가 시작할 때 다시 받고, 실패하면 마지막으로 받은 날을 알린다 |
 | REQ5 | 시작 단계의 내용과 「청한 일에 필요한 정보」 표(스펙 DECISION28)는 `career-evidence` 스킬에 둔다. 다른 커리어 스킬은 시작할 때 그 표를 보고 빠진 것만 묻게 한다. 역할 선호는 기억 「커리어: 역할 선호」 에, 보고 싶은 회사는 실행기 `position configure-companies` 로 공고 추천의 회사 선호에 쓴다. 기억 쓰기는 지금의 기억 도구와 저장 규칙([기억의 정한 규칙](../../memory/memory/README.md#정한-규칙))을 쓴다(「시작 단계의 답이 추천에 반영되는 길」) |
 | REQ6 | MCP 서버가 연결한 token 으로 `GET /user` 를 불러 `<login>/<login>` 을 프로필 저장소로 쓴다. 운영 값 `CAREER_GITHUB_PROFILE_REPO` 와 `operator_env` 를 지운다. 저장소가 없거나 권한 밖이면 지금의 `CAREER_GITHUB_FORBIDDEN` 으로 끝내고 도구 설명이 안내를 시킨다 |
-| REQ7 | 공고 수집 필터(`live-postings/policy/role.ts`, `keywords.ts`)를 「기술 직무면 통과, 알려진 비기술 직무와 계약직·인턴만 제외」 로 바꾼다. 적합 판단은 `position-recommender` 스킬이 이번 요청의 기준과 「커리어: 역할 선호」 기억으로 기준 글 하나를 준비해 실행기에 넘긴 뒤 한다([실행기의 후보자 맥락](../../memory/career-doc-types/design.md#실행기의-후보자-맥락)). 기억 자체는 시작 조건으로 쓰지 않고, 꼭 필요한 조건이 빠졌으면 답 끝 질문 카드로 묻고 다음 사용자 답으로 이어 간다. 명시 조건으로 공개 공고 몇 개를 조사하는 일회성 조회는 `position-recommender` 스킬에서 웹 검색으로 진행하며 개인 맞춤 분석 정책과 실행기를 사용하지 않는다. 판정 기준 문서의 「AI 업무가 없는 백엔드는 제외」 를 지우고, 그 조건은 기존 사용자의 동의를 받아 역할 선호 기억으로 옮긴다(스펙 DECISION30) |
+| REQ7 | 공고 수집에서 직무와 고용 형태의 낱말 필터를 두지 않는다. 마감, 중복, 대상 회사와 근무지처럼 사실로 정해지는 것만 코드가 거르고, 모델이 공고 목록에서 고른다. 적합 판단은 `position-recommender` 스킬이 이번 요청의 기준과 「커리어: 역할 선호」 기억으로 기준 글 하나를 준비해 실행기에 넘긴 뒤 한다([실행기의 후보자 맥락](../../memory/career-doc-types/design.md#실행기의-후보자-맥락)). 기억 자체는 시작 조건으로 쓰지 않고, 꼭 필요한 조건이 빠졌으면 답 끝 질문 카드로 묻고 다음 사용자 답으로 이어 간다. 명시 조건으로 공개 공고 몇 개를 조사하는 일회성 조회는 `position-recommender` 스킬에서 웹 검색으로 진행하며 개인 맞춤 분석 정책과 실행기를 사용하지 않는다. 판정 기준 문서의 「AI 업무가 없는 백엔드는 제외」 를 지우고, 그 조건은 기존 사용자의 동의를 받아 역할 선호 기억으로 옮긴다(스펙 DECISION30) |
 | REQ8 | 대화 첨부를 문서 네 형식으로 넓힌다. Control Plane 의 `AttachmentStore`, `AttachmentService`, 화면의 첨부 메뉴와 입력창이 바뀐다. 사진 전용 처리(사본, 원본 조회, 이미지 파트)는 사진에만 적용한다(「대화 문서 첨부」) |
 | REQ9 | 대시보드 plugin 이 붙인 플러그인의 설치본을 실행 공간에 읽기 전용으로 붙이고 `CLAUDE_PLUGIN_ROOT` 를 그 자리로 준다(새 ADR [ADR-20261201 / plugin-sandbox-mount](../../../../connectors/docs/adr/ADR-20261201-plugin-sandbox-mount.md)). 커리어 스킬이 요구하는 env 는 `CLAUDE_PLUGIN_ROOT` 하나로 줄인다. 작업 폴더는 사용자별 `/workspace` 아래 기본 자리를 쓴다 |
 | REQ10 | 근거는 사용자별 `/workspace` 아래에 있으므로 지금의 「에이전트 작업 폴더」 화면이 그대로 보이고 지운다. 새 코드는 없다. 지운 파일이 목록에 남으면 스킬이 다음에 목록을 읽을 때 파일과 맞춘다 |
@@ -27,7 +27,7 @@
 
 | 모듈 | 맡는 것 | 맡지 않는 것 |
 | --- | --- | --- |
-| 커리어 플러그인(`connectors/career/`) | 근거의 구성, 받기와 새 버전, 링크 다시 받기, 시작 단계, 직무 적합 판단(스킬), 문서의 읽을 사본 만들기(실행기), GitHub 프로필 저장소 정하기(MCP 서버), 공고 수집 필터, `assistant.json` 의 새 칸 값 | 파일 올리기, 사용자 격리, 실행 공간 마운트 |
+| 커리어 플러그인(`connectors/career/`) | 근거의 구성, 받기와 새 버전, 링크 다시 받기, 시작 단계, 직무 적합 판단(스킬), 문서의 읽을 사본 만들기(실행기), GitHub 프로필 저장소 정하기(MCP 서버), 공고 수집과 목록 만들기, `assistant.json` 의 새 칸 값 | 파일 올리기, 사용자 격리, 실행 공간 마운트 |
 | 대시보드 plugin(`hermes/plugins/dashboard-profile-api/`) | 붙인 플러그인 설치본의 읽기 전용 마운트와 `CLAUDE_PLUGIN_ROOT`, 새 manifest 칸 `start_use_case` 의 검사, `agent_skills[].sandbox_env` 와 시작 사례의 카탈로그 전달 | 커리어라는 이름, 근거의 뜻 |
 | Control Plane(`backend/`) | 문서 첨부 저장과 권한, 실행 입력의 첨부 안내, 맡길 때 사용자 메시지 원문을 문서 첨부로 넘기기, 전문 에이전트를 셸과 함께 만들기 | 근거 파일, 근거 목록, 직무 판단 |
 | 화면(`web/`) | 문서 고르기와 칩 표시, 실행 공간 없는 에이전트의 안내, 연결 완료 안내의 시작 단추와 셸 안내 | 서비스별 문구 |
@@ -48,7 +48,7 @@ Control Plane 데이터베이스와 「내 파일」 에는 근거를 두지 않
 
 - 새 스킬 `career-evidence` 가 받기, 목록 보이기, 새 버전 묻기, 지우기, 링크 다시 받기, 시작 단계를 갖는다. 다른 스킬(`application-package-writer`, `resume-preparer`, `position-recommender`, `interview-practice`)은 시작할 때 이 스킬의 「필요한 정보」 표를 `skill_view` 로 읽고, 빠진 것만 묻는다.
 - 실행기에 `evidence extract --input <파일> --out <파일>` 을 더한다. PDF 와 DOCX 를 Markdown 사본으로 바꾼다. 실행 공간 이미지에 변환 도구가 있는지에 기대지 않으려는 것이다. 변환 라이브러리는 `runner/` 패키지 의존성으로 번들에 넣는다. 별도 worker 파일 없이 한 파일로 번들되는 라이브러리를 고르고, 묶음 검사(`local-bundle.test.ts`)가 저장소 밖에서 PDF 와 DOCX 변환이 도는지 본다. MD 와 TXT 는 복사만 한다.
-- 링크 근거는 모델이 셸에서 받아 사본을 새로 쓴다. 공개 저장소는 공개 주소로 받는다. 비밀값과 비공개 저장소는 다루지 않는다(스펙 범위 밖).
+- 공개 링크는 셸로 받는다. 연결한 GitHub가 담당 비서에 붙어 있으면 사용자가 허락한 저장소의 글, 이슈, PR은 플러그인의 읽기 도구로 받고 사본을 쓴다. GitHub 연결 자격은 Control Plane에서 관리한다.
 - 지운다: `package check-sources` 명령, `check_evidence_sources.ts`, `references/evidence-source-freshness.md` 의 git 검사 절, `CAREER_EVIDENCE_DIR` 을 읽는 코드와 테스트. 그 참고 문서는 「링크 근거 다시 받기」 로 바꾼다.
 
 ### 근거 받는 길
@@ -88,7 +88,7 @@ Control Plane 데이터베이스와 「내 파일」 에는 근거를 두지 않
 | 한 번의 장수, 크기, 보관 기간 | `assistant.attachment` 의 `max-files`, `max-bytes`, `retention-days` | 같은 값과 같은 카운트(스펙 DECISION15) |
 | 받는 에이전트 | 요청자가 주인인 `PRIVATE`(ADR-091) | 같다 |
 | 줄인 사본, 원본 조회, 이미지 파트 | 있다 | 없다. `inspectable` 과 `AttachmentImages` 는 사진만 본다 |
-| 실행 입력 | 「[이 대화의 사진 참조]」 구역 | 「[이 대화의 문서 참조]」 구역. 몇 번째 문서인지, 파일 경로, 올린 이름, 형식을 적고 「셸이나 파일 도구로 읽는다」 를 붙인다. 보관이 끝난 문서는 「보관 종료」 로 적는다 |
+| 실행 입력 | 「[이 대화의 사진 참조]」 구역 | 「[이 대화의 문서 참조]」 구역. 몇 번째 문서인지, `attachment_id`, 파일 경로, 올린 이름, 형식을 적고 「셸이나 파일 도구로 읽는다」 를 붙인다. 보관이 끝난 문서는 「보관 종료」 로 적는다 |
 | 화면 | 미리보기 사진 | 파일 이름과 형식의 칩. 내려받기만 하고 대화 안에서 펼치지 않는다 |
 | 내려받기 응답 | 지금 그대로 | `Content-Disposition: attachment` 와 `X-Content-Type-Options: nosniff` |
 
@@ -170,7 +170,7 @@ Control Plane 데이터베이스와 「내 파일」 에는 근거를 두지 않
 | REQ1, REQ2, REQ4, REQ5 | 실행기 단위 테스트(`evidence extract`, `workspace paths`), `agent-skills.test.ts` 의 스킬 검사. 품질 묶음 `career-evidence` 로 비서가 직접 근거를 읽고 받는 흐름, 근거 없음, 새 버전 대체, 원문 저장, 삭제, 시작 단계 뒤 역할 선호와 회사 선호가 다음 공고 추천에 쓰이는지 본다. 문서 업로드는 사람 계정으로 확인한다(스펙 DECISION22) |
 | REQ3 | `agent-skills.test.ts` 의 금지 표현 검사. 묶음의 두 평가 사용자가 서로 다른 근거로 다른 답을 받는 문항 |
 | REQ6 | MCP 서버 테스트의 GitHub 대역(`/user`, 404, 403) |
-| REQ7 | `role-regression.test.ts` 에 기술 PM, QA, 연구직, 제목만으로 모르는 공고, 영업·마케팅, 계약직·인턴 표본을 더한다 |
+| REQ7 | `posting-order.test.ts` 와 `role-regression.test.ts` 가 「HR 플랫폼 백엔드 개발자」, 인턴, 마케팅 제목도 공고 목록까지 가는지 본다 |
 | REQ8 | Control Plane 통합 테스트(형식 판정, 일반 ZIP 을 `.docx` 로 올린 거절, 남의 대화, 장수와 크기, 입력 구역), 브라우저 테스트(문서 칩, 실행 공간 없는 안내) |
 | REQ9, REQ11 | 대시보드 plugin 테스트(`connector_root` 검사, 마운트와 env, 플러그인 둘 이상 또는 링크가 든 설치본의 경로 검사 실패 때 정책 값이 남아 있어도 마운트와 최종 env 가 빠지고 스킬이 `sandbox_env_missing` 으로 건너뛰어지는지, `connector_root` 가 없는 운영 profile 의 정책 값 호환, 옛 마운트가 남은 경우, 주인 값 없는 떼기). 묶음 검사의 금지 파일 확인. 배포 뒤 두 번째 사용자의 실제 연결 한 번 |
 | REQ10 | 지금의 작업 폴더 테스트로 충분하다. 배포 뒤 묶음 실행에서 근거 파일이 그 사용자 폴더에만 생기는지 본다 |
@@ -205,10 +205,10 @@ LinkedIn·원티드 반영은 [profile-browser-sync 설계](../../browser/profil
 | PR2 | 대화 문서 첨부(backend, web)와 에이전트 팀의 공용 원문 전달 기능 `with_user_message` | 대화 문서 첨부(REQ8), 공용 원문 전달 기능 |
 | PR3 | 플러그인 설치본 마운트(대시보드 plugin) | REQ9 |
 | PR4 | `start_use_case` 칸, 카탈로그의 `agent_skills` 해석과 전문 에이전트 셸, 시작 단추와 셸 안내(hermes, backend, web) | REQ12, REQ13 |
-| PR5 | GitHub 프로필 저장소와 공고 직무 필터(커리어 플러그인) | REQ6, REQ7 |
+| PR5 | GitHub 프로필 저장소와 공고 직무 범위(커리어 플러그인) | REQ6, REQ7 |
 | PR6 | 정책 env 허용 목록에서 옛 커리어 이름 빼기 | REQ11 |
 
-지금 사용자는 PR1 배포 뒤 업무 기록을 공개 링크로 가져온다. 자료가 비공개면 운영이 사본을 그 사용자의 작업 폴더에 한 번 옮긴다(스펙 DECISION26). 대화 문서 첨부와 에이전트 팀의 공용 원문 전달 기능은 PR2 에서 구현했다. 두 번째 사용자의 사용(REQ9)은 PR3 과 PR4 가 모두 배포된 뒤 된다.
+PR1 배포 때는 공개 링크로 업무 기록을 가져오거나, 운영에서 비공개 자료의 사본을 사용자 작업 폴더에 옮기기로 했다(스펙 DECISION26). 연결한 GitHub에서 읽을 수 있는 자료는 이제 담당 비서가 근거로 받을 수 있다. 대화 문서 첨부와 에이전트 팀의 공용 원문 전달 기능은 PR2 에서 구현했다. 두 번째 사용자의 사용(REQ9)은 PR3 과 PR4 가 모두 배포된 뒤 된다.
 운영 선행 조건은 두 가지다. PR3 배포를 확인한 뒤 `connector_root` 와 `FOS_ASSISTANT_CONNECTOR_AGENT_ROOT` 를 넣고, 두 번째 사용자의 전문 에이전트가 셸을 받으려면 `isolate_unlisted` 가 켜져 있어야 한다. 값은 `fos-home-infra` 가 갖는다.
 
 ## 결정

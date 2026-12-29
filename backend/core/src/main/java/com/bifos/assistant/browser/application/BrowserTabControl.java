@@ -5,6 +5,7 @@ import com.bifos.assistant.browser.domain.BrowserNavigationException;
 import com.bifos.assistant.browser.application.dto.BrowserTabProtection;
 import com.bifos.assistant.browser.application.dto.BrowserTabScope;
 import com.bifos.assistant.browser.application.dto.BrowserTabs;
+import com.bifos.assistant.browser.application.dto.BrowserWindows;
 import com.bifos.assistant.browser.application.dto.PageOpened;
 import com.bifos.assistant.browser.application.dto.PageRead;
 import com.bifos.assistant.browser.application.dto.PageReadStatus;
@@ -107,9 +108,9 @@ public class BrowserTabControl {
     }
 
 
-    /** 로그인 잠금을 잡는 순간과 비서의 화면 접근이 겹치지 않도록 한 사용자의 작업을 직렬화한다. */
+    /** 로그인 잠금을 잡는 순간과 비서의 화면 접근이 겹치지 않도록 같은 자리의 작업을 직렬화한다. */
     public <T> T withScreenAccess(BrowserKey browserKey, Supplier<T> action) {
-        browsers.awaitScreenInputs(browserKey.userId());
+        browsers.awaitScreenInputs(browserKey);
         return loginHold.withScreen(browserKey, () -> {
             if (loginHold.held(browserKey)) {
                 throw new ApiException(ErrorCode.BROWSER_LOGIN_BUSY, "login in progress");
@@ -145,6 +146,28 @@ public class BrowserTabControl {
     }
 
 
+    /**
+     * 그 범위의 비서가 떠난 결제 화면이라 카드가 지키는 중에도 조작을 받는 탭인가. {@link #list} 에는 나오지 않으므로, 목록에 없으면 조작도 막힌다고 보는 쪽이 함께
+     * 묻는다. 판정하지 못하면 예외를 낸다.
+     */
+    public boolean actable(BrowserKey browserKey, BrowserTabScope scope, String tabId) {
+        Optional<RunningBrowser> running = running(browserKey).filter(found -> found.browser().screenSince() != null);
+        if (running.isEmpty()) {
+            return false;
+        }
+        List<BrowserWindow> pages = targets.windows(running.get().target());
+        return pages.stream().anyMatch(page -> page.id().equals(tabId) && !nonPublicAddress(page.url()))
+            && !busyTabs(browserKey, running.get(), pages).contains(tabId)
+            && !keptTabs.keptTabs(browserKey.userId(), running.get().browser().screenSince(), scope.forActs()).contains(tabId);
+    }
+
+
+    /** 켜져 있는 브라우저의 모든 창이다. 비서에게 줄 목록은 {@link #list} 다. 꺼져 있으면 빈 값이고, 서비스에 닿지 못하면 예외다. */
+    public Optional<BrowserWindows> windows(BrowserKey browserKey) {
+        return running(browserKey).map(running -> new BrowserWindows(Sha256.hex(running.browser().browserRef().value()), targets.windows(running.target())));
+    }
+
+
     /** 열려 있는 탭의 번호 모두다. 비서에게 감추는 탭도 넣어, 닫힌 탭과 감춘 탭을 가른다. 브라우저가 꺼져 있으면 비어 있다. */
     public Set<String> openIds(BrowserKey browserKey) {
         return running(browserKey).map(browser -> targets.windows(browser.target()).stream().map(BrowserWindow::id).collect(Collectors.toSet()))
@@ -155,6 +178,18 @@ public class BrowserTabControl {
     /** 그 사용자의 브라우저가 지금 화면으로 켜진 시각이다. 꺼져 있거나 화면 시각을 모르면 빈 값이다. 화면을 사람이 넘겨받았다 마치면 새로 적힌다. */
     public Optional<Instant> screenSince(BrowserKey browserKey) {
         return running(browserKey).map(browser -> browser.browser().screenSince());
+    }
+
+
+    /** 사람이 쥐지 않았고, {@code since} 에 켜진 화면 그대로이며, 그 탭이 아직 열려 있는가. 확인하지 못하면 거짓이다. */
+    public boolean stillOpen(BrowserKey browserKey, String tab, Instant since) {
+        try {
+            return !owners.human(browserKey) && running(browserKey).filter(browser -> since.equals(browser.browser().screenSince()))
+                .filter(browser -> targets.windows(browser.target()).stream().anyMatch(page -> page.id().equals(tab))).isPresent();
+        } catch (RuntimeException ex) {
+            log.warn("browser tab check failed kind={}", ex.getClass().getSimpleName());
+            return false;
+        }
     }
 
 

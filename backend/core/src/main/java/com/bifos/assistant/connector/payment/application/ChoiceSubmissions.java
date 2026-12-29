@@ -142,7 +142,7 @@ public class ChoiceSubmissions implements PurchaseSubmissions, HandedSheets {
 
     static ChoicePayment.Attempt attempt(Order order, Instant at) {
         return new ChoicePayment.Attempt(UUID.randomUUID(), order.offerId(), order.revision(), at, order.product(), order.store(), order.options(),
-            order.quantity(), order.pointsKrw(), order.card(), order.destination(), order.orderTotalKrw(), order.chargeKrw());
+            order.quantity(), order.pointsKrw(), order.card(), order.destination(), order.orderTotalKrw(), order.chargeKrw(), false, null, order.totalUnread(), null);
     }
 
 
@@ -193,6 +193,19 @@ public class ChoiceSubmissions implements PurchaseSubmissions, HandedSheets {
 
 
     @Override
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public Optional<Long> onlyOpened(AgentExecution caller, Claim claim, String tab) {
+        return claimed(caller, claim).map(locked -> {
+            var now = clock.instant();
+            var flow = locked.flow();
+            long revision = offers.prepareOpened(caller.userId(), flow.choice().current().offerId(), claim.rootId(), now, flow.retried(), tab);
+            flows.seal(locked.first(), flow.notSent(), now);
+            return revision;
+        });
+    }
+
+
+    @Override
     @Transactional(readOnly = true)
     public boolean awaitingResult(AgentExecution caller) {
         return sentPhase(caller).filter(AFTER_SENT::contains).isPresent();
@@ -209,7 +222,7 @@ public class ChoiceSubmissions implements PurchaseSubmissions, HandedSheets {
     @Override
     @Transactional(readOnly = true)
     public Optional<String> maybeOrdered(AgentExecution caller) {
-        return offers.maybeOrdered(caller.subtaskId()) ? Optional.of(OrderChecks.MAYBE_ORDERED_NEXT) : Optional.empty();
+        return offers.maybeOrdered(caller.subtaskId()).map(OrderChecks::askNext);
     }
 
 
@@ -239,6 +252,15 @@ public class ChoiceSubmissions implements PurchaseSubmissions, HandedSheets {
     @Transactional(readOnly = true)
     public Optional<String> confirmedSheets(AgentExecution caller) {
         return flows.confirmedSheets(caller);
+    }
+
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<String> boughtPayments(AgentExecution caller) {
+        // 같은 하위 작업에서 확인한 결제는 같은 주문을 다시 넘기지 말라는 안내({@link #confirmedSheets})가 이미 알린다
+        return PaymentHandoffService.boughtNames(flows.boughtPayments(caller).stream()
+            .filter(flow -> caller.subtaskId() == null || !caller.subtaskId().equals(flow.scope().subtaskId())).toList());
     }
 
 

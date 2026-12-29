@@ -26,11 +26,11 @@ public interface PaymentHandoffs {
      * @param tab 넘길 탭. 같은 실행이 이 탭에서 앞서 넘긴 결제도 본다
      * @return 거절할 구매면 비서에게 돌려줄 까닭
      */
-    Optional<String> refusal(Long userId, Long originExecutionId, String tab, Order order);
+    Optional<Refusal> refusal(Long userId, Long originExecutionId, String tab, Order order);
 
 
     /** 결제라고 밝히지 않은 넘기기를 거절할 까닭이다. 같은 실행이 이 탭에서 앞서 결제를 넘겼으면, 앞 결제를 보이지 않는 카드로 주문서를 또 넘기지 않게 막는다. */
-    Optional<String> undeclaredRefusal(Long userId, Long originExecutionId, String tab);
+    Optional<Refusal> undeclaredRefusal(Long userId, Long originExecutionId, String tab);
 
 
     /**
@@ -52,6 +52,15 @@ public interface PaymentHandoffs {
     String report(Long userId, Long originExecutionId, UUID lookupId, Report report);
 
 
+    /**
+     * 내역의 주문이 방금 결제한 것인지 물은 데에 사용자가 대화에서 답한 것을 받는다.
+     *
+     * @param samePayment 방금 결제한 주문이 맞다는 답인가. 거짓이면 다른 주문이고 새로 사려는 것이다
+     * @return 비서가 할 일 하나를 말하는 글
+     */
+    String answered(Long userId, Long originExecutionId, boolean samePayment);
+
+
     /** 넘기는 화면이다. */
     enum Stage {
         /** 결제 단추 앞 주문서다. */
@@ -61,12 +70,26 @@ public interface PaymentHandoffs {
     }
 
     /**
+     * 넘기기를 거절한 결과다.
+     *
+     * @param stopped 사용자가 그만둔 구매인가. 참이면 다시 넘기는 방법을 안내하지 않는다
+     * @param message 비서에게 돌려줄 까닭
+     */
+    record Refusal(boolean stopped, String message) {
+
+        /** 그만둔 구매가 아닌 까닭으로 거절했다. */
+        public static Refusal of(String message) {
+            return new Refusal(false, message);
+        }
+    }
+
+    /**
      * 화면 조작이 멈춰 넘긴 결과다.
      *
      * @param refusal 넘기지 않은 까닭. 넘겼으면 null
      * @param differences 처음 주문서와 다른 점과, 서버가 아직 확인하는 앞 결제. 비서에게 함께 알린다. 없으면 null
      */
-    record HumanStep(String refusal, String differences) {
+    record HumanStep(Refusal refusal, String differences) {
 
         public static final HumanStep HANDED = new HumanStep(null, null);
     }
@@ -110,16 +133,21 @@ public interface PaymentHandoffs {
      *
      * @param seenText 화면이 내역에 대해 보인 글. 적지 않았으면 null
      * @param viewedRange 본 기간과 걸러 보는 조건. 적지 않았으면 null
+     * @param site 그 내역을 읽은 사이트. 적지 않았으면 null
      */
-    record EmptyHistory(String source, String seenText, String viewedRange) {
+    record EmptyHistory(String source, String seenText, String viewedRange, String site) {
+        public EmptyHistory(String source, String seenText, String viewedRange) {
+            this(source, seenText, viewedRange, null);
+        }
     }
 
     /**
      * 내역 한 줄이다. {@code source} 는 {@code PAYMENTS} 나 {@code ORDERS} 다.
      *
      * @param timeZoneShown 화면에 {@code orderedAt} 의 시간대가 적혀 있었는가. 거짓이면 화면의 시각을 서비스 시간대로 읽은 값이다
+     * @param site 그 줄을 읽은 사이트. 적지 않았으면 null
      */
-    record Line(String product, Long amountKrw, Integer quantity, Instant orderedAt, LocalDate orderedOn, String source, String status, String orderKey, List<String> options, String amountKind, boolean timeZoneShown) {
+    record Line(String product, Long amountKrw, Integer quantity, Instant orderedAt, LocalDate orderedOn, String source, String status, String orderKey, List<String> options, String amountKind, boolean timeZoneShown, String site) {
         public Line(String product, Long amountKrw, Integer quantity, Instant orderedAt, LocalDate orderedOn, String source, String status) {
             this(product, amountKrw, quantity, orderedAt, orderedOn, source, status, null, null, null);
         }
@@ -127,6 +155,11 @@ public interface PaymentHandoffs {
 
         public Line(String product, Long amountKrw, Integer quantity, Instant orderedAt, LocalDate orderedOn, String source, String status, String orderKey, List<String> options, String amountKind) {
             this(product, amountKrw, quantity, orderedAt, orderedOn, source, status, orderKey, options, amountKind, false);
+        }
+
+
+        public Line(String product, Long amountKrw, Integer quantity, Instant orderedAt, LocalDate orderedOn, String source, String status, String orderKey, List<String> options, String amountKind, boolean timeZoneShown) {
+            this(product, amountKrw, quantity, orderedAt, orderedOn, source, status, orderKey, options, amountKind, timeZoneShown, null);
         }
 
 
@@ -138,8 +171,23 @@ public interface PaymentHandoffs {
     /**
      * 넘기기를 연 결과다.
      *
-     * @param opened 넘기기 카드를 열었는가. 거짓이면 {@code message} 가 까닭이다
+     * @param refusal 넘기기 카드를 열지 않은 까닭. 열었으면 null
+     * @param message 카드를 연 뒤 비서에게 돌려줄 글. 열지 않았으면 거절한 까닭이다
      */
-    record Opened(boolean opened, String message) {
+    record Opened(Refusal refusal, String message) {
+
+        public static Opened handed(String message) {
+            return new Opened(null, message);
+        }
+
+
+        public static Opened refused(Refusal refusal) {
+            return new Opened(refusal, refusal.message());
+        }
+
+
+        public boolean opened() {
+            return refusal == null;
+        }
     }
 }

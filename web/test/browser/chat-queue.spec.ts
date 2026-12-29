@@ -7,6 +7,12 @@ import {
 } from "./fixtures.ts";
 import type { Page } from "../../node_modules/@playwright/test/index.js";
 import { openStart, advanceClockUntil } from "./helpers.ts";
+import {
+  gateStartedEvents,
+  openStartedGate,
+  setStartedGate,
+  waitForHeldStart,
+} from "./started-gate.ts";
 
 const PENDING_ROUTE = "**/api/chat/conversations/*/pending";
 
@@ -385,6 +391,137 @@ test("대기 메시지를 보내지 못하면 입력창 위에 까닭을 알리�
   await page.unrouteAll({ behavior: "ignoreErrors" });
 });
 
+test("도는 답을 보던 창에서 앞 답이 끝나는 사이 차례가 열린 대기 글은 답을 받지 못했다고 하지 않는다", async ({
+  page,
+  hermes,
+}) => {
+  await gateStartedEvents(page);
+  const conversationId = await beginHeldTurn(page, hermes, "보던 답 질문");
+  // 새로고침하면 이 창은 스트림 없이 도는지 물어 가며 답을 본다
+  await page.reload();
+  await expect(stopButton(page)).toBeEnabled();
+  await queueByButton(page, "보는 사이 차례가 열린 글", 1);
+  await setStartedGate(page, "hold");
+
+  // 앞 답이 끝난 직후에 물은 답이다. 이어 읽는 이력은 다음 질문이 열릴 때까지 늦추고, 그 질문의 답이 저장되기 전의 것으로 준다
+  let readHistory = () => {};
+  const opened = new Promise<void>((resolve) => {
+    readHistory = resolve;
+  });
+  let historyAsked = () => {};
+  const finishing = new Promise<void>((resolve) => {
+    historyAsked = resolve;
+  });
+  await page.route(
+    `**/api/chat/conversations/${conversationId}/messages/page*`,
+    async (route) => {
+      historyAsked();
+      await opened;
+      const response = await route.fetch();
+      const history = (await response.json()) as {
+        messages: { role: string }[];
+      };
+      const last = history.messages.findLastIndex(
+        (message) => message.role === "USER",
+      );
+      await route.fulfill({
+        response,
+        json: { ...history, messages: history.messages.slice(0, last + 1) },
+      });
+    },
+  );
+  await page.route(
+    `**/api/chat/conversations/${conversationId}/running`,
+    (route) =>
+      route.fulfill({
+        json: { running: false, executionId: null, startedAt: null },
+      }),
+  );
+  await finishing;
+  await hermes.releaseHeldRun();
+  await waitForHeldStart(page);
+  readHistory();
+
+  await expect(stopButton(page)).toHaveCount(0);
+  await expect(page.getByTestId("user-message").last()).toContainText(
+    "보는 사이 차례가 열린 글",
+  );
+  await expect(page.getByTestId("no-answer")).toHaveCount(0);
+  await page.unroute(
+    `**/api/chat/conversations/${conversationId}/messages/page*`,
+  );
+  await openStartedGate(page);
+  await expect(page.getByTestId("assistant-message")).toHaveCount(2, {
+    timeout: 30_000,
+  });
+  await expect(page.getByTestId("no-answer")).toHaveCount(0);
+});
+
+test("답이 열린 뒤 연결이 끊겨 실패를 놓쳤으면 다시 붙었을 때 답을 받지 못했다고 알린다", async ({
+  page,
+}) => {
+  // 가짜 Hermes 가 답을 만들지 못해 질문만 남은 대화다
+  const created = await page.request.post("/api/chat/conversations", {
+    data: { agentCode: "browser" },
+  });
+  expect(created.ok(), await created.text()).toBeTruthy();
+  const { conversationId } = (await created.json()) as {
+    conversationId: string;
+  };
+  await page.request.post("/api/chat", {
+    data: { conversationId, text: "빈 답 두 번 검사" },
+  });
+  const history = await page.request.get(
+    `/api/chat/conversations/${conversationId}/messages/page`,
+  );
+  const { messages } = (await history.json()) as {
+    messages: { id: number; role: string; content: string }[];
+  };
+  const question = messages.findLast((message) => message.role === "USER")!;
+
+  // 처음 붙은 연결은 답을 열었다는 사건까지만 주고 끊긴다. 다시 붙은 연결에는 놓친 사건이 다시 오지 않는다
+  let phase: "opened" | "missed" = "opened";
+  let connect = () => {};
+  const shown = new Promise<void>((resolve) => {
+    connect = resolve;
+  });
+  await page.route(
+    `**/api/chat/conversations/${conversationId}/events`,
+    async (route) => {
+      await shown;
+      const opened = {
+        type: "user",
+        conversationId,
+        messageId: question.id,
+        text: question.content,
+      };
+      await route.fulfill({
+        status: 200,
+        headers: { "Content-Type": "text/event-stream; charset=utf-8" },
+        body:
+          phase === "opened"
+            ? `: connected\n\ndata: ${JSON.stringify(opened)}\n\n`
+            : ": connected\n\n",
+      });
+    },
+  );
+  const noAnswer = page.getByTestId("no-answer");
+  await page.clock.install();
+  await page.goto(`/chat/${conversationId}`);
+  await expect(noAnswer).toBeVisible();
+  connect();
+  await expect(noAnswer).toHaveCount(0);
+
+  phase = "missed";
+  await advanceClockUntil(
+    page,
+    EVENTS_RECONNECT_MS,
+    () => noAnswer.isVisible(),
+    "다시 연결한 뒤에도 놓친 실패를 알리지 않는다",
+  );
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+});
+
 test.describe("휴대폰", () => {
   test.use({ hasTouch: true, isMobile: true });
 
@@ -430,3 +567,53 @@ async function longPress(target: ReturnType<Page["getByTestId"]>) {
     bubbles: true,
   });
 }
+
+test("차례가 열린 대기 글은 답이 시작하기 전에 답을 받지 못했다고 하지 않고, 시작하지 못하고 실패하면 그때 알린다", async ({
+  page,
+  hermes,
+}) => {
+  await gateStartedEvents(page);
+  const noAnswer = page.getByTestId("no-answer");
+
+  await test.step("답을 열었다는 사건을 받고 시작을 기다리는 동안에는 실패로 보이지 않는다", async () => {
+    await beginHeldTurn(page, hermes, "시작 틈 첫 질문");
+    await setStartedGate(page, "hold");
+    await queueByButton(page, "시작을 기다리는 대기 글", 1);
+    await hermes.releaseHeldRun();
+    // 앞 답이 끝나 보내는 중 표시가 풀리고, 대기 글이 저장된 질문으로 바뀌었다
+    await waitForHeldStart(page);
+    await expect(page.getByTestId("queued-bubble")).toHaveCount(0);
+    await expect(page.getByTestId("user-message").last()).toContainText(
+      "시작을 기다리는 대기 글",
+    );
+    await expect(stopButton(page)).toHaveCount(0);
+    await expect(noAnswer).toHaveCount(0);
+    await openStartedGate(page);
+    await expect(page.getByTestId("assistant-message")).toHaveCount(2, {
+      timeout: 30_000,
+    });
+    await expect(stopButton(page)).toHaveCount(0, { timeout: 30_000 });
+    await expect(noAnswer).toHaveCount(0);
+  });
+
+  await test.step("시작하지 못하고 실패하면 답을 받지 못했다고 알리고 다시 시도를 보인다", async () => {
+    await setStartedGate(page, "pass");
+    await hermes.holdNextRun();
+    await messageBox(page).fill("실패를 볼 앞 질문");
+    await sendButton(page).click();
+    await hermes.waitForHeldRun();
+    await expect(stopButton(page)).toBeEnabled();
+    // 가짜 Hermes 는 이 글에 답을 만들지 못한다. 시작 사건을 버려, 시작하기 전에 실패한 답처럼 끝 사건만 받는다
+    await queueByButton(page, "빈 답 두 번 검사", 1);
+    await setStartedGate(page, "drop");
+    await hermes.releaseHeldRun();
+    await expect(page.getByTestId("user-message").last()).toContainText(
+      "빈 답 두 번 검사",
+      { timeout: 30_000 },
+    );
+    await expect(noAnswer).toBeVisible({ timeout: 30_000 });
+    await expect(
+      noAnswer.getByRole("button", { name: "다시 시도" }),
+    ).toBeVisible();
+  });
+});

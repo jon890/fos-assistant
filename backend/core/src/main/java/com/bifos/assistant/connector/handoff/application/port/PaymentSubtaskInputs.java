@@ -45,8 +45,16 @@ public interface PaymentSubtaskInputs {
     Optional<String> endedPayment(Long subtaskId, Instant since);
 
 
+    /** 그 묶음의 결제를 확인했으면 이어 가는 실행에 줄 글이다. 확인하지 못했거나 결제 묶음이 아니면 빈 값이다. */
+    Optional<String> confirmedInput(Long paymentRootId);
+
+
     /** {@code since} 뒤의 결제마다 지금 정해진 결과다. 완료를 확인했거나, 결과를 모른 채 닫혔거나, 사용자가 닫은 결제다. 결과를 전하는 답이 받는다. */
     Optional<String> paymentFacts(Long subtaskId, Instant since);
+
+
+    /** {@code since} 뒤의 결제 가운데 됐을 수 있지만 결과를 확인하지 못했거나 확인하는 중인 것의 사실이다. 결제되지 않은 것을 확인한 결제는 빠진다. */
+    Optional<String> unconfirmedPayment(Long subtaskId, Instant since);
 
 
     /**

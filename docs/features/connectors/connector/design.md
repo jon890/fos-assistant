@@ -120,9 +120,9 @@
 
 ### Control Plane: 실패 표시(PR1)
 
-- 자동 경로의 결과가 스펙 DECISION10 의 실패 까닭(`PROBE_FAILED`, `NO_TOOLS`, `NOT_INSTALLED`, `POLICY_HOOK_OFF`, `CALL_FAILED`, `CATALOG_MISSING`)이면 결과 트랜잭션이 `apply_failed_at` 을 적는다.
+- 자동 경로의 결과가 스펙 DECISION10 의 실패 까닭(`PROBE_FAILED`, `NO_TOOLS`, `NOT_INSTALLED`, `POLICY_HOOK_OFF`, `CALL_FAILED`, `CATALOG_MISSING`)이면 결과 트랜잭션이 `apply_failed_at` 을 적는다. 다만 반영 예정 확인의 일시 통신 실패는 재시도 횟수를 먼저 센 뒤 세 번째 실패에서 표시한다.
 - 설치를 거치지 않고 `PENDING` 으로 두는 자동 경로도 같다. 정의 어긋남의 연속 상한과, 카탈로그를 읽지 못해 `PENDING` 으로 둔 반영 예정 확인과 정의 어긋남 점검이다.
-- 실패 표시가 있는 바인딩은 껐다 켜기 진행과 재시작 감지가 다시 집지 않는다. 한 번이면 실패라는 스펙 DECISION10 을 지키고, 같은 실패에 설치를 되풀이해 보내지 않는다.
+- 실패 표시가 있는 바인딩은 껐다 켜기 진행과 재시작 감지가 다시 집지 않는다. 반영 예정 확인은 일시 통신 실패를 세 번까지 다시 시도하고, 권한 오류나 잘못된 선언처럼 다시 시도할 수 없는 실패는 바로 표시한다.
 - 실패한 바인딩의 그룹 관리자에게 알림을 보내는 일은 PR1 에서는 지금의 `notifyAdmins` 를 쓰고, PR3 에서 문구와 한 번만 보내기(`admin_notified_at`)를 맞춘다.
 
 ### Control Plane: 관리자 다시 확인

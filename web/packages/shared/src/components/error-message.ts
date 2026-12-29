@@ -116,11 +116,15 @@ const MESSAGES: Record<string, string> = {
     "지시에 눈에 보이지 않는 글자가 섞여 있어 저장하지 못했어요. 붙여 넣은 글을 지우고 직접 적어 주세요.",
   TASK_SCHEDULE_INVALID:
     "실행 시각을 다시 확인해 주세요. 반복 간격은 15분보다 짧을 수 없어요.",
+  TASK_END_DATE_PAST:
+    "종료일이 이미 지난 날이에요. 오늘이나 그 뒤의 날을 골라 주세요.",
+  TASK_END_DATE_NO_RUN:
+    "종료일까지 한 번도 실행되지 않아요. 종료일이나 실행 시각을 바꿔 주세요.",
   FOLLOW_UP_NOT_FOUND: "이미 지워졌거나 없는 할 일이에요.",
   FOLLOW_UP_STATE_CONFLICT:
     "이미 처리했거나 같은 할 일이 있어요. 화면을 다시 열어 주세요.",
   PAYMENT_WORK_ENDED:
-    "맡긴 일이 끝나 이어 갈 수 없어요. 주문 내역을 직접 확인한 뒤 끝냄이나 그만둠을 눌러 주세요.",
+    "맡긴 일이 끝나 이어 갈 수 없어요. 주문 내역을 직접 확인할 수 있어요. 할 일을 닫으려면 하지 않기를 눌러 주세요.",
   PAYMENT_WORK_WAITING:
     "맡긴 일이 아직 기다리는 것이 있어요. 대화에 남은 카드나 질문이 있으면 먼저 마치고, 없으면 잠시 뒤 다시 확인해 주세요.",
   BROWSER_NOT_FOUND: "브라우저가 없어요. 화면을 다시 열어 주세요.",
@@ -209,6 +213,8 @@ const ADMIN_MESSAGES: Record<string, string> = {
     "저장된 공통 지침 가운데 읽지 못한 절이 있어 화면을 열 수 없어요. 비서가 그 절을 저장한 글과 다른 글로 쓰고 있을 수 있어요. 개발자에게 알려 주세요.",
   SHARED_INSTRUCTION_CONFLICT:
     "다른 관리자가 먼저 이 절을 고쳤어요. 쓰던 글은 그대로 두었으니 지금 글과 비교한 뒤 다시 저장해 주세요.",
+  INSTRUCTION_CONFIRM_REQUIRED:
+    "안전을 지키는 문장이 바뀌거나 빠져 저장하지 않았어요. 이 화면에서는 아직 확인할 수 없으니 그 문장을 되돌린 뒤 저장해 주세요.",
   SHARED_INSTRUCTION_BLANK: "빈 글은 저장할 수 없어요. 본문을 써 주세요.",
   SHARED_INSTRUCTION_UNKNOWN:
     "없는 공통 지침 절이에요. 목록에서 다시 골라 주세요.",

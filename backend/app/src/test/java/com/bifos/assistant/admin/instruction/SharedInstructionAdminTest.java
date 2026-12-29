@@ -18,7 +18,6 @@ import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.MysqlCase;
-import com.bifos.assistant.user.application.GroupSettingStore;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import java.nio.charset.StandardCharsets;
@@ -33,7 +32,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 
 /**
  * 관리자가 공통 지침 절을 읽고, 저장하고, 되돌리고, 미리 보는 것을 확인한다. 버전과 충돌의 나머지는 {@code InstructionDocumentsTest} 가 본다
- * (스펙 {@code docs/features/admin/shared-instructions/spec.md} 의 REQ1, REQ3-REQ5, REQ7, 설계의 「쓰기 규칙」).
+ * (스펙 {@code docs/features/admin/shared-instructions/spec.md} 의 REQ1, REQ3-REQ5, REQ7, 설계의 「저장할 곳」).
  */
 @BackendIntegrationTest
 class SharedInstructionAdminTest {
@@ -44,8 +43,8 @@ class SharedInstructionAdminTest {
     /** 고쳐 보는 절이고 대화와 예약 작업 지침의 맨 끝에 든다. */
     private static final InstructionSectionKey KEY = InstructionSectionKey.WORK_WRAPUP;
 
-    /** 그 절에서 코드가 쓰는 이름이다. 빠지면 저장되지 않는다. */
-    private static final String NAMES = " knowledge_write 로 남기고 saved 를 본다.";
+    /** 그 절에서 코드가 쓰는 이름과 보호 문장이다. 빠지면 이 화면으로 저장되지 않는다. */
+    private static final String NAMES = " knowledge_write 로 남긴다. 저장 도구가 saved=true 로 답했으면 무엇을 남겼는지 알리고, saved=false 면 저장하지 못한 까닭을 알린다.";
 
     private static final Pattern HEADING = Pattern.compile("^# ", Pattern.MULTILINE);
 
@@ -54,9 +53,6 @@ class SharedInstructionAdminTest {
 
     @Autowired
     SharedInstructions shared;
-
-    @Autowired
-    GroupSettingStore settings;
 
     @Autowired
     AppUserRepository users;
@@ -121,7 +117,7 @@ class SharedInstructionAdminTest {
         assertThat(editor.save(admin, KEY, tripled, 1).body()).isEqualTo(tripled);
         String headed = "첫 문단" + NAMES + "\n\n# 안쪽 제목\n둘째 문단";
         assertThat(editor.save(admin, KEY, headed + "\n\n", 2).body()).isEqualTo(headed);
-        assertThat(shared.compose(groupId, InstructionScope.SCHEDULED, false).text()).endsWith("# 작업 마무리\n\n" + headed);
+        assertThat(shared.compose(InstructionScope.SCHEDULED, false).text()).endsWith("# 작업 마무리\n\n" + headed);
 
         assertCode(() -> editor.save(admin, KEY, "   ", 3), ErrorCode.SHARED_INSTRUCTION_BLANK);
         assertThat(section().body()).isEqualTo(headed);
@@ -148,7 +144,7 @@ class SharedInstructionAdminTest {
     void previewsEachScope() {
         for (InstructionScope scope : InstructionScope.values()) {
             String text = editor.preview(admin, scope);
-            assertThat(text).isEqualTo(shared.compose(groupId, scope, scope == InstructionScope.CONVERSATION).text());
+            assertThat(text).isEqualTo(shared.compose(scope, scope == InstructionScope.CONVERSATION).text());
             long sectionCount = editor.list(admin).stream().filter(section -> section.scopes().contains(scope)).count();
             assertThat(HEADING.matcher(text).results().count()).as(scope.name()).isEqualTo(sectionCount);
         }
@@ -162,20 +158,6 @@ class SharedInstructionAdminTest {
         }
         assertThat(editor.preview(admin, InstructionScope.PROACTIVE)).as("이 절을 넣지 않는 실행").doesNotContain(edited);
         assertCode(() -> editor.preview(member, InstructionScope.CONVERSATION), ErrorCode.FORBIDDEN);
-    }
-
-
-    @Test
-    @DisplayName("그룹 설정에 읽지 못하는 옛 줄이 남아 있어도 목록과 미리보기, 저장이 되고 기동 맞추기는 그 줄을 건드리지 않는다")
-    void ignoresLeftoverGroupRow() {
-        settings.write(groupId, KEY.settingKey(), "{broken");
-
-        editor.catchUpDefaults();
-
-        assertThat(editor.list(admin)).hasSize(InstructionSectionKey.values().length);
-        assertThat(editor.preview(admin, InstructionScope.SCHEDULED)).endsWith("# 작업 마무리\n\n" + section().body());
-        assertThat(editor.save(admin, KEY, "새 글" + NAMES, 1).revision()).isEqualTo(2);
-        assertThat(settings.read(groupId, KEY.settingKey())).contains("{broken");
     }
 
 

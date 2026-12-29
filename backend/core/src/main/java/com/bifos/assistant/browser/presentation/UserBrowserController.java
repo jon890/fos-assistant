@@ -6,6 +6,7 @@ import com.bifos.assistant.browser.application.UserBrowserService;
 import com.bifos.assistant.browser.application.dto.UserBrowserSnapshot;
 import com.bifos.assistant.browser.application.port.BrowserScreenCards;
 import com.bifos.assistant.browser.domain.BrowserKey;
+import com.bifos.assistant.browser.domain.BrowserSeatMap;
 import com.bifos.assistant.browser.domain.BrowserUse;
 import com.bifos.assistant.browser.lock.application.BrowserOwnership;
 import com.bifos.assistant.browser.presentation.UserBrowserDtos.AgentControlRequest;
@@ -48,6 +49,7 @@ public class UserBrowserController {
     private final UserBrowserRevival revival;
     private final BrowserOwnership owners;
     private final BrowserScreenCards cards;
+    private final BrowserSeatMap seats;
 
 
     /** 기능이 꺼져 있어도 200 이다. 화면이 「준비 중」 을 그릴 수 있게 한다. */
@@ -97,7 +99,7 @@ public class UserBrowserController {
         BrowserScreenStream stream = new BrowserScreenStream();
         var endpoint = revival.ensureUsable(browserKey, BrowserUse.HUMAN_SCREEN).endpoint();
         if (!reconnect) {
-            owners.screenOpened(browserKey.userId());
+            owners.screenOpened(browserKey);
         }
         browsers.openScreen(browserKey, handoffId, endpoint, stream);
         return sseShutdown.register(stream.emitter());
@@ -113,9 +115,9 @@ public class UserBrowserController {
     }
 
 
-    /** 카드가 넘긴 브라우저다. 지금은 사용자마다 브라우저가 하나라 어느 일의 카드든 같은 브라우저를 연다. */
+    /** 카드의 일이 받은 브라우저만 열 수 있다. */
     private BrowserKey browserOf(Long userId, UUID handoffId) {
-        return cards.find(userId, handoffId)
+        return cards.find(userId, handoffId).filter(key -> seats.assignedSeat(key).isPresent())
             .orElseThrow(() -> new ApiException(ErrorCode.BROWSER_SCREEN_CLOSED, "this card has no open browser screen"));
     }
 
@@ -127,7 +129,7 @@ public class UserBrowserController {
 
 
     private AgentControlView controlView(CurrentUser user) {
-        return new AgentControlView(agentControl.userEnabled(user.id()), agentControl.adminAllowed(user.groupId()));
+        return new AgentControlView(agentControl.userEnabled(user.id()), agentControl.adminAllowed());
     }
 
 

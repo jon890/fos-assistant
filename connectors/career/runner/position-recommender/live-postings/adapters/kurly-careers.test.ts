@@ -42,18 +42,3 @@ test("공식 개별 공고의 적용 가능 상태와 JD를 Posting으로 정규
     expect.arrayContaining(["Java", "Kotlin", "Spring", "AWS", "Kafka"]),
   );
 });
-
-test("본문의 우연한 키워드만으로 비개발 직무를 수집하지 않는다", () => {
-  const mdHtml = detailHtml
-    .replace(/핀테크 백엔드 개발자 \(결제\)/g, "축산 MD")
-    .replace(
-      "Payment 및 Billing 시스템을 Java와 Kotlin, Spring으로 설계하고 운영합니다.",
-      "캠페인과 상품 운영을 담당합니다.",
-    );
-  expect(
-    parseKurlyPosting(
-      "https://kurly.career.greetinghr.com/ko/o/225792",
-      mdHtml,
-    ),
-  ).toBeNull();
-});

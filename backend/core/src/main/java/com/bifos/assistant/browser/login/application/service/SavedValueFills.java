@@ -53,11 +53,17 @@ public class SavedValueFills {
     private static final int MAX_WAITING = 512;
 
 
-    /** 넣었지만 비서가 아직 결과를 알리지 않은 로그인 하나다. 두 화면에 나눠 넣어도 하나다. */
-    private record Waiting(Long userId, String work, String site, Long workLogId, boolean password, Instant savedAt, boolean person) {
+    /**
+     * 넣었지만 비서가 아직 결과를 알리지 않은 로그인 하나다. 두 화면에 나눠 넣어도 하나다.
+     *
+     * @param usernameSent 이 로그인에서 아이디를 냈는가. 넣기만 했으면 거짓이고, 냈는지 모르면 참이다
+     * @param passwordSent 이 로그인에서 비밀번호를 냈는가
+     */
+    private record Waiting(Long userId, String work, String site, Long workLogId, boolean password, Instant savedAt, boolean person,
+        boolean unattended, boolean usernameSent, boolean passwordSent) {
 
         private Waiting withPerson() {
-            return new Waiting(userId, work, site, workLogId, password, savedAt, true);
+            return new Waiting(userId, work, site, workLogId, password, savedAt, true, unattended, usernameSent, passwordSent);
         }
     }
 
@@ -100,7 +106,41 @@ public class SavedValueFills {
         if (request.work() == null) {
             return ValueFillStatus.ATTEMPTS_USED;
         }
+        // 화면을 판단하지 않는다. 결과를 듣지 못하고 끝나도 남도록 값을 내기 전에 적고, 비서가 로그인됐다고 알리면 지운다
+        // 이 일이 남긴 표시면 아직 내지 않은 값만 이어 받는다. 내자마자 승인을 요청하는 사이트에 같은 요청을 되풀이하지 않는다
         boolean password = request.fields().stream().anyMatch(field -> PASSWORD.equals(field.kind()));
+        boolean marking = request.unattended() && !(markedHere(userId, request.work(), site) && unsent(waitingOf(userId, request.work(), site), password));
+        if (marking && !saved.markUnattended(userId, site)) {
+            return ValueFillStatus.NEEDS_PERSON;
+        }
+        ValueFillStatus result = null;
+        try {
+            result = counted(request, site, password, picked.get());
+            return result;
+        } finally {
+            // 예외로 끝났으면 냈는지 모르므로 표시를 남긴다
+            if (marking && result != null && !result.entered()) {
+                saved.clearUnattended(userId, site);
+            }
+        }
+    }
+
+
+    /** 비밀번호를 낸 뒤에는 무엇도, 아이디만 낸 뒤에는 아이디만 다시 내지 않는다. */
+    private static boolean unsent(Waiting before, boolean password) {
+        return before != null && !before.passwordSent() && (password || !before.usernameSent());
+    }
+
+
+    /** 그 사이트의 표시가 사용자가 없는 이 일이 스스로 남긴 것인가. 화면 읽기가 앞선 로그인의 사실로 알리지 않게 한다. 사람이 필요하다고 알린 뒤에는 아니다. */
+    public boolean markedHere(Long userId, String work, String site) {
+        Waiting before = waitingOf(userId, work, site);
+        return before != null && before.unattended() && !before.person();
+    }
+
+
+    private ValueFillStatus counted(ValueFillRequest request, String site, boolean password, Map<String, Object> picked) {
+        Long userId = request.browserKey().userId();
         // 아이디만 넣는 화면은 세지 않는다. 사이트가 계정을 잠그는 것은 틀린 비밀번호를 되풀이할 때다. 시도를 다 쓴 일은 아이디도 넣지 않는다
         Optional<Instant> attempt = password ? saved.attempt(userId, site, request.work()) : Optional.empty();
         if (password ? attempt.isEmpty() : !saved.allows(userId, site, request.work())) {
@@ -108,7 +148,7 @@ public class SavedValueFills {
         }
         ValueFillStatus result = null;
         try {
-            result = send(request, site, password, picked.get());
+            result = send(request, site, password, picked);
             return result;
         } finally {
             if (result == null || !result.counted()) {
@@ -129,7 +169,7 @@ public class SavedValueFills {
         try {
             // 꺼내기 전에 읽는다. 결과가 오기 전에 사용자가 값을 바꾸면 새 값에 그 결과를 적지 않는다
             savedAt = saved.valuesSavedAt(userId, site).orElse(null);
-            Optional<LoginCredentials> opened = saved.open(userId, site, password ? Set.of(USERNAME, PASSWORD) : Set.of(USERNAME));
+            Optional<LoginCredentials> opened = saved.open(userId, site, Set.of(USERNAME, PASSWORD));
             if (opened.isEmpty()) {
                 result = ValueFillStatus.NO_SAVED_VALUE;
                 return result;
@@ -138,7 +178,10 @@ public class SavedValueFills {
             return result;
         } finally {
             if (result.entered()) {
-                remember(new Waiting(userId, request.work(), site, workLogId, password, savedAt, false));
+                boolean out = result != ValueFillStatus.FILLED;
+                boolean username = request.fields().stream().anyMatch(field -> USERNAME.equals(field.kind()));
+                remember(new Waiting(userId, request.work(), site, workLogId, password, savedAt, false, request.unattended(),
+                    out && username || before != null && before.usernameSent(), out && password || before != null && before.passwordSent()));
                 if (before != null && !joined) {
                     // 앞에 낸 비밀번호의 결과를 비서가 알리지 않은 채 다시 넣었다
                     workLogs.finished(before.workLogId(), WorkLogResult.UNKNOWN);
@@ -166,7 +209,14 @@ public class SavedValueFills {
                 }
             }
             body.put("values", values);
+            if (request.unattended()) {
+                body.put("unattended", true);
+            }
             body.put("account", username);
+            if (Arrays.equals(credentials.username(), credentials.password())) {
+                // 아이디만 넣는 화면에서도 브라우저 서비스가 비밀번호로 보고 가린다. 다른 아이디는 화면에 보여도 가리지 않는다
+                body.put("accountIsPassword", true);
+            }
             return ask(request, site, body);
         } finally {
             credentials.wipe();
@@ -269,6 +319,8 @@ public class SavedValueFills {
         done.ifPresent(each -> {
             if (each.password()) {
                 saved.signedIn(userId, each.site(), work, each.savedAt(), each.person());
+            } else if (each.unattended() && !each.person()) {
+                saved.clearUnattended(userId, each.site());
             }
             workLogs.finished(each.workLogId(), WorkLogResult.DONE);
         });
@@ -286,7 +338,8 @@ public class SavedValueFills {
         Optional<Waiting> done = settled(userId, work, site);
         done.ifPresent(each -> {
             if (each.password()) {
-                saved.rejected(userId, each.site(), each.savedAt());
+                // 비밀번호가 틀려 마치지 못한 것을 알았다. 사용자가 새 값을 저장하면 다음 실행이 다시 낸다. 사람이 필요하다고 먼저 알렸으면 남긴다
+                saved.rejected(userId, each.site(), each.savedAt(), each.unattended() && !each.person());
             }
             workLogs.finished(each.workLogId(), WorkLogResult.FAILED);
         });
@@ -303,9 +356,9 @@ public class SavedValueFills {
     public boolean needsPerson(Long userId, String work, String site) {
         Waiting asked;
         synchronized (waiting) {
-            asked = waiting.computeIfPresent(key(userId, work, site), (key, each) -> each.password() ? each.withPerson() : each);
+            asked = waiting.computeIfPresent(key(userId, work, site), (key, each) -> each.password() || each.unattended() ? each.withPerson() : each);
         }
-        if (asked != null && asked.password()) {
+        if (asked != null && asked.person()) {
             saved.neededPerson(userId, asked.site());
         }
         return asked != null;

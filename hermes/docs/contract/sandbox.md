@@ -4,7 +4,7 @@
 
 ## 실행 공간
 
-동작 설명은 v1.0.8 소스로 확인했다. 측정값은 2026-10-05 에 운영과 같은 이미지(v0.21.5, `v2026.9.24`)를 격리 환경에 띄워 얻었고, 따로 적은 것이 없으면 v1.0.8 에서는 다시 재지 않았다.
+동작 설명은 v1.1.2 소스로 확인했다. 측정값은 2026-10-05 에 운영과 같은 이미지(v0.21.5, `v2026.9.24`)를 격리 환경에 띄워 얻었고, 따로 적은 것이 없으면 v1.1.2 에서는 다시 재지 않았다.
 결정은 [ADR-086](../../../docs/adr/ADR-086-셸과-파일-도구는-사용자별-docker-실행-공간에서만-돈다.md) 가 갖는다.
 측정은 도구를 모델 없이 직접 불렀다. gateway 가 profile 하나의 turn 을 묶는 함수(`gateway/run.py` 의 `_profile_runtime_scope`)로 profile 을 묶고 그 안에서 `registry.dispatch` 로 도구를 불렀다.
 합성 비밀 파일만 썼다. 운영 Hermes 와 운영 DB 는 건드리지 않았다.
@@ -23,10 +23,10 @@ token 파일을 실행 공간에 읽기 전용으로 붙인 profile 의 셸은 �
 ### Hermes 예약 작업
 
 **기존 Hermes 예약 작업은 Control Plane 예약 작업으로 이관을 마쳤다**([ADR-076](../../../backend/docs/adr/ADR-076-예약-작업은-control-plane-이-갖고-발화한-실행은-대화-turn-경로로-돈다.md)).
-Hermes 자체의 예약 작업은 gateway 하나가 켜진 profile 모두의 cron 저장소를 차례로 돌린다([`_cron_tick_profile_homes`](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/gateway/run.py#L1518)). 실행기를 고르는 `cron.provider` 는 기본 profile 의 설정에서 읽는다.
-`cronjob` 도구 차단은 유지한다.
+Hermes 자체의 예약 작업은 gateway 하나가 켜진 profile 모두의 cron 저장소를 차례로 돌린다([`_cron_tick_profile_homes`](https://github.com/NousResearch/hermes-agent/blob/v1.1.2/gateway/run.py#L1514)). 실행기를 고르는 `cron.provider` 는 기본 profile 의 설정에서 읽는다.
+`cronjob` 도구를 막고 `cron.proactive: false` 로 반복 예약 제안도 끈다.
 
-`agent.scheduled_tasks.enabled` 를 읽는 곳은 Hermes 소스 전체에 없다. cron 을 시작하는 [`_start_gateway_start_cron_and_housekeeping`](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/gateway/run_bootstrap.py#L521)도 이 키를 보지 않고 [`resolve_cron_scheduler`](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/cron/scheduler_provider.py#L448)로 실행기를 고른다.
+`agent.scheduled_tasks.enabled` 를 읽는 곳은 Hermes 소스 전체에 없다. cron 을 시작하는 [`_start_gateway_start_cron_and_housekeeping`](https://github.com/NousResearch/hermes-agent/blob/v1.1.2/gateway/run_bootstrap.py#L540)도 이 키를 보지 않고 [`resolve_cron_scheduler`](https://github.com/NousResearch/hermes-agent/blob/v1.1.2/cron/scheduler_provider.py#L448)로 실행기를 고른다.
 그래서 이 키는 profile 틀에서 제거했으며 cron 실행기를 끄는 설정으로 취급하지 않는다.
 
 예약 작업 이름이나 지시문에 역할 이름을 넣어도 실행 profile 은 바뀌지 않는다.
@@ -119,7 +119,7 @@ Hermes 쪽에 빈 `/workspace` 디렉터리를 만들면 경고는 사라진다.
 **프로세스가 다시 떠도 label 로 같은 컨테이너를 찾아 쓴다.** 멈춘 컨테이너는 `docker start` 로 다시 띄운다.
 측정에서 멈춘 컨테이너가 다음 호출에 3.3초 만에 다시 떴고 workspace 파일이 남아 있었다.
 
-**마운트를 바꿔도 같은 label 의 컨테이너를 다시 쓴다.** 공유 키가 있으면 처음 만든 profile 의 설정을 따르기로 한 것으로 보고 설정이 달라졌는지 비교하지 않는다([`_find_reusable_container`](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/terminal_backends/docker.py#L1335)). 프로세스 안의 캐시도 지워진 컨테이너를 옛 run 인자로 다시 만든다([`_recreate_container`](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/terminal_backends/docker.py#L1202)).
+**마운트를 바꿔도 같은 label 의 컨테이너를 다시 쓴다.** 공유 키가 있으면 처음 만든 profile 의 설정을 따르기로 한 것으로 보고 설정이 달라졌는지 비교하지 않는다([`_find_reusable_container`](https://github.com/NousResearch/hermes-agent/blob/v1.1.2/terminal_backends/docker.py#L1351)). 프로세스 안의 캐시도 지워진 컨테이너를 옛 run 인자로 다시 만든다([`_recreate_container`](https://github.com/NousResearch/hermes-agent/blob/v1.1.2/terminal_backends/docker.py#L1218)).
 예외로 명시한 `docker_image` 가 바뀌었거나 `docker_network: false` 와 맞지 않으면 옛 컨테이너를 지우고 새로 만든다.
 그래서 마운트 같은 나머지 설정이 바뀌면 키를 바꿔야 새 컨테이너가 생긴다.
 plugin 은 `docker_shared_container_key` 를 profile, 주인, 설정 지문으로 만들어 이 키를 바꾼다. 키가 바뀌면 label 과 캐시 키와 `/root` 디렉터리가 모두 새것이 된다.
@@ -135,7 +135,7 @@ proxy 검사와 유휴 정리, 복구는 이 label 로 정책의 profile 을 식
 기동 때 도는 정리기(`reap_orphan_containers`)는 **멈춘** 컨테이너 가운데 `2 × lifetime_seconds` 보다 오래된 것만 지운다.
 그래서 한 번 셸을 쓴 profile 의 컨테이너는 사람이 멈출 때까지 떠 있다.
 
-**도구가 시간을 넘기거나 중단되면 Hermes 가 컨테이너 안의 프로세스도 끝낸다.** 명령마다 적어 둔 프로세스 그룹에 TERM 을 보내고 1초 뒤 KILL 을 보낸다([`_kill_process`](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/terminal_backends/docker.py#L1185)). 결과를 기다리지 않으므로 실제로 끝났는지는 확인하지 않는다.
+**도구가 시간을 넘기거나 중단되면 Hermes 가 컨테이너 안의 프로세스도 끝낸다.** 명령마다 적어 둔 프로세스 그룹에 TERM 을 보내고 1초 뒤 KILL 을 보낸다([`_kill_process`](https://github.com/NousResearch/hermes-agent/blob/v1.1.2/terminal_backends/docker.py#L1201)). 결과를 기다리지 않으므로 실제로 끝났는지는 확인하지 않는다.
 
 #### 보안 기본값
 
@@ -220,7 +220,7 @@ Hermes 는 큰 도구 결과를 모델에 그대로 넣지 않고 파일로 저�
 
 ### `execute_code` 의 승인 판정
 
-`execute_code` 는 자식 프로세스를 띄우기 전에 [`check_execute_code_guard`](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/approval/gate.py#L1596) 를 거친다.
+`execute_code` 는 자식 프로세스를 띄우기 전에 [`check_execute_code_guard`](https://github.com/NousResearch/hermes-agent/blob/v1.1.2/approval/gate.py#L1914) 를 거친다.
 스크립트 안의 `subprocess` 는 셸 위험 명령 판정을 거치지 않기 때문에 스크립트 전체를 한 번에 판정한다.
 아래 순서로 처음 걸리는 줄이 결과를 정한다.
 
@@ -240,11 +240,12 @@ plugin 이 쓰는 `/workspace` 부터 호스트 경로다.
 그래서 `approvals.unattended_mode: approve` 만으로는 승인 대기를 없앨 수 없다. 2026-12-21 에 운영과 로컬에서 `python -c` 의 `shutil.rmtree` 가 약 301초 동안 기다린 뒤 거절되는 것을 확인했다.
 `approvals.mode: off` 가 있으면 2번에서 바로 승인된다.
 
-승인 알림 경로가 없는 `api_server` 실행은 [`_presence`](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/approval/gate.py#L1265) 가 ask 문맥을 꺼서 `unattended_mode`(기본 `deny`)로 정한다. plugin 이 이 값도 `approve` 로 쓰는 까닭이다([ADR-20261008 / execute-code-unattended](../adr/ADR-20261008-execute-code-unattended.md)).
+승인 알림 경로가 없는 `api_server` 실행은 [`_presence`](https://github.com/NousResearch/hermes-agent/blob/v1.1.2/approval/gate.py#L1566) 가 ask 문맥을 꺼서 `unattended_mode`(기본 `deny`)로 정한다. plugin 이 이 값도 `approve` 로 쓰는 까닭이다([ADR-20261008 / execute-code-unattended](../adr/ADR-20261008-execute-code-unattended.md)).
 
 대시보드 plugin 은 Docker 실행 공간 설정과 함께 `approvals.mode: off` 와 `approvals.unattended_mode: approve` 를 저장한다.
-셸 판정([`_command_guards`](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/approval/gate.py#L1514))은 호스트 마운트가 있어도 강제 차단 검사(`_floor_block`) 뒤 `mode: off` 에서 바로 승인한다. 명령을 끝까지 읽지 못하면 거절한다.
+셸 판정([`_command_guards`](https://github.com/NousResearch/hermes-agent/blob/v1.1.2/approval/gate.py#L1830))은 강제 차단을 먼저 본다. Docker profile 의 `mode: off` 는 그 뒤 일반 승인 대기를 생략한다. 검사기가 명령을 끝까지 읽지 못하면 예약과 하위 작업에도 바로 거절 결과를 돌려준다. 사전 승인 항목만 허용한 대화에도 승인 생략을 적용하지 않는다.
 파일 쓰기와 plugin 승인 판정(`_run_approval_gate`)도 ask 문맥을 확인하기 전에 같은 값을 읽는다. `approvals.deny` 와 강제 차단, 파일 경로 검사, fos-ctx 의 hook, Control Plane 도구 판정은 계속 적용된다.
+새 `approvals.tools` 에서 명시적으로 사람 승인을 요구하면 일반 승인 생략이 적용되지 않는다. 우리는 이 규칙을 설정하지 않는다. Hermes 에이전트는 fos-ctx 의 사전 판정을 먼저 적용하고 통과한 호출에만 명시적 승인을 검사한다.
 Docker 설정을 저장하는 경로에서만 이 값을 쓰며, 기존 profile 은 Control Plane 의 기동 시 실행 공간 다시 저장으로 반영된다.
 `mode` 와 `unattended_mode` 를 위 값으로 덮으며, `deny`, `timeout` 등 나머지 승인 설정은 유지한다.
 승인 설정을 끈 profile 은 `fos-ctx` 가 설치되고 활성화된 상태여야 한다. 이 hook 이 실행 공간 밖의 위험 동작과 비밀값 경로, 화면 조작을 막는다.
@@ -382,7 +383,7 @@ Hermes 의 `proxy.enabled` 는 `iron-proxy` 를 Hermes 쪽에 띄우고 컨테�
 
 **설치 위치의 가정이 우리 구성과 다르다.**
 Hermes 는 컨테이너에 `--add-host host.docker.internal:host-gateway` 를 넣고 proxy 를 그 주소로 가리킨다. proxy 가 Docker 호스트에서 돈다는 가정이다.
-Linux 에서 proxy 는 docker0 주소에 뜨고, docker0 이 없으면 loopback 에만 뜬다([`_default_http_listen`](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/agent/proxy_sources/iron_proxy.py#L401)). Hermes 가 컨테이너 안에서 돌면 docker0 이 없어 Hermes 컨테이너의 loopback 에 뜨고, 실행 공간에서 연결되지 않았다(Connection refused).
+Linux 에서 proxy 는 docker0 주소에 뜨고, docker0 이 없으면 loopback 에만 뜬다([`_default_http_listen`](https://github.com/NousResearch/hermes-agent/blob/v1.1.2/agent/proxy_sources/iron_proxy.py#L401)). Hermes 가 컨테이너 안에서 돌면 docker0 이 없어 Hermes 컨테이너의 loopback 에 뜨고, 실행 공간에서 연결되지 않았다(Connection refused).
 측정은 컨테이너 안에서 proxy 주소를 직접 주어 했다.
 
 **egress 를 켜면 Docker 접근을 TCP 로 두지 못한다.**
@@ -421,19 +422,19 @@ Hermes 가 쓰는 Docker 명령은 `version`, `info`, `ps`, `inspect`, `image in
 
 ### 근거
 
-- [tools/code_execution_tool.py](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/tools/code_execution_tool.py#L600)
-- [tools/code_execution_rpc.py](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/tools/code_execution_rpc.py#L108)
-- [approval/gate.py](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/approval/gate.py#L1596)
-- [approval/context.py](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/approval/context.py#L472)
-- [tools/results.py](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/tools/results.py#L1048)
-- [tools/terminal_tool.py](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/tools/terminal_tool.py#L162)
-- [terminal_backends/terminal_scope.py](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/terminal_backends/terminal_scope.py#L120)
-- [terminal_backends/docker.py](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/terminal_backends/docker.py#L676)
-- [terminal_backends/docker_egress.py](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/terminal_backends/docker_egress.py#L29)
-- [terminal_backends/credential_files.py](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/terminal_backends/credential_files.py#L122)
-- [terminal_backends/remote_common.py](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/terminal_backends/remote_common.py#L123)
-- [tools/skills_tool_setup.py](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/tools/skills_tool_setup.py#L46)
-- [tools/image_source.py](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/tools/image_source.py#L234)
-- [agent/proxy_sources/iron_proxy.py](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/agent/proxy_sources/iron_proxy.py#L401)
-- [agent/file_safety.py](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/agent/file_safety.py#L511)
-- [gateway/run.py](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/gateway/run.py#L1659)
+- [tools/code_execution_tool.py](https://github.com/NousResearch/hermes-agent/blob/v1.1.2/tools/code_execution_tool.py#L606)
+- [tools/code_execution_rpc.py](https://github.com/NousResearch/hermes-agent/blob/v1.1.2/tools/code_execution_rpc.py#L118)
+- [approval/gate.py](https://github.com/NousResearch/hermes-agent/blob/v1.1.2/approval/gate.py#L1914)
+- [approval/context.py](https://github.com/NousResearch/hermes-agent/blob/v1.1.2/approval/context.py#L510)
+- [tools/results.py](https://github.com/NousResearch/hermes-agent/blob/v1.1.2/tools/results.py#L1243)
+- [tools/terminal_tool.py](https://github.com/NousResearch/hermes-agent/blob/v1.1.2/tools/terminal_tool.py#L165)
+- [terminal_backends/terminal_scope.py](https://github.com/NousResearch/hermes-agent/blob/v1.1.2/terminal_backends/terminal_scope.py#L120)
+- [terminal_backends/docker.py](https://github.com/NousResearch/hermes-agent/blob/v1.1.2/terminal_backends/docker.py#L692)
+- [terminal_backends/docker_egress.py](https://github.com/NousResearch/hermes-agent/blob/v1.1.2/terminal_backends/docker_egress.py#L29)
+- [terminal_backends/credential_files.py](https://github.com/NousResearch/hermes-agent/blob/v1.1.2/terminal_backends/credential_files.py#L122)
+- [terminal_backends/remote_common.py](https://github.com/NousResearch/hermes-agent/blob/v1.1.2/terminal_backends/remote_common.py#L123)
+- [tools/skills_tool_setup.py](https://github.com/NousResearch/hermes-agent/blob/v1.1.2/tools/skills_tool_setup.py#L47)
+- [tools/image_source.py](https://github.com/NousResearch/hermes-agent/blob/v1.1.2/tools/image_source.py#L234)
+- [agent/proxy_sources/iron_proxy.py](https://github.com/NousResearch/hermes-agent/blob/v1.1.2/agent/proxy_sources/iron_proxy.py#L401)
+- [agent/file_safety.py](https://github.com/NousResearch/hermes-agent/blob/v1.1.2/agent/file_safety.py#L538)
+- [gateway/run.py](https://github.com/NousResearch/hermes-agent/blob/v1.1.2/gateway/run.py#L1655)

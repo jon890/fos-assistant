@@ -82,6 +82,7 @@ from .connector.binding.server_match import _server_matches
 from .connector.declaration.owned_sites import _owned_sites, _with_catalog_owned_sites
 from .connector.declaration.agent_skills import _catalog_agent_skills, _plugin_and_agent_skills
 from .connector_skills import _connector_skills, _skill_name
+from .connector.declaration.companions import _companions
 from .connector.declaration.scheduled_tasks import _scheduled_tasks
 from .connector.declaration.use_cases import _declared_use_cases
 from .connector.declaration.briefing import _briefing
@@ -263,6 +264,8 @@ def _load_connector(connector_id: str, entry: dict) -> dict:
     installed_skills, agent_skills = _plugin_and_agent_skills(root, declared, skill_dirs)
     use_cases, start_use_case = _declared_use_cases(connector_id, None if standard else declared)
 
+    companions = _companions(connector_id, None if standard else declared.get("companions"))
+
     option_tools = {field["options"]["tool"] for field in fields if "options" in field}
     # 표준 플러그인은 도구 정책을 선언하지 않는다. Control Plane 이 그 서버의 도구를 모두 호출마다 승인으로 판정한다.
     tools = {} if standard else _connector_tools(declared, verify_tool, option_tools, mcp_server)
@@ -326,12 +329,13 @@ def _load_connector(connector_id: str, entry: dict) -> dict:
         "tools": tools,
         "default_tool_policy": default_tool_policy,
         "snapshot": snapshot,
-        "event_watch": None if standard else _connector_event_watch(declared, tools),
+        "event_watch": None if standard else _connector_event_watch(declared, tools, fields),
         "file_send": None if standard else _connector_file_send(declared, tools, transport),
         "tool_descriptions": _tool_descriptions(declared),
         "tool_summaries": _tool_summaries(declared),
         "tool_arg_labels": {name: _tool_arg_labels(tool) for name, tool in declared.get("tools", {}).items()},
         "use_cases": use_cases, "start_use_case": start_use_case, "owned_sites": _owned_sites(connector_id, declared, owner_browser_env),
+        "companions": companions,
         # 정기 작업의 스킬은 이 플러그인이 설치하는 스킬이어야 한다. 표준 플러그인은 선언 파일이 없다.
         "scheduled_tasks": [] if standard else _scheduled_tasks(connector_id, declared.get("scheduled_tasks"), set(installed_skills)),
         "server": definition,
@@ -390,9 +394,9 @@ def _connector_catalog_response():
           # `oauth` 는 단추로 연결할 수 있는 플러그인만, `default_tool_policy` 는 `ask` 일 때만 싣는다.
           **({"oauth": _catalog_oauth(manifest["oauth"], manifest["fields"])} if manifest.get("oauth") is not None else {}),
           **({"default_tool_policy": "ask"} if manifest["default_tool_policy"] == "ask" else {}),
-          # 브리핑, 사례, 시작 사례, 정기 작업은 있을 때만 넣는다.
+          # 브리핑, 사례, 시작 사례, 함께 쓸 플러그인, 정기 작업은 있을 때만 넣는다.
           **({"briefing": manifest["briefing"]} if manifest.get("briefing") else {}),
-          **{key: manifest[key] for key in ("use_cases", "start_use_case") if manifest.get(key)},
+          **{key: manifest[key] for key in ("use_cases", "start_use_case", "companions") if manifest.get(key)},
           **({"scheduled_tasks": manifest["scheduled_tasks"]} if manifest.get("scheduled_tasks") else {}),
           **{key: manifest[key] for key in RELEASE_FIELDS if manifest.get(key) is not None},
           **({"snapshot": manifest["snapshot"]} if manifest.get("snapshot") is not None else {}),

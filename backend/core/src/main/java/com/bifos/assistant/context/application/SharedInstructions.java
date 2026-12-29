@@ -3,26 +3,24 @@ package com.bifos.assistant.context.application;
 import com.bifos.assistant.context.application.dto.ComposedInstructions;
 import com.bifos.assistant.context.application.dto.InstructionScope;
 import com.bifos.assistant.context.application.dto.InstructionSectionKey;
+import com.bifos.assistant.context.application.dto.InstructionUse;
 import com.bifos.assistant.instruction.application.InstructionSets;
 import com.bifos.assistant.instruction.domain.InstructionCatalog;
+import com.bifos.assistant.instruction.domain.InstructionDeclaration;
 import com.bifos.assistant.instruction.domain.InstructionSet;
 import com.bifos.assistant.memory.taskknowledge.application.ServicePlaybooks;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
 /**
- * 모든 실행에 넣는 공통 지침을 그룹마다 정한다({@code docs/features/admin/shared-instructions/design.md}).
+ * 모든 실행에 넣는 공통 지침을 만든다({@code docs/features/admin/shared-instructions/design.md}). 글은 설치 전체에 하나이고 사용자마다 다르지 않다.
  *
- * <p>DB 로 옮긴 절은 지금 판의 한 벌({@link InstructionSets})에서 읽는다. 온전한 한 벌이 없으면 예외가 나가 실행을 시작하지 않는다. 지금은 모든 절이 그렇다. 그래서 실행은 {@code group_setting} 의
- * {@code INSTRUCTION.<열쇠>} 줄을 읽지 않는다. 그 줄을 받는 조립은 관리자 미리보기만 쓰고, 해당하는 절이 없다.
+ * <p>모든 절을 지금 판의 한 벌({@link InstructionSets})에서 읽는다. 온전한 한 벌이 없으면 예외가 나가 실행을 시작하지 않는다.
  */
-@Slf4j
 @Service
 @RequiredArgsConstructor
 public class SharedInstructions {
@@ -35,16 +33,15 @@ public class SharedInstructions {
 
 
     /**
-     * 그 그룹의 실행에 넣을 공통 지침 글이다. 범위에 드는 절을 절 목록의 순서대로 빈 줄 하나를 사이에 두고 이어 붙인다.
+     * 실행에 넣을 공통 지침 글이다. 범위에 드는 절을 절 목록의 순서대로 빈 줄 하나를 사이에 두고 이어 붙인다.
      *
      * <p>「딸린 기록 맞추기」 와 「이어서 할 일」 절은 범위만으로 정할 수 없어 부르는 쪽이 정한다. 사람이 맡긴 일이 질문을 올리면 그 결과 답은 {@code PROACTIVE} 범위로 돌고, 예약 작업에서
      * 이어진 로그인 뒤 답은 {@code CONVERSATION} 범위로 돈다({@code docs/features/proactive/next-step-habit/design.md} 의 「맡긴 일의 결과 답」).
      *
-     * @param groupId 요청자의 그룹. 없으면 null
      * @param personStartedAnswer 사람이 시작한 일의 대화 답이나 결과 답인가
      */
-    public ComposedInstructions compose(Long groupId, InstructionScope scope, boolean personStartedAnswer) {
-        return compose(groupId, scope, personStartedAnswer, personStartedAnswer, null);
+    public ComposedInstructions compose(InstructionScope scope, boolean personStartedAnswer) {
+        return compose(scope, personStartedAnswer, personStartedAnswer, null);
     }
 
 
@@ -54,8 +51,8 @@ public class SharedInstructions {
      * @param accountGuide 기억 절에 계좌를 저장하고 찾는 문장을 넣는가. 사용자의 글 없이 맡긴 일의 결과를 전하는 답이면 거짓이다
      * @param chosen 이 실행이 이미 고른 한 벌. null 이면 지금 판이다
      */
-    public ComposedInstructions compose(Long groupId, InstructionScope scope, boolean personStartedAnswer, boolean accountGuide, InstructionSet chosen) {
-        return compose(groupId, scope, personStartedAnswer, accountGuide, chosen, true);
+    public ComposedInstructions compose(InstructionScope scope, boolean personStartedAnswer, boolean accountGuide, InstructionSet chosen) {
+        return compose(scope, personStartedAnswer, accountGuide, chosen, true);
     }
 
 
@@ -65,31 +62,43 @@ public class SharedInstructions {
      * @param listPlaybooks 「작업 지식」 절 끝에 사이트 목록을 붙이는가. 사용자가 연결하지 않은 사이트도 드는 목록이라, 연결한 서비스만 말해야 하는 아침 브리핑은 거짓이다
      */
     public ComposedInstructions compose(
-        Long groupId, InstructionScope scope, boolean personStartedAnswer, boolean accountGuide, InstructionSet chosen, boolean listPlaybooks) {
+        InstructionScope scope, boolean personStartedAnswer, boolean accountGuide, InstructionSet chosen, boolean listPlaybooks) {
         InstructionSet set = chosen == null ? instructionSets.current() : chosen;
-        return new ComposedInstructions(compose(groupId, Map.of(), scope, personStartedAnswer, accountGuide, set, listPlaybooks), set);
+        return new ComposedInstructions(textOf(scope, personStartedAnswer, accountGuide, set, listPlaybooks), set);
     }
 
 
-    /**
-     * 이미 읽은 그룹의 {@code INSTRUCTION.} 줄로 글을 조립한다. 관리자 미리보기가 실행과 같은 글을 만들려고 이 함수를 쓴다(설계 DECISION9).
-     *
-     * @param rows 설정 종류에서 줄 값으로의 표. 고친 절의 줄만 있다
-     */
-    String compose(Long groupId, Map<String, String> rows, InstructionScope scope) {
+    /** 관리자 화면에 보일, 그 지시문을 쓰는 실행과 고칠 때의 경고, 짝인 품질 묶음이다. 공통 지침 절이 아니면 선언이 적은 이름만 있다. */
+    public InstructionUse useOf(InstructionDeclaration declaration) {
+        return InstructionSections.all().stream().filter(section -> declaration.equals(section.declaration())).findFirst()
+            .map(section -> new InstructionUse(usedBy(section.scopeList()), section.warning(), section.qualityBundles()))
+            .orElseGet(() -> new InstructionUse(declaration.usedBy(), null, List.of()));
+    }
+
+
+    private static String usedBy(List<InstructionScope> scopes) {
+        return scopes.size() == InstructionScope.values().length ? "모든 실행" : scopes.stream().map(scope -> switch (scope) {
+            case CONVERSATION -> "대화 실행";
+            case SCHEDULED -> "예약 작업 실행";
+            case PROACTIVE -> "먼저 살펴보기 실행";
+        }).collect(Collectors.joining(", "));
+    }
+
+
+    /** 관리자 미리보기의 글이다. 실행과 같은 함수로 만든다(설계 DECISION9). */
+    String preview(InstructionScope scope) {
         boolean personStartedAnswer = InstructionSections.of(InstructionSectionKey.NEXT_STEP_HABIT).appliesTo(scope);
-        return compose(groupId, rows, scope, personStartedAnswer, personStartedAnswer, instructionSets.current(), true);
+        return compose(scope, personStartedAnswer).text();
     }
 
 
-    private String compose(Long groupId, Map<String, String> rows, InstructionScope scope, boolean personStartedAnswer, boolean accountGuide,
-        InstructionSet set, boolean listPlaybooks) {
+    private String textOf(InstructionScope scope, boolean personStartedAnswer, boolean accountGuide, InstructionSet set, boolean listPlaybooks) {
         List<String> parts = new ArrayList<>();
         for (InstructionSections.Section section : InstructionSections.all()) {
             if (PERSON_STARTED.contains(section.key()) ? personStartedAnswer : section.appliesTo(scope)) {
-                String body = section.key() == InstructionSectionKey.MEMORY ? memoryBody(set, personStartedAnswer && accountGuide && scope.conversation()) : section.stored()
-                    ? set.body(section.declaration())
-                    : currentBody(groupId, section, rows.get(section.key().settingKey()));
+                String body = section.key() == InstructionSectionKey.MEMORY
+                    ? memoryBody(set, personStartedAnswer && accountGuide && scope.conversation())
+                    : set.body(section.declaration());
                 if (section.key() == InstructionSectionKey.TASK_KNOWLEDGE) {
                     body += "\n" + set.body(InstructionCatalog.BROWSER_GUIDE);
                     if (listPlaybooks) {
@@ -110,18 +119,5 @@ public class SharedInstructions {
     private static String memoryBody(InstructionSet set, boolean accountGuide) {
         String common = set.part(InstructionCatalog.MEMORY, "common");
         return accountGuide ? common + "\n" + set.part(InstructionCatalog.MEMORY, "account") : common;
-    }
-
-
-    private static String currentBody(Long groupId, InstructionSections.Section section, String raw) {
-        if (raw == null) {
-            return section.defaultBody();
-        }
-        InstructionRows.BodyRead read = InstructionRows.readBody(raw);
-        if (!read.readable()) {
-            log.warn("shared instruction unreadable, using default groupId={} section={}", groupId, section.key());
-            return section.defaultBody();
-        }
-        return read.body() == null ? section.defaultBody() : read.body();
     }
 }

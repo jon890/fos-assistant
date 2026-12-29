@@ -2,6 +2,7 @@ package com.bifos.assistant.connector.offer.application;
 
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.infra.AgentRepository;
+import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.offer.application.port.HandedSheets;
 import com.bifos.assistant.orchestration.subtask.domain.DelegatedSubtask;
 import com.bifos.assistant.orchestration.subtask.infra.repository.DelegatedSubtaskRepository;
@@ -102,6 +103,37 @@ public class SubtaskOfferWaits {
     }
 
 
+    /** 그 대화에서 사용자가 고르거나 결제를 정하거나 오른 금액을 확인하기를 기다리는 카드다. 비서가 상품을 읽거나 주문서를 준비하는 카드는 넣지 않는다. */
+    @Transactional(readOnly = true)
+    public List<ProductOffer> waitingOf(Long userId, Long conversationId) {
+        Instant now = clock.instant();
+        Stream<ProductOffer> picking = offers.findByUserIdAndConversationIdAndStatusAndActionIdIsNullAndExpiresAtAfterOrderByIdDesc(userId, conversationId,
+            OfferStatus.OPEN, now).stream();
+        Stream<ProductOffer> paying = offers.findWaitingDrafts(userId, OfferStatus.CHOSEN).stream().filter(offer -> !offer.lastChoice());
+        Stream<ProductOffer> confirming = offers.findLastChoices(userId, OfferStatus.CHOSEN).stream()
+            .filter(offer -> conversationId.equals(offer.conversationId()) && confirmingPrice(offer, Instant.EPOCH));
+        return Stream.of(picking, paying, confirming).flatMap(found -> found)
+            .filter(offer -> conversationId.equals(offer.conversationId()) && waitOf(offer, now) == Wait.HUMAN).toList();
+    }
+
+
+    /** 이번 켜기의 화면에 결제를 기다리는 주문서가 떠 있어 브라우저를 비울 수 없는 카드인가. */
+    @Transactional(readOnly = true)
+    public boolean holdsSheet(ProductOffer offer, Instant since) {
+        return draft(offer).filter(draft -> holdsSheet(draft, since)).isPresent();
+    }
+
+
+    private boolean holdsSheet(CheckoutDraft draft, Instant since) {
+        return awaitsPayment(draft, clock.instant()) && !draft.screenObservedAt().isBefore(since);
+    }
+
+
+    private static boolean awaitsPayment(CheckoutDraft draft, Instant now) {
+        return draft.sheet() != null && !draft.ended() && now.isBefore(draft.expiry());
+    }
+
+
     /**
      * 이번 켜기의 화면에서 금액이 올라 사람이 다시 확인할 카드인가. 수명은 카드 줄이 아니라 봉인한 선택의 기한으로 본다. 그만둔 하위 작업의 카드는 받아도 이어 갈
      * 실행이 없어 세지 않는다.
@@ -123,21 +155,40 @@ public class SubtaskOfferWaits {
     private Stream<CheckoutDraft> waitingSheets(Long userId, Instant since) {
         return offers.findWaitingDrafts(userId, OfferStatus.CHOSEN).stream()
             .flatMap(offer -> draft(offer).stream())
-            .filter(draft -> draft.sheet() != null && !draft.ended() && clock.instant().isBefore(draft.expiry())
-                && !draft.screenObservedAt().isBefore(since));
+            .filter(draft -> holdsSheet(draft, since));
     }
 
 
     /** 그 하위 작업의 카드 기다림이다. */
     @Transactional(readOnly = true)
     public OfferWaitState of(Long subtaskId, Instant since) {
+        return of(subtaskId, offers.findOfSubtask(subtaskId), since);
+    }
+
+
+    /** 그 시각에 이미 떠 있던 카드를 그 뒤에 사람이 고르거나 다시 찾게 했는가. */
+    @Transactional(readOnly = true)
+    public boolean waitedAt(Long subtaskId, Instant at) {
+        List<ProductOffer> shown = offers.findOfSubtask(subtaskId).stream().filter(offer -> !offer.createdAt().isAfter(at)).toList();
+        return !of(subtaskId, shown, at).inputs().isEmpty();
+    }
+
+
+    /** 그 시각까지 끝난 실행이 띄워 둔 주문서를 사람이 그 뒤에 승인하거나 그만둔 줄인가. 이 줄은 사람이 정할 때 생기므로 만든 시각이 아니라 주문서를 준비한 실행으로 본다. */
+    @Transactional(readOnly = true)
+    public boolean sheetDecidedAfter(ConnectorAction action, Instant at) {
+        return action.productOfferId() != null && action.createdAt().isAfter(at)
+            && executions.findById(action.originExecutionId()).map(AgentExecution::finishedAt).filter(finished -> !finished.isAfter(at)).isPresent();
+    }
+
+
+    private OfferWaitState of(Long subtaskId, List<ProductOffer> found, Instant since) {
         Instant now = clock.instant();
         boolean human = false;
         boolean timedOut = false;
         boolean picked = false;
         Instant purchaseChosenAt = null;
         List<String> inputs = new ArrayList<>();
-        List<ProductOffer> found = offers.findOfSubtask(subtaskId);
         Long newest = found.isEmpty() ? null : found.getLast().id();
         for (ProductOffer offer : found) {
             switch (counted(waitOf(offer, now), offer.id(), newest)) {

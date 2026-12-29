@@ -12,8 +12,11 @@
 
 `--daily-json` 은 같은 값을 이 기기의 현지 날짜별로 낸다. Claude Code 는 기본값으로 30일이 지난 세션 기록을
 지우므로, 수집기가 날마다 이 출력을 받아 날짜별로 쌓아야 지난 기록을 잃지 않는다.
-날짜별 세션 수는 그날 기록이 있는 세션 수라, 여러 날에 걸친 세션은 날마다 센다.
+날짜별 세션 수는 그날 기록이 있는 Claude Code 와 Codex 세션 수라, 여러 날에 걸친 세션은 날마다 센다.
 Codex 토큰은 세션의 누적 합계가 늘어난 만큼을 그 기록 줄의 날짜(달)에 넣는다.
+Grok 토큰은 usage.json 의 세션 합계를 기준으로 턴이 끝난 날에 나눈다. 종료 시각을 모르는 몫은
+세션이 시작한 날에 넣고, 날짜별 수집 중 아직 끝나지 않은 턴의 몫은 다음 수집까지 기다린다.
+갈라진 세션에 복사된 부모의 턴은 빼고 센다.
 
 Claude 기록은 `~/.claude/projects` 와 Orca 계정 프로필 폴더(`~/Library/Application Support/orca/claude-profiles/*/home/projects`)를
 함께 읽는다. 프로필 폴더가 `~/.claude/projects` 를 가리키는 링크일 수 있어 같은 실제 파일은 한 번만 읽는다.
@@ -32,6 +35,7 @@ Claude 단가는 Anthropic 공개 가격 페이지에서, OpenAI 단가는
 """
 import json, os, glob, re, argparse, collections
 from datetime import datetime, timezone
+from itertools import chain
 
 CLAUDE = {  # $/1M — input, output. 캐시 쓰기 5분 1.25배, 1시간 2배, 캐시 읽기 0.1배
     "claude-opus-5": (5.0, 25.0), "claude-opus-4-8": (5.0, 25.0),
@@ -63,6 +67,7 @@ CODEX_FIELDS = ("input", "cached", "output", "total")
 MONTH = re.compile(r"^\d{4}-(0[1-9]|1[0-2])$")
 UNKNOWN_MODEL = "unknown"
 ACTIVE_GAP_SECONDS = 300  # 이웃한 기록 줄의 간격이 이 이하이면 그 사이를 일한 시간으로 본다
+GROK_PENDING_MAX_SECONDS = 24 * 60 * 60
 
 
 def _int(value):
@@ -104,7 +109,8 @@ def codex_cost(model, t):
 
 
 def empty_month():
-    return dict(claude={}, codex={}, claude_sessions=0, codex_sessions=0, agent_seconds=0, wall_seconds=0)
+    return dict(claude={}, codex={}, grokTokens=0, claude_sessions=0, codex_sessions=0,
+                agent_seconds=0, wall_seconds=0)
 
 
 def _epoch(value):
@@ -120,8 +126,8 @@ def _epoch(value):
     return parsed.timestamp()
 
 
-def session_intervals(fp):
-    """세션 파일 하나에서 이웃한 기록 줄의 간격이 ACTIVE_GAP_SECONDS 이하인 구간 [시작, 끝] 목록을 낸다."""
+def session_times(fp, field):
+    """세션 파일에서 지정한 필드의 시각만 읽어 정렬한다."""
     times = []
     try:
         fh = open(fp, encoding="utf-8", errors="ignore")
@@ -129,16 +135,21 @@ def session_intervals(fp):
         return []
     with fh:
         for line in fh:
-            if '"timestamp"' not in line:
+            if f'"{field}"' not in line:
                 continue
             try:
                 d = json.loads(line)
             except Exception:
                 continue
-            t = _epoch(d.get("timestamp")) if isinstance(d, dict) else None
+            t = _epoch(d.get(field)) if isinstance(d, dict) else None
             if t is not None:
                 times.append(t)
-    times.sort()
+    return sorted(times)
+
+
+def session_intervals(fp, field="timestamp"):
+    """세션 파일 하나에서 이웃한 기록 줄의 간격이 ACTIVE_GAP_SECONDS 이하인 구간 [시작, 끝] 목록을 낸다."""
+    times = session_times(fp, field)
     return [(a, b) for a, b in zip(times, times[1:]) if 0 < b - a <= ACTIVE_GAP_SECONDS]
 
 
@@ -161,12 +172,14 @@ def day_bucket(timestamp):
     return _local_day_of(t) if t is not None else ""
 
 
-def scan_activity(months, files, by_day=False):
+def scan_activity(months, files, by_day=False, grok_events=()):
     """세션 파일들의 일한 구간을 묶음(달이나 날짜)마다 `agent_seconds`(각각 더함)와 `wall_seconds`(겹치지 않게 합침)로 더한다."""
     epoch_bucket = _local_day_of if by_day else _month_of
     by_month = collections.defaultdict(list)
-    for fp in files:
-        for a, b in session_intervals(fp):
+    sessions = chain((session_intervals(fp) for fp in files),
+                     (session_intervals(fp, "ts") for fp in grok_events))
+    for intervals in sessions:
+        for a, b in intervals:
             start = epoch_bucket(a)
             end = epoch_bucket(b)
             if by_day and start != end:
@@ -215,6 +228,89 @@ def claude_files():
 
 def codex_files():
     return glob.glob(os.path.expanduser("~/.codex/sessions/**/*.jsonl"), recursive=True)
+
+
+def _json_object(fp):
+    try:
+        with open(fp, encoding="utf-8") as fh:
+            value = json.load(fh)
+    except (OSError, ValueError):
+        return {}
+    return value if isinstance(value, dict) else {}
+
+
+def _grok_turn_in_progress(event_file):
+    """종료 없이 하루 동안 새 이벤트가 없으면 중단된 턴으로 본다."""
+    active = False
+    last_event = None
+    try:
+        with open(event_file, encoding="utf-8", errors="ignore") as fh:
+            for line in fh:
+                try:
+                    event = json.loads(line)
+                except ValueError:
+                    continue
+                if not isinstance(event, dict):
+                    continue
+                ts = _epoch(event.get("ts"))
+                if ts is not None and (last_event is None or ts > last_event):
+                    last_event = ts
+                if event.get("type") in ("turn_started", "turn_ended"):
+                    active = event["type"] == "turn_started"
+    except OSError:
+        pass
+    return (active and last_event is not None
+            and datetime.now(timezone.utc).timestamp() - last_event < GROK_PENDING_MAX_SECONDS)
+
+
+def scan_grok(months, by_day=False):
+    """토큰을 더하고 다른 에이전트와 함께 시간을 잴 이벤트 파일을 돌려준다."""
+    home = os.path.expanduser(os.environ.get("GROK_HOME") or "~/.grok")
+    paths = sorted(glob.glob(os.path.join(glob.escape(home), "sessions", "*", "*")))
+    sessions = {os.path.basename(fp): fp for fp in paths if os.path.isdir(fp)}
+    usage = {sid: _json_object(os.path.join(fp, "usage.json")) for sid, fp in sessions.items()}
+    epoch_bucket = _local_day_of if by_day else _month_of
+    events = []
+    for sid, fp in sessions.items():
+        event_file = os.path.join(fp, "events.jsonl")
+        events.append(event_file)
+        record = usage[sid]
+        if not record:
+            continue
+        summary = _json_object(os.path.join(fp, "summary.json"))
+        session = record.get("session")
+        remaining = _int(session.get("totalTokens")) if isinstance(session, dict) else 0
+        parent_id = summary.get("parent_session_id")
+        parent = usage.get(parent_id, {}) if isinstance(parent_id, str) and parent_id != sid else {}
+        turns = record.get("turns")
+        parent_turns = parent.get("turns")
+        turns = turns if isinstance(turns, list) else []
+        inherited = 0
+        if isinstance(parent_turns, list):
+            for child_turn, parent_turn in zip(turns, parent_turns):
+                if child_turn != parent_turn:
+                    break
+                inherited += 1
+        started = _epoch(summary.get("created_at"))
+        if started is None:
+            started = next(iter(session_times(event_file, "ts")), None)
+        untimed = 0
+        for index, turn in enumerate(turns):
+            if not isinstance(turn, dict):
+                continue
+            tokens = min(remaining, _int(turn.get("totalTokens")))
+            remaining -= tokens
+            if index < inherited:
+                continue
+            ended = _epoch(turn.get("endedAt"))
+            if ended is None:
+                untimed += tokens
+            elif tokens:
+                months.setdefault(epoch_bucket(ended), empty_month())["grokTokens"] += tokens
+        fallback = remaining + untimed
+        if fallback and started is not None and not (by_day and _grok_turn_in_progress(event_file)):
+            months.setdefault(epoch_bucket(started), empty_month())["grokTokens"] += fallback
+    return events
 
 
 def _add(models, model, t, fields):
@@ -354,7 +450,9 @@ def load_totals(fp):
     for month, m in d["months"].items():
         if not MONTH.match(month):
             raise ValueError(f"months 의 키는 YYYY-MM 이어야 한다: {month}")
-        _exact(m, ("claude", "codex", "claude_sessions", "codex_sessions", "agent_seconds", "wall_seconds"), month)
+        if isinstance(m, dict):
+            m = {"grokTokens": 0, **m}
+        _exact(m, ("claude", "codex", "grokTokens", "claude_sessions", "codex_sessions", "agent_seconds", "wall_seconds"), month)
         codex = _models(m["codex"], CODEX_FIELDS, f"{month}.codex")
         for model, t in codex.items():
             if t["cached"] > t["input"] or t["total"] < t["input"] + t["output"]:
@@ -362,6 +460,7 @@ def load_totals(fp):
         months[month] = dict(
             claude=_models(m["claude"], CLAUDE_FIELDS, f"{month}.claude"),
             codex=codex,
+            grokTokens=_count(m["grokTokens"], f"{month}.grokTokens"),
             claude_sessions=_count(m["claude_sessions"], f"{month}.claude_sessions"),
             codex_sessions=_count(m["codex_sessions"], f"{month}.codex_sessions"),
             agent_seconds=_count(m["agent_seconds"], f"{month}.agent_seconds"),
@@ -380,6 +479,7 @@ def merge_totals(months, extra):
             _add(acc["codex"], model, t, CODEX_FIELDS)
         acc["claude_sessions"] += m["claude_sessions"]
         acc["codex_sessions"] += m["codex_sessions"]
+        acc["grokTokens"] += m["grokTokens"]
         acc["agent_seconds"] += m["agent_seconds"]
         # 다른 기기와 겹친 시각은 합계 파일로 알 수 없어 그대로 더한다. 실제 시각이 커져 배수는 작게 나온다.
         acc["wall_seconds"] += m["wall_seconds"]
@@ -389,7 +489,7 @@ def month_row(month, m):
     """달 하나의 칸 합계를 측정 계약의 한 줄로 바꾼다. 단가는 이 파일의 표로 환산한다."""
     tok = dict(claude=0, codex=0)
     cost = dict(claude=0.0, codex=0.0)
-    unknown = 0
+    unknown = m["grokTokens"]
     for kind, fields, total_of, cost_of in (
         ("claude", CLAUDE_FIELDS, lambda t: sum(t[f] for f in CLAUDE_FIELDS), claude_cost),
         ("codex", CODEX_FIELDS, lambda t: t["total"], codex_cost),
@@ -404,7 +504,7 @@ def month_row(month, m):
                 cost[kind] += c
     return dict(
         month=month.replace("-", "."),
-        claude_tokens=tok["claude"], codex_tokens=tok["codex"],
+        claude_tokens=tok["claude"], codex_tokens=tok["codex"], grokTokens=m["grokTokens"],
         claude_cost=round(cost["claude"], 2), codex_cost=round(cost["codex"], 2),
         sessions=m["claude_sessions"] + m["codex_sessions"],
         unpriced_tokens=unknown,
@@ -421,13 +521,15 @@ def daily_rows():
     data = {}
     scan_claude(data, day_bucket)
     scan_codex(data, day_bucket, sessions_by_day=True)
-    scan_activity(data, claude_files() + codex_files(), by_day=True)
+    grok_events = scan_grok(data, by_day=True)
+    scan_activity(data, claude_files() + codex_files(), by_day=True, grok_events=grok_events)
     rows = []
     for day in sorted(d for d in data if DAY.match(d)):
         row = month_row(day, data[day])
         rows.append(dict(
             date=day,
             claude_tokens=row["claude_tokens"], codex_tokens=row["codex_tokens"],
+            grokTokens=row["grokTokens"],
             claude_cost=row["claude_cost"], codex_cost=row["codex_cost"],
             sessions=row["sessions"], unpriced_tokens=row["unpriced_tokens"],
             agent_seconds=data[day]["agent_seconds"], wall_seconds=data[day]["wall_seconds"],
@@ -469,7 +571,8 @@ def main():
     data = {}
     scan_claude(data)
     scan_codex(data)
-    scan_activity(data, claude_files() + codex_files())
+    grok_events = scan_grok(data)
+    scan_activity(data, claude_files() + codex_files(), grok_events=grok_events)
     months = sorted(m for m in data if MONTH.match(m))
     if args.months:
         months = months[-args.months:]
@@ -484,11 +587,12 @@ def main():
     if args.months:
         months = months[-args.months:]
 
-    rows, tt = [], dict(tok=0, cc=0.0, cx=0.0, sess=0, unknown=0, agent=0.0, wall=0.0)
+    rows, tt = [], dict(tok=0, grok=0, cc=0.0, cx=0.0, sess=0, unknown=0, agent=0.0, wall=0.0)
     for m in months:
         row = month_row(m, data[m])
         rows.append(row)
-        tt["tok"] += row["claude_tokens"] + row["codex_tokens"]
+        tt["tok"] += row["claude_tokens"] + row["codex_tokens"] + row["grokTokens"]
+        tt["grok"] += row["grokTokens"]
         tt["cc"] += row["claude_cost"]
         tt["cx"] += row["codex_cost"]
         tt["sess"] += row["sessions"]
@@ -498,17 +602,17 @@ def main():
 
     if args.json:
         print(json.dumps(dict(months=rows, total=dict(
-            tokens=tt["tok"], claude_cost=round(tt["cc"], 2), codex_cost=round(tt["cx"], 2),
+            tokens=tt["tok"], grokTokens=tt["grok"], claude_cost=round(tt["cc"], 2), codex_cost=round(tt["cx"], 2),
             total_cost=round(tt["cc"] + tt["cx"], 2), sessions=tt["sess"],
             unpriced_tokens=tt["unknown"],
             agent_hours=round(tt["agent"], 1), wall_hours=round(tt["wall"], 1),
         )), ensure_ascii=False, indent=1))
         return
 
-    print(f"{'월':9s} {'Claude':>14s} {'Codex':>14s} {'세션':>7s} {'환산 비용':>12s} {'에이전트 시간':>10s} {'실제 시각':>8s}")
+    print(f"{'월':9s} {'Claude':>14s} {'Codex':>14s} {'Grok':>14s} {'세션':>7s} {'환산 비용':>12s} {'에이전트 시간':>10s} {'실제 시각':>8s}")
     for r in rows:
         cost = r["claude_cost"] + r["codex_cost"]
-        print(f"{r['month']:9s} {r['claude_tokens']:>14,} {r['codex_tokens']:>14,} {r['sessions']:>7,} ${cost:>11,.0f}"
+        print(f"{r['month']:9s} {r['claude_tokens']:>14,} {r['codex_tokens']:>14,} {r['grokTokens']:>14,} {r['sessions']:>7,} ${cost:>11,.0f}"
               f" {r['agent_hours']:>9,.1f}h {r['wall_hours']:>8,.1f}h")
     print()
     print(f"총 토큰      {tt['tok']:,} ({tt['tok']/1e9:.1f}B)")

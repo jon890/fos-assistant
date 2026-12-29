@@ -64,7 +64,7 @@ public class SavedIdentities {
 
 
     /**
-     * 간편인증을 마친 뒤 카드로 받은 값을 한 벌에 채우고, 넘겨받은 바이트를 지운다. 받지 않은 칸은 그대로 둔다. 스위치가 꺼졌거나, 값을 받은 뒤 사용자가 한 벌을
+     * 인증 요청이 나갔거나 정보와 상관없는 까닭으로 거절된 뒤 카드로 받은 값을 한 벌에 채우고, 넘겨받은 바이트를 지운다. 받지 않은 칸은 그대로 둔다. 스위치가 꺼졌거나, 값을 받은 뒤 사용자가 한 벌을
      * 지웠으면 저장하지 않는다. 값을 받은 뒤 사용자가 프로필에서 고친 칸도 고친 값을 남긴다.
      *
      * @param site 값을 받은 사이트. 있던 한 벌을 풀 때 작업 기록에 적는다
@@ -161,11 +161,12 @@ public class SavedIdentities {
             return SaveOutcome.UNAVAILABLE;
         }
         SimpleAuthValues merged = IdentityValues.merged(before.get(), added, offered, newer);
+        boolean keptCarrier = !newer.contains(IdentityKind.CARRIER.field()) && IdentityValues.keptCarrier(merged, added);
         if (receivedAt != null && IdentityValues.same(before.get(), merged)) {
             // 이번에만 쓰는 칸만 받았다. 저장했다고 알리지 않고 기록도 늘리지 않는다
             merged.wipe();
             before.get().wipe();
-            return SaveOutcome.UNCHANGED;
+            return keptCarrier ? SaveOutcome.UNCHANGED_KEEPING_CARRIER : SaveOutcome.UNCHANGED;
         }
         BrowserSavedLogin row = found.orElseGet(() -> repository.saveAndFlush(BrowserSavedLogin.emptyIdentity(userId, now)));
         byte[] json = merged.json();
@@ -180,6 +181,9 @@ public class SavedIdentities {
         }
         SavedLoginHistory history = row.readHistory().add(replaced ? SavedLoginEvent.REPLACED : SavedLoginEvent.SAVED, null, now);
         row.replaceHistory(receivedAt == null ? history.edited(added.fields(), now) : history);
+        if (keptCarrier) {
+            return SaveOutcome.REPLACED_KEEPING_CARRIER;
+        }
         return replaced ? SaveOutcome.REPLACED : SaveOutcome.SAVED;
     }
 
@@ -193,6 +197,13 @@ public class SavedIdentities {
     /** 카드로 받은 값을 간편인증을 마친 뒤 저장하는가. 기능이나 스위치가 꺼졌으면 거짓이다. */
     public boolean saving(Long userId) {
         return savedLogins.available() && row(userId).map(BrowserSavedLogin::enabled).orElse(true);
+    }
+
+
+    /** 그때 뒤로 카드나 프로필에서 본인 정보를 저장했는가. */
+    public boolean storedSince(Long userId, Instant at) {
+        return row(userId).stream().flatMap(row -> row.readHistory().days().stream())
+            .anyMatch(day -> (day.kind() == SavedLoginEvent.SAVED || day.kind() == SavedLoginEvent.REPLACED) && day.lastAt().isAfter(at));
     }
 
 

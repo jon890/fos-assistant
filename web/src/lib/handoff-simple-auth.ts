@@ -20,6 +20,7 @@ export const SIMPLE_AUTH_FIELD_KINDS = [
   "name",
   "birth",
   "gender_digit",
+  "gender",
   "rrn_back",
   "phone",
   "carrier",
@@ -102,6 +103,13 @@ function safeField(value: unknown): SimpleAuthField | null {
     return null;
   // 주민등록번호 뒷자리는 서버가 무엇을 보내든 가린다(스펙 REQ16)
   const kind = row.kind as SimpleAuthFieldKind;
+  if (
+    kind === "gender" &&
+    (options.length !== 2 ||
+      !options.includes("MALE") ||
+      !options.includes("FEMALE"))
+  )
+    return null;
   return {
     kind,
     label: row.label,
@@ -157,6 +165,7 @@ export function safeSimpleAuthCardState(
 const FIELD_NAMES: Record<SimpleAuthFieldKind, string> = {
   name: "이름",
   birth: "생년월일",
+  gender: "성별",
   gender_digit: "주민등록번호 뒷자리 첫 숫자",
   rrn_back: "주민등록번호 뒷자리",
   phone: "휴대폰 번호",

@@ -10,6 +10,8 @@ import {
   type CdpPage,
   DeadlineExceeded,
 } from "./operations.ts";
+import { ApartFrames } from "../act/apart-frames.ts";
+import { KeptFrames } from "../act/followed-frames.ts";
 import { BlockedTab } from "./blocked-tab.ts";
 import type { BrowserConnection } from "./connection.ts";
 import { PaymentWatches } from "../payment/payment-watch.ts";
@@ -89,6 +91,8 @@ export class BrowserWindows {
   private readonly leaving = new Set<string>();
   /** 새 창 감시가 함께 쓰는 연결이다. */
   private readonly lines = new WindowLines();
+  private readonly apart = new Map<string, Promise<ApartFrames>>();
+  private readonly keeping = new Map<string, KeptFrames>();
   readonly blocked = new BlockedTab();
   readonly payments = new PaymentWatches();
   readonly openings: Openings;
@@ -242,9 +246,11 @@ export class BrowserWindows {
       targets.on("Target.targetCrashed", (event) =>
         this.crashed.add(event.targetId),
       );
-      targets.on("Target.targetDestroyed", (event) =>
-        this.crashed.delete(event.targetId),
-      );
+      targets.on("Target.targetDestroyed", ({ targetId }) => {
+        this.crashed.delete(targetId);
+        this.keeping.get(targetId)?.release();
+        this.keeping.delete(targetId);
+      });
       await targets.send("Target.setDiscoverTargets", { discover: true });
       targets.on("Target.targetCreated", ({ targetInfo }) => {
         if (targetInfo.type !== "page") return;
@@ -365,6 +371,27 @@ export class BrowserWindows {
       press,
       this.lines,
     );
+  }
+
+  /** 그 창에서 세션이 따로인 끼워진 화면이다. 창마다 연결 하나를 창이 닫힐 때까지 이어 쓴다. */
+  apartFrames(id: string): Promise<ApartFrames> {
+    let frames = this.apart.get(id);
+    if (!frames) {
+      const forget = () => void this.apart.delete(id);
+      frames = this.connection
+        .page(id)
+        .then((cdp) => new ApartFrames(cdp, forget, this.kept(id)));
+      this.apart.set(id, frames);
+      frames.catch(forget);
+    }
+    return frames;
+  }
+
+  /** 그 창에서 누르기에 답한 뒤에도 끝나지 않아 판정을 이어 가는 끼워진 화면이다. */
+  kept(id: string): KeptFrames {
+    let kept = this.keeping.get(id);
+    if (!kept) this.keeping.set(id, (kept = new KeptFrames()));
+    return kept;
   }
 
   /** 곧 닫힐 창을 목록에서 숨긴다. 돌려준 함수가 되돌린다. */

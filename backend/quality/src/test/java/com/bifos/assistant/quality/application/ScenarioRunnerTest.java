@@ -194,7 +194,8 @@ class ScenarioRunnerTest {
         Conversation conversation = mock(Conversation.class);
         when(conversation.id()).thenReturn(CONVERSATION);
         when(conversation.publicId()).thenReturn(UUID.randomUUID());
-        when(runs.openConversation(any(), anyBoolean(), any())).thenAnswer(call -> call.<Supplier<Conversation>>getArgument(2).get());
+        when(runs.openConversation(any(), anyBoolean(), any(), any())).thenAnswer(call -> call.<Supplier<Conversation>>getArgument(3).get());
+        when(cleaner.finishCleanup(any(), any(), any(), anyBoolean())).thenAnswer(call -> call.getArgument(3));
         when(chat.startEmpty(any(), eq("eval-primary"))).thenReturn(conversation);
         when(rows.findById(RUN)).thenReturn(Optional.empty());
         // 보낼 때마다 루트 실행이 하나 늘고, 첫 말에 할 일 제안 카드가 뜬다
@@ -822,7 +823,7 @@ class ScenarioRunnerTest {
     @DisplayName("평가 계정의 개인 구독 모델로 채점하면 그룹이 숨긴 모델이어도 거절하지 않는다")
     void personalJudgeSkipsHiddenModelCheck() {
         when(modelTiers.ownerDetachedChoice(any(), any())).thenReturn(new ResolvedModelTier(ModelChoice.defaults(), null, "personal"));
-        doThrow(new IllegalStateException("hidden")).when(modelTiers).requireRunnable(any(), any(), any());
+        doThrow(new IllegalStateException("hidden")).when(modelTiers).requireRunnable(any(), any());
 
         runner.run(RUN, 7L, scenario());
 
@@ -1069,7 +1070,7 @@ class ScenarioRunnerTest {
     @Test
     @DisplayName("그룹이 숨긴 모델이면 판정 실행을 보내지 않고 그 오류 코드로 실행 줄을 실패로 남긴다")
     void hiddenModelIsNotSubmitted() {
-        doThrow(new ApiException(ErrorCode.VALIDATION_FAILED, "hidden")).when(modelTiers).requireRunnable(any(), any(), any());
+        doThrow(new ApiException(ErrorCode.VALIDATION_FAILED, "hidden")).when(modelTiers).requireRunnable(any(), any());
 
         runner.run(RUN, 7L, scenario());
 

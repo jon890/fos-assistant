@@ -112,9 +112,15 @@ test(
         await fresh();
         await go("");
         const opened = await go("load-confirm");
-        assert.equal(opened.answer.ok, true, JSON.stringify(opened.answer));
-        // 창보다 응답이 먼저 나갈 수 있다. 그때는 창 없이 연 탭만 알린다
-        if (opened.answer.result!.dialog) assert.equal(arrived(opened), true);
+        // 응답과 창 가운데 어느 쪽이 먼저인지 정해지지 않는다. 창이 먼저면 창으로 막혔다고 답하고, 응답이 먼저면 창 없이 연 탭만 알릴 수 있다
+        if (!opened.answer.ok)
+          assert.equal(
+            opened.answer.code,
+            "dialog_open",
+            JSON.stringify(opened.answer),
+          );
+        if (!opened.answer.ok || opened.answer.result!.dialog)
+          assert.equal(arrived(opened), true);
         await until(async () => (await read()).answer.code === "dialog_open");
         const again = await go("load-confirm");
         assert.equal(again.answer.code, "dialog_open");

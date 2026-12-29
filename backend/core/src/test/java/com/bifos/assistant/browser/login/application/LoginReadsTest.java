@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.browser.domain.BrowserHolds;
 import com.bifos.assistant.browser.domain.BrowserKeys;
 import com.bifos.assistant.browser.application.BrowserLoginHold;
 import com.bifos.assistant.browser.application.BrowserTabControl;
@@ -42,7 +43,7 @@ class LoginReadsTest {
 
     private final FakeLoginLink service = new FakeLoginLink();
     private final BrowserScreenLink screens = mock(BrowserScreenLink.class);
-    private final BrowserLoginHold loginHold = new BrowserLoginHold();
+    private final BrowserLoginHold loginHold = BrowserHolds.login();
     private LoginReads reads;
     private LoginScreens elements;
 
@@ -110,6 +111,21 @@ class LoginReadsTest {
         assertThat(digest.texts()).extracting(LoginScreenDigest.Text::n).doesNotHaveDuplicates();
         assertThat(LoginReads.top(result).form().fields()).hasSize(1);
         assertThat(LoginReads.top(result).tabUrl()).isEqualTo(URL);
+    }
+
+
+    @Test
+    @DisplayName("체크 상자의 지금 켜짐을 요약에 옮기고, 켜짐이 없는 요소는 비워 모델 입력에서 뺀다")
+    void keepsCheckedState() {
+        List<Map<String, Object>> rows = List.of(input(0), Map.of("n", 1, "tag", "input", "type", "checkbox", "label", "[선택] 소식 받기", "checked", true),
+            Map.of("n", 2, "tag", "input", "type", "checkbox", "label", "[선택] 문자 받기", "checked", false));
+
+        LoginScreenDigest digest = LoginReads.screenValue(JSON.valueToTree(screen(true, URL, 1000.5, rows, 0)), true);
+
+        assertThat(digest.elements()).extracting(LoginScreenDigest.Element::checked).containsExactly(null, true, false);
+        assertThat(JSON.writeValueAsString(digest.elements().get(0))).doesNotContain("checked");
+        assertThat(JSON.writeValueAsString(digest.elements().get(1))).contains("\"checked\":true");
+        assertThat(JSON.writeValueAsString(digest.elements().get(2))).contains("\"checked\":false");
     }
 
 

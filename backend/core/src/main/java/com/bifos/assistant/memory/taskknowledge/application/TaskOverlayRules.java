@@ -1,6 +1,5 @@
 package com.bifos.assistant.memory.taskknowledge.application;
 
-import com.bifos.assistant.browser.login.domain.LoginSites;
 import com.bifos.assistant.memory.domain.MemorySecrets;
 import com.bifos.assistant.memory.taskknowledge.config.TaskOverlayProperties;
 import com.bifos.assistant.memory.taskknowledge.domain.TaskOverlay;
@@ -17,8 +16,6 @@ import org.springframework.stereotype.Component;
 @Component
 @RequiredArgsConstructor
 public class TaskOverlayRules {
-    private static final Pattern URL_SCHEME = Pattern.compile("(?i)[a-z][a-z0-9+.-]*://");
-    private static final Pattern HOST = Pattern.compile("(?i)[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+");
     private static final Pattern HEADING = Pattern.compile("^#{1,6}(?:\\s|$)");
     private static final Pattern LIST_MARK = Pattern.compile("^(?:[-*+]|\\d+[.)])\\s+");
 
@@ -76,9 +73,6 @@ public class TaskOverlayRules {
         if (HEADING.matcher(line.about()).find() || HEADING.matcher(line.text()).find()) {
             return "제목 기호를 쓸 수 없다.";
         }
-        if (address(line.about()) || address(line.text())) {
-            return "웹 주소는 사이트의 사실이라 overlay 에 남기지 않는다.";
-        }
         String text = flat(line.text());
         if (sectionBody.lines().map(TaskOverlayRules::flat).anyMatch(text::equals)) {
             return "공용 절에 이미 있는 줄과 같다.";
@@ -90,11 +84,6 @@ public class TaskOverlayRules {
     private static boolean unprintable(String value) {
         return value.codePoints().anyMatch(code -> Character.isISOControl(code) || code == '\u2028' || code == '\u2029'
             || Character.getType(code) == Character.FORMAT);
-    }
-
-
-    private static boolean address(String value) {
-        return URL_SCHEME.matcher(value).find() || HOST.matcher(value).results().anyMatch(found -> LoginSites.site(found.group()).isPresent());
     }
 
 

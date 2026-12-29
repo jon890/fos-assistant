@@ -46,6 +46,18 @@ class SkillScopeTest {
 
 
     @Test
+    @DisplayName("앞 글에 닫지 않은 코드 블록이 있어도 함께 보내는 뒤 글의 스킬을 찾고, 다시 시도해도 같다. 한 글 안의 코드 블록 뒤는 찾지 않는다")
+    void openCodeBlockDoesNotHideNextMessage() {
+        PendingMessages queue = PendingMessages.EMPTY.append("이 오류 봐 줘\n```\nnpm ERR! /shopping", NOW).append("영수증 /weekly-plan 정리", NOW);
+
+        assertThat(calledIn(queue.merged(), SkillScope.ofQueue(queue))).as("함께 보낸 대기 글").contains("weekly-plan");
+        assertThat(calledIn(queue.questionText(), SkillScope.ofQuestion(queue.questionText(), queue.questionParts()))).as("다시 시도").contains("weekly-plan");
+        String alone = "이 오류 봐 줘\n```\nnpm ERR!\n\n영수증 /weekly-plan 정리";
+        assertThat(calledIn(alone, SkillScope.typed(alone))).as("한 글").isEmpty();
+    }
+
+
+    @Test
     @DisplayName("질문 카드의 답은 바로 보내거나 대기 줄을 거치거나 다시 시도해도 본문의 맨 앞에 적은 스킬만 찾는다")
     void cardAnswerIsSearchedOnlyAtTheStart() {
         String middle = "가게: /shopping 에서";

@@ -82,6 +82,10 @@ class BrowserSimpleAuthRequester implements SimpleAuthRequests {
         if (verdict.kind() == SimpleAuthVerdict.Kind.UNREADABLE) {
             return new SimpleAuthResult(UNREADABLE);
         }
+        if (SimpleAuthVerdict.GENDER_CHOICES_HIDDEN.equals(verdict.reason())
+            || (verdict.plan() != null && auths.genderChoicesHidden(user.id(), originExecutionId, tabId, verdict.plan(), request))) {
+            return new SimpleAuthResult(UNSUPPORTED, SimpleAuthVerdict.GENDER_CHOICES_HIDDEN);
+        }
         // 사람이 없는 실행은 카드만 남기고 보내지 않으므로 앞 요청을 묻지 않는다. 루트로 판정한다. 예약 작업이나 먼저 살펴보기가 맡긴 자식 실행은 자기 줄에 사람 없음 표시가 없다
         boolean unattended = owners.unattendedTree(origin);
         if (!unattended) {

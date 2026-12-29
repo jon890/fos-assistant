@@ -19,8 +19,6 @@ import com.bifos.assistant.browser.config.BrowserProperties;
 import com.bifos.assistant.browser.domain.BrowserScreenLink;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.Document;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.Done;
-import com.bifos.assistant.browser.domain.BrowserScreenLink.Entered;
-import com.bifos.assistant.browser.domain.BrowserScreenLink.Entry;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.Refused;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.Rules;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.Screen;
@@ -45,6 +43,9 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.IntStream;
+import com.bifos.assistant.browser.domain.BrowserFileLink.UploadFile;
+import com.bifos.assistant.browser.domain.BrowserScreenLink.FileRefusal;
+import java.util.Locale;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -442,21 +443,19 @@ class BrowserServiceScreensTest {
 
 
     @Test
-    @DisplayName("파일을 받을 수 있는 가기와 조작, 여는 항목 누르기에만 시킨 대화의 번호를 싣고, 모르면 싣지 않는다")
+    @DisplayName("파일을 받을 수 있는 가기와 조작에만 시킨 대화의 번호를 싣고, 모르면 싣지 않는다")
     void sendsConversationOfTheWork() {
         ActTarget button = new ActTarget("e1", "button", "내려받기", false, "", null);
         Act act = new Act("act-9", "A", "https://screen.example/", "1", List.of(
             new ActStep(BrowserScreenLink.CLICK, button, null, null, null, false, false)));
-        Entry entry = new Entry("act-10", "A", "https://screen.example/", "1", button, "screen.example");
         for (Target target : List.of(TARGET.of(9_007_199_254_740_993L), TARGET)) {
             screens.navigate(target, "https://screen.example/", OWNED, Set.of());
             screens.act(target, act, RULES);
-            screens.entry(target, entry, RULES);
         }
         screens.read(TARGET.of(7L), RULES);
 
-        assertThat(service.bodies().subList(0, 3)).extracting(body -> body.path("conversation").asString()).containsOnly("9007199254740993");
-        assertThat(service.bodies().subList(3, 7)).noneMatch(body -> body.has("conversation"));
+        assertThat(service.bodies().subList(0, 2)).extracting(body -> body.path("conversation").asString()).containsOnly("9007199254740993");
+        assertThat(service.bodies().subList(2, 5)).noneMatch(body -> body.has("conversation"));
     }
 
 
@@ -494,11 +493,11 @@ class BrowserServiceScreensTest {
             assertThat(acted.steps()).hasSize(1);
         });
         service.answerResult("screen.act", JSON.readTree("""
-            {"tabId":"A","openedTabId":"B","done":1,"stopped":"changed","steps":[
+            {"tabId":"A","openedTabId":"B","loading":true,"done":1,"stopped":"changed","steps":[
             {"beforeUrl":"https://screen.example/","document":"1","target":{"ref":"e1","kind":"input","label":"이름","human":false,"state":""}}]}
             """));
         assertThat(screens.act(TARGET, two, RULES)).isInstanceOfSatisfying(Done.class,
-            done -> assertThat(((Acted)done.value()).openedTabId()).isEqualTo("B"));
+            done -> assertThat((Acted)done.value()).returns("B", Acted::openedTabId).returns(true, Acted::loading));
         service.answerWith("screen.act", "screen.act_taken");
         assertThat(screens.act(TARGET, two, RULES)).isEqualTo(new Done<>(new Acted("A", 0, BrowserScreenLink.TAKEN, List.of())));
 
@@ -517,70 +516,36 @@ class BrowserServiceScreensTest {
 
 
     @Test
-    @DisplayName("여는 항목 누르기는 번호, 읽은 창과 문서, 대상 줄, 사이트, 판정 목록을 요청 한 번에 담고, 눌렀다는 답의 끊은 이동과 닫은 창, 앞뒤 주소를 그대로 돌려준다")
-    void entrySendsTargetAndSiteOnce() {
-        ActTarget target = new ActTarget("e2", "link", "간편인증", true, "",
-            List.of(List.of("e1", "link", "간편인증", false), List.of("e2", "link", "간편인증", true)));
-        Entry entry = new Entry("act-9", "A", "https://screen.example/", "1", target, "screen.example");
+    @DisplayName("파일 올리기는 사본의 번호만 보내고, 화면이 받지 않은 까닭과 넣은 뒤 화면이 옮겨 갔는지를 읽는다. 까닭이 없거나 모르거나 다른 멈춤에 붙었으면 닿지 못한 것으로 본다")
+    void actSendsUploadIdsAndReadsRefusal() {
+        UploadFile file = UploadFile.of("모임 안내.pdf", "application/pdf", new byte[] {1});
+        ActTarget field = new ActTarget("e1", "input", "첨부", false, "", null);
+        Act upload = new Act("act-5", "A", "https://screen.example/", "1",
+            List.of(new ActStep(BrowserScreenLink.UPLOAD, field, null, null, null, false, false, "write", List.of(file))));
+        String reply = """
+            {"tabId":"A","done":0,"stopped":"%s"%s,"steps":[
+            {"beforeUrl":"https://screen.example/","document":"1","target":{"ref":"e1","kind":"input","label":"첨부","human":false,"state":""}}]}""";
 
-        BrowserScreenLink.Reply<Entered> reply = screens.entry(TARGET, entry, RULES);
+        for (FileRefusal refusal : FileRefusal.values()) {
+            service.answerResult("screen.act",
+                JSON.readTree(reply.formatted("refused", ",\"refused\":\"" + refusal.name().toLowerCase(Locale.ROOT) + "\"")));
+            assertThat(screens.act(TARGET, upload, RULES)).isInstanceOfSatisfying(Done.class,
+                done -> assertThat(((Acted)done.value()).refused()).isEqualTo(refusal));
+        }
+        String done = reply.replace("\"done\":0,\"stopped\":\"%s\"%s", "\"done\":1%s");
+        for (boolean moved : List.of(true, false)) {
+            service.answerResult("screen.act", JSON.readTree(done.formatted(moved ? ",\"moved\":true" : "")));
+            assertThat(screens.act(TARGET, upload, RULES)).isInstanceOfSatisfying(Done.class,
+                read -> assertThat(((Acted)read.value()).moved()).isEqualTo(moved));
+        }
+        JsonNode step = service.bodies().getFirst().path("steps").get(0);
+        assertThat(step.path("files").toString()).isEqualTo("[\"" + file.id() + "\"]");
+        assertThat(service.bodies().getFirst().toString()).doesNotContain("모임 안내");
 
-        assertThat(reply).isEqualTo(new Done<>(new Entered("A", true, null, 0, 0, "https://screen.example/", "1",
-            new ActTarget("e2", "link", "간편인증", true, "", null), "https://screen.example/simple")));
-        assertThat(sent).extracting(request -> request.uri().getPath()).containsExactly("/v1/screen.entry");
-        assertThat(sent.getFirst().headers().get(ServiceSignature.DEADLINE)).as("누르기 10초, 지키는 6초, 여유 5초").isEqualTo("21000");
-        JsonNode body = service.bodies().getFirst();
-        assertThat(body.path("actId").asString()).isEqualTo("act-9");
-        assertThat(body.path("tabId").asString()).isEqualTo("A");
-        assertThat(body.path("documentUrl").asString()).isEqualTo("https://screen.example/");
-        assertThat(body.path("document").asString()).isEqualTo("1");
-        assertThat(body.path("site").asString()).isEqualTo("screen.example");
-        assertThat(body.path("target").path("human").asBoolean()).isTrue();
-        assertThat(body.path("target").path("rows").get(1).toString()).isEqualTo("[\"e2\",\"link\",\"간편인증\",true]");
-        assertThat(body.has("steps")).isFalse();
-        assertThat(body.path("excludedTabIds").toString()).isEqualTo("[\"K1\"]");
-        assertThat(body.path("busyRootTabIds").path("login").toString()).isEqualTo("[\"L1\"]");
-    }
-
-
-    @Test
-    @DisplayName("여는 항목 누르기는 닿지 못해도 다시 보내지 않고, 이 동작이 없는 옛 이미지의 답은 서명된 실패 code 로 돌려준다")
-    void entryIsNotResentAndOldImageIsRefused() {
-        Entry entry = new Entry("act-9", "A", "https://screen.example/", "1", new ActTarget("e2", "link", "간편인증", true, "", null), "screen.example");
-        unreachable = Integer.MAX_VALUE;
-        assertThat(screens.entry(TARGET, entry, RULES)).isInstanceOf(Unreachable.class);
-        assertThat(sent).hasSize(1);
-
-        unreachable = 0;
-        service.answerWith("screen.entry", "unknown_operation");
-        assertThat(screens.entry(TARGET, entry, RULES)).isInstanceOfSatisfying(Refused.class,
-            refused -> assertThat(refused.code()).isEqualTo("unknown_operation"));
-    }
-
-
-    @Test
-    @DisplayName("누르지 않은 여는 항목의 답은 그 까닭을 돌려주고, 눌렀는데 까닭이 있거나 까닭을 모르거나 칸이 빠진 답은 닿지 못한 것으로 본다")
-    void entryReadsStoppedRepliesAndRejectsBadShapes() {
-        Entry entry = new Entry("act-9", "A", "https://screen.example/", "1", new ActTarget("e2", "link", "간편인증", true, "", null), "screen.example");
-
-        service.answerWith("screen.entry", "screen.entry_refused");
-        assertThat(screens.entry(TARGET, entry, RULES)).isInstanceOfSatisfying(Done.class, done -> {
-            Entered entered = (Entered)done.value();
-            assertThat(entered.clicked()).isFalse();
-            assertThat(entered.stopped()).isEqualTo(BrowserScreenLink.REFUSED);
-        });
-
-        String row = "\"tabId\":\"A\",\"beforeUrl\":\"https://screen.example/\",\"document\":\"1\",\"afterUrl\":\"https://screen.example/\","
-            + "\"target\":{\"ref\":\"e2\",\"kind\":\"link\",\"label\":\"간편인증\",\"human\":true,\"state\":\"\"}";
-        for (String broken : List.of(
-            "{" + row + ",\"clicked\":true,\"stopped\":\"failed\",\"cut\":0,\"closed\":0}",
-            "{" + row + ",\"clicked\":false,\"cut\":0,\"closed\":0}",
-            "{" + row + ",\"clicked\":false,\"stopped\":\"cleared\",\"cut\":0,\"closed\":0}",
-            "{" + row + ",\"clicked\":true,\"cut\":-1,\"closed\":0}",
-            "{" + row + ",\"clicked\":true,\"cut\":0}",
-            "{\"tabId\":\"A\",\"clicked\":true,\"cut\":0,\"closed\":0}")) {
-            service.answerResult("screen.entry", JSON.readTree(broken));
-            assertThat(screens.entry(TARGET, entry, RULES)).as(broken).isInstanceOf(Unreachable.class);
+        for (String broken : List.of(reply.formatted("refused", ""), reply.formatted("refused", ",\"refused\":\"other\""),
+            reply.formatted("failed", ",\"refused\":\"accept\""))) {
+            service.answerResult("screen.act", JSON.readTree(broken));
+            assertThat(screens.act(TARGET, upload, RULES)).as(broken).isInstanceOf(Unreachable.class);
         }
     }
 

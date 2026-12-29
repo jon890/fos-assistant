@@ -59,7 +59,7 @@ export class PaymentWatch {
       watching.on("Page.frameDetached", this.detached);
       // 감시 세션은 렌더러의 답을 기다리지 않는다
       void watching.send("Page.enable").catch(() => {});
-      guard.hold(this);
+      guard.retain(this);
       // 던졌거나 failed 면 눌렸을 수 있어 계속 본다
       outcome = "failed";
       return (outcome = await work());

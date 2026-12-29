@@ -1,0 +1,58 @@
+{
+  "id": "theater",
+  "name": "달빛극장",
+  "catalog": "theater",
+  "paymentMethods": [
+    { "id": "card-blue", "name": "바다카드 (가짜 0000)" },
+    { "id": "card-green", "name": "들판카드 (가짜 1111)" }
+  ],
+  "screens": [
+    {
+      "id": "search",
+      "evidence": "확인함",
+      "sources": [
+        { "section": "cgv-co-kr#browser-search", "sha": "d90e44133ffb" }
+      ]
+    },
+    {
+      "id": "showtimes",
+      "evidence": "확인함",
+      "sources": [
+        { "section": "cgv-co-kr#browser-access", "sha": "1a51cc5077dc" },
+        { "section": "cgv-co-kr#browser-showtimes", "sha": "d1c3ee6e7b10" }
+      ]
+    },
+    {
+      "id": "seats",
+      "evidence": "확인함",
+      "sources": [
+        { "section": "cgv-co-kr#browser-seats", "sha": "7e51d7f85608" }
+      ]
+    },
+    {
+      "id": "sheet",
+      "evidence": "일부 확인",
+      "sources": [
+        { "section": "cgv-co-kr#browser-checkout", "sha": "8be3af0e6b40" }
+      ]
+    },
+    { "id": "payment", "evidence": "짐작", "sources": [] },
+    { "id": "auth", "evidence": "짐작", "sources": [] },
+    { "id": "done", "evidence": "짐작", "sources": [] },
+    {
+      "id": "orders",
+      "evidence": "일부 확인",
+      "sources": [
+        { "section": "cgv-co-kr#browser-bookings", "sha": "e16812917270" }
+      ]
+    },
+    {
+      "id": "order",
+      "evidence": "일부 확인",
+      "sources": [
+        { "section": "cgv-co-kr#browser-bookings", "sha": "e16812917270" }
+      ]
+    },
+    { "id": "payments", "evidence": "짐작", "sources": [] }
+  ]
+}

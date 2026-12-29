@@ -146,6 +146,30 @@ class McpBrowserSimpleAuthRequestToolTest {
 
 
     @Test
+    @DisplayName("성별을 화면 선택지 두 개에 연결한 인자는 받고 하나만 있거나 같은 선택지를 가리키면 화면을 읽기 전에 거절한다")
+    void requiresBothDistinctGenderChoices() {
+        String request = """
+            {"apps":["e1"],"fields":[{"kind":"gender",%s"options":%s}],"submit":"e9","app":null}
+            """;
+        assertThat(call(request.formatted("\"ref\":\"e5\",", """
+            {"MALE":"가온","FEMALE":"누리"}
+            """))).isPresent();
+        assertThat(call(request.formatted("", """
+            {"MALE":"e5","FEMALE":"e6"}
+            """))).isPresent();
+        for (String options : List.of("""
+            {"MALE":"e5"}
+            """, """
+            {"FEMALE":"e6"}
+            """, """
+            {"MALE":"e5","FEMALE":"e5"}
+            """)) {
+            assertThat(call(request.formatted("", options))).isEmpty();
+        }
+    }
+
+
+    @Test
     @DisplayName("요청이 갔는지 모르면 비서에게 요청했다고 하지 않고, 확인하지 못했으니 휴대폰을 봐 달라고 알리고 다시 요청하지 말라고 한다")
     void tellsUnconfirmedRequest() {
         ToolCall call = new ToolCall();

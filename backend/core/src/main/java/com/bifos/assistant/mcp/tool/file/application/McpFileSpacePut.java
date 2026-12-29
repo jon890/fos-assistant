@@ -144,7 +144,7 @@ public class McpFileSpacePut implements McpTool<FileSpacePutArguments> {
 
 
     private static McpToolResult saved(ArtifactKept kept) {
-        return McpToolResult.json(new FileSpaceSaved(true, kept.already(), kept.item().title(), kept.already()
+        return McpToolResult.json(new FileSpaceSaved(true, kept.already(), kept.item().title(), McpFileSpaceSearch.LINK_PREFIX + kept.item().id(), kept.already()
             ? "이미 사용자의 파일 공간(내 파일)에 있다. 다시 넣지 않았다. 사용자에게 이미 있다고 알린다."
             : "사용자의 파일 공간(내 파일)에 넣었다. 답 아래에도 파일이 보인다."));
     }

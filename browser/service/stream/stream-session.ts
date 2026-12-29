@@ -79,8 +79,12 @@ export class ScreenSession {
     // 창이 뜬 탭을 대신 보여 주는 동안에는 창의 답만 받는다. 지금 탭으로 돌아가기 전에 친 글이 이 탭에 들어가지 않게 한다
     if (!current || ((tab.start || tab.asking) && m.input.type !== "dialog"))
       return this.emit({ type: "ack", seq: m.seq, result: "discarded" });
-    if (!looks(m.input)) this.windows.payments.leave(tab.id);
     this.pending++;
+    // 사람이 화면을 다루기 시작했다. 비서의 누르기가 남긴 판정으로 사람이 보내는 것을 막지 않는다
+    if (!looks(m.input)) {
+      this.windows.payments.leave(tab.id);
+      this.windows.kept(tab.id).release();
+    }
     void tab.inputs
       .run(m.input)
       .catch(() => "failed" as const)

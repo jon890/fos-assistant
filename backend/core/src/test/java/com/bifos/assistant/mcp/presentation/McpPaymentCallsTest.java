@@ -1,6 +1,9 @@
 package com.bifos.assistant.mcp.presentation;
 
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import com.bifos.assistant.mcp.registry.application.dto.McpToolResult;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.catchThrowableOfType;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
@@ -25,6 +28,8 @@ import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import java.time.Instant;
 import java.time.ZoneId;
+import com.bifos.assistant.mcp.registry.domain.McpArgumentsRejected;
+import java.util.function.Supplier;
 import java.util.ArrayList;
 import java.util.Map;
 import java.util.List;
@@ -50,7 +55,7 @@ class McpPaymentCallsTest {
         var request = json.createObjectNode().put("readable", true);
         request.putArray("orders").addObject().put("source", "ORDERS").put("orderedAt", seen).put("timeZoneShown", true);
 
-        new McpPaymentCalls(tools, SEOUL).report(null, json.valueToTree(1), request);
+        new McpPaymentCalls(tools, SEOUL).report(null, request);
 
         verify(tools).report(isNull(), isNull(), argThat(read -> expected.equals(read.orders().getFirst().orderedAt()) && read.orders().getFirst().orderedOn() == null
             && read.orders().getFirst().timeZoneShown() == zoned));
@@ -69,7 +74,7 @@ class McpPaymentCallsTest {
         orders.addObject().put("source", "ORDERS").put("orderedAt", seen).put("timeZoneShown", false);
         orders.addObject().put("source", "ORDERS").put("orderedAt", seen).putNull("timeZoneShown");
 
-        new McpPaymentCalls(tools, SEOUL).report(null, json.valueToTree(1), request);
+        new McpPaymentCalls(tools, SEOUL).report(null, request);
 
         verify(tools).report(isNull(), isNull(), argThat(read -> read.orders().size() == 3
             && read.orders().stream().allMatch(line -> expected.equals(line.orderedAt()) && !line.timeZoneShown())));
@@ -85,19 +90,19 @@ class McpPaymentCallsTest {
         var request = json.createObjectNode().put("readable", true);
         request.putArray("orders");
         var empties = request.putArray("emptyHistories");
-        empties.addObject().put("source", "ORDERS").put("seenText", "주문 내역이 없습니다").put("viewedRange", "최근 3개월, 전체");
+        empties.addObject().put("source", "ORDERS").put("seenText", "주문 내역이 없습니다").put("viewedRange", "최근 3개월, 전체").put("site", "example.com");
         empties.addObject().put("source", "PAYMENTS").put("seenText", " ").put("viewedRange", "모름");
 
-        calls.report(null, json.valueToTree(1), request);
+        calls.report(null, request);
 
-        var expected = List.of(new PaymentHandoffs.EmptyHistory("ORDERS", "주문 내역이 없습니다", "최근 3개월, 전체"), new PaymentHandoffs.EmptyHistory("PAYMENTS", null, "모름"));
+        var expected = List.of(new PaymentHandoffs.EmptyHistory("ORDERS", "주문 내역이 없습니다", "최근 3개월, 전체", "example.com"), new PaymentHandoffs.EmptyHistory("PAYMENTS", null, "모름"));
         verify(tools).report(isNull(), isNull(), argThat(read -> read.orders().isEmpty() && read.emptyHistories().equals(expected)));
         for (var wrong : List.of(json.createObjectNode().put("source", "CART").put("seenText", "없음").put("viewedRange", "전체"),
             json.createObjectNode().put("source", "ORDERS").put("note", "없음"), json.createObjectNode().put("seenText", "없음"))) {
             var broken = json.createObjectNode().put("readable", true);
             broken.putArray("orders");
             broken.putArray("emptyHistories").add(wrong);
-            assertThat(calls.report(null, json.valueToTree(2), broken)).as(wrong.toString()).containsKey("error");
+            assertThat(rejected(() -> calls.report(null, broken))).as(wrong.toString()).startsWith("invalid_arguments");
         }
         verifyNoMoreInteractions(tools);
     }
@@ -122,13 +127,13 @@ class McpPaymentCallsTest {
             request.putArray("emptyHistories").addObject().put("source", ground).put("seenText", "내역이 없습니다").put("viewedRange", "전체 기간");
         }
 
-        String answer = String.valueOf(new McpPaymentCalls(tools, SEOUL).report(null, json.valueToTree(1), request));
+        var calls = new McpPaymentCalls(tools, SEOUL);
 
         if (accepted) {
-            assertThat(answer).doesNotContain("empty_ground_required");
+            calls.report(null, request);
             verify(tools).report(isNull(), any(), any());
         } else {
-            assertThat(answer).contains("empty_ground_required", "나머지 칸은 그대로 다시 보고한다", "근거를 지어내지 않고");
+            assertThat(rejected(() -> calls.report(null, request))).contains("empty_ground_required", "나머지 칸은 그대로 다시 보고한다", "근거를 지어내지 않고");
             verifyNoInteractions(tools);
         }
     }
@@ -146,7 +151,7 @@ class McpPaymentCallsTest {
         orders.addObject().put("source", "ORDERS").put("orderedOn", "2026-12-26");
         orders.addObject().put("source", "ORDERS").put(field, seen);
 
-        assertThat(new McpPaymentCalls(tools, SEOUL).report(null, json.valueToTree(1), request).toString())
+        assertThat(rejected(() -> new McpPaymentCalls(tools, SEOUL).report(null, request)))
             .contains("order_time_malformed", "2번째 줄", told, "날짜만 보이면 orderedAt 을 빼고 orderedOn 에", "timeZoneShown 을 true 로", "짐작해서 붙이지 않는다").doesNotContain("어제 오후", "12월 26일");
         verifyNoInteractions(tools);
     }
@@ -184,7 +189,7 @@ class McpPaymentCallsTest {
             lines.addAll(call.<PaymentHandoffs.Report>getArgument(2).orders());
             return Map.of();
         });
-        new McpPaymentCalls(tools, SEOUL).report(null, json.valueToTree(1), request);
+        new McpPaymentCalls(tools, SEOUL).report(null, request);
         var read = lines.getFirst();
         return new PaymentOrderReport(false, List.of(new PaymentOrderReport.Line("컵", read.amountKrw(), 1, read.orderedAt(), read.orderedOn(),
             PaymentOrderReport.Source.PAYMENTS, read.status(), null, null, read.amountKind())), false, true);
@@ -199,8 +204,8 @@ class McpPaymentCallsTest {
         var json = JsonMapper.builder().build();
         var request = json.createObjectNode().put("lookupId", UUID.randomUUID().toString()).put("readable", true).put("ordersReadable", true);
         request.putArray("orders");
-        calls.report(null, json.valueToTree(1), request);
-        calls.report(null, json.valueToTree(2), request.put("paymentsReadable", false));
+        assertThat(rejected(() -> calls.report(null, request))).startsWith("readable_mismatch");
+        assertThat(rejected(() -> calls.report(null, request.put("paymentsReadable", false)))).startsWith("readable_mismatch");
         verifyNoInteractions(tools);
     }
 
@@ -215,14 +220,15 @@ class McpPaymentCallsTest {
         var orders = request.putArray("orders");
         orders.addObject().put("source", "ORDERS").put("product", "구름 보리차");
         orders.addObject().put("source", "ORDERS").put("product", "구름 보리차").putNull("options");
-        orders.addObject().put("source", "ORDERS").put("product", "구름 보리차").putArray("options");
+        orders.addObject().put("source", "ORDERS").put("product", "구름 보리차").put("site", "example.com").putArray("options");
         when(tools.report(isNull(), isNull(), any())).thenReturn(Map.of("isError", false));
 
-        assertThat(calls.report(null, json.valueToTree(1), request)).doesNotContainKey("error");
+        assertThat(calls.report(null, request)).isEqualTo(Map.of("isError", false));
 
         ArgumentCaptor<PaymentHandoffs.Report> read = ArgumentCaptor.captor();
         verify(tools).report(isNull(), isNull(), read.capture());
         assertThat(read.getValue().orders()).extracting(PaymentHandoffs.Line::options).containsExactly(null, null, List.of());
+        assertThat(read.getValue().orders()).extracting(PaymentHandoffs.Line::site).as("읽은 사이트").containsExactly(null, null, "example.com");
     }
 
 
@@ -240,24 +246,59 @@ class McpPaymentCallsTest {
     }
 
 
+    @ParameterizedTest
+    @CsvSource({"SAME_PAYMENT,true", "OTHER_ORDER,false"})
+    @DisplayName("내역의 주문이 방금 결제한 것인지 물은 데에 사용자가 답하면 내역 보고가 아니라 답으로 넘긴다")
+    void passesUserAnswer(String answer, boolean samePayment) {
+        var tools = mock(McpPaymentTools.class);
+        var json = JsonMapper.builder().build();
+        var request = json.createObjectNode().put("readable", true).put("userAnswer", answer);
+        request.putArray("orders");
+
+        when(tools.answered(null, samePayment)).thenReturn(McpToolResult.text("답을 받았다"));
+
+        var reply = new McpPaymentCalls(tools, SEOUL).report(null, request);
+
+        verify(tools).answered(null, samePayment);
+        assertThat(json.valueToTree(reply).at("/content/0/text").asString()).isEqualTo("답을 받았다");
+        assertThat(json.valueToTree(reply).at("/isError").booleanValue()).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("사용자의 답에 모르는 값을 넣거나 주문 줄을 함께 보내면 받지 않는다")
+    void refusesMixedUserAnswer() {
+        var tools = mock(McpPaymentTools.class);
+        var json = JsonMapper.builder().build();
+        var unknown = json.createObjectNode().put("readable", true).put("userAnswer", "MAYBE");
+        unknown.putArray("orders");
+        var mixed = json.createObjectNode().put("readable", true).put("userAnswer", "OTHER_ORDER");
+        mixed.putArray("orders").addObject().put("source", "ORDERS");
+
+        assertThatThrownBy(() -> new McpPaymentCalls(tools, SEOUL).report(null, unknown)).isInstanceOf(McpArgumentsRejected.class);
+        assertThatThrownBy(() -> new McpPaymentCalls(tools, SEOUL).report(null, mixed)).isInstanceOf(McpArgumentsRejected.class);
+
+        verifyNoInteractions(tools);
+    }
+
+
     @Test
     @DisplayName("조회 번호 없이 두 내역의 읽기 표시를 보내면 여전히 받지 않고, 무엇을 빼거나 넣을지 답한다. 표시를 뺀 호출은 번호 없는 보고로 넘긴다")
     void tellsHowToFixReportWithoutLookup() {
         var tools = mock(McpPaymentTools.class);
         var calls = new McpPaymentCalls(tools, SEOUL);
         var json = JsonMapper.builder().build();
-        var id = json.valueToTree(1);
         var request = json.createObjectNode().put("readable", true).put("ordersReadable", true).put("paymentsReadable", true);
         request.putArray("orders").addObject().put("source", "ORDERS").put("orderKey", "A-1");
 
-        assertThat(calls.report(null, id, request).toString()).contains("lookup_required", "ordersReadable 과 paymentsReadable 만 빼고 나머지 칸은 그대로", "하나라도 읽지 못했으면 readable 은 false", "지어내지 않는다");
-        assertThat(calls.report(null, id, request.deepCopy().put("lookupId", "none")).toString()).contains("lookup_malformed", "만 빼고 나머지 칸은 그대로");
-        assertThat(calls.report(null, id, request.deepCopy().put("lookupId", UUID.randomUUID().toString()).put("readable", false)).toString())
+        assertThat(rejected(() -> calls.report(null, request))).contains("lookup_required", "ordersReadable 과 paymentsReadable 만 빼고 나머지 칸은 그대로", "하나라도 읽지 못했으면 readable 은 false", "지어내지 않는다");
+        assertThat(rejected(() -> calls.report(null, request.deepCopy().put("lookupId", "none")))).contains("lookup_malformed", "만 빼고 나머지 칸은 그대로");
+        assertThat(rejected(() -> calls.report(null, request.deepCopy().put("lookupId", UUID.randomUUID().toString()).put("readable", false))))
             .contains("readable_mismatch", "둘 다 읽었을 때만 true");
         verifyNoInteractions(tools);
 
         request.remove(List.of("ordersReadable", "paymentsReadable"));
-        calls.report(null, id, request);
+        calls.report(null, request);
         verify(tools).report(isNull(), isNull(), argThat(read -> read.readable() && "A-1".equals(read.orders().getFirst().orderKey())));
     }
 
@@ -268,16 +309,15 @@ class McpPaymentCallsTest {
         var tools = mock(McpPaymentTools.class);
         var calls = new McpPaymentCalls(tools, SEOUL);
         var json = JsonMapper.builder().build();
-        var id = json.valueToTree(1);
         UUID lookup = UUID.randomUUID();
         var request = json.createObjectNode().put("lookupId", lookup.toString()).put("readable", true).put("ordersReadable", true).put("paymentsReadable", false);
         request.putArray("orders").addObject().put("source", "ORDERS").put("product", "두유");
 
-        assertThat(calls.report(null, id, request).toString()).contains("readable_mismatch", "주문 내역만 확인하라는 지시", "둘만 빼고 나머지 칸은 그대로", "지시한 내역을 읽었으면 true");
+        assertThat(rejected(() -> calls.report(null, request))).contains("readable_mismatch", "주문 내역만 확인하라는 지시", "둘만 빼고 나머지 칸은 그대로", "지시한 내역을 읽었으면 true");
         verifyNoInteractions(tools);
 
         request.remove(List.of("ordersReadable", "paymentsReadable"));
-        calls.report(null, id, request);
+        calls.report(null, request);
         verify(tools).report(isNull(), eq(lookup), argThat(read -> read.readable() && "두유".equals(read.orders().getFirst().product())));
     }
 
@@ -292,13 +332,12 @@ class McpPaymentCallsTest {
         when(run.hermesSessionId()).thenReturn(root);
         var caller = new McpCaller(mock(CurrentUser.class), run, new McpCallContext(root, root, "one"));
         var json = JsonMapper.builder().build();
-        var id = json.valueToTree(1);
         var args = json.createObjectNode().put("type", "payment").put("tab", "current").put("stage", "ORDER_SHEET");
 
-        assertThat(calls.handoff(caller, id, args)).containsKey("error");
-        assertThat(calls.handoff(caller, id, args.put("stage", "VERIFY"))).containsKey("error");
+        assertThat(rejected(() -> calls.handoff(caller, args))).startsWith("invalid_arguments");
+        assertThat(rejected(() -> calls.handoff(caller, args.put("stage", "VERIFY")))).startsWith("invalid_arguments");
         args.remove("stage");
-        assertThat(calls.handoff(caller, id, args.put("type", "human_check"))).containsKey("error");
+        assertThat(rejected(() -> calls.handoff(caller, args.put("type", "human_check")))).startsWith("invalid_arguments");
         verifyNoInteractions(tools);
     }
 
@@ -312,18 +351,25 @@ class McpPaymentCallsTest {
         when(run.hermesSessionId()).thenReturn("hermes-session");
         var caller = new McpCaller(mock(CurrentUser.class), run, new McpCallContext("root", "session", "one"));
         var json = JsonMapper.builder().build();
-        var id = json.valueToTree(1);
         when(tools.screen(caller, "human_check", "current", "사람 확인을 풀어 주세요", null)).thenReturn(Map.of("isError", false));
 
-        var accepted = calls.handoff(caller, id, json.createObjectNode().put("type", "human_check").put("tab", "current").put("message", " 사람 확인을 풀어 주세요 "));
-        var withStage = calls.handoff(caller, id, json.createObjectNode().put("type", "captcha").put("tab", "current").put("stage", "VERIFY"));
-        var unknown = calls.handoff(caller, id, json.createObjectNode().put("type", "anything").put("tab", "current"));
-        var old = calls.oldHandoff(id);
+        var accepted = calls.handoff(caller, json.createObjectNode().put("type", "human_check").put("tab", "current").put("message", " 사람 확인을 풀어 주세요 "));
+        var withStage = rejected(() -> calls.handoff(caller, json.createObjectNode().put("type", "captcha").put("tab", "current").put("stage", "VERIFY")));
+        var unknown = rejected(() -> calls.handoff(caller, json.createObjectNode().put("type", "anything").put("tab", "current")));
+        var old = calls.oldHandoff();
 
-        assertThat(accepted).doesNotContainKey("error");
+        assertThat(accepted).isEqualTo(Map.of("isError", false));
         verify(tools).screen(caller, "human_check", "current", "사람 확인을 풀어 주세요", null);
-        assertThat(withStage).containsKey("error");
-        assertThat(unknown).containsKey("error");
+        assertThat(withStage).startsWith("invalid_arguments");
+        assertThat(unknown).startsWith("invalid_arguments");
         assertThat(old.toString()).contains("browser_handoff", "renamed", "VERIFY", "browser_page_act 의 handoff_required");
+    }
+
+
+    /** 받지 않은 인자의 사유와 모델이 받는 글이다. 받았으면 실패한다. */
+    private static String rejected(Supplier<?> call) {
+        var rejected = catchThrowableOfType(McpArgumentsRejected.class, call::get);
+        assertThat(rejected).isNotNull();
+        return rejected.reason() + "\n" + rejected.guide().text();
     }
 }
