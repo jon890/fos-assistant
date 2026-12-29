@@ -390,16 +390,15 @@ const environmentName = (line: string) =>
 const belongsTo = (line: string, name: string) =>
   line.startsWith(`- ${name}/`) || line.startsWith(`- 못 돌린 문항: ${name}/`);
 
-/** 실행기가 멈추면 마지막으로 결과를 남긴 차례 뒤의 시나리오는 시작하지 못했다. */
+/** 취소나 한도로 일부 결과만 오면 실제로 돌았다는 기록이 있는 차례만 갱신한다. */
 function attempted(queue: string[], result: MainResult | null) {
-  if (stackCause(result?.stopped)) return queue.slice(0, 1);
-  if (!result?.stopped?.startsWith("회귀 실행기가 멈췄다.")) return queue;
-  const last = queue.findLastIndex(
+  if (!result) return [];
+  if (stackCause(result.stopped)) return queue.slice(0, 1);
+  return queue.filter(
     (name) =>
       result.finished.includes(name) ||
-      result.unjudged.some((line) => belongsTo(line, name)),
+      result.unjudged?.some((line) => belongsTo(line, name)),
   );
-  return queue.slice(0, last + 1);
 }
 
 /** 스택이 시작되지 않으면 첫 차례에만 실패를 센다. 뒤에서 기다리던 시나리오까지 쉬게 하지 않는다. */

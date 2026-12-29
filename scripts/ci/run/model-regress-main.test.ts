@@ -663,10 +663,10 @@ test("환경 문제는 시나리오마다 세고 다른 원인과 입력에서�
     "비공개 원문",
   ]) {
     const recorded = record(twice, { ...result, unjudged: [], stopped });
-    assert.ok(!recorded[b]?.environment);
+    assert.deepEqual(recorded, twice);
     assert.ok(!JSON.stringify(recorded).includes("비공개 원문"));
   }
-  assert.ok(!record(twice, null, "cancelled")[b]?.environment);
+  assert.deepEqual(record(twice, null, "cancelled"), twice);
   assert.ok(
     !record(twice, {
       ...result,
@@ -771,3 +771,34 @@ test("세 번째 실패 뒤 상태를 올리지 않는 재실행은 쉬는 알�
   assert.equal(posts.filter((body) => body.includes("쉽니다")).length, 1);
   assert.equal(posts.filter((body) => body.includes("기준 미달")).length, 2);
 });
+
+for (const [reason, stopped] of [
+  ["모델 한도로", "모델 한도에 걸려 멈췄다"],
+  ["시간 상한으로", "run 단계가 시간 상한 90분을 넘었다"],
+  ["취소로", null],
+] as const) {
+  test(`${reason} 첫 차례에서 멈추면 다음 시나리오의 환경 실패 두 번을 유지하고 다음 실패 때 쉰다`, () => {
+    const [a, b] = ALLOWED_SCENARIOS;
+    const values = new Map([
+      [a, "a".repeat(64)],
+      [b, "b".repeat(64)],
+    ]);
+    const failure = {
+      finished: [],
+      passed: [],
+      failures: [],
+      unjudged: [`- ${b}/q: 통과 0/3, 환경 문제 1번 (모델 모름)`],
+    };
+    const fail = (before: Results) =>
+      recordEnvironment(before, values, [b], failure, "failure", "1:1");
+    const twice = fail(fail({}));
+    const result = stopped
+      ? { ...failure, finished: [a], unjudged: [], stopped }
+      : null;
+    const job = stopped ? "success" : "cancelled";
+    const next = recordEnvironment(twice, values, [a, b], result, job, "2:1");
+    assert.deepEqual(next, twice);
+    assert.deepEqual(reportable(result, job, next, [a, b]), []);
+    assert.equal(fail(next)[b].environment?.count, 3);
+  });
+}
