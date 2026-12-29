@@ -17,6 +17,7 @@ import java.util.List;
  * @param replaces 새 문서가 합쳐 대신할 옛 주제 문서 번호. 합치기가 아니면 빈 목록이다
  * @param collection 새 문서를 둘 collection. null 이면 {@code knowledge} 다. 고치기는 그 문서의 collection 을 그대로 둔다
  * @param kinds 붙일 종류. 주지 않았으면 null 이고 지금 종류를 둔다
+ * @param changeNote 고칠 때 대화에 보일 바뀐 점 한 줄. 없으면 null 이고, 새 문서면 쓰지 않는다
  */
 public record KnowledgeWriteRequest(
     String documentKey,
@@ -30,7 +31,8 @@ public record KnowledgeWriteRequest(
     String summary,
     List<Long> replaces,
     String collection,
-    MemoryKinds kinds) {
+    MemoryKinds kinds,
+    String changeNote) {
 
     public KnowledgeWriteRequest {
         provenance = provenance == null ? List.of() : List.copyOf(provenance);
@@ -42,7 +44,7 @@ public record KnowledgeWriteRequest(
     public KnowledgeWriteRequest(
         String documentKey, String title, String content, Long memoryId, Long executionId, Long conversationId, boolean externalRead,
         List<Mark> provenance, String summary, List<Long> replaces, String collection) {
-        this(documentKey, title, content, memoryId, executionId, conversationId, externalRead, provenance, summary, replaces, collection, null);
+        this(documentKey, title, content, memoryId, executionId, conversationId, externalRead, provenance, summary, replaces, collection, null, null);
     }
 
 

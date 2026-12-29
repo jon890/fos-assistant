@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -63,4 +64,20 @@ public interface MemoryCaptureRepository extends JpaRepository<MemoryCapture, Lo
         @Param("executionIds") Collection<Long> executionIds,
         @Param("kind") MemoryCaptureKind kind,
         @Param("collection") String collection);
+
+
+    /** 고치기 전 버전의 값을 지운 기록에서 "바뀐 점 한 줄" 을 비운다. 설명에도 지운 사실이 들 수 있다. 다시 불러도 결과가 같다. */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("""
+        update MemoryCapture c set c.storedChangeNote = null
+        where c.memoryId = :memoryId and c.storedChangeNote is not null and exists (
+            select 1 from MemoryRevision r
+            where r.id.memoryId = c.memoryId and r.id.revision = c.baseRevision and r.erasedAt is not null and r.storedContent = '')""")
+    int clearBlankedChangeNotes(@Param("memoryId") Long memoryId);
+
+
+    /** 사용자 정리 때 그 사용자의 기록에서 "바뀐 점 한 줄" 을 모두 비운다. */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("update MemoryCapture c set c.storedChangeNote = null where c.userId = :userId and c.storedChangeNote is not null")
+    int clearChangeNotesOfUser(@Param("userId") Long userId);
 }
