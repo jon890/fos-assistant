@@ -218,18 +218,22 @@ export function registerTools(register: RegisterTool<NaverMail>) {
           const received = new Map(
             wanted.parts.map((part, index) => [part, raws[index] ?? ""]),
           );
-          const body = Array.from(bodyText(structure, received));
-          if (body_start > 0 && body_start >= body.length) throw invalidInput();
+          // 페이지로 나누기 전에 전체를 가린다. 경계에 걸친 연결 값이 쪼개져 남지 않게 한다.
+          const shown = Array.from(
+            naver.hideSecrets(bodyText(structure, received)),
+          );
+          if (body_start > 0 && body_start >= shown.length)
+            throw invalidInput();
           const end = body_start + BODY_CHUNK_CHARS;
-          const hasMore = body.length > end;
+          const hasMore = shown.length > end;
           return {
             id: mailId(validity, uid),
             folder: selected.ref,
             ...envelope(mail),
-            body: body.slice(body_start, Math.min(end, readLimit)).join(""),
+            body: shown.slice(body_start, Math.min(end, readLimit)).join(""),
             next_body_start: hasMore && end < readLimit ? end : null,
             body_cut:
-              body.length > readLimit ||
+              shown.length > readLimit ||
               wanted.cut ||
               wanted.parts.some((part) => part.size > BODY_PART_MAX_BYTES),
             attachments: attachments(structure),

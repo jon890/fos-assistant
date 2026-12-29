@@ -1,4 +1,5 @@
 import { expect, spyOn, test } from "bun:test";
+import { BODY_CHUNK_CHARS } from "../src/constants.ts";
 import { decodeFolderName, encodeFolderName } from "../src/folder-name.ts";
 import {
   PASSWORD,
@@ -380,6 +381,35 @@ test("EUC-KR 로 쓴 옛 한글 메일의 제목과 본문을 읽는다", async 
       const { value } = await call("read_naver_mail", { message_id: id(5) });
       expect(value.subject).toBe("예약");
       expect(value.body).toBe("예약");
+    },
+  );
+});
+
+test("이어 읽는 경계에 걸친 연결 아이디와 비밀번호는 양쪽 쪽에 남지 않는다", async () => {
+  const head = "앞안내";
+  const tail = "뒷안내";
+  const other = "stay@example.com";
+  const lead = head + "가".repeat(BODY_CHUNK_CHARS - 4 - head.length);
+  const written = `${lead}${USERNAME}${PASSWORD}${tail} ${other}`;
+  await withNaverMail(
+    { mails: [mail(8, { parts: { "1": base64(written) } })] },
+    async ({ call }) => {
+      const first = await call("read_naver_mail", { message_id: id(8) });
+      expect(first.isError).toBe(false);
+      expect(first.value.next_body_start).toBe(BODY_CHUNK_CHARS);
+      const second = await call("read_naver_mail", {
+        message_id: id(8),
+        body_start: first.value.next_body_start,
+      });
+      expect(second.isError).toBe(false);
+      const joined = first.value.body + second.value.body;
+      for (const page of [first.text, second.text, joined])
+        for (const secret of [USERNAME, USERNAME.toUpperCase(), PASSWORD])
+          expect(page).not.toContain(secret);
+      expect(joined).toContain(head);
+      expect(joined).toContain(tail);
+      expect(joined).toContain("[가림]");
+      expect(joined).toContain(other);
     },
   );
 });
