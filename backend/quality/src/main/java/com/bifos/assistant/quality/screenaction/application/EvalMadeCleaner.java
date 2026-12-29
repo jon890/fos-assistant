@@ -3,7 +3,7 @@ package com.bifos.assistant.quality.screenaction.application;
 import com.bifos.assistant.chat.artifact.application.ArtifactVaultService;
 import com.bifos.assistant.memory.evaluation.application.EvaluationMemories;
 import com.bifos.assistant.memory.taskknowledge.application.TaskKnowledge;
-import com.bifos.assistant.quality.domain.EvalResult.MadeThing;
+import com.bifos.assistant.chat.conversation.domain.EvaluationSession.MadeThing;
 import com.bifos.assistant.quality.domain.type.EvalCleanupOutcome;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;

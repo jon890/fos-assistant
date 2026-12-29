@@ -331,7 +331,8 @@ public final class FakeBrowserScreens implements BrowserScreenLink {
         List<ActedStep> steps = new ArrayList<>();
         for (int i = 0; i < started; i++) {
             ActTarget sent = act.steps().get(i).target();
-            steps.add(new ActedStep(act.documentUrl(), act.document(), new ActTarget(sent.ref(), sent.kind(), sent.label(), sent.human(), sent.state(), null)));
+            steps.add(new ActedStep(act.documentUrl(), act.document(), new ActTarget(sent.ref(), sent.kind(), sent.label(), sent.human(), sent.state(), null, null,
+                sent.expanded())));
         }
         return new Acted(act.tabId(), done, stopped, steps);
     }

@@ -33,7 +33,7 @@ import tools.jackson.databind.json.JsonMapper;
  * @param followUpId 할 일로 내렸으면 그 할 일 번호. 할 일이 열린 동안 남는다
  * @param choice 마지막 선택으로 구매할 때 제출한 시도와 금액. 이전 결제 방식이면 null
  * @param deferredOnce 한 번이라도 할 일로 내렸는가. 맡긴 일 카드가 묶음의 끝 상태를 따를지 정한다
- * @param stoppedAt 그만두거나 할 일을 끝냄으로 닫아 사람이 묶음을 끝낸 시각. 상태 JSON 에 기록하며 구매 일치는 질문 번호로 확인한다. 이전 데이터에는 없을 수 있다
+ * @param stoppedAt 그만두거나 할 일을 닫아 사람이 묶음을 끝낸 시각. 상태 JSON 에 기록하며 구매 일치는 질문 번호로 확인한다. 이전 데이터에는 없을 수 있다
  * @param confirmedAt 서버가 결제를 확인해 묶음을 닫은 시각. 확인하지 않았으면 null 이다
  * @param timeAsked 지금 시도에서 날짜만 온 내역 보고를 닫지 않고 주문 시각을 한 번 되물었는가. 이번 결제일 수 있는 주문이 있었다는 뜻이라, 화면을 다시 열거나 넘긴 상태로 돌아가 내역을
  * 새로 읽어도 남는다
@@ -267,6 +267,13 @@ public record PaymentFlow(PaymentKind kind, Scope scope, Instant orderSince, Pay
     /** 사람이 결제 할 일을 끝냄으로 닫았다. 그 전에 돌던 답의 늦은 주문서를 가리려고 시각을 남긴다. */
     public PaymentFlow todoDone(Instant at) {
         return new PaymentFlow(kind, scope, orderSince, orderSheet, sheet, attemptActionId, retried, PaymentPhase.TODO_DONE, null, false, null, 0,
+            resumed, opened, followUpId, deferredOnce, choice, Objects.requireNonNull(at), null);
+    }
+
+
+    /** 사람이 결제 할 일을 하지 않기로 닫았다. 결제했는지는 모른다. {@link #todoDone} 과 같은 까닭으로 시각을 남긴다. */
+    public PaymentFlow todoClosed(Instant at) {
+        return new PaymentFlow(kind, scope, orderSince, orderSheet, sheet, attemptActionId, retried, PaymentPhase.TODO_CLOSED, null, false, null, 0,
             resumed, opened, followUpId, deferredOnce, choice, Objects.requireNonNull(at), null);
     }
 

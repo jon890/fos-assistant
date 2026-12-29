@@ -1,5 +1,5 @@
 /**
- * 사람이 할 일을 더하고 고치고 끝내는 경로와, 남의 할 일을 읽지도 끝내지도 못하는 것을 본다.
+ * 사람이 할 일을 더하고 끝내는 경로와, 남의 할 일을 읽지도 끝내지도 못하는 것을 본다.
  *
  * <p>계약은 `docs/features/proactive/attention/flow.md` 의 「API(할 일)」 가 갖는다. turn 을 돌리지 않는다.
  * 바로 뒤의 사용량 시나리오가 실행 수를 앞의 대화 turn 수와 같은지 보기 때문이다.
@@ -54,7 +54,7 @@ export const followUpScenario: Scenario = {
       await call(context, "/follow-ups", {
         method: "POST",
         token: dad,
-        body: { title: TITLE, conversationId },
+        body: { title: TITLE, conversationId, dueAt: DUE_AT },
       }),
       200,
       "할 일 더하기",
@@ -69,46 +69,10 @@ export const followUpScenario: Scenario = {
     );
     expect(!created.proposed, "사람이 더한 할 일이 제안으로 표시됐다");
 
-    step(
-      "기한을 넣고, 제목만 보내면 기한이 그대로이고, 기한을 null 로 보내면 지워진다",
-    );
-    const withDue = patch(
-      await call(context, `/follow-ups/${created.id}`, {
-        method: "PATCH",
-        token: dad,
-        body: { dueAt: DUE_AT },
-      }),
-      "기한 넣기",
-    );
     expect(
-      Date.parse(withDue.dueAt ?? "") === Date.parse(DUE_AT),
-      `넣은 기한이 다르다: ${withDue.dueAt}`,
+      Date.parse(created.dueAt ?? "") === Date.parse(DUE_AT),
+      `넣은 기한이 다르다: ${created.dueAt}`,
     );
-    const titleOnly = patch(
-      await call(context, `/follow-ups/${created.id}`, {
-        method: "PATCH",
-        token: dad,
-        body: { title: `${TITLE} 고침` },
-      }),
-      "제목만 고치기",
-    );
-    expect(
-      titleOnly.title === `${TITLE} 고침`,
-      `고친 제목이 다르다: ${titleOnly.title}`,
-    );
-    expect(
-      Date.parse(titleOnly.dueAt ?? "") === Date.parse(DUE_AT),
-      `제목만 고쳤는데 기한이 바뀌었다: ${titleOnly.dueAt}`,
-    );
-    const cleared = patch(
-      await call(context, `/follow-ups/${created.id}`, {
-        method: "PATCH",
-        token: dad,
-        body: { dueAt: null },
-      }),
-      "기한 지우기",
-    );
-    expect(cleared.dueAt === null, `기한을 지웠는데 남았다: ${cleared.dueAt}`);
 
     step(
       "기한을 읽지 못하거나 연도가 범위 밖이거나 제목이 공백뿐이거나 없으면 400 VALIDATION_FAILED 다",
@@ -201,10 +165,6 @@ export const followUpScenario: Scenario = {
     );
   },
 };
-
-function patch(response: Response, what: string): FollowUp {
-  return expectStatus(response, 200, what).json<FollowUp>();
-}
 
 function expectValidation(response: Response, what: string): void {
   const body = expectStatus(response, 400, what).json<ErrorBody>();

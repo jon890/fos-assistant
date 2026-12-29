@@ -117,7 +117,7 @@ class LoginBoundaryTest {
     @Test
     @DisplayName("화면의 글은 나눈 자리의 앞뒤 글과 함께 가린다")
     void masksPageTextWithEdges() {
-        when(screens.part(7L, "앞", "가운데", "뒤")).thenReturn("가림");
+        when(screens.part(7L, "example.com", "앞", "가운데", "뒤")).thenReturn("가림");
         ScreenRead screen = new ScreenRead("T1", new PageRead(PageReadStatus.OK, "example.com", "", "가운데", true, List.of(), false, "문서"), null, "", "", null,
             PageDialogs.NONE, new ScreenRead.TextRest("", false, false, "앞", "뒤"), List.of());
 

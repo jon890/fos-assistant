@@ -36,7 +36,7 @@ type Action = {
   request: (card: FollowUpConfirm) => Promise<MemoryApiResult<unknown>>;
 };
 
-/** 「다 했어요」 는 「할 일」 화면과 같은 끝냄 API 를 부르고(스펙 DECISION10), 「아직이에요」 는 그대로 둠 사건만 남긴다. */
+/** 「다 했어요」 는 확인한 할 일을 끝내고(스펙 DECISION10), 「아직이에요」 는 그대로 둠 사건만 남긴다. */
 const ACTIONS: Action[] = [
   { label: "다 했어요", request: (card) => finishFollowUp(card.followUpId) },
   {

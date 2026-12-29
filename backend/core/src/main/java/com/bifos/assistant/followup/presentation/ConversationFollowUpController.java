@@ -3,11 +3,15 @@ package com.bifos.assistant.followup.presentation;
 import com.bifos.assistant.followup.application.FollowUpChatStarts;
 import com.bifos.assistant.followup.application.FollowUpConfirmCards;
 import com.bifos.assistant.followup.application.RoomFollowUps;
+import com.bifos.assistant.followup.application.dto.RoomFollowUp;
+import com.bifos.assistant.followup.application.service.FollowUpProgress;
+import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.auth.CurrentUserProvider;
 import com.bifos.assistant.shared.contract.chat.RoomFollowUpView;
 import com.bifos.assistant.shared.contract.common.FollowUpChatStartView;
 import com.bifos.assistant.shared.contract.common.FollowUpConfirmView;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -24,15 +28,17 @@ public class ConversationFollowUpController {
     private final RoomFollowUps followUps;
     private final FollowUpConfirmCards confirmCards;
     private final FollowUpChatStarts chatStarts;
+    private final FollowUpProgress progress;
     private final CurrentUserProvider currentUser;
 
 
     /** 주소의 번호는 대화의 공개 식별자다. 기본 대화가 아니면 빈 목록이다. */
     @GetMapping("/api/v1/chat/conversations/{conversationId}/follow-ups")
     public List<RoomFollowUpView> list(@PathVariable UUID conversationId) {
-        return followUps.list(currentUser.require(), conversationId).stream()
-            .map(row -> new RoomFollowUpView(FollowUpDtos.from(row.followUp()), row.answerExecutionId()))
-            .toList();
+        CurrentUser user = currentUser.require();
+        List<RoomFollowUp> rows = followUps.list(user, conversationId);
+        Map<UUID, UUID> running = progress.of(user, rows.stream().map(row -> row.followUp().publicId()).toList());
+        return rows.stream().map(row -> new RoomFollowUpView(FollowUpDtos.from(row.followUp(), running), row.answerExecutionId())).toList();
     }
 
 

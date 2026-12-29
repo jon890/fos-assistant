@@ -75,7 +75,7 @@ class GroupModelSettingServiceTest {
         when(visibility.hidden()).thenReturn(HiddenModels.none());
         ModelTierService tiers = new ModelTierService(
             store, mock(AppUserRepository.class), mock(ModelOptionsService.class), visibility, catalog,
-            mock(ModelCategoryAvailability.class), new ModelCategoryChoices(mock(ModelCategoryAvailability.class)), Clock.systemUTC(), mock(SharedModelPolicy.class), new EvaluationModelPins());
+            mock(ModelCategoryAvailability.class), new ModelCategoryChoices(mock(ModelCategoryAvailability.class)), Clock.systemUTC(), mock(SharedModelPolicy.class), mock(EvaluationModelPins.class));
         service = new GroupModelSettingService(store, tiers, new ModelProviderDeclarations(answer, new TestClock()), publisher);
         when(catalog.catalog()).thenReturn(new GroupModelCatalog(
             List.of(

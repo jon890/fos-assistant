@@ -274,7 +274,7 @@ public class ConnectorBinding extends CreatedAtEntity {
     }
 
 
-    /** 예정한 확인을 시작하기 전에 비운다. 확인은 한 번만 시도한다. */
+    /** 예정한 확인을 시작하기 전에 비운다. 통신 실패를 다시 확인할 시각은 결과에서 새로 적는다. */
     public void clearApplyDue() {
         this.applyDueAt = null;
     }
