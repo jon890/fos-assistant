@@ -6,6 +6,7 @@ import com.bifos.assistant.chat.modelchoice.application.service.FollowedModelTie
 import com.bifos.assistant.chat.delivery.application.dto.DeliveryItemRef;
 import com.bifos.assistant.chat.modelchoice.application.service.TurnModels;
 import com.bifos.assistant.chat.reply.application.CardAnswerOrigins;
+import com.bifos.assistant.chat.reply.application.dto.AskAnswerMark;
 import com.bifos.assistant.chat.reply.application.dto.CardAnswer;
 import com.bifos.assistant.chat.turn.application.dto.ActivitySummary;
 import com.bifos.assistant.chat.turn.application.dto.DelegationLine;
@@ -159,10 +160,15 @@ public class ChatService {
 
     public ChatTurn send(CurrentUser user, Long conversationId, String text, String agentCode, List<Long> attachmentIds, String delegateTo,
         PlanEdit planEdit) {
-        Routed routed = chatTurnRouting.routeSend(user, conversationId, text, agentCode, attachmentIds, delegateTo, null, SkillScope.typed(text));
-        planEditTargets.requirePlan(user, routed.conversation().id(), planEdit.workId());
-        return chatTurnRunner.runTurn(user, routed, text, new TurnIntent.Fresh().withPlanEdit(planEdit.section("")), event -> {
-        }, false, null);
+        return send(user, conversationId, text, agentCode, attachmentIds, delegateTo, planEdit, TextSource.PERSON, AskAnswerMark.NONE);
+    }
+
+
+    /** 흐르지 않는 보내기다. 단추와 질문 카드의 표시는 {@link #stream} 과 같게 읽는다. */
+    public ChatTurn send(CurrentUser user, Long conversationId, String text, String agentCode, List<Long> attachmentIds, String delegateTo,
+        PlanEdit planEdit, TextSource source, AskAnswerMark mark) {
+        return answer(user, conversationId, text, agentCode, attachmentIds, delegateTo, null, planEdit, source, mark, false, false, event -> {
+        });
     }
 
 
@@ -186,28 +192,28 @@ public class ChatService {
 
     public void stream(CurrentUser user, Long conversationId, String text, String agentCode, List<Long> attachmentIds, String delegateTo,
         ReplyPick reply, PlanEdit planEdit, Consumer<ChatEvent> onEvent) {
-        stream(user, conversationId, text, agentCode, attachmentIds, delegateTo, reply, planEdit, TextSource.PERSON, null, onEvent);
+        stream(user, conversationId, text, agentCode, attachmentIds, delegateTo, reply, planEdit, TextSource.PERSON, AskAnswerMark.NONE, onEvent);
     }
 
 
-    /** {@code source} 가 단추면 저장하는 질문에 그 표시를 남긴다. {@code askMessageId} 는 질문 카드의 답일 때 그 카드가 든 답이다. 실행 입력은 같다. */
+    /** {@code source} 가 단추면 저장하는 질문에 그 표시를 남긴다. {@code mark} 는 질문 카드의 답인지와 그 카드가 든 답이다. 실행 입력은 같다. */
     public void stream(CurrentUser user, Long conversationId, String text, String agentCode, List<Long> attachmentIds, String delegateTo,
-        ReplyPick reply, PlanEdit planEdit, TextSource source, Long askMessageId, Consumer<ChatEvent> onEvent) {
-        stream(user, conversationId, text, agentCode, attachmentIds, delegateTo, reply, planEdit, source, askMessageId, false, onEvent);
+        ReplyPick reply, PlanEdit planEdit, TextSource source, AskAnswerMark mark, Consumer<ChatEvent> onEvent) {
+        answer(user, conversationId, text, agentCode, attachmentIds, delegateTo, reply, planEdit, source, mark, false, true, onEvent);
     }
 
 
     /** 품질 평가가 문항의 글을 보내는 길이다. 사람이 보낸 글과 같은 경로로 흐르고, 실행을 평가로 적어 하루 한도에서 뺀다. */
     public void streamEvaluation(
         CurrentUser user, Long conversationId, String text, List<Long> attachmentIds, ReplyPick reply, Consumer<ChatEvent> onEvent) {
-        stream(user, conversationId, text, null, attachmentIds, null, reply, PlanEdit.NONE, TextSource.PERSON, null, true, onEvent);
+        answer(user, conversationId, text, null, attachmentIds, null, reply, PlanEdit.NONE, TextSource.PERSON, AskAnswerMark.NONE, true, true, onEvent);
     }
 
 
-    private void stream(CurrentUser user, Long conversationId, String text, String agentCode, List<Long> attachmentIds, String delegateTo,
-        ReplyPick reply, PlanEdit planEdit, TextSource source, Long askMessageId, boolean evaluation, Consumer<ChatEvent> onEvent) {
+    private ChatTurn answer(CurrentUser user, Long conversationId, String text, String agentCode, List<Long> attachmentIds, String delegateTo,
+        ReplyPick reply, PlanEdit planEdit, TextSource source, AskAnswerMark mark, boolean evaluation, boolean streaming, Consumer<ChatEvent> onEvent) {
         Routed routed = chatTurnRouting.routeSend(user, conversationId, text, agentCode, attachmentIds, delegateTo, reply,
-            SkillScope.ofSent(source, askMessageId != null, text));
+            SkillScope.ofSent(source, mark.answer(), text));
         planEditTargets.requirePlan(user, routed.conversation().id(), planEdit.workId());
         TurnIntent.Fresh fresh = new TurnIntent.Fresh().withPlanEdit(planEdit.section("")).withEvaluation(evaluation);
         SentParts pressed = SentParts.of(source, text, clock.instant());
@@ -215,13 +221,14 @@ public class ChatService {
         // 닫아야 클라이언트가 이 turn 의 끝을 자동 turn 의 시작보다 먼저 받는다.
         TurnHandle handle = chatTurnRouting.openTurn(user, routed);
         try {
-            List<Long> followed = followCard(handle, routed.conversation().id(), askMessageId, reply, text);
+            List<Long> followed = followCard(handle, routed.conversation().id(), mark.askMessageId(), reply, text);
             // 열린 카드의 답으로 확인하지 못해도 카드의 답으로 보낸 글이라는 표시는 남긴다. 다시 시도할 때 스킬을 같게 찾는다
-            SentParts sent = pressed == null && askMessageId != null && followed.isEmpty() ? SentParts.ofCardAnswer(null, false, text, clock.instant()) : pressed;
+            SentParts sent = pressed == null && mark.answer() && followed.isEmpty() ? SentParts.ofCardAnswer(null, false, text, clock.instant()) : pressed;
             TurnIntent intent = (sent == null ? fresh : fresh.withParts(sent)).withFollowed(followed)
-                .withAnsweredCard(followed.isEmpty() ? null : askMessageId);
-            ChatTurn turn = chatTurnRunner.runTurn(user, routed, text, intent, onEvent, true, handle);
+                .withAnsweredCard(followed.isEmpty() ? null : mark.askMessageId());
+            ChatTurn turn = chatTurnRunner.runTurn(user, routed, text, intent, onEvent, streaming, handle);
             onEvent.accept(ChatEvent.ended(turn));
+            return turn;
         } finally {
             turns.close(handle);
         }

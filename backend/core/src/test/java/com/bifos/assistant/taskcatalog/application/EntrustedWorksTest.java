@@ -115,6 +115,18 @@ class EntrustedWorksTest {
 
 
     @Test
+    @DisplayName("종료일까지 다 돈 작업은 켜졌든 멈췄든 예약 작업에서 빠진다")
+    void leavesOutEndedTask() {
+        TaskDetail active = scheduled("감기약 먹기", TriggerType.CRON, TaskState.ACTIVE, null);
+        TaskDetail paused = scheduled("물 주기", TriggerType.CRON, TaskState.PAUSED, NOW.minusSeconds(3600));
+        TaskDetail running = scheduled("주간 날씨", TriggerType.CRON, TaskState.ACTIVE, NOW.plusSeconds(7200));
+        doReturn(List.of(ended(active), ended(paused), running)).when(tasks).list(user);
+
+        assertThat(works.of(user).schedules()).isEqualTo(Facts.of(List.of("주간 날씨")));
+    }
+
+
+    @Test
     @DisplayName("켜진 아침 브리핑을 읽지 못하면 예약 작업 갈래는 없는 것이 아니라 읽지 못한 것이다")
     void treatsUnreadBriefingAsUnread() {
         when(tasks.activeBriefing(user)).thenThrow(new IllegalStateException("briefing"));
@@ -199,6 +211,11 @@ class EntrustedWorksTest {
         when(task.state()).thenReturn(state);
         when(task.nextFireAt()).thenReturn(nextFireAt);
         return new TaskDetail(task, null);
+    }
+
+
+    private static TaskDetail ended(TaskDetail detail) {
+        return new TaskDetail(detail.task(), null, null, null, true);
     }
 
 

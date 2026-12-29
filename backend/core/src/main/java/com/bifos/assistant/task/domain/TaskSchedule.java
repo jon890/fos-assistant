@@ -4,6 +4,7 @@ import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
@@ -77,6 +78,23 @@ public final class TaskSchedule {
     public static Instant nextAfter(CronExpression cron, ZoneId zone, Instant after) {
         ZonedDateTime next = cron.next(after.atZone(zone));
         return next == null ? null : next.toInstant();
+    }
+
+
+    /**
+     * {@code after} 뒤의 첫 예정 시각이다. 종료일의 마지막 시각을 넘으면 null 이다.
+     *
+     * @param endDate 되풀이를 끝내는 날. 없으면 null
+     */
+    public static Instant nextUntil(CronExpression cron, ZoneId zone, Instant after, LocalDate endDate) {
+        Instant next = nextAfter(cron, zone, after);
+        return next == null || endDate == null || next.isBefore(endOf(endDate, zone)) ? next : null;
+    }
+
+
+    /** 종료일이 끝나는 순간이다. 그 시간대로 다음 날이 시작하는 때이고, 이 순간의 예정 시각은 실행하지 않는다. */
+    public static Instant endOf(LocalDate endDate, ZoneId zone) {
+        return endDate.plusDays(1).atStartOfDay(zone).toInstant();
     }
 
 

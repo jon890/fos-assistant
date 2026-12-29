@@ -1,6 +1,7 @@
 package com.bifos.assistant.connector.payment.application;
 
 import com.bifos.assistant.browser.application.BrowserScreens;
+import com.bifos.assistant.browser.domain.LinkAddress;
 import com.bifos.assistant.browser.domain.UserBrowser;
 import com.bifos.assistant.browser.infra.repository.UserBrowserRepository;
 import com.bifos.assistant.browser.lock.application.dto.BrowserOwnerChanged;
@@ -14,6 +15,8 @@ import com.bifos.assistant.connector.handoff.application.HandoffLoginContinuatio
 import com.bifos.assistant.connector.handoff.application.port.PaymentSubtaskInputs;
 import com.bifos.assistant.connector.approval.domain.PaymentBundleHandoffs;
 import com.bifos.assistant.connector.payment.application.port.PaymentOrderLookup;
+import com.bifos.assistant.connector.payment.application.support.OriginStops;
+import com.bifos.assistant.connector.payment.application.support.PaymentLeftScreens;
 import com.bifos.assistant.connector.payment.domain.PaymentEntry;
 import com.bifos.assistant.connector.payment.domain.PaymentFlow;
 import com.bifos.assistant.connector.payment.domain.PaymentKind;
@@ -75,6 +78,9 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
     /** 사용자가 닫은 결제를 이어 가는 담당과 결과를 전하는 비서가 함께 받는 글이다. 화면에는 결제 전 주문서가 남아 있을 수 있다. */
     private static final String ENDED_RULE = " 이 주문은 다시 결제하거나 구매하지 않는다. 화면에 주문서가 남아 있어도 이 결제의 단추를 누르라고 하거나 그 화면을 다시 넘기지 않고, "
         + "결제했는지 묻지 않는다. 결제 여부는 주문 내역에서 확인해 보라고까지만 말한다. 사용자가 함께 부탁했고 아직 사지 않은 다른 상품이 있으면 그 상품은 이어서 한다.";
+    /** 확인을 마친 결제를 이어 가는 담당이 받는 글이다. 내역의 시각이나 번호로 다시 의심해 사용자가 답한 것을 또 묻지 않게 한다. */
+    private static final String CONFIRMED_NEXT = " 확인이 끝난 결제이므로 내역을 다시 읽거나 그 주문이 맞는지 다시 묻지 않고, 결과에도 확인하지 못했다고 적지 않는다. "
+        + "agent_report 의 결제 확인 칸은 applied 로 적는다. 사용자가 함께 부탁했고 아직 하지 않은 일이 있으면 이어서 하고, 없으면 achieved=true 로 보고한다.";
     private static final String TODO_DONE_ENDED = "사용자가 이 결제를 마쳤다고 알리고 닫았다. 결제 내역으로 확인한 것은 아니다.";
     private static final String TODO_CLOSED_ENDED = "사용자가 할 일을 닫았고 결제했는지는 모른다.";
     private static final String STOPPED_ENDED = "사용자가 이 결제를 그만뒀다고 알리고 닫았다.";
@@ -85,7 +91,7 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
     /** 결과 모름으로 닫힌 결제의 글에 늘 붙인다. 결과를 전하는 비서가 내역에서 비슷한 줄을 보고 완료라고 말하지 않게 한다. */
     static final String UNKNOWN_RULE = "내역에 비슷한 결제완료 줄이 보여도 이번 결제가 완료됐다고도 안 됐다고도 말하지 않는다. "
         + "이번 결제인지 확정하지 못했다고 먼저 알리고 사용자에게 주문 내역 확인을 부탁한다.";
-    private static final String SUBMITTED_UNKNOWN = "이미 결제 제출을 시도했다. 결제 결과가 확인되지 않았으므로 다시 결제하거나 구매하지 않는다. " + UNKNOWN_RULE;
+    private static final String SUBMITTED_UNKNOWN = "이미 결제 제출을 시도했다. 결제 결과가 확인되지 않았으므로, 사용자가 내역의 주문은 다른 주문이라고 답하기 전에는 다시 결제하거나 구매하지 않는다. " + UNKNOWN_RULE;
 
     private static final String SENT_UNCONFIRMED = "이미 결제 제출을 시도했고 결제 결과를 아직 확인하지 못했다. 다시 결제하거나 구매하지 않는다.";
     /** 결제가 됐을 수 있고 결과를 모르는 상태다. 사람이 아직 응답하지 않은 {@code HANDED} 와, 내역에 주문이 없는 것을 확인하고 다시 여는 상태는 들지 않는다. */
@@ -95,6 +101,13 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
     static final String EMPTY_GROUND = "줄이 없는 내역은 emptyHistories 에 화면이 보인 글과 본 기간, 조건을 적는다. 적지 않으면 읽지 못한 것으로 본다. ";
     /** 브라우저 작업 지식은 처음 제출한 뒤의 내역만 읽으라고 적는다. 비서가 두 글을 함께 받으면 하루 앞선 줄을 뺄 수 있어 어느 쪽을 따를지 적는다. */
     static final String PERIOD_FIRST = "작업 지식에 적힌 기간과 다르면 이 기간을 따른다. ";
+
+    /** 주문서를 다시 넘기는 법이다. */
+    private static final String REOPEN_SHEET = "주문서를 다시 열고 배송지, 쿠폰, 결제 수단을 처음과 같게 맞춘 뒤 "
+        + "browser_page_read 로 읽은 결과의 안내대로 browser_page_act 의 handoff_required 로 결제 단추 앞에서 넘긴다. "
+        + "넘기면서 사용자가 화면에서 할 일을 한 문장으로 말한다. 결제 단추는 누르지 않는다.";
+    /** 다른 주문이라는 답을 받고 주문서를 다시 열라고 이어 시키는 횟수다. 하지 않고 끝나면 한 번만 더 시킨다. */
+    private static final int REOPEN_INPUTS = 2;
 
     private final ConnectorActionRepository actions;
     private final PaymentFlowCodec codec;
@@ -111,17 +124,24 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
     private final PlatformTransactionManager transactionManager;
     private final Clock clock;
     private final ApplicationEventPublisher events;
+    private final PaymentLeftScreens left;
+    private final OriginStops stops;
     /** 화면을 닫은 뒤 이어 간 묶음과 그때의 기다림 시각이다. 같은 기다림을 두 번 시키지 않는다. */
     private final Map<Long, Instant> resumedAfterView = new ConcurrentHashMap<>();
     /** 같은 대화의 다른 결제 화면을 사람이 쥐어 내역 읽기를 미룬 묶음과 그 대화다. 앞서 넘긴 결제부터 시킨다. 서버가 다시 뜨면 기동 정리가 그 묶음을 닫는다. */
     private final Map<Long, Long> heldLookups = new ConcurrentSkipListMap<>();
     /** 묶음마다 대화의 비서에게 마지막으로 시킨 내역 읽기다. 여러 알림이 겹쳐도 한 읽기를 두 번 열지 않는다. */
     private final Map<Long, Reading> startedLookups = new ConcurrentHashMap<>();
+    /** 묶음마다 대화의 비서에게 주문서를 다시 열라고 이어 시킨 횟수다. */
+    private final Map<Long, Reopened> reopened = new ConcurrentHashMap<>();
+    /** 묶음마다 도구 결과로 할 일을 주었거나 다시 열라고 이어 시킨 마지막 실행이다. 바로 그 실행을 사용자가 멈췄으면 이어 시키지 않는다. */
+    private final Map<Long, Long> toldExecutions = new ConcurrentHashMap<>();
 
 
     @Override
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public void request(Long rootId, Set<PaymentOrderReport.Source> sources) {
+        toldExecutions.remove(rootId);
         ConnectorAction first = actions.findById(rootId).orElse(null);
         boolean opened = first != null && codec.open(first).filter(flow -> flow.lookup() != null && flow.lookup().entry() == PaymentEntry.OPEN).isPresent();
         if (!opened) {
@@ -214,6 +234,34 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
     }
 
 
+    /** 사용자의 답을 받아 지금 실행이 바로 주문서를 다시 연다. 비서에게 새로 시키지 않고 브라우저가 누구 차례인지만 다시 읽는다. */
+    void ownerChanged(Long rootId) {
+        actions.findById(rootId).ifPresent(this::readOwnerAgain);
+    }
+
+
+    /**
+     * 도는 답에 도구 결과로 내역을 읽거나 주문서를 다시 열라고 했다. 그 답이 다른 상품의 결제 화면을 먼저 넘기거나 하지 않고 끝날 수 있어, 나중에 이어 갈 확인으로 적는다. 하위
+     * 작업은 실행이 끝날 때 묶음의 상태를 다시 읽으므로 적지 않는다.
+     *
+     * @param executionId 그 도구 결과를 받은 실행
+     */
+    void told(Long rootId, PaymentFlow flow, Long executionId) {
+        if (flow.scope().subtaskId() == null && owed(flow)) {
+            if (executionId != null) {
+                toldExecutions.put(rootId, executionId);
+            }
+            heldLookups.put(rootId, flow.scope().conversationId());
+        }
+    }
+
+
+    /** 비서가 아직 하지 않았으면 이어 시킬 일인가. 내역 읽기와, 다른 주문이라는 답을 받고 주문서를 다시 여는 일이다. */
+    private static boolean owed(PaymentFlow flow) {
+        return Reading.of(flow) != null;
+    }
+
+
     /** 주문서를 다시 맞춰 넘기거나 새 승인 카드를 준비하게 한다. */
     void reprepare(Long rootId) {
         resume(rootId);
@@ -276,9 +324,9 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
             try {
                 ConnectorAction first = actions.findById(rootId).orElse(null);
                 PaymentFlow flow = first == null ? null : codec.open(first).orElse(null);
-                if (flow == null || flow.phase() != PaymentPhase.LOOKUP) {
+                if (flow == null || !owed(flow)) {
                     heldLookups.remove(rootId);
-                } else if (!viewed(first) && !otherScreenHeld(first) && heldLookups.remove(rootId) != null) {
+                } else if (!blocked(first, flow) && heldLookups.remove(rootId) != null) {
                     restartHeldWait(rootId, conversation);
                     resume(rootId);
                 }
@@ -307,7 +355,7 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
             Long userId = actions.findUserIdById(rootId).orElseThrow();
             users.findByIdForUpdate(userId).orElseThrow();
             ConnectorAction first = actions.findByIdForUpdate(rootId).orElseThrow();
-            codec.open(first).filter(flow -> flow.phase() == PaymentPhase.LOOKUP).ifPresent(flow -> codec.seal(first, flow, now));
+            codec.open(first).filter(PaymentContinuations::owed).ifPresent(flow -> codec.seal(first, flow, now));
         });
         // 화면을 닫은 뒤 이미 시킨 기다림이면, 늦게 온 닫힘 알림이 바뀐 시각을 새 기다림으로 보고 또 시키지 않게 한다
         resumedAfterView.computeIfPresent(rootId, (id, since) -> now);
@@ -318,7 +366,7 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
      * 대화의 비서가 이 묶음의 일을 지금 시작해도 되는가. 이어 가기를 열기 직전에 한 번만 묻는다. 이 결제나 다른 결제의 화면을 사람이 쥐었으면 읽을 수 없으므로 내역 읽기를 미루고
      * 거짓이다. 그사이 새 읽기로 바뀌었거나 끝난 읽기, 다른 알림이 먼저 연 읽기도 거짓이다.
      *
-     * @param reading 시키려는 내역 읽기. 내역 읽기가 아닌 일이면 null 이고 늘 참이다
+     * @param reading 시키려는 내역 읽기나 다시 열기. 그 밖의 일이면 null 이고 늘 참이다
      */
     private boolean ready(Long rootId, Reading reading) {
         if (reading == null) {
@@ -327,16 +375,30 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
         ConnectorAction first = actions.findById(rootId).orElse(null);
         PaymentFlow flow = first == null ? null : codec.open(first).orElse(null);
         Reading now = Reading.of(flow);
-        if (now == null || !now.lookupId().equals(reading.lookupId())) {
+        if (now == null || !Objects.equals(now.lookupId(), reading.lookupId()) || !Objects.equals(now.answerId(), reading.answerId())) {
+            return false;
+        }
+        Long conversationId = flow.scope().conversationId();
+        if (stops.stopped(toldExecutions.get(rootId))) {
+            // 사용자가 답을 멈췄다. 하지 않고 끝난 것이 아니므로 다시 시키지 않는다
+            heldLookups.remove(rootId);
             return false;
         }
         // 먼저 적고 본다. 보는 사이 그 화면이 끝나도 어느 한쪽은 이어 간다. 둘 다 이어 가면 아래에서 먼저 적은 쪽만 연다
-        heldLookups.put(rootId, flow.scope().conversationId());
-        if (viewed(first) || otherScreenHeld(first)) {
-            log.info("결제 화면이 열려 있어 결제 내역 읽기를 미룸 rootId={}", rootId);
+        heldLookups.put(rootId, conversationId);
+        if (blocked(first, flow)) {
+            log.info("결제 화면이 열려 있어 결제를 이어 가기를 미룸 rootId={}", rootId);
             return false;
         }
         heldLookups.remove(rootId);
+        if (reading.answerId() != null) {
+            int times = reopened.compute(rootId, (id, last) -> Reopened.next(last, reading.answerId())).times();
+            if (times < REOPEN_INPUTS) {
+                // 하지 않고 끝나면 한 번 더 시킨다. 넘겼으면 묶음의 상태가 바뀌어 다음 차례에 지운다
+                heldLookups.put(rootId, conversationId);
+            }
+            return times <= REOPEN_INPUTS;
+        }
         AtomicReference<Reading> before = new AtomicReference<>();
         startedLookups.compute(rootId, (id, last) -> {
             before.set(last);
@@ -346,17 +408,41 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
     }
 
 
+    /** 이 결제나 다른 결제의 화면을 사람이 쥐고 있는가. 주문서를 다시 여는 일은 로그인처럼 비서가 사람에게 넘긴 다른 카드가 열려 있는 동안에도 기다린다. */
+    private boolean blocked(ConnectorAction first, PaymentFlow flow) {
+        return viewed(first) || otherScreenHeld(first)
+            || flow.phase() == PaymentPhase.REOPENING && actions.mayHaveHandedSince(first.userId(), first.id(), clock.instant());
+    }
+
+
     /**
-     * 비서에게 시키는 내역 읽기다.
+     * 주문서를 다시 열라고 이어 시킨 횟수다. 사용자가 새로 답하면 처음부터 센다.
      *
+     * @param answerId 다른 주문이라는 답을 받은 실행
+     */
+    private record Reopened(Long answerId, int times) {
+
+        static Reopened next(Reopened last, Long answerId) {
+            return new Reopened(answerId, last == null || !last.answerId().equals(answerId) ? 1 : last.times() + 1);
+        }
+    }
+
+    /**
+     * 비서에게 시키는 내역 읽기나, 다른 주문이라는 답을 받고 주문서를 다시 여는 일이다.
+     *
+     * @param lookupId 내역 읽기의 번호. 다시 여는 일이면 null
+     * @param answerId 다시 여는 일이면 다른 주문이라는 답을 받은 실행. 내역 읽기면 null
      * @param again 주문 시각을 되물은 뒤 사람이 결제를 마쳐, 같은 번호로 내역을 새로 읽는 것인가
      */
-    private record Reading(UUID lookupId, boolean again) {
+    private record Reading(UUID lookupId, Long answerId, boolean again) {
 
-        /** 내역을 읽을 차례가 아니면 null 이다. */
+        /** 이어 시킬 차례가 아니면 null 이다. */
         static Reading of(PaymentFlow flow) {
+            if (flow != null && reopensAfterAnswer(flow)) {
+                return new Reading(null, flow.answers().lastAnswer(), false);
+            }
             return flow == null || flow.phase() != PaymentPhase.LOOKUP || flow.lookup() == null ? null
-                : new Reading(flow.lookup().lookupId(), flow.timeAsked() && flow.lookup().entry() == PaymentEntry.FINISH);
+                : new Reading(flow.lookup().lookupId(), null, flow.timeAsked() && flow.lookup().entry() == PaymentEntry.FINISH);
         }
 
 
@@ -368,7 +454,7 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
 
 
     /** 같은 대화의 다른 결제 화면을 사람이 쥐었거나 서버가 확인하는 중인가. 그동안에는 비서가 이 결제의 내역을 읽지 못한다. */
-    private boolean otherScreenHeld(ConnectorAction first) {
+    boolean otherScreenHeld(ConnectorAction first) {
         return otherRoots(first).anyMatch(other -> codec.open(other).filter(flow -> screenHeld(other, flow)).isPresent());
     }
 
@@ -413,6 +499,18 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
     }
 
 
+    /**
+     * 주문서를 다시 여는 일이 로그인처럼 사람에게 넘긴 다른 카드를 기다리느라 시간이 모자랐는가. 그 카드가 열려 있거나 닫힌 지 시간 제한이 지나지 않았으면 참이다. 다시 열 차례가 된 때부터
+     * {@code holdLimit} 가 지나면 카드가 열려 있어도 그때 끝난 것으로 본다. 보는 카드는 {@link #blocked} 와 같다. 비서가 보낸 결제를 다시 준비하는 일은 늘리지 않는다.
+     *
+     * @param before 시간 제한이 지난 것으로 보는 시각
+     */
+    boolean reopeningHeldSince(ConnectorAction first, PaymentFlow flow, Instant before, Duration holdLimit) {
+        return flow.kind() == PaymentKind.ORDER_SHEET && !first.paymentWaitSince().plus(holdLimit).isBefore(before)
+            && actions.mayHaveHandedSince(first.userId(), first.id(), before);
+    }
+
+
     private Stream<ConnectorAction> otherRoots(ConnectorAction first) {
         return first.conversationId() == null ? Stream.empty()
             : actions.findPaymentRoots(first.userId(), first.conversationId()).stream().filter(other -> !other.id().equals(first.id()));
@@ -436,7 +534,7 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
             // 화면을 닫은 뒤에 만료를 확인했으면 닫을 때는 아직 사람 차례였다. 시키기 전에 언제나 다시 읽는다
             readOwnerAgain(first);
             PaymentFlow flow = codec.open(first).orElse(null);
-            String text = flow == null ? null : instruction(flow, serviceTime.zone(), handedOver(first, flow));
+            String text = flow == null ? null : text(first, flow);
             if (text == null) {
                 return;
             }
@@ -444,9 +542,15 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
                 subtasks.requestResume(first.userId(), flow.scope().subtaskId());
                 return;
             }
+            Long continuedFrom = (reopensAfterAnswer(flow) ? Optional.of(flow.answers().lastAnswer())
+                : Optional.ofNullable(flow.lookup()).map(PaymentFlow.Lookup::answerExecutionId)).orElseGet(() -> handedBy(first));
             users.findById(first.userId()).ifPresent(user -> conversations.continueQuietly(
                 new CurrentUser(user.id(), user.email(), user.displayName(), user.groupId(), user.role()), flow.scope().conversationId(),
-                handedBy(first), text, () -> ready(rootId, Reading.of(flow))));
+                continuedFrom, text, () -> ready(rootId, Reading.of(flow)), executionId -> {
+                    if (reopensAfterAnswer(flow)) {
+                        toldExecutions.put(rootId, executionId);
+                    }
+                }));
         } catch (RuntimeException ex) {
             // 이어 가지 못하면 묶음은 기다리는 상태로 남고 시간 제한이 결과 모름으로 닫는다
             log.warn("결제 묶음을 이어 가지 못했다 rootId={} kind={}", rootId, ex.getClass().getSimpleName());
@@ -481,7 +585,7 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
                 continue;
             }
             roots.add(first.id());
-            boolean told = !pressed && delivered(subtaskId, first);
+            boolean told = !pressed && delivered(subtaskId, first) && !(reopensAfterAnswer(flow) && succeededSince(subtaskId, first) < REOPEN_INPUTS);
             // 할 일로 내린 묶음은 할 일이 닫히거나 "지금 하기" 를 누를 때까지 하위 작업을 끝내지 않고 붙잡는다(설계 「다시 알림 시계와 할 일로 내리기(REQ7, REQ8, PR2)」)
             if (flow.phase() == PaymentPhase.CHECKING || flow.phase() == PaymentPhase.RESUBMITTING || held(first, flow)) {
                 busy = true;
@@ -497,7 +601,7 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
             } else if (input == null || delivered) {
                 // 아직 시키지 않은 묶음이 있으면 그것부터 시킨다. 보고 없이 끝난 일은 다시 시키지 않고 시간 제한이 닫는다
                 // 내역에 애매한 주문이 있어 승인을 거뒀으면 "내역에 없다" 는 글로 새 카드를 열게 하지 않는다
-                String text = inDoubt(flow, subtaskId).map(OrderChecks::askNext).orElseGet(() -> instruction(flow, serviceTime.zone(), handedOver(first, flow)));
+                String text = inDoubt(flow, subtaskId).map(OrderChecks::askNext).orElseGet(() -> text(first, flow));
                 if (text != null && (input == null || !told)) {
                     input = text;
                     delivered = told;
@@ -532,6 +636,26 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
         AgentExecution last = subtaskExecutions.findLastSucceededOwn(subtaskId);
         return last != null && last.startedAt() != null && first.paymentWaitSince() != null && last.startedAt().isAfter(first.paymentWaitSince())
             && subtaskExecutions.countBrowserWait(last.id()) == 0;
+    }
+
+
+    private long succeededSince(Long subtaskId, ConnectorAction first) {
+        return subtaskExecutions.countSucceededOwnSince(subtaskId, first.paymentWaitSince());
+    }
+
+
+    /**
+     * 주문서를 다시 열라는 글을 한 번 받은 하위 작업이 넘기지 않고 끝나 한 번 더 시킨 참인가. 그 끝이 시간 제한 안이면 두 번째 실행을 기다린다.
+     *
+     * @param before 시간 제한이 지난 것으로 보는 시각
+     */
+    boolean reopeningAgain(ConnectorAction first, PaymentFlow flow, Instant before) {
+        Long subtaskId = flow.scope().subtaskId();
+        if (subtaskId == null || !reopensAfterAnswer(flow) || first.paymentWaitSince() == null || succeededSince(subtaskId, first) != 1) {
+            return false;
+        }
+        AgentExecution last = subtaskExecutions.findLastSucceededOwn(subtaskId);
+        return last != null && last.finishedAt() != null && !last.finishedAt().isBefore(before);
     }
 
 
@@ -573,6 +697,14 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
             codec.open(first).flatMap(flow -> Reason.of(flow.stoppedAt(), flow, endedText(flow))).filter(reason -> since == null || !reason.at().isBefore(since)).ifPresent(reasons::add);
         }
         return joined(reasons);
+    }
+
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<String> confirmedInput(Long paymentRootId) {
+        return actions.findById(paymentRootId).flatMap(codec::open).filter(flow -> flow.phase().confirmed())
+            .map(flow -> flow.productName().map(name -> "「" + name + "」: ").orElse("") + confirmedText(flow) + CONFIRMED_NEXT);
     }
 
 
@@ -824,6 +956,35 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
     }
 
 
+    /** 사용자가 내역의 주문은 다른 주문이라고 답해, 내역을 새로 확인한 뒤 주문서를 다시 여는 중인가. */
+    private static boolean reopensAfterAnswer(PaymentFlow flow) {
+        return flow.kind() == PaymentKind.ORDER_SHEET && flow.phase() == PaymentPhase.REOPENING && flow.answers().lastAnswer() != null;
+    }
+
+
+    /** 묶음의 지금 상태로 비서가 이어 할 글이다. 할 일이 없으면 null 이다. */
+    private String text(ConnectorAction first, PaymentFlow flow) {
+        return reopensAfterAnswer(flow) ? reopenText(first, flow) : instruction(flow, serviceTime.zone(), handedOver(first, flow));
+    }
+
+
+    /**
+     * 주문서를 다시 열라는 글이다. 다른 주문이라는 답을 받은 뒤면 그 답과 확인이 끝난 사실, 넘겼던 주문서의 주소를 함께 적는다. 적지 않으면 비서가 내역에 남아 있는 그 주문을 다시 보고
+     * 멈춘다. 주소는 비서에게 줄 주소의 공용 규칙({@link LinkAddress})을 지난 것만 이 글에 쓰고, 지나지 못하면 주소 없이 준다.
+     */
+    String reopenText(ConnectorAction first, PaymentFlow flow) {
+        if (!reopensAfterAnswer(flow)) {
+            return instruction(flow, serviceTime.zone());
+        }
+        String address = actions.findByPaymentRootIdOrderByIdAsc(first.id()).stream().filter(PaymentBundleHandoffs::closedByBundle)
+            .reduce((before, last) -> last).flatMap(row -> left.handedAddress(row.id())).flatMap(LinkAddress::shareable)
+            .map(url -> "넘겼던 주문서의 주소는 " + url + " 이다. browser_page_open 으로 이 주소부터 열고, 만료됐다고 나오면 장바구니나 상품에서 주문서를 새로 연다. ").orElse("");
+        return "[결제 다시 열기] 결제 화면이 만료됐고, 서버가 내역에서 본 주문이 이번 결제인지 묻자 사용자가 다른 주문이라고 답했다. 그 주문을 빼면 주문 내역에 이번 주문이 없다. "
+            + "주문 내역 확인은 끝났으므로 내역을 더 열거나 읽지 않는다. 같은 상품과 금액의 주문이 보여도 사용자가 이번 결제가 아니라고 한 주문이다. 그 주문을 까닭으로 멈추거나 이미 결제됐다고 전하지 않는다. "
+            + address + REOPEN_SHEET;
+    }
+
+
     /** 넘긴 화면이 끝났다고 적을 근거가 없을 때의 이어 갈 글이다. */
     static String instruction(PaymentFlow flow, ZoneId zone) {
         return instruction(flow, zone, false);
@@ -849,9 +1010,7 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
             case LOOKUP -> flow.lookup() == null ? null : lookupText(flow, zone, handedOver ? screenOver(flow.lookup().entry()) : "");
             case WRAPPING -> "[결제 정리] 사용자가 결제를 마쳤다. 넘겼던 결제 화면에 팝업이 있으면 닫기나 거절 쪽 단추로 닫고 주문 완료 화면까지 간다. "
                 + "가입, 구독, 약관 동의, 금액이 늘어나는 단추는 누르지 않는다. 판단하기 어려우면 사람에게 넘긴다.";
-            case REOPENING -> "[결제 다시 열기] 결제 화면이 만료됐고 주문 내역에 그 주문이 없다. 주문서를 다시 열고 배송지, 쿠폰, 결제 수단을 처음과 같게 맞춘 뒤 "
-                + "browser_page_read 로 읽은 결과의 안내대로 browser_page_act 의 handoff_required 로 결제 단추 앞에서 넘긴다. "
-                + "넘기면서 사용자가 화면에서 할 일을 한 문장으로 말한다. 결제 단추는 누르지 않는다.";
+            case REOPENING -> "[결제 다시 열기] 결제 화면이 만료됐고 주문 내역에 그 주문이 없다. " + REOPEN_SHEET;
             case REAPPROVING -> flow.reapprovalCard() ? null
                 : "[결제 다시 준비] 결제 승인 시간이 지났고 주문 내역에 그 주문이 없다. 같은 상품의 지금 판매처와 가격을 다시 확인해 주문서와 승인 카드를 다시 "
                     + "준비한다. 지난 승인으로 결제하지 않는다.";
@@ -860,11 +1019,11 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
     }
 
 
-    /** 넘긴 화면이 왜 끝났는지다. 적지 않으면 비서가 사람이 아직 화면을 쓰는 줄 알고 내역을 열지 않은 채 기다린다. 마침은 결제했다는 근거가 아니다. */
+    /** 넘긴 화면이 왜 끝났는지다. 적지 않으면 비서가 사람이 아직 화면을 쓰는 줄 알고 내역을 열지 않은 채 기다린다. 마침은 결제했다는 근거가 아니고, 대화의 "다시 찾기" 도 마침으로 들어와 누가 닫았는지는 적지 않는다. */
     private static String screenOver(PaymentEntry entry) {
         return switch (entry) {
             case OPEN -> "넘겼던 결제 화면은 만료됐고 사용자는 그 화면을 보고 있지 않다. ";
-            case FINISH, SEARCH_AGAIN -> "사용자가 넘겨받은 결제 화면을 닫고 차례를 돌려줬다. ";
+            case FINISH, SEARCH_AGAIN -> "넘겼던 결제 화면은 이미 끝났다. ";
             case RESUME -> "넘겼던 결제 화면은 닫혔고 사용자가 할 일에서 이어 가라고 했다. ";
         } + "사람을 더 기다리지 않고 지금 내역을 연다. 화면은 이미 끝나 내역을 열어도 인증이 끊기지 않는다. 결제가 됐는지는 내역으로만 정한다. ";
     }
@@ -881,6 +1040,7 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
         String where = flow.kind() == PaymentKind.AUTH ? "결제 내역과 주문 내역" : "주문 내역";
         String since = flow.orderSince().atZone(zone).toOffsetDateTime().truncatedTo(ChronoUnit.SECONDS).toString();
         return "[결제 확인] " + since + (flow.kind() == PaymentKind.AUTH ? "에 보낸" : "에 넘긴") + " 결제의 결과를 확인해야 한다. " + screenOver + "browser_page_open 으로 그 사이트의 " + where + "을 읽는다. "
+            + (flow.kind() == PaymentKind.ORDER_SHEET ? "내역 주소를 연 직후 읽기가 화면이 바뀌었다는 오류(page_changed)로 막히면 같은 주문 내역 주소를 한 번 다시 열어 읽는다. " : "")
             + "읽은 주문 후보를 payment_orders_report 로 lookupId=" + flow.lookup().lookupId() + " 와 함께 보고한다. 그보다 하루 앞선 줄부터 지금까지의 줄은 이번 주문이 아니라고 생각해도 빼지 않고 적는다. " + PERIOD_FIRST
             + "보이는 상품, options(옵션이 없는 상품이면 빈 배열, 보이지 않으면 뺀다), 금액, 수량, 주문 시각(시각이 보이면 orderedAt, 날짜만 보이면 orderedOn)만 적고, 읽지 못한 내역이 있으면 readable 을 false 로 둔다. " + EMPTY_GROUND + "결제 단추와 주문 단추는 누르지 않는다.";
     }

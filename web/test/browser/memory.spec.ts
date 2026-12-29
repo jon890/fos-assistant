@@ -36,6 +36,7 @@ function stub(
     sourceAgentName: null,
     sourceAgentDeleted: false,
     omittedFromContext: false,
+    replacedKeys: [],
     createdAt: "2026-10-01T00:00:00Z",
     updatedAt: "2026-10-01T00:00:00Z",
     ...overrides,
@@ -777,7 +778,7 @@ test("영역을 고르면 주소에 남아 종류를 바꿔 비어도 그대로�
   await expectNoHorizontalOverflow(page);
 });
 
-test("옛 연결을 누르면 조건을 풀고 모든 영역에서 합친 문서를 펼친다 @both", async ({
+test("합친 뒤 고친 문서도 옛 연결을 누르면 조건을 풀고 모든 영역에서 합친 문서를 펼친다 @both", async ({
   page,
 }) => {
   await showStubMemories(page, () => [
@@ -791,7 +792,9 @@ test("옛 연결을 누르면 조건을 풀고 모든 영역에서 합친 문서
       key: "supply-list",
       kind: "TOPIC",
       content: "종이 상자와 끈",
-      merge: { captureId: 5100, count: 2, replacedKeys: ["old-supply-list"] },
+      // 합친 뒤 고쳐 되돌릴 수 없는 문서다. merge 없이 옛 key 만 온다
+      merge: null,
+      replacedKeys: ["old-supply-list"],
     }),
   ]);
   await (

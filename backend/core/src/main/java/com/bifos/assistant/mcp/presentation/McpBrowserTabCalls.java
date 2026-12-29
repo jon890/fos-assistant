@@ -10,6 +10,7 @@ import com.bifos.assistant.mcp.application.McpBrowserTabDefinitions;
 import com.bifos.assistant.mcp.application.McpBrowserTabTools;
 import com.bifos.assistant.mcp.domain.BrowserScreenTools;
 import com.bifos.assistant.mcp.registry.domain.McpArgumentsRejected;
+import com.bifos.assistant.mcp.browser.domain.LoginResult;
 import com.bifos.assistant.mcp.presentation.McpController.ToolHandler;
 import jakarta.annotation.PostConstruct;
 import com.bifos.assistant.mcp.browser.application.dto.HandedButton;
@@ -72,7 +73,7 @@ public class McpBrowserTabCalls {
      */
     static final String LOGIN_NEEDED = McpBrowserLoginNeededTool.NAME;
     private static final Set<String> LOGIN_ARGUMENTS = Set.of(McpBrowserLoginNeededTool.MESSAGE, McpBrowserLoginNeededTool.URL,
-        McpBrowserLoginNeededTool.ACCOUNT, McpBrowserLoginNeededTool.CHECK_ONLY);
+        McpBrowserLoginNeededTool.ACCOUNT);
     /** 간편인증 카드 요청이다. 사람이 볼 카드를 띄우므로 먼저 살펴보기 트리에서는 받지 않는다({@link #NAMES} 밖). */
     static final String SIMPLE_AUTH = McpBrowserSimpleAuthRequestTool.NAME;
     /**
@@ -136,7 +137,7 @@ public class McpBrowserTabCalls {
     /**
      * 인자는 선택 {@code message}(문자열)와 선택 {@code url}, {@code account}(문자열, 화면 열기와 같은 길이 상한)이다. null 은 빠진 것과 같다. 문자열이
      * 아니거나, 빈 주소이거나, {@code url} 없이 {@code account} 만 있거나, 다른 인자가 있으면 거절한다(in-chat-login 설계 「PR10 저장한 로그인 먼저」 의
-     * 도구 인자, 「로그인 알림 앞의 계정 화면 확인」). 선택 불리언 {@code check_only} 가 참이면 지금 화면만 보므로 주소와 함께 오면 거절한다.
+     * 도구 인자, 「로그인 알림 앞의 계정 화면 확인」).
      */
     Map<String, Object> loginNeeded(McpCaller caller, JsonNode arguments) {
         if (arguments == null || arguments.isNull()) {
@@ -148,18 +149,9 @@ public class McpBrowserTabCalls {
         JsonNode message = present(arguments.get(McpBrowserLoginNeededTool.MESSAGE));
         JsonNode url = present(arguments.get(McpBrowserLoginNeededTool.URL));
         JsonNode account = present(arguments.get(McpBrowserLoginNeededTool.ACCOUNT));
-        JsonNode checkOnly = present(arguments.get(McpBrowserLoginNeededTool.CHECK_ONLY));
         boolean onlyKnown = LOGIN_ARGUMENTS.containsAll(arguments.propertyNames());
-        if (!onlyKnown || message != null && !message.isString() || !validUrl(url) || !validUrl(account) || account != null && url == null
-            || checkOnly != null && !checkOnly.isBoolean()) {
+        if (!onlyKnown || message != null && !message.isString() || !validUrl(url) || !validUrl(account) || account != null && url == null) {
             throw new McpArgumentsRejected();
-        }
-        if (checkOnly != null && checkOnly.booleanValue()) {
-            if (url != null) {
-                // 확인은 지금 화면에서만 한다. 다른 주소를 열어 로그인하게 하지 않는다
-                throw new McpArgumentsRejected();
-            }
-            return loginNeeded.checkOnly(caller);
         }
         return loginNeeded.notify(caller, message == null ? null : message.asString(), url == null ? null : url.asString().strip(),
             account == null ? null : account.asString().strip());
@@ -208,11 +200,32 @@ public class McpBrowserTabCalls {
 
 
     Map<String, Object> read(McpCaller caller, JsonNode arguments) {
-        return withoutPurpose(caller, arguments).filter(args -> args.isEmpty() || args.size() == 1 && (findable(args.get("find")) || continuable(args.get("text_from"))))
-            .map(args -> isolated(caller) ? synthetic.invoke(caller, List.of(), false)
-                : args.isEmpty() ? tools.read(caller)
-                    : args.has("find") ? tools.find(caller, args.get("find").asString().strip()) : tools.readOn(caller, args.get("text_from").asString()))
-            .orElseThrow(McpArgumentsRejected::new);
+        ObjectNode args = (ObjectNode)withoutPurpose(caller, arguments).orElseThrow(McpArgumentsRejected::new).deepCopy();
+        var reported = args.remove("login_result");
+        LoginResult result = loginResult(reported == null ? null : reported.asString(""));
+        if (!args.isEmpty() && (args.size() != 1 || !(findable(args.get("find")) || continuable(args.get("text_from"))))) {
+            throw new McpArgumentsRejected();
+        }
+        if (isolated(caller)) {
+            return synthetic.invoke(caller, List.of(), false);
+        }
+        if (result != null) {
+            tools.reportLogin(caller, result);
+        }
+        return args.isEmpty() ? tools.read(caller)
+            : args.has("find") ? tools.find(caller, args.get("find").asString().strip()) : tools.readOn(caller, args.get("text_from").asString());
+    }
+
+
+    private static LoginResult loginResult(String raw) {
+        if (raw == null) {
+            return null;
+        }
+        return switch (raw) {
+            case "signed_in" -> LoginResult.SIGNED_IN;
+            case "rejected" -> LoginResult.REJECTED;
+            default -> throw new McpArgumentsRejected();
+        };
     }
 
 
@@ -252,14 +265,21 @@ public class McpBrowserTabCalls {
         if (rest.isEmpty()) {
             throw new McpArgumentsRejected();
         }
-        JsonNode arguments = rest.get();
+        ObjectNode arguments = (ObjectNode)rest.get().deepCopy();
+        var reported = arguments.remove("login_result");
+        LoginResult loginResult = loginResult(reported == null ? null : reported.asString(""));
         if (arguments.path("steps").valueStream().anyMatch(step -> "dialog".equals(step.path("action").asString("")))) {
             // 창에 답하는 단계 하나와 선택 money 만 받는다. 다른 단계나 구매, 넘기기 인자와 섞이면 인자 오류다
             JsonNode effect = arguments.get(MONEY);
             MoneyPress press = effect == null ? null : press(effect).orElse(null);
             boolean alone = arguments.path("steps").size() == 1 && arguments.size() == (effect == null ? 1 : 2) && (effect == null || press != null);
             return DialogStep.read(arguments.path("steps").path(0).toString()).filter(step -> alone && !isolated(caller))
-                .map(step -> tools.answerDialog(caller, step.dialog(), step.accept(), step.text(), press))
+                .map(step -> {
+                    if (loginResult != null) {
+                        tools.reportLogin(caller, loginResult);
+                    }
+                    return tools.answerDialog(caller, step.dialog(), step.accept(), step.text(), press);
+                })
                 .orElseThrow(McpArgumentsRejected::new);
         }
         JsonNode handoff = arguments.get("handoff_required");
@@ -289,6 +309,9 @@ public class McpBrowserTabCalls {
         // 결제 묶음으로 넘길 것이면 넘기는 까닭을 적지 않았어도 주문 요약을 받는다. 결제 쪽 거절이 주문 요약을 더해 다시 넘기라고 안내한다
         if (sheet != null && !payment && !MoneyPressGate.handsMoney(steps.get(), stop, press)) {
             throw new McpArgumentsRejected();
+        }
+        if (loginResult != null && !isolated(caller)) {
+            tools.reportLogin(caller, loginResult);
         }
         if (submission != null) {
             if (stop || purchase == null || !purchase.asBoolean()) {

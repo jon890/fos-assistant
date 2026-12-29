@@ -126,6 +126,7 @@ export const pageAround = ({ command, parts, text, traits }) => {
     globalThis.fosSeen = new WeakMap();
     elements.forEach((row, index) => {
       const el = nodes[index];
+      if (parts.privateChoice(el, labelOf(el, row.kind))) return;
       // 견줄 글이 없으면 다른 항목에 다시 쓰였는지 알 수 없어 같은 요소로 보지 않는다
       const around = aroundText(el);
       const same =
@@ -148,6 +149,7 @@ export const pageAround = ({ command, parts, text, traits }) => {
     // 지금 눌리지 않는 요소도 목록에 남기고 까닭을 준다. 눌리는지는 사실만 알리고, 무엇을 먼저 열지는 모델이 고른다
     elements.forEach((row, index) => {
       const el = nodes[index];
+      if (parts.privateChoice(el, labelOf(el, row.kind))) return;
       const blocked = blockOf(el);
       const label =
         row.toggle && (blocked || parts.tinyCheckbox(el))

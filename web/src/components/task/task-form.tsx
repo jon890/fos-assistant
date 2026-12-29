@@ -95,6 +95,7 @@ export function TaskForm({
   const [date, setDate] = useState(
     initial?.kind === "once" ? initial.date : "",
   );
+  const [endDate, setEndDate] = useState(task?.schedule.endDate ?? "");
   const [cron, setCron] = useState(
     initial?.kind === "cron" ? initial.cron : "",
   );
@@ -173,6 +174,7 @@ export function TaskForm({
           task?.schedule.fireAt
           ? { kind, date, time: task.schedule.fireAt.slice(11) }
           : choice(),
+        endDate,
       ),
       missedPolicy,
       notify,
@@ -335,6 +337,21 @@ export function TaskForm({
           />
           <p id="task-time-zone-note" className="text-xs text-muted-foreground">
             {SERVICE_TIME_ZONE_LABEL} 기준
+          </p>
+        </Field>
+      )}
+      {kind === "once" ? null : (
+        <Field id="task-end-date" label="종료일(선택)">
+          <Input
+            id="task-end-date"
+            type="date"
+            max="9999-12-31"
+            aria-describedby="task-end-date-note"
+            value={endDate}
+            onChange={(event) => setEndDate(event.target.value)}
+          />
+          <p id="task-end-date-note" className="text-xs text-muted-foreground">
+            그날까지 하고 끝나요. 비우면 계속해요.
           </p>
         </Field>
       )}

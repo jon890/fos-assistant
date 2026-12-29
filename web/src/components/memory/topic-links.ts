@@ -5,7 +5,7 @@ type TopicCandidate = {
   id: number;
   key?: string | null;
   kind?: string;
-  merge?: { replacedKeys?: readonly string[] } | null;
+  replacedKeys?: readonly string[];
   title: string;
 };
 
@@ -26,8 +26,8 @@ export function topicLinks(
     if (key && !links.has(key)) links.set(key, { id, title });
   }
   // 서버가 준 옛 key 는 현재 key 를 모두 확인한 뒤에 푼다.
-  for (const { id, title, merge } of candidates) {
-    for (const key of merge?.replacedKeys ?? []) {
+  for (const { id, title, replacedKeys } of candidates) {
+    for (const key of replacedKeys ?? []) {
       if (!links.has(key)) links.set(key, { id, title, replaced: true });
     }
   }

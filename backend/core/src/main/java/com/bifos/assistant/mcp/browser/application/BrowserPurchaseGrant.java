@@ -71,6 +71,9 @@ public class BrowserPurchaseGrant {
     private static final String HANDED_OVER_REOPENING = "이 카드를 띄운 뒤 주문서를 사람에게 넘겼으므로 이 승인으로 누르지 않는다. purchase 없이 browser_page_open 으로 주문서를 다시 연다. ";
     /** 상품을 담은 장바구니를 주문서까지 온 것으로 보고 넘기지 않게 한다. 어느 화면인지는 비서가 화면 글로 판단한다. */
     private static final String CART_NOT_TAKEN = "화면 글로 보아 장바구니나 상품 화면이면 상품을 담았어도 아직 잡지 않은 것으로 본다. ";
+    /** 산 상품은 결제한 뒤에도 장바구니에 남을 수 있다. 한 번 더 사 달라고 했는지는 비서가 사용자의 글로 판단한다. */
+    private static final String BOUGHT = "이 대화에서 이미 산 상품이 있다: %s. 산 뒤에도 장바구니에 남아 있을 수 있다. 사용자가 그 상품을 한 번 더 사 달라고 하지 않았으면 "
+        + "그 상품을 다시 살지 묻거나 구매를 맡기지 않고 물은 것만 답한다. 한 번 더 사 달라고 했으면 새로 부탁받은 구매로 본다. ";
     private static final JsonMapper JSON = JsonMapper.builder().build();
     /**
      * 한 단계도 하지 못했다는 답과 함께 오면 제출 단추를 누르지 않은 것이 확실한 상태다. 조작을 보내기 전에 멈췄거나 브라우저 서비스가 아무것도 하지 않고 거절했을
@@ -182,7 +185,7 @@ public class BrowserPurchaseGrant {
     private String notPurchaseNext(McpCaller caller) {
         String settled = submissions.confirmedSheets(caller.originExecution())
             .map(names -> "이 일에서 이미 확인한 결제가 있다: " + names + ". 앞에 확인한 결제와 같은 주문이면 넘기지 않는다. ").orElse("") + closedPayments(caller);
-        String next = settled + "구매로 맡은 일이 아니다. 조회만 부탁받았으면 읽은 내용으로 답한다. ";
+        String next = settled + boughtPayments(caller).map(BOUGHT::formatted).orElse("") + "구매로 맡은 일이 아니다. 조회만 부탁받았으면 읽은 내용으로 답한다. ";
         if (!settled.isEmpty()) {
             return next + "사용자가 구매나 예매를 부탁했으면 " + handPayment();
         }
@@ -196,6 +199,13 @@ public class BrowserPurchaseGrant {
                 : "여기서 멈추고, 읽은 사이트 주소와 상품, 옵션, 수량, 금액을 결과에 적는다(장바구니에 담긴 상품이면 그 사실도). "
                     + "결과에 \"이번 질문에서는 구매를 맡길 수 없다. 이대로 살지 묻고, 사용자의 다음 답에서 화면을 읽기 전에 맡긴다\" 도 적는다. ")
             + "그 밖의 결제 화면이고 사용자가 구매나 예매를 부탁했으면 " + handPayment();
+    }
+
+
+    /** 이 대화에서 이미 산 상품이다. 구매를 맡은 일은 사용자가 사 달라고 해 시작했으므로 주지 않는다. 그 일의 후보 카드가 사람에게 알린다. */
+    public Optional<String> boughtPayments(McpCaller caller) {
+        return preparation.progress(caller.originExecution()).filter(progress -> progress == ChoiceProgress.NOT_PURCHASE || progress == ChoiceProgress.LOOKUP)
+            .flatMap(progress -> submissions.boughtPayments(caller.originExecution()));
     }
 
 

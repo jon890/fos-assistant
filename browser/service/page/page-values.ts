@@ -79,6 +79,7 @@ export const pageValues = ({
     };
     for (const [index, row] of elements.entries()) {
       const el = nodes[index];
+      if (el && parts.privateChoice(el)) continue;
       const field = ["input", "textarea", "select", "editor"];
       if (facts && el && !row.toggle && field.includes(row.kind))
         row.names = namesOf(el, row);

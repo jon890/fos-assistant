@@ -50,6 +50,10 @@ public interface BrowserLoginRequests {
     LoginCardResult requestLogin(CurrentUser user, Long originExecutionId, String tabId, String guide);
 
 
+    /** 비서가 작업 탭에서 직접 로그인하다 사람에게 넘길 때, 그 탭의 로그인 카드를 띄운다. */
+    LoginCardResult requestAssistantLogin(CurrentUser user, Long originExecutionId, String tabId, String guide);
+
+
     /**
      * 이미 화면에서 로그인이 필요하다고 판단한 호출임을 재로그인 판단까지 전달한다.
      *
@@ -73,20 +77,6 @@ public interface BrowserLoginRequests {
      * {@link #NOT_OPENED}, {@link #SITE_CHANGE_PENDING} 가운데 하나다
      */
     LoginCardResult requestLoginAt(CurrentUser user, Long originExecutionId, String tabId, String site, String guide, boolean siteBlocked);
-
-
-    /** {@link #reloginOnly} 가 저장한 로그인으로 끝내지 못했다. 줄과 카드는 없고 남은 로그인 탭은 닫았다. */
-    String UNATTENDED = "unattended";
-
-
-    /**
-     * 카드 없이 저장한 로그인으로만 다시 로그인해 본다. 아침 브리핑이 웹 서비스의 로그인 화면을 만났을 때 쓴다(briefing-personalization 설계 「로그인 줄과 이어
-     * 하기」). 넘기기 줄, 카드, 대화의 알림 줄을 남기지 않는다. 최근 다시 로그인이 사람 단계에서 멈춘 줄은 해 보지 않고, 사람 단계에서 멈추면 남은 로그인 탭을 닫고
-     * 잠금을 놓는다. CDP 를 부르므로 트랜잭션 밖에서 부른다. 던지지 않는다.
-     *
-     * @return {@link #RELOGGED}, {@link #REFRESHED}, {@link #UNATTENDED} 가운데 하나
-     */
-    String reloginOnly(CurrentUser user, Long originExecutionId, String tabId);
 
 
     /**

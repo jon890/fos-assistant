@@ -143,7 +143,7 @@ public class MemoryOrganizing {
             .filter(Memory::readable)
             .sorted((left, right) -> Long.compare(left.id(), right.id()))
             .toList()).stream()
-            .map(memory -> new OrganizeDocument(memory.id(), memory.collection(), memory.title(), memory.updatedAt()))
+            .map(memory -> new OrganizeDocument(memory.id(), memory.collection(), memory.title(), memory.summary(), memory.updatedAt()))
             .toList();
     }
 

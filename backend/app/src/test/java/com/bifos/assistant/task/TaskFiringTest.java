@@ -14,6 +14,7 @@ import com.bifos.assistant.notification.infra.repository.NotificationRepository;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.task.application.TaskFiring;
 import com.bifos.assistant.task.domain.Task;
+import com.bifos.assistant.task.domain.type.TaskState;
 import com.bifos.assistant.task.domain.type.TriggerType;
 import com.bifos.assistant.task.domain.TaskRun;
 import com.bifos.assistant.task.domain.type.ConversationMode;
@@ -28,6 +29,7 @@ import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
@@ -350,6 +352,105 @@ class TaskFiringTest {
         Task stored = tasks.findById(task.id()).orElseThrow();
         assertThat(stored.nextFireAt()).as("다음 예정 시각").isNull();
         assertThat(stored.lastFiredAt()).isEqualTo(NOVEMBER_FIRST);
+    }
+
+
+    @Test
+    @DisplayName("종료일 당일은 실행하고 다음 시각을 비운다. 작업은 켜진 채 남고 다음 날에는 실행하지 않는다")
+    void firesOnEndDateAndStops() {
+        Fixture fixture = until("0 9 * * *", MissedPolicy.RUN_ONCE, NOVEMBER_FIRST, "2026-11-01");
+
+        firing.fireDue(NOW);
+        int nextDay = firing.fireDue(NOW.plus(Duration.ofDays(1)));
+
+        assertThat(nextDay).as("다음 날 만든 발화 수").isZero();
+        assertThat(runsOf(fixture.task())).singleElement().satisfies(run -> {
+            assertThat(run.status()).isEqualTo(TaskRunStatus.QUEUED);
+            assertThat(run.scheduledFor()).isEqualTo(NOVEMBER_FIRST);
+        });
+        Task stored = tasks.findById(fixture.task().id()).orElseThrow();
+        assertThat(stored.nextFireAt()).as("다음 예정 시각").isNull();
+        assertThat(stored.state()).isEqualTo(TaskState.ACTIVE);
+        assertThat(stored.ended(NOW, SEOUL)).isTrue();
+        assertThat(stored.lastBeforeEnd(NOVEMBER_FIRST)).as("그 발화가 마지막이다").isTrue();
+    }
+
+
+    @Test
+    @DisplayName("서버가 멈춘 사이 종료일이 지났으면 RUN_ONCE 여도 밀린 실행을 하지 않고 알림 없이 MISSED 하나를 남긴다")
+    void doesNotCatchUpAfterEndDate() {
+        Fixture fixture = until("0 9 * * *", MissedPolicy.RUN_ONCE, NOVEMBER_FIRST, "2026-11-02");
+
+        firing.fireDue(Instant.parse("2026-11-04T03:00:00Z"));
+
+        assertThat(runsOf(fixture.task())).singleElement().satisfies(run -> {
+            assertThat(run.status()).isEqualTo(TaskRunStatus.SKIPPED);
+            assertThat(run.reason()).isEqualTo(TaskRunReason.MISSED);
+        });
+        assertThat(notificationsOf(fixture.task().ownerUserId())).isEmpty();
+        assertThat(tasks.findById(fixture.task().id()).orElseThrow().nextFireAt()).isNull();
+    }
+
+
+    @Test
+    @DisplayName("서버가 종료일 안에 다시 뜨면 RUN_ONCE 는 밀린 실행을 한 번 하고 끝난다")
+    void catchesUpWithinEndDate() {
+        Fixture fixture = until("0 9 * * *", MissedPolicy.RUN_ONCE, NOVEMBER_FIRST, "2026-11-02");
+
+        firing.fireDue(Instant.parse("2026-11-02T03:00:00Z"));
+
+        assertThat(runsOf(fixture.task())).singleElement().satisfies(run -> {
+            assertThat(run.status()).isEqualTo(TaskRunStatus.QUEUED);
+            assertThat(run.scheduledFor()).isEqualTo(Instant.parse("2026-11-02T00:00:00Z"));
+        });
+        assertThat(tasks.findById(fixture.task().id()).orElseThrow().nextFireAt()).isNull();
+    }
+
+
+    @Test
+    @DisplayName("종료일 23시 59분 실행은 자정을 막 넘겨 확인해도 제때로 보고 연다. 여러 회차가 밀렸으면 종료일의 마지막 회차를 연다")
+    void firesLastMinuteOfEndDateAfterMidnight() {
+        Instant lastMinute = Instant.parse("2026-11-01T14:59:00Z");
+        Fixture once = until("59 23 * * *", MissedPolicy.RUN_ONCE, lastMinute, "2026-11-01");
+        Fixture behind = until("* * * * *", MissedPolicy.SKIP, lastMinute.minus(Duration.ofMinutes(5)), "2026-11-01");
+
+        firing.fireDue(Instant.parse("2026-11-01T15:00:30Z"));
+
+        for (Fixture fixture : List.of(once, behind)) {
+            assertThat(runsOf(fixture.task())).singleElement().satisfies(run -> {
+                assertThat(run.status()).isEqualTo(TaskRunStatus.QUEUED);
+                assertThat(run.scheduledFor()).isEqualTo(lastMinute);
+            });
+        }
+    }
+
+
+    @Test
+    @DisplayName("멈춰 둔 작업은 종료일이 지나도 멈춘 채이고 실행하지 않으며 끝난 것으로 본다")
+    void pausedTaskEndsWithoutRunning() {
+        Fixture fixture = until("0 9 * * *", MissedPolicy.RUN_ONCE, NOVEMBER_FIRST, "2026-11-01");
+        Task paused = tasks.findById(fixture.task().id()).orElseThrow();
+        paused.pause();
+        tasks.save(paused);
+        Instant after = Instant.parse("2026-11-01T15:00:00Z");
+
+        assertThat(firing.fireDue(after)).isZero();
+
+        Task stored = tasks.findById(paused.id()).orElseThrow();
+        assertThat(stored.state()).isEqualTo(TaskState.PAUSED);
+        assertThat(stored.ended(after.minusNanos(1), SEOUL)).as("종료일이 끝나기 직전").isFalse();
+        assertThat(stored.ended(after, SEOUL)).as("한국 시간 자정").isTrue();
+    }
+
+
+    /** 종료일이 있는 작업이다. 다음 예정 시각은 {@code next} 에 멈춰 있다. */
+    private Fixture until(String cron, MissedPolicy missed, Instant next, String endDate) {
+        AppUser owner = owner();
+        Task task = task(owner, agentOf(owner), NotifyPolicy.ALWAYS);
+        task.repeatUntil(cron, LocalDate.parse(endDate), next);
+        task.changeMissedPolicy(missed);
+        tasks.save(task);
+        return new Fixture(task);
     }
 
 

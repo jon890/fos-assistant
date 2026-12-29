@@ -93,7 +93,12 @@ test("안전 표와 원본의 화면 도구 이름이 일치하고 읽기 도구
 });
 
 test("Java 에서 지키는 인자 상한과 결과 글 번호가 원본과 일치한다", () => {
-  const parser = java("mcp/application/McpBrowserTabTools.java");
+  const parser = [
+    "mcp/application/McpBrowserTabTools.java",
+    "mcp/browser/application/dto/MoneyPress.java",
+  ]
+    .map(java)
+    .join("\n");
   for (const [name, limit] of Object.entries(limits)) {
     const actual = parser.match(
       new RegExp(`int MAX_${name.toUpperCase()} = ([0-9_]+);`),

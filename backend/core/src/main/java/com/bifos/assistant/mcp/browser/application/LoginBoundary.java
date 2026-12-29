@@ -2,6 +2,7 @@ package com.bifos.assistant.mcp.browser.application;
 
 import com.bifos.assistant.browser.application.BrowserTabControl;
 import com.bifos.assistant.browser.application.dto.BrowserTabs;
+import com.bifos.assistant.browser.application.dto.PageLinks;
 import com.bifos.assistant.browser.application.dto.ScreenRead;
 import com.bifos.assistant.browser.login.application.LoginPages;
 import com.bifos.assistant.browser.login.domain.OAuthRequests;
@@ -58,7 +59,12 @@ public class LoginBoundary {
 
     /** 읽은 화면의 글이다. 긴 글을 나눠 줄 때 나눈 자리에 걸린 본인 정보도 가린다. */
     public String pageText(McpCaller caller, ScreenRead screen) {
-        return screens.part(caller.user().id(), screen.textRest().before(), screen.read().text(), screen.textRest().after());
+        return screens.part(caller.user().id(), screen.read().site(), screen.textRest().before(), screen.read().text(), screen.textRest().after());
+    }
+
+
+    public void rememberGenderChoices(McpCaller caller, ScreenRead screen, PageLinks links, boolean fits) {
+        screens.rememberChoiceView(caller.user().id(), caller.originExecution().id(), screen.tabId(), screen.read().site(), links, fits);
     }
 
 

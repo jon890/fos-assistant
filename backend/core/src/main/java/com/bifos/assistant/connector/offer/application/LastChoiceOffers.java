@@ -378,7 +378,7 @@ public class LastChoiceOffers implements PurchaseCandidates {
                 return "주문서에서 확인한 수량과 옵션이 선택과 다르거나 확인되지 않았다. 선택한 구성으로 맞추고 quantity 와 options 를 다시 읽어 보고한다.";
             }
             boolean buying = "BUY".equals(state.listing().scope());
-            if (!terms.ready() && buying && terms.quantity() == null && (terms.orderTotalKrw() != null || terms.orderSubtotalKrw() != null)) {
+            if (!terms.ready() && terms.quantity() == null && (terms.orderTotalKrw() != null || terms.orderSubtotalKrw() != null)) {
                 return "읽은 금액이 몇 개의 금액인지 quantity 에 넣어 다시 보고한다.";
             }
             var saved = state.choice().report(state.listing(), lookupId, terms, state.now());
@@ -658,6 +658,15 @@ public class LastChoiceOffers implements PurchaseCandidates {
     }
 
 
+    /** 사람이 그 하위 작업의 마지막 카드에서 오른 금액을 거절한 때다. 때를 남기지 않은 카드면 지금까지 한 말을 모두 거둔 것으로 보게 지금을 준다. */
+    Optional<Instant> priceDeclinedAt(Long subtaskId) {
+        var rows = offers.findOfSubtask(subtaskId);
+        return rows.isEmpty() ? Optional.empty() : Optional.of(rows.getLast()).filter(row -> row.lastChoice() && row.status() == OfferStatus.CHOSEN)
+            .map(cards::read).filter(choice -> ChoiceCards.priceDeclined(rows.getLast(), choice))
+            .map(choice -> Objects.requireNonNullElseGet(choice.resumeAt(), clock::instant));
+    }
+
+
     /** 실제로 배정된 화면을 처음 읽을 때만 탭을 정한다. 이전 조작의 이동 결과가 없으면 현재 탭으로 추측하지 않는다. */
     Optional<Bound> bind(AgentExecution caller, String tab, Instant since, String document, boolean initial) {
         if (caller.subtaskId() == null || tab == null || document == null || document.isBlank() || !usesChoice(caller)) {
@@ -847,6 +856,14 @@ public class LastChoiceOffers implements PurchaseCandidates {
             return Optional.empty();
         }
         return Optional.ofNullable(cards.read(rows.getLast()).orderCheck()).filter(LastChoice.OrderCheck::maybeOrdered);
+    }
+
+
+    /** 그 하위 작업의 가장 새 후보 카드가 취소로 끝났는가. */
+    @Transactional(readOnly = true)
+    public boolean cancelled(Long subtaskId) {
+        var rows = subtaskId == null ? List.<ProductOffer>of() : offers.findOfSubtask(subtaskId);
+        return !rows.isEmpty() && rows.getLast().lastChoice() && rows.getLast().status() == OfferStatus.CANCELLED;
     }
 
 

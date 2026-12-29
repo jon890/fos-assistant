@@ -3,6 +3,7 @@ package com.bifos.assistant.connector.action.infra;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.type.ActionStatus;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
@@ -35,6 +36,8 @@ public interface ConnectorTabProtectionRepository extends Repository<ConnectorAc
     /**
      * 그 사용자의 보호받는 탭과 보호 값이다. 값의 뜻과 조건은 {@link #tabProtection} 과 같고, 탭마다 한 줄 {@code [탭 번호, 값]} 이다. 브라우저 서비스에 읽지 않을
      * 창을 한 번에 보내려고 둔다.
+     *
+     * @param left 세지 않을 승인 줄. 비서가 떠난 결제 화면의 넘기기다. 비우지 않는다
      */
     @Query("""
             select a.handoff.tab, max(case
@@ -46,7 +49,7 @@ public interface ConnectorTabProtectionRepository extends Repository<ConnectorAc
                         or exists (select e.id from AgentExecution e where e.id = a.originExecutionId and e.subtaskId = :subtaskId))
                 then 1 else 2 end)
             from ConnectorAction a
-            where a.userId = :userId and a.handoff.tab is not null
+            where a.userId = :userId and a.handoff.tab is not null and a.id not in :left
                 and ((a.conversationId is not null and a.handoff.need is not null and a.handoff.closedAt is null
                         and a.handoff.at >= :since)
                     or (a.status = :waiting and a.expiresAt > :now and a.waiting.since >= :since))
@@ -54,5 +57,5 @@ public interface ConnectorTabProtectionRepository extends Repository<ConnectorAc
             """)
     List<Object[]> tabProtections(@Param("userId") Long userId, @Param("since") Instant since, @Param("now") Instant now,
         @Param("waiting") ActionStatus waiting, @Param("agent") String agent, @Param("conversationId") Long conversationId,
-        @Param("subtaskId") Long subtaskId);
+        @Param("subtaskId") Long subtaskId, @Param("left") Collection<Long> left);
 }

@@ -84,6 +84,7 @@ public enum McpToolName {
     BROWSER_PAGE_ACT("browser_page_act"),
     BROWSER_TURN_WAIT("browser_turn_wait"),
     BROWSER_LOGIN_NEEDED("browser_login_needed"),
+    BROWSER_SECRET_FILL("browser_secret_fill"),
     BROWSER_SIMPLE_AUTH_REQUEST("browser_simple_auth_request"),
     BROWSER_FILE_SAVE("browser_file_save"),
     BROWSER_FILE_UPLOAD("browser_file_upload"),

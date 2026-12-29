@@ -171,6 +171,7 @@ class ConnectorRelayTest {
     private volatile List<String> pages;
     /** 참이면 대역 원격 서버가 값 없는 요청을 401 로 거절한다. */
     private volatile boolean locked;
+    private volatile boolean forbidden;
     /** 원격 서버가 목록 요청을 받은 뒤 답하기 전에 끼어드는 일이다. */
     private volatile Runnable beforeListing = () -> {
     };
@@ -235,6 +236,57 @@ class ConnectorRelayTest {
     @AfterEach
     void tearDown() {
         remote.stop(0);
+    }
+
+
+    @Test
+    @DisplayName("첫 탐색은 같은 번호로 미지원을 알리고 기존 초기화와 도구 목록 조회만 원격에 보낸다")
+    void rejectsDiscoveryBeforeLegacyHandshake() throws Exception {
+        HttpResponse<String> discovery = post("""
+            {"jsonrpc":"2.0","id":0,"method":"server/discover","params":{}}
+            """, null);
+
+        assertThat(discovery.statusCode()).isEqualTo(404);
+        assertThat(discovery.headers().firstValue("Content-Type")).hasValueSatisfying(type -> assertThat(type).startsWith("application/json"));
+        assertThat(discovery.headers().firstValue("Mcp-Session-Id")).isEmpty();
+        assertThat(json.readTree(discovery.body())).isEqualTo(json.readTree("""
+            {"jsonrpc":"2.0","id":0,"error":{"code":-32601,"message":"Method not found"}}
+            """));
+        assertThat(seen).isEmpty();
+
+        String session = post(rpc("initialize", "{}"), null).headers().firstValue("Mcp-Session-Id").orElseThrow();
+        post("""
+            {"jsonrpc":"2.0","method":"notifications/initialized"}
+            """, session);
+        JsonNode listed = json.readTree(post(rpc("tools/list", "{}"), session).body());
+        assertThat(listed.at("/result/tools/0/name").asString()).isEqualTo("search");
+        assertThat(seen).extracting(Seen::method).containsExactly("initialize", "notifications/initialized", "tools/list");
+        assertThat(seen).extracting(Seen::auth).containsOnlyNulls();
+    }
+
+
+    @Test
+    @DisplayName("해제한 연결의 탐색은 미지원 본문 없이 거절하고 원격에 보내지 않는다")
+    void rejectsDiscoveryOnDisconnectedBinding() throws Exception {
+        jdbc.update("UPDATE connector_connection SET status = 'DISCONNECTED' WHERE id = ?", connection.id());
+
+        HttpResponse<String> response = post(rpc("server/discover", "{}"), null);
+
+        assertThat(response.statusCode()).isEqualTo(404);
+        assertThat(response.body()).isEmpty();
+        assertThat(seen).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("초기화의 실제 권한 거절과 다른 메서드의 인증 거절은 그대로 넘긴다")
+    void preservesRemoteRefusals() throws Exception {
+        forbidden = true;
+        assertThat(post(rpc("initialize", "{}"), null).statusCode()).isEqualTo(403);
+        forbidden = false;
+        locked = true;
+        assertThat(post(rpc("resources/list", "{}"), null).statusCode()).isEqualTo(401);
+        assertThat(seen).extracting(Seen::method).containsExactly("initialize", "resources/list");
     }
 
 
@@ -926,13 +978,17 @@ class ConnectorRelayTest {
             reply(exchange, 302, null, "");
             return;
         }
-        if ((locked && auth == null) || (auth != null && !auth.equals("Bearer " + SECRET))) {
+        if (forbidden) {
+            reply(exchange, 403, "application/json", "{}");
+            return;
+        }
+        String rpc = body == null ? "" : body.path("method").asString();
+        if ("server/discover".equals(rpc) || (locked && auth == null) || (auth != null && !auth.equals("Bearer " + SECRET))) {
             exchange.getResponseHeaders().add("WWW-Authenticate", "Bearer resource_metadata=\"http://127.0.0.1/meta\"");
             reply(exchange, 401, "application/json", "{\"error\":\"unauthorized\"}");
             return;
         }
         exchange.getResponseHeaders().add("Mcp-Session-Id", "s-1");
-        String rpc = body == null ? "" : body.path("method").asString();
         String id = body == null || !body.has("id") ? null : json.writeValueAsString(body.get("id"));
         switch (rpc) {
             case "initialize" -> reply(exchange, 200, "application/json", "{\"jsonrpc\":\"2.0\",\"id\":" + id

@@ -24,6 +24,12 @@ function composer(page: Page) {
   return page.getByRole("textbox", { name: "메시지" });
 }
 
+function stopButton(page: Page) {
+  return page
+    .getByTestId("composer-shell")
+    .getByRole("button", { name: "중지" });
+}
+
 function skillList(page: Page) {
   return page.getByRole("listbox", { name: "스킬 고르기" });
 }
@@ -160,6 +166,28 @@ test.describe("스킬을 올린 에이전트", () => {
     await page.request.delete(
       `/api/agents/${SKILL_AGENT_CODE}/skills/${DISABLED_NAME}`,
     );
+  });
+
+  test("글 중간에 적은 스킬의 표시가 답이 도는 동안에도 보인다", async ({
+    page,
+    hermes,
+  }) => {
+    await startWith(page, SKILL_AGENT_CODE);
+    await hermes.holdNextRun();
+    const input = composer(page);
+    await input.fill(`이번 주 /${NAME} 정리`);
+    await input.press("Enter");
+    await hermes.waitForHeldRun();
+
+    const chip = page
+      .getByTestId("user-message")
+      .last()
+      .getByTestId("skill-chip");
+    await expect(stopButton(page)).toBeVisible();
+    await expect(chip).toHaveText(`/${NAME}`);
+    await hermes.releaseHeldRun();
+    await expect(stopButton(page)).toHaveCount(0, { timeout: 30_000 });
+    await expect(chip).toHaveText(`/${NAME}`);
   });
 
   test("슬래시 목록에서 스킬을 고르거나 이름을 적어 보내고 없는 이름은 일반 글로 보낸다 @both", async ({

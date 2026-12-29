@@ -428,17 +428,109 @@ class EarlierChoiceOrdersTest extends ChoiceSubmissionTest {
         assertThat(flow().phase()).isEqualTo(PaymentPhase.REAPPROVING);
         approves(new Listing("컵", "옆 가게", "example.net", 17900, false));
         assertThat(click(order("컵", 0, 17900, false), false)).isFalse();
-        assertThat(refusal).contains("lookupId=");
-        assertThat(refusal.contains(EARLIER_TOO)).isEqualTo(unchecked);
+        assertThat(refusal).contains("lookupId=", EARLIER_TOO, "가게: 가게, 사이트: example.com, 상품: 컵");
         opened("order.example.com");
         opened("order.example.net");
         judgeRuns.answer("{\"verdict\": \"FOUND\", \"matchedLine\": 1, \"matchedOrder\": 1, \"matchedSite\": \"example.com\", \"reason\": \"테스트 판정\"}");
 
-        String told = checked(true, List.of(unchecked ? seenOn("example.com", 18900L) : seen("컵", 18900L)));
+        String told = checked(true, List.of(seenOn("example.com", 18900L)));
 
         assertThat(told).contains("이미 주문됐다고 알린다", "지금 고른 것이 아니라 앞서 고른 것이다").doesNotContain("실제 금액은");
         assertThat(flow().phase()).isEqualTo(PaymentPhase.DONE);
+        assertThat(click(order("컵", 0, 17900, false), false)).isFalse();
         assertThat(clicks).as("처음 보낸 한 번뿐이다").hasValue(1);
+    }
+
+
+    @ParameterizedTest(name = "앞 가게를 엶={0}, 앞 가게의 근거={1}")
+    @CsvSource({"false, false", "false, true", "true, false"})
+    @DisplayName("다시 고른 구매에서 앞서 보낸 결제의 주문을 빠짐없이 확인하지 못했으면, 승인을 거두고 새로 결제하지 않는다")
+    void sentPaymentNeedsItsHistory(boolean visited, boolean grounded) throws Exception {
+        sentAndChoosing("컵", true);
+        approves(new Listing("컵", "옆 가게", "example.net", 17900, false));
+        assertThat(click(order("컵", 0, 17900, false), false)).isFalse();
+        opened("order.example.net");
+        if (visited) {
+            opened("order.example.com");
+        }
+        noneJudged();
+        var now = empty("example.net", NO_ORDERS);
+
+        String told = grounded ? checkedWith(List.of(), now, empty("example.com", NO_ORDERS)) : checkedWith(List.of(), now);
+
+        assertThat(told).contains("앞선 승인을 거뒀다", ASK_BOTH).doesNotContain("이 주문이 없다");
+        assertThat(click(order("컵", 0, 17900, false), false)).as("거둔 승인").isFalse();
+        assertThat(clicks).as("처음 보낸 한 번뿐이다").hasValue(1);
+    }
+
+
+    @Test
+    @DisplayName("다시 고른 구매에서 앞서 보낸 결제의 주문까지 모두 없는 것을 확인하면, 새로 고른 것을 한 번 결제한다")
+    void paysOnceAfterSentPaymentRuledOut() throws Exception {
+        sentAndChoosing("컵", true);
+        approves(new Listing("컵", "옆 가게", "example.net", 17900, false));
+        assertThat(click(order("컵", 0, 17900, false), false)).isFalse();
+        opened("order.example.com");
+        opened("order.example.net");
+
+        assertThat(checkedWith(List.of(), empty("example.com", NO_ORDERS), empty("example.net", NO_ORDERS))).contains("이 주문이 없다");
+
+        assertThat(click(order("컵", 0, 17900, false), false)).as(refusal).isTrue();
+        assertThat(clicks).as("처음 보낸 한 번과 새로 고른 한 번").hasValue(2);
+    }
+
+
+    @ParameterizedTest(name = "앞에서 화면에 보인 상품 이름={0}, 새 금액={1}")
+    @CsvSource({"컵, 18900", "컵, 17900", "컵 300ml 무료배송, 18900"})
+    @DisplayName("같은 가게의 같은 상품을 다시 승인했으면, 앞에서 주문서의 상품 이름이 카드와 조금 달랐어도 비서가 받는 글과 확인 기준이 전과 같고 한 번 결제한다")
+    void sameItemAfterSentPaymentKeepsCheck(String shown, long price) throws Exception {
+        sentAndChoosing(shown, true);
+        approves(new Listing("컵", "가게", "example.com", price, false));
+        assertThat(click(order("컵", 0, price, false), false)).isFalse();
+        assertThat(refusal).contains("lookupId=").doesNotContain(EARLIER_TOO);
+
+        assertThat(checked(true, List.of())).contains("이 주문이 없다");
+
+        assertThat(click(order("컵", 0, price, false), false)).as(refusal).isTrue();
+        assertThat(clicks).as("처음 보낸 한 번과 다시 승인한 한 번").hasValue(2);
+    }
+
+
+    @ParameterizedTest(name = "새 카드에서 화면을 넘김={0}")
+    @ValueSource(booleans = {true, false})
+    @DisplayName("앞서 보낸 결제가 없는 것을 이미 확인했고 그 뒤 달라진 것이 없으면, 다른 가게를 승인해도 전과 같이 지금 고른 가게만 보고 한 번 결제한다")
+    void settledSentPaymentDoesNotWidenCheck(boolean handed) throws Exception {
+        sentAndChoosing("컵", false);
+        approves(new Listing("컵", "옆 가게", "example.net", 17900, false));
+        if (handed) {
+            otherScreenReturned();
+            assertThat(click(order("컵", 0, 17900, false), false)).isFalse();
+            assertThat(refusal).contains("lookupId=").doesNotContain(EARLIER_TOO);
+            assertThat(checked(true, List.of())).contains("이 주문이 없다");
+        }
+
+        assertThat(click(order("컵", 0, 17900, false), false)).as(refusal).isTrue();
+        assertThat(clicks).as("처음 보낸 한 번과 새로 고른 한 번").hasValue(2);
+    }
+
+
+    /**
+     * 첫 결제를 보냈다가 만료돼 새로 고르기를 기다린다.
+     *
+     * @param shown 비서가 주문서에서 읽은 상품 이름
+     * @param viewed 새로 고르는 동안 사람이 앞 결제 화면을 열었는가
+     */
+    private void sentAndChoosing(String shown, boolean viewed) {
+        approvedOnTab();
+        assertThat(click(order(shown, 0, 18900, true), true)).as(refusal).isTrue();
+        clock.advance(Duration.ofMinutes(30));
+        empty(expired());
+        assertThat(flow().phase()).isEqualTo(PaymentPhase.REAPPROVING);
+        if (viewed) {
+            openScreen(handoff().publicId());
+            closeScreen();
+        }
+        clock.advance(Duration.ofMinutes(1));
     }
 
 

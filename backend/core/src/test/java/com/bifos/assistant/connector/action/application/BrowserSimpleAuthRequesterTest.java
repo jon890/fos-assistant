@@ -150,6 +150,24 @@ class BrowserSimpleAuthRequesterTest {
 
 
     @Test
+    @DisplayName("성별 선택지 이름을 볼 수 없으면 본인 정보를 꺼내거나 인증 카드를 만들지 않고 직접 진행하도록 넘긴다")
+    void stopsBeforeOpeningIdentityWhenChoiceLabelsAreWithheld() {
+        var field = new SimpleAuthRequest.Field(null, "gender", null, new SimpleAuthRequest.GenderOptions("e2", "e3"));
+        var request = new SimpleAuthRequest(List.of("e1"), List.of(field), "e4", null);
+        when(screens.judge(browser(7L), TAB, request)).thenReturn(new SimpleAuthVerdict(SimpleAuthVerdict.Kind.CARD, PLAN, "example.com", null));
+        when(auths.genderChoicesHidden(7L, 99L, TAB, PLAN, request)).thenReturn(true);
+
+        var result = requester.request(USER, 99L, TAB, request, null, false);
+
+        assertThat(result.status()).isEqualTo(SimpleAuthRequests.UNSUPPORTED);
+        assertThat(result.reason()).isEqualTo(SimpleAuthVerdict.GENDER_CHOICES_HIDDEN);
+        verify(auths, never()).prepare(any(), any(), any());
+        verify(auths, never()).auto(any(), any(), any(), any(), any(), any());
+        verify(transactions, never()).execute(any());
+    }
+
+
+    @Test
     @DisplayName("새로 연 창이 아니면 값을 묻거나 넣지 않고 새 창을 열었다고 알리며, 열지 못했으면 읽지 못했다고 한다")
     void reopensBeforeAskingValues() {
         when(auths.prepare(browser(7L), TAB, "example.com")).thenReturn(SimpleAuthWindow.REOPENED, SimpleAuthWindow.FAILED);

@@ -398,7 +398,10 @@ class InstructionStartupTest {
         Image image = realImage(InstructionCatalog.current());
         assertThat(image.sets.current().part(InstructionCatalog.BRIEFING, "web", Map.of("press", "")))
             .contains("그 밖에 필요한 공개 웹 페이지도 별도로 읽을 수 있다.")
-            .doesNotContain("저장, 삭제, 보내기 같은 단추를");
+            .doesNotContain("저장, 삭제, 보내기 같은 단추를")
+            .as("비서가 저장한 값으로 로그인하고, 사람이 할 단계면 요청하지 않고 남긴다")
+            .contains("browser_secret_fill 로 로그인 칸 번호와 종류를 골라 넣고", "휴대폰 승인이나 인증번호를 요청하는 단추", "url 없이 browser_login_needed 를 부른다")
+            .doesNotContain("다시 로그인됐으면 이어서 읽는다");
         assertThat(image.sets.current().part(InstructionCatalog.BRIEFING, "rules"))
             .contains("알릴 내용이 없는 서비스나 날짜는 제목도 항목도 만들지 않는다.")
             .doesNotContain("확인하지 못했다고 짧게 적고");
@@ -459,7 +462,10 @@ class InstructionStartupTest {
 
     private static InstructionCatalog previousBriefing(InstructionId first) {
         InstructionDeclaration now = InstructionCatalog.BRIEFING;
-        InstructionDeclaration previous = new InstructionDeclaration(first, now.title(), without(without(now.parts(), "web.press"), "lost"), without(now.slots(), "press"), now.names());
+        // 첫 번호의 글은 비서가 직접 로그인하는 도구와 칸을 말하지 않는다
+        Set<String> names = now.names().stream()
+            .filter(name -> !Set.of("browser_page_click", "browser_secret_fill", "login_result", "signed_in", "rejected", "neededHuman", "method").contains(name)).collect(Collectors.toSet());
+        InstructionDeclaration previous = new InstructionDeclaration(first, now.title(), without(without(now.parts(), "web.press"), "lost"), without(now.slots(), "press"), names);
         return replaced(now, previous);
     }
 

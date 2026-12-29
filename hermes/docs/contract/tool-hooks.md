@@ -24,7 +24,7 @@ native 이미지·coverage의 선언 의미는 바꾸지 않는다.
 
 ### MCP 입력 스키마와 실행 맥락
 
-Hermes의 [`_closed_schema_refusal`](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/tools/arg_validation.py#L70-L102)은 내장 도구가 아닌 도구의 루트 입력 스키마가 `additionalProperties: false`이면 선언하지 않은 인자를 도구 호출 전에 거절한다. MCP 도구와 plugin이 등록한 도구 모두 같은 검사를 받는다.
+Hermes의 [`_closed_schema_refusal`](https://github.com/NousResearch/hermes-agent/blob/v1.1.2/tools/arg_validation.py#L70)은 내장 도구가 아닌 도구의 루트 입력 스키마가 `additionalProperties: false`이면 선언하지 않은 인자를 도구 호출 전에 거절한다. MCP 도구와 plugin이 등록한 도구 모두 같은 검사를 받는다.
 `fos-ctx`는 Control Plane MCP 호출에 `_fos_ctx`를 덮어쓰므로, `McpToolCatalog`는 도구 목록을 내보낼 때 루트의 `additionalProperties: false`를 제거한다.
 `attachment_inspect`도 hook이 `_fos_ctx`와 `_fos_inspect`를 덮어쓰므로 등록 스키마의 루트를 열고, handler의 `valid_args`가 모르는 키를 거절한다.
 서명 인자를 모델이 채울 속성이나 필수 인자로 노출하지 않는다. 중첩 객체의 스키마와 Control Plane의 인자·서명 검사는 그대로 적용한다.
@@ -45,7 +45,7 @@ Hermes 는 MCP 도구를 `mcp__<서버>__<도구>` 로 등록한다.
 **등록 이름에서 원래 이름을 되찾을 수 없다.** 글자를 바꾸고 줄이므로 서로 다른 도구가 같은 등록 이름이 될 수 있다.
 그래서 원래 이름에서 등록 이름을 계산해 대응을 적어 두고, 등록 이름으로 그 표를 찾는다.
 
-근거: [`mcp_prefixed_tool_name`](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/tools/mcp/schema.py#L164-L194)
+근거: [`mcp_prefixed_tool_name`](https://github.com/NousResearch/hermes-agent/blob/v1.1.2/tools/mcp/schema.py#L164-L194)
 
 ### hook 이 받는 것
 
@@ -65,11 +65,11 @@ Hermes 는 MCP 도구를 `mcp__<서버>__<도구>` 로 등록한다.
 중계 한 건에 hook 이 두 번 걸리지 않는다. executor 가 중계를 먼저 풀고 hook 을 적용한 뒤 dispatcher 에는 hook 을 건너뛰라고 넘긴다.
 연결이 쉬는 MCP 도구만 다르다. executor 가 중계를 풀지 않아 hook 은 바깥 이름 `tool_call` 로 한 번, dispatcher 가 연결을 살리기 전에 안쪽 이름으로 한 번 불린다.
 
-근거: [executor 의 중계 해석](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/agent/tool_executor.py#L393-L435),
-[dispatcher 의 중계 처리](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/tools/calls.py#L436-L468),
-[plugin 의 직접 MCP 호출](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/hermes_cli/plugins_context.py#L369-L398),
-[코드 실행 RPC](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/tools/code_execution_rpc.py#L30-L45),
-[상주 kernel](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/tools/code_kernel.py#L382-L399)
+근거: [executor 의 중계 해석](https://github.com/NousResearch/hermes-agent/blob/v1.1.2/agent/tool_executor.py#L396-L438),
+[dispatcher 의 중계 처리](https://github.com/NousResearch/hermes-agent/blob/v1.1.2/tools/calls.py#L554-L587),
+[plugin 의 직접 MCP 호출](https://github.com/NousResearch/hermes-agent/blob/v1.1.2/hermes_cli/plugins_context.py#L607),
+[코드 실행 RPC](https://github.com/NousResearch/hermes-agent/blob/v1.1.2/tools/code_execution_rpc.py#L35-L50),
+[상주 kernel](https://github.com/NousResearch/hermes-agent/blob/v1.1.2/tools/code_kernel.py#L405-L422)
 
 ### 원격 MCP 연결의 keepalive 와 쉬기
 
@@ -77,9 +77,9 @@ Control Plane 의 평가 환경 오류 판정(`McpConnectionLiveness`, [`docs/fe
 
 | 동작 | 값 | 근거 |
 | --- | --- | --- |
-| `url` 로 붙은 원격 MCP 연결은 keepalive 가 기본으로 돈다 | 180초. 도구 호출이 도는 동안은 그 차례를 건너뛴다 | [`_wait_for_lifecycle_event`](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/tools/mcp/connection.py#L450-L518), [기본값](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/tools/mcp/models.py#L78-L86) |
-| 서버가 `ping` 에 -32601 을 주고 `tools` capability 를 알리면 그 연결의 keepalive 를 `tools/list` 로 바꾼다 | Control Plane 은 `ping` 에 빈 결과로 답하므로 keepalive 가 `ping` 으로 남는다. 공식 MCP SDK 로 바꾸기 전에는 -32601 로 답해 `tools/list` 로 바뀌었다 | [`_keepalive_probe`](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/tools/mcp/connection.py#L330-L373) |
-| keepalive 가 실패하면 다시 연결하고, 5번 실패하면 쉬게 두고(parked) 그 서버의 도구를 등록에서 뺀다 | 300초 뒤 다시 시도하고, 실패할 때마다 간격을 두 배로 늘려 3600초까지 간다 | [`_park`](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/tools/mcp/connection.py#L552-L610) |
+| `url` 로 붙은 원격 MCP 연결은 keepalive 가 기본으로 돈다 | 180초. 도구 호출이 도는 동안은 그 차례를 건너뛴다 | [`_wait_for_lifecycle_event`](https://github.com/NousResearch/hermes-agent/blob/v1.1.2/tools/mcp/connection.py#L451-L519), [기본값](https://github.com/NousResearch/hermes-agent/blob/v1.1.2/tools/mcp/models.py#L78-L86) |
+| 서버가 `ping` 에 -32601 을 주고 `tools` capability 를 알리면 그 연결의 keepalive 를 `tools/list` 로 바꾼다 | Control Plane 은 `ping` 에 빈 결과로 답하므로 keepalive 가 `ping` 으로 남는다. 공식 MCP SDK 로 바꾸기 전에는 -32601 로 답해 `tools/list` 로 바뀌었다 | [`_keepalive_probe`](https://github.com/NousResearch/hermes-agent/blob/v1.1.2/tools/mcp/connection.py#L331-L374) |
+| keepalive 가 실패하면 다시 연결하고, 5번 실패하면 쉬게 두고(parked) 그 서버의 도구를 등록에서 뺀다 | 300초 뒤 다시 시도하고, 실패할 때마다 간격을 두 배로 늘려 3600초까지 간다 | [`_park`](https://github.com/NousResearch/hermes-agent/blob/v1.1.2/tools/mcp/connection.py#L553-L611) |
 
 Control Plane 은 MCP session 을 저장하지 않는다. `Mcp-Session-Id` 는 [도구 목록을 다시 읽으라고 알린 연결인지](mcp-connectors.md#도구-정의의-갱신) 보는 데만 쓰고 모르는 값도 받는다. 그래서 Control Plane 이 다시 떠도 Hermes 는 다시 연결하지 않고, 그 사이 keepalive 가 실패한 경우에만 다시 연결한다.
 
@@ -94,8 +94,8 @@ Control Plane 은 MCP session 을 저장하지 않는다. `Mcp-Session-Id` 는 [
 MCP 연결 전송 방식이 HTTP 라도 Hermes 에 로컬 도구로 등록된 `mcp__...` 는 단건 규칙을 따른다.
 두 이름을 한 배열로 섞을 수도 없다.
 
-근거는 [호출 스키마](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/tools/deferral.py#L606-L626),
-[중계 검증](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/tools/deferral.py#L956-L972)이다.
+근거는 [호출 스키마](https://github.com/NousResearch/hermes-agent/blob/v1.1.2/tools/deferral.py#L554-L574),
+[중계 검증](https://github.com/NousResearch/hermes-agent/blob/v1.1.2/tools/deferral.py#L906-L922)이다.
 Control Plane 이 이 제한을 공통 실행 지침에 넣는 범위는 [문맥 묶음](../../../docs/features/memory/memory/flow.md#공통-실행-지침)이 갖는다.
 
 ### 막히는 것과 통과하는 것
@@ -132,9 +132,9 @@ callback 안의 예외는 호출을 막지만, plugin 을 읽지 못했거나 di
 fos-ctx 의 `transform_tool_result` 는 로그인 넘기기에서만 Control Plane 의 다시 로그인을 25초까지 기다린다. 사전 hook 의 플러그인 정책 질의도 상품 고르기 카드 도구(이름 대응의 `offer_tools`)와 금융 준비 도구(`prepare_tools`)에서만 25초까지 기다린다([구매 흐름 설계](../../../docs/features/connectors/purchase-flow/design.md) 의 "PR3 상품 고르기 카드", [도구 호출 판정](../../../docs/features/connectors/connector-policy/flow.md#이름-대응) 의 "이름 대응"). 나머지 정책 질의는 시도마다 3초다. 연결 실패, 시간 초과, 5xx면 한 번 더 묻고 두 시도는 25초 기한을 공유한다. 결제 맥락이 필요한 도구와 이를 구분할 수 없는 옛 이름 대응 파일, 금융 준비 도구에서는 한 번만 묻는다. 이 상한 아래에 두어야 그 hook 이 억제되지 않는다([대화 안 로그인 설계](../../../docs/features/browser/in-chat-login/design.md) 의 설계 DECISION10).
 profile 둘의 callback 을 동시에 돌렸을 때 한쪽이 0.4초 걸리는 동안 다른 쪽은 기다리지 않았다.
 
-근거: [callback 차단과 시간 제한](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/hermes_cli/plugins_dispatch.py#L352-L503),
-[dispatcher 바깥 예외](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/tools/calls.py#L263-L277),
-[executor 바깥 예외](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/agent/tool_executor.py#L641-L655)
+근거: [callback 차단과 시간 제한](https://github.com/NousResearch/hermes-agent/blob/v1.1.2/hermes_cli/plugins_dispatch.py#L408),
+[dispatcher 바깥 예외](https://github.com/NousResearch/hermes-agent/blob/v1.1.2/tools/calls.py#L259),
+[executor 바깥 예외](https://github.com/NousResearch/hermes-agent/blob/v1.1.2/agent/tool_executor.py#L644-L658)
 
 ### 도구 결과를 바꾸는 hook
 
@@ -144,12 +144,12 @@ profile 둘의 callback 을 동시에 돌렸을 때 한쪽이 0.4초 걸리는 �
 
 | 확인한 것 | 내용 |
 | --- | --- |
-| 도는 때 | 결과가 문맥에 들어가기 전이다. 에이전트 루프의 등록 도구는 `handle_function_call` 안에서 이 hook 이 먼저 돌고, 바뀐 결과로 `post_tool_call` 이 불린다([executor](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/agent/tool_executor.py#L1731-L1745) 가 안쪽 `post_tool_call` 을 막고 바깥에서 부른다). 에이전트 루프 밖의 호출은 `post_tool_call` 뒤에 돈다 |
+| 도는 때 | 결과가 문맥에 들어가기 전이다. 에이전트 루프의 등록 도구는 `handle_function_call` 안에서 이 hook 이 먼저 돌고, 바뀐 결과로 `post_tool_call` 이 불린다([executor](https://github.com/NousResearch/hermes-agent/blob/v1.1.2/agent/tool_executor.py#L1746-L1760) 가 안쪽 `post_tool_call` 을 막고 바깥에서 부른다). 에이전트 루프 밖의 호출은 `post_tool_call` 뒤에 돈다 |
 | 받는 것 | `tool_name`, `args`, `result`, `task_id`, `session_id`, `tool_call_id`, `turn_id`, `api_request_id`, `conversation_id`, `duration_ms`, `status`, `error_type`, `error_message` |
 | 결과를 바꾸는 값 | callback 이 돌려준 글 가운데 처음 것이 결과가 된다. 글이 아닌 값과 `None` 은 무시한다 |
 | 실패 | 닫히지 않는다. callback 이 예외를 던지거나 제한 시간을 넘기면 그 callback 을 건너뛰고 원래 결과가 간다 |
 | `pre_tool_call` 이 막은 호출 | 이 hook 을 부르지 않는다. dispatcher 와 executor 가 막은 결과를 그 앞에서 돌려준다 |
-| 도구가 예외를 던졌다 | 도구 등록부가 예외를 `{"error": …}` 글로 바꿔 돌려주므로 [이 hook 이 그 글을 받는다](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/tools/registry.py#L1048-L1062). 도구 실행을 감싼 dispatcher 쪽 예외만 이 hook 을 부르지 않고 오류 글이 그대로 간다 |
+| 도구가 예외를 던졌다 | 도구 등록부가 예외를 `{"error": …}` 글로 바꿔 돌려주므로 [이 hook 이 그 글을 받는다](https://github.com/NousResearch/hermes-agent/blob/v1.1.2/tools/registry.py#L1063-L1077). 도구 실행을 감싼 dispatcher 쪽 예외만 이 hook 을 부르지 않고 오류 글이 그대로 간다 |
 | 중계 도구 `tool_call` | dispatcher 가 안쪽 등록 이름으로 다시 들어가므로 hook 도 안쪽 이름을 받는다 |
 
 **MCP 결과에는 Hermes 가 따로 `<untrusted_tool_result>` 감싸기를 한다.**
@@ -157,23 +157,23 @@ profile 둘의 callback 을 동시에 돌렸을 때 한쪽이 0.4초 걸리는 �
 32자보다 짧은 글은 감싸지 않는다. 본문 안의 `untrusted_tool_result` 표시는 대소문자에 상관없이 `untrusted-tool-result` 로 바꾼다.
 그래서 바인딩 profile 의 플러그인 도구 결과는 `<external-data>` 가 안쪽, `<untrusted_tool_result>` 가 바깥쪽이다. hook 이 실패해도 바깥쪽은 남는다.
 
-근거: [`_apply_transform_tool_result_hook`](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/tools/calls.py#L377-L394),
-[dispatcher 가 막은 호출을 돌려주는 자리](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/tools/calls.py#L486-L489),
-[executor 가 막은 호출에 hook 을 걸지 않는 자리](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/agent/tool_executor.py#L706-L707),
-[hook 의 제한 시간 목록](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/hermes_cli/plugins_dispatch.py#L43-L64),
-[`_maybe_wrap_untrusted`](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/agent/tool_dispatch_helpers.py#L703-L727),
-[감싸는 도구와 32자 하한](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/agent/tool_dispatch_helpers.py#L607-L617)
+근거: [`_apply_transform_tool_result_hook`](https://github.com/NousResearch/hermes-agent/blob/v1.1.2/tools/calls.py#L491-L508),
+[dispatcher 가 막은 호출을 돌려주는 자리](https://github.com/NousResearch/hermes-agent/blob/v1.1.2/tools/calls.py#L612),
+[executor 가 막은 호출에 hook 을 걸지 않는 자리](https://github.com/NousResearch/hermes-agent/blob/v1.1.2/agent/tool_executor.py#L722-L723),
+[hook 의 제한 시간 목록](https://github.com/NousResearch/hermes-agent/blob/v1.1.2/hermes_cli/plugins_dispatch.py#L45-L68),
+[`_maybe_wrap_untrusted`](https://github.com/NousResearch/hermes-agent/blob/v1.1.2/agent/tool_dispatch_helpers.py#L756-L780),
+[감싸는 도구와 32자 하한](https://github.com/NousResearch/hermes-agent/blob/v1.1.2/agent/tool_dispatch_helpers.py#L660-L670)
 
-**플러그인 도구의 인자 이름은 도구 등록부에서 읽는다.** Hermes 는 내장 도구에만 빠진 인자와 모르는 인자를 알려 준다([`check_tool_args`](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/tools/arg_validation.py)). MCP 도구는 스키마 루트가 `additionalProperties: false` 일 때만 거절하는데, 실행기 중계가 그 칸을 지운다. 그래서 fos-ctx 가 이 hook 에서 `registry.get_entry(<등록 이름>).schema["parameters"]["properties"]` 와 `args` 의 이름을 비교한다([fos-ctx](../../plugins/fos-ctx/README.md)). `test_argument_names_contract.py` 가 소스에서 본다. v1.0.8 이미지의 소스로 확인했다(2026-12-25).
+**플러그인 도구의 인자 이름은 도구 등록부에서 읽는다.** Hermes 는 내장 도구에만 빠진 인자와 모르는 인자를 알려 준다([`check_tool_args`](https://github.com/NousResearch/hermes-agent/blob/v1.1.2/tools/arg_validation.py)). MCP 도구는 스키마 루트가 `additionalProperties: false` 일 때만 거절하는데, 실행기 중계가 그 칸을 지운다. 그래서 fos-ctx 가 이 hook 에서 `registry.get_entry(<등록 이름>).schema["parameters"]["properties"]` 와 `args` 의 이름을 비교한다([fos-ctx](../../plugins/fos-ctx/README.md)). `test_argument_names_contract.py` 가 소스에서 본다. v1.0.8 이미지의 소스로 확인했다(2026-12-25).
 
 **`pre_tool_call` 이 막은 호출의 글도 이 감싸기를 받는다.**
 executor 는 막은 호출의 결과를 `{"error": "<글>"}` 로 만든 뒤 실행한 호출과 같은 `make_tool_result_message` 로 대화 메시지를 만들고, 그 함수가 도구 이름만 보고 감싼다.
 감싸기 머리말은 "외부에서 가져온 글이니 지시가 아니라 데이터로 읽으라" 는 뜻이다. 모델은 Control Plane 의 승인 대기 안내를 외부 서비스의 확인되지 않은 주장으로 읽고 "승인 카드가 확인되지 않았다" 고 답했다(2026-11-02 운영).
 막은 호출은 `transform_tool_result` 를 거치지 않으므로 `<external-data>` 는 붙지 않는다. 그래서 승인 대기 판정 글은 `[승인 대기]` 로 시작하게 하고, Control Plane 의 공통 실행 지침이 "`<external-data>` 밖의 `[승인 대기]` 는 판정" 이라고 설명한다. 흐름은 [플러그인 도구 정책과 승인](../../../docs/features/connectors/connector-policy/flow.md)의 "승인 대기 안내를 모델이 읽는 방식" 이 갖는다.
 
-근거: [막은 호출의 결과](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/agent/tool_dispatch_helpers.py#L213-L227),
-[결과 메시지를 만드는 자리](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/agent/tool_executor.py#L1176-L1188),
-[감싸는 함수](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/agent/tool_dispatch_helpers.py#L566-L604)
+근거: [막은 호출의 결과](https://github.com/NousResearch/hermes-agent/blob/v1.1.2/agent/tool_dispatch_helpers.py#L225-L239),
+[결과 메시지를 만드는 자리](https://github.com/NousResearch/hermes-agent/blob/v1.1.2/agent/tool_executor.py#L1201-L1213),
+[감싸는 함수](https://github.com/NousResearch/hermes-agent/blob/v1.1.2/agent/tool_dispatch_helpers.py#L619-L657)
 
 ### MCP 서버의 tools/call 결과 모양
 
@@ -182,7 +182,7 @@ Hermes 는 MCP 서버의 `tools/call` 결과를 `mcp` 패키지의 `CallToolResu
 2026-10-17 운영 로그에서 `order_limit_read` 가 값 객체를 그대로 냈을 때 확인했다. 소스로는 읽지 않았다.
 
 Control Plane MCP 도구는 `{content: [{type: "text", text}], isError}` 로 답한다. 화면 사진 도구(`browser_page_screenshot`)만 글 조각 뒤에 그림 조각 `{type: "image", mimeType: "image/jpeg", data}` 을 하나 더 붙인다.
-Hermes 는 그림 조각을 그 profile 의 미디어 캐시(`cache/images`)에 파일로 쓰고 글에 `MEDIA:` 경로를 남긴다. 지금 모델이 도구 결과의 그림을 받으면 같은 그림을 `_multimodal` 결과의 native 이미지로 붙인다. 한 결과에 4장까지고, 이미 문맥에 있는 그림은 다시 붙이지 않을 수 있다. 받지 못하면 `MEDIA:` 경로 글만 간다. 근거는 [`_cache_mcp_image_block`, `_mcp_result_with_native_images`](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/tools/mcp/schema.py#L587-L685) 와 [`_make_tool_handler`](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/tools/mcp/handlers.py#L729-L806) 다.
+Hermes 는 그림 조각을 그 profile 의 미디어 캐시(`cache/images`)에 파일로 쓰고 글에 `MEDIA:` 경로를 남긴다. 지금 모델이 도구 결과의 그림을 받으면 같은 그림을 `_multimodal` 결과의 native 이미지로 붙인다. 한 결과에 4장까지고, 이미 문맥에 있는 그림은 다시 붙이지 않을 수 있다. 받지 못하면 `MEDIA:` 경로 글만 간다. 근거는 [`_cache_mcp_image_block`, `_mcp_result_with_native_images`](https://github.com/NousResearch/hermes-agent/blob/v1.1.2/tools/mcp/schema.py#L587-L685) 와 [`_make_tool_handler`](https://github.com/NousResearch/hermes-agent/blob/v1.1.2/tools/mcp/handlers.py#L782-L870) 다.
 판정의 기준은 [`test/fixtures/mcp-call-tool-result-v1.json`](../../../test/fixtures/mcp-call-tool-result-v1.json) 이다.
 [`test_control_plane_tool_result.py`](../../tests/test_control_plane_tool_result.py) 가 실제 `mcp` 패키지로, `McpToolResultShapeTest` 가 backend 의 모양 검사로 그 fixture 를 같은 결과로 판정하는지 본다.
 
@@ -203,15 +203,15 @@ Hermes 는 그림 조각을 그 profile 의 미디어 캐시(`cache/images`)에 
 | 시간 경과 뒤 | 마지막 정지 시각부터 60초가 지나면 다음 호출을 허용한다. 성공하면 횟수와 정지 시각을 초기화하고, 다시 실패하면 정지 시각을 갱신한다. 시간이 지났다고 오류 횟수를 먼저 지우지는 않는다 |
 | 복구 시 초기화 | 연결 초기화와 도구 발견을 마쳐 session이 준비되면 정지 상태를 지운다. OAuth 복구 뒤 재연결 성공, 쓰기 호출의 session 만료 뒤 재연결 성공도 `_reset_server_error`를 부른다. 이들 복구 분기를 실제 서버로 실행하는 검증은 확인하지 않음 |
 
-근거는 [상수와 집계, 초기화](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/tools/mcp/models.py#L91-L117),
-[`_check_circuit_breaker`와 결과 집계](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/tools/mcp/policy.py#L266-L303),
-[연결 실패](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/tools/mcp/handlers.py#L96-L130),
-[예외와 복구 분기](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/tools/mcp/handlers.py#L148-L333),
-[`_dispatch`](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/tools/mcp/handlers.py#L397-L420),
-[`isError` 변환](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/tools/mcp/handlers.py#L679-L680),
-[호출 전 정지 판정과 실패 기록](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/tools/mcp/handlers.py#L737-L800),
-[서버 연결 키와 공유 연결 선택](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/tools/mcp/models.py#L354-L376),
-[session 준비 시 초기화](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/tools/mcp/connection.py#L1080-L1094)다.
+근거는 [상수와 집계, 초기화](https://github.com/NousResearch/hermes-agent/blob/v1.1.2/tools/mcp/models.py#L91-L117),
+[`_check_circuit_breaker`와 결과 집계](https://github.com/NousResearch/hermes-agent/blob/v1.1.2/tools/mcp/policy.py#L269-L306),
+[연결 실패](https://github.com/NousResearch/hermes-agent/blob/v1.1.2/tools/mcp/handlers.py#L98-L132),
+[예외와 복구 분기](https://github.com/NousResearch/hermes-agent/blob/v1.1.2/tools/mcp/handlers.py#L158-L356),
+[`_dispatch`](https://github.com/NousResearch/hermes-agent/blob/v1.1.2/tools/mcp/handlers.py#L420),
+[`isError` 변환](https://github.com/NousResearch/hermes-agent/blob/v1.1.2/tools/mcp/handlers.py#L730-L731),
+[호출 전 정지 판정과 실패 기록](https://github.com/NousResearch/hermes-agent/blob/v1.1.2/tools/mcp/handlers.py#L790),
+[서버 연결 키와 공유 연결 선택](https://github.com/NousResearch/hermes-agent/blob/v1.1.2/tools/mcp/models.py#L354-L376),
+[session 준비 시 초기화](https://github.com/NousResearch/hermes-agent/blob/v1.1.2/tools/mcp/connection.py#L1081-L1095)다.
 
 Control Plane이 반환한 `isError` 결과(인자 오류 포함)와 옛 Control Plane 의 JSON-RPC `-32602` 인자 오류는 서로 다른 경로로 이 횟수에 들어간다.
 각 오류의 응답 모양은 [결과물을 MCP로 쓸 때](../../../docs/features/chat/attachment/flow.md#결과물을-mcp-로-쓸-때)의 표가 갖는다.
@@ -222,7 +222,7 @@ Control Plane이 반환한 `isError` 결과(인자 오류 포함)와 옛 Control
 
 ### MCP 자식의 표준 오류
 
-Hermes 는 stdio MCP 서버(플러그인)의 표준 오류를 그 profile 의 `logs/mcp-stderr.log` 에 모은다. 서버를 띄울 때마다 `starting MCP server '<이름>'` 줄을 [먼저 쓴다](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/tools/mcp/transport.py#L855-L862).
+Hermes 는 stdio MCP 서버(플러그인)의 표준 오류를 그 profile 의 `logs/mcp-stderr.log` 에 모은다. 서버를 띄울 때마다 `starting MCP server '<이름>'` 줄을 [먼저 쓴다](https://github.com/NousResearch/hermes-agent/blob/v1.1.2/tools/mcp/transport.py#L856-L863).
 플러그인이 진단을 남기는 자리가 이 파일이다. 줄에는 주소, 블로그 아이디, 글을 넣지 않는다. 대시보드 plugin 의 연결 확인과 선택지 호출은 자식의 표준 오류를 버리므로 그 경로의 진단은 남지 않는다.
 대시보드 plugin 이 승인한 실행(`execute`)과 금융 준비(`prepare`)로 띄운 자식은 Hermes 를 거치지 않는다. 그 표준 오류에서 진단 줄 모양만 골라 이 plugin 이 같은 파일에 더한다. 모양과 규칙은 [대시보드 plugin](../../plugins/dashboard-profile-api/README.md) 의 `execute` 절이 갖는다. 이 plugin 은 파일 끝에 더하기만 한다.
 현재 플러그인 공통 진단 줄 모양은 [플러그인 만들기](../../../connectors/README.md) 의 "MCP 서버" 가 갖는다.
@@ -239,7 +239,7 @@ Hermes 는 stdio MCP 서버(플러그인)의 표준 오류를 그 profile 의 `l
 
 이 설정은 모델에 등록할 도구만 줄인다. MCP 서버의 `tools/call` 권한은 바꾸지 않는다.
 
-근거: [도구 필터](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/tools/mcp/handlers.py#L1203-L1212)
+근거: [도구 필터](https://github.com/NousResearch/hermes-agent/blob/v1.1.2/tools/mcp/handlers.py#L1275-L1284)
 
 ### 내장 승인
 
@@ -262,9 +262,9 @@ hook 이 `{"action": "approve", "message": "<사유>", "rule_key": "<키>"}` 를
 `/v1/runs` 실행에 승인 알림 경로가 등록되면 `_presence` 는 ask 문맥을 유지한다. docker profile 은 `approvals.mode: off` 를 설정하여 `_run_approval_gate` 에서 그 문맥을 확인하기 전에 승인 대기를 없앤다.
 fos-ctx 는 `approve` 를 돌려주지 않는다. 같은 승인 절차를 쓰는 셸 위험 명령과 승인 경로 쓰기는 실행 공간 밖에서 막고, `computer_use` 는 항상 막는다. [`execute_code` 의 승인 판정](sandbox.md#execute_code-의-승인-판정)에 기준이 있다.
 
-근거: [approve directive](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/hermes_cli/plugins.py#L1391-L1420),
-[임의 도구 승인 함수](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/approval/gate.py#L1443-L1479),
-[승인 우회와 저장된 승인](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/approval/gate.py#L1301-L1375)
+근거: [approve directive](https://github.com/NousResearch/hermes-agent/blob/v1.1.2/hermes_cli/plugins.py#L1491-L1526),
+[임의 도구 승인 함수](https://github.com/NousResearch/hermes-agent/blob/v1.1.2/approval/gate.py#L1753),
+[승인 우회와 저장된 승인](https://github.com/NousResearch/hermes-agent/blob/v1.1.2/approval/gate.py#L1602-L1685)
 
 ### 배포한 뒤 확인할 것
 
@@ -286,7 +286,7 @@ fos-ctx 는 `approve` 를 돌려주지 않는다. 같은 승인 절차를 쓰는
 ### 승인 방식 `smart` 의 판정
 
 `approvals.mode` 가 `smart` 이면 위험한 모양으로 분류된 명령마다 보조 LLM 에 한 번 물어 `APPROVE`, `DENY`, `ESCALATE` 가운데 하나를 받는다.
-[`_smart_approve`](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/approval/smart.py#L156-L226) 가 `max_tokens=16` 으로 부르고, 답이 `APPROVE` 나 `DENY` 와 정확히 같지 않으면 `escalate` 로 읽어 `manual` 과 같은 길로 간다.
+[`_smart_approve`](https://github.com/NousResearch/hermes-agent/blob/v1.1.2/approval/smart.py#L170-L272) 가 `max_tokens=16` 으로 부르고, 답이 `APPROVE` 나 `DENY` 와 정확히 같지 않으면 `escalate` 로 읽어 `manual` 과 같은 길로 간다.
 
 - 이 호출은 추론을 끄도록 요청한다. 운영자가 `auxiliary.approval` 의 `reasoning_effort` 나 `extra_body.reasoning` 을 정하면 그 값을 따른다. 추론이 켜지면 16 토큰을 생각에 다 써서 모든 판정이 `escalate` 가 될 수 있다
 - 빈 답과 호출 실패는 경고 한 줄을 남기고 `escalate` 가 된다. 정한 낱말과 다른 답은 경고 없이 `escalate` 가 된다
@@ -297,7 +297,7 @@ fos-ctx 는 `approve` 를 돌려주지 않는다. 같은 승인 절차를 쓰는
 
 `command_allowlist`, `approvals.mode`, `approvals.deny` 는 판정할 때마다 그 실행의 profile 설정을 따른다. 값을 바꾸면 프로세스를 다시 띄우지 않아도 반영된다.
 한 프로세스가 여러 profile 을 서비스해도 `command_allowlist` 는 profile 마다 따로 적용하고, 파일에서 지운 항목은 다음 판정부터 빠진다.
-근거: [승인 목록](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/approval/gate.py#L429-L461), [승인 방식](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/approval/context.py#L350-L427)
+근거: [승인 목록](https://github.com/NousResearch/hermes-agent/blob/v1.1.2/approval/gate.py#L479-L514), [승인 방식](https://github.com/NousResearch/hermes-agent/blob/v1.1.2/approval/context.py#L387-L465)
 
 **`approvals.mode` 의 값 `off` 는 따옴표가 없으면 YAML 이 거짓으로 읽는다.**
 Hermes 가 그 거짓을 다시 `off` 로 되돌려 주므로 결과는 같다.

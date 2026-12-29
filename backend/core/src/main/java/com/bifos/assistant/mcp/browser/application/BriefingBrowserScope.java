@@ -224,7 +224,7 @@ public class BriefingBrowserScope implements BriefingWebOutcomes {
 
     /**
      * 이어 하기에서 지금 화면의 호스트가 지금 서비스의 사이트이거나 그 로그인 화면인지 본다. 사이트 밖이면 그 화면의 첫 판단이 로그인 화면일 때만 받는다. 판단이 실패하면 막는 쪽으로
-     * 실패한다. 판단 실행이 Hermes 를 기다리므로 잠금 밖에서 부른다.
+     * 실패한다. 판단 실행이 Hermes 를 기다리므로 잠금 밖에서 부른다. 브리핑 루트는 사이트로 막지 않아 화면을 판단하지 않고, 제공자의 로그인 화면으로 넘어가도 지금 서비스가 그대로다.
      */
     public Optional<Map<String, Object>> onPage(BrowserScopeRoot root, McpCaller caller, String tabId, String host) {
         Web current;
@@ -234,7 +234,7 @@ public class BriefingBrowserScope implements BriefingWebOutcomes {
         if (current == null) {
             return root.briefing() ? Optional.empty() : Optional.of(outside(resources.text(BrowserToolText.OUTSIDE_SERVICE_SCREEN_MESSAGE)));
         }
-        if (inSite(current, host)) {
+        if (root.briefing() || inSite(current, host)) {
             return Optional.empty();
         }
         ScreenVerdict verdict;
@@ -243,16 +243,6 @@ public class BriefingBrowserScope implements BriefingWebOutcomes {
         } catch (RuntimeException ex) {
             log.warn("briefing browser scope login check failed executionId={} kind={}", caller.executionId(), ex.getClass().getSimpleName());
             verdict = ScreenVerdict.FAILED;
-        }
-        if (root.briefing()) {
-            if (verdict != ScreenVerdict.LOGIN) {
-                synchronized (root) {
-                    if (root.current() == current) {
-                        root.current(null);
-                    }
-                }
-            }
-            return Optional.empty();
         }
         return switch (verdict) {
             case LOGIN -> Optional.empty();
@@ -301,7 +291,7 @@ public class BriefingBrowserScope implements BriefingWebOutcomes {
     }
 
 
-    /** 지금 서비스가 로그인이 필요한 채로 끝났다. 뒤에 다시 읽으면 「읽음」 으로 바뀐다. */
+    /** 비서가 지금 서비스에 로그인하지 못했다고 알렸다. 뒤에 다시 읽으면 「읽음」 으로 바뀐다. */
     public void loginRequired(BrowserScopeRoot root) {
         synchronized (root) {
             if (root.current() != null) {

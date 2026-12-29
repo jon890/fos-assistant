@@ -73,7 +73,7 @@ const VIEW_ONLY =
 
 /** 로그인과 인증 화면을 비서가 직접 다루는 방법이다. */
 const LOGIN_ACTION =
-  '저장한 비밀번호로 하는 로그인은 browser_login_needed 로 한다. 그 밖의 로그인과 인증 단계는 화면을 읽고 browser_page_act 로 직접 누른다. 로그인 방식, 간편인증 탭, 인증 앱, 필수 동의, 승인한 뒤의 "인증 완료" 나 "확인" 이 그렇다. ' +
+  '대화 중 저장한 비밀번호로 하는 로그인은 browser_secret_fill 로 한다. 값을 넣지 못해 사람이 해야 하면 browser_login_needed 로 카드를 띄운다. 예약 작업·브리핑과 주문서 로그인은 각 실행의 로그인 지시를 따른다. 로그인 방식, 간편인증 탭, 인증 앱, 필수 동의, 승인한 뒤의 "인증 완료" 나 "확인" 은 화면을 읽고 browser_page_act 로 누른다. ' +
   "로그인을 가린 광고나 공지는 먼저 닫는다. 로그인 유지를 물으면 유지하되, 광고나 마케팅 동의가 붙어 있으면 유지하지 않기를 누른다. " +
   "앱에 넣을 코드는 탭 뒤에 있으면 그 탭도 browser_page_act 로 눌러 읽고 답의 첫 줄에 적는다. 로그인 카드가 떠 있지 않을 때 다시 부탁받으면 앞의 코드를 되풀이하지 말고 화면에서 새 코드를 받는다. " +
   "비밀번호·인증번호·카드번호와 본인 정보는 직접 입력하지 않는다. 누르기가 거절되면 까닭을 보고 다른 길을 고르고, 한 번 막혔다고 사용자에게 넘기지 않는다. ";
@@ -188,11 +188,10 @@ const RESTARTED_NOTICE =
 
 /** 로그인 화면이라 거절할 때의 다음 행동이다. */
 const LOGIN_NEXT =
-  "browser_login_needed 로 현재 화면이 로그인 화면이라고 알린다";
+  "대화에서는 로그인 칸을 읽고 browser_secret_fill 로 저장한 값을 넣는다. 사람이 해야 하거나 저장한 값이 없으면 browser_login_needed 로 카드를 띄운다";
 
 const LOGIN_MESSAGE =
-  "로그인 화면이라 누르거나 글자를 넣지 않았다. 간편 로그인 단추를 누르거나 비밀번호 칸에 쓰지 않는다. " +
-  "browser_login_needed 로 현재 화면이 로그인 화면이라고 알린다.";
+  "로그인 화면이라 누르거나 글자를 넣지 않았다. " + LOGIN_NEXT + ".";
 
 /** 간편인증 카드 도구가 켜져 있으면 로그인 거절에 덧붙인다. */
 const SIMPLE_AUTH_MESSAGE =
@@ -261,6 +260,11 @@ export const tools: readonly AgentTool[] = [
       additionalProperties: false,
       properties: {
         purpose: PURPOSE_SCHEMA,
+        login_result: {
+          type: "string",
+          enum: ["signed_in", "rejected"],
+          description: "앞서 값을 넣은 결과를 화면에서 확인했을 때 알린다.",
+        },
         find: {
           type: "string",
           minLength: 1,
@@ -300,7 +304,7 @@ export const tools: readonly AgentTool[] = [
       "승인 카드 없이 바로 열고, 사용자에게 대신 열어 달라고 하지 않는다. " +
       "결과의 url 은 실제로 도착한 주소다. url_withheld 가 참이면 개인 정보나 로그인 값이 있을 수 있어 주소를 주지 않은 것이다. " +
       "브라우저에는 화면이 하나뿐이다. 다른 주소로 가면 지금 화면이 바뀐다. 탭 목록과 탭 정리는 없다. http, https 의 공개 웹 주소만 받는다. 금융 사이트의 공개 화면과 주문·결제 내역도 이 도구로 열고 화면을 읽는다. URL 에 계정 정보가 들어 있거나 열면 결제나 송금이 실행되는 주소는 열지 않는다. 구매를 시작하거나 주문서로 가는 링크는 browser_page_click 으로 연다. 화면에 없는 값을 알아내려고 사이트의 내부 주소나 화면 코드를 열지 않는다. " +
-      "로그인은 browser_login_needed 로 저장한 로그인을 먼저 쓰고 결제는 사람에게 넘긴다. " +
+      "대화에서는 로그인 칸을 읽고 browser_secret_fill 로 저장값을 넣는다. 결제는 사람에게 넘긴다. " +
       "사용자 계정의 화면(주문 내역, 장바구니, 내 정보)은 web_search 나 web_extract 가 아니라 이 도구로 연다. 그 도구는 사용자 브라우저의 로그인 없이 읽으므로, 그 결과로 로그인 여부를 정하지 않는다.",
     inputSchema: {
       type: "object",
@@ -363,6 +367,11 @@ export const tools: readonly AgentTool[] = [
       type: "object",
       additionalProperties: false,
       properties: {
+        login_result: {
+          type: "string",
+          enum: ["signed_in", "rejected"],
+          description: "앞서 값을 넣은 결과를 화면에서 확인했을 때 알린다.",
+        },
         purchase: {
           type: "boolean",
           description:
@@ -724,7 +733,7 @@ export const texts: Readonly<Record<string, string>> = {
   "act.unknown_element.message":
     "{step}번째 단계의 ref 가 지금 화면에 없다. browser_page_read 로 다시 읽고 그 ref 로 부른다.",
   "act.human_only.message":
-    "비밀번호·인증번호·카드 칸은 직접 입력하지 않는다. 로그인은 browser_login_needed 로 저장한 로그인을 먼저 쓰고, 로그인 방식과 인증 단추는 직접 누른다.",
+    "비밀번호·인증번호·카드 칸은 일반 조작으로 입력하지 않는다. 대화 중 저장한 로그인 값은 browser_secret_fill 로 넣고, 사람이 해야 하면 로그인 카드를 요청한다.",
   "act.human_only_not_last.message":
     "사람만 할 단추(human_only)는 마지막 단계로만 둔다. 그 앞에서 멈추고 사람에게 넘긴다.",
   "act.not_typable.message":
@@ -803,11 +812,13 @@ export const texts: Readonly<Record<string, string>> = {
   "money.card.message":
     "승인한 구매가 없고, 이 단추를 누르면 바로 결제될 수 있거나 어떻게 되는지 알 수 없어 누르지 않았다. 구매 승인부터 받고, 승인받으면 누른다. 살지 대화로 묻거나 사용자에게 대신 눌러 달라고 하지 않는다.",
   "money.card.next":
-    "지금 단계에 맞는 것 하나를 한다. 조회나 비교만 부탁받았으면 카드를 띄우지 않고 읽은 값과 확인하지 못한 값을 답한 뒤 사고 싶으면 비서에게 구매를 맡기면 된다고 알린다. " +
+    "지금 단계에 맞는 것 하나를 한다. bought_payments 는 이 대화에서 이미 산 상품이다. 사용자가 그 상품을 한 번 더 사 달라고 하지 않았으면 그 상품의 구매를 맡기거나 카드를 띄우지 않고 물은 것만 답한다. 다른 상품을 사 달라고 했으면 bought_payments 와 상관없이 아래를 따른다. " +
+    "조회나 비교만 부탁받았으면 카드를 띄우지 않고 읽은 값과 확인하지 못한 값을 답한 뒤 사고 싶으면 비서에게 구매를 맡기면 된다고 알린다. " +
     "구매를 부탁받았지만 맡은 일이 아니면 agent_delegate_steps 로 구매를 맡긴다. " +
     "구매를 맡았고 후보 카드가 없으면 purchase_candidates 로 띄운다. " +
     "사용자가 후보를 골라 조건을 읽는 중이면 상품 화면과 결제수단 화면에서 읽은 금액, 수량, 결제수단을 ready=false 로 보고해 구매 승인을 받는다. 읽지 못한 값은 비우고 failureReason 에 적는다. " +
-    "주문서까지만 맡았으면 바로 결제될 수 있어 주문서만 열 수 없다고 알리고 끝낸다",
+    "주문서까지만 맡았으면 조건을 읽는 중일 때는 똑같이 ready=false 로 보고하고 사용자의 선택을 기다린다. 사용자가 주문서 준비를 맡긴 뒤면 이 단추를 누르지 않는다. " +
+    "주문서만 열 수 없고 누르면 바로 결제될 수 있다고 알리고, 상품 화면에서 직접 주문하거나 결제까지 맡기려면 사 달라고 다시 부탁하면 된다고 안내한 뒤 끝낸다",
   "money.unattended.message":
     "승인한 구매가 없고, 이 단추를 누르면 바로 주문되거나 결제될 수 있어 누르지 않았다. 사람이 시작하지 않은 실행이라 구매 카드도 띄우지 않는다.",
   "money.unattended.next": "누르지 않았다는 것만 결과에 적는다",
@@ -910,11 +921,14 @@ export const texts: Readonly<Record<string, string>> = {
   "login_screen.simple_auth.next":
     "간편인증 화면이면 browser_simple_auth_request 로, 아니면 " + LOGIN_NEXT,
   "login_check_failed.message":
-    "이 화면이 로그인 화면인지 확인하지 못해 하지 않았다. 잠시 뒤 다시 하고, 로그인 화면이면 browser_login_needed 로 " +
-    "알린다.",
+    "이 화면이 로그인 화면인지 확인하지 못해 하지 않았다. 잠시 뒤 다시 하고, 로그인 화면이면 " +
+    LOGIN_NEXT +
+    ".",
   "login_check_limit.message":
     "이 실행에서 화면이 로그인 화면인지 확인할 수 있는 횟수를 다 써서 처음 보는 화면은 조작하지 않았다. 다시 해도 같다. " +
-    "로그인 화면이면 browser_login_needed 로 알리고, 아니면 사용자에게 그 화면에서 직접 해 달라고 알린다.",
+    "로그인 화면이면 " +
+    LOGIN_NEXT +
+    ". 다른 화면이면 사용자에게 그 화면에서 직접 해 달라고 알린다.",
   "login_card_waiting.message":
     "이 화면에서 사용자가 로그인 카드나 간편인증을 하는 중이라 누르지 않았다.",
   "login_card_waiting.next":

@@ -147,6 +147,10 @@ public class ConnectorRelay {
         String word = message.path("method").asString("");
         RpcMethod method = RpcMethod.of(word);
         JsonNode id = message.get("id");
+        // 중계가 관리하는 도구 목록은 initialize 로 협상한다. 원격 서버가 탐색을 지원해도 중계는 지원하지 않는다.
+        if (method == RpcMethod.DISCOVER && request.sessionId() == null && id != null) {
+            return new RelayAnswer(404, "application/json", null, JSON.writeValueAsBytes(error(id, -32601, "Method not found")), null);
+        }
         if (method == RpcMethod.CALL_TOOL) {
             // id 없는 도구 호출은 답을 받을 수 없다. 확인을 거치지 않고 원격 서버에 닿지 않게 받지 않는다.
             return id == null ? RelayAnswer.status(400) : call(target, request, (ObjectNode)message, relaySession);
@@ -182,6 +186,7 @@ public class ConnectorRelay {
 
     /** 중계가 가르는 MCP 메서드다. 모르는 메서드는 {@code OTHER} 이고 받은 글 그대로 원격 서버로 넘긴다. */
     private enum RpcMethod {
+        DISCOVER("server/discover"),
         INITIALIZE("initialize"),
         LIST_TOOLS("tools/list"),
         CALL_TOOL("tools/call"),
@@ -313,7 +318,7 @@ public class ConnectorRelay {
                 yield listed;
             }
             case PING -> JSON.createObjectNode();
-            case CALL_TOOL, OTHER -> null;
+            case DISCOVER, CALL_TOOL, OTHER -> null;
         };
         if (result == null) {
             return Optional.empty();

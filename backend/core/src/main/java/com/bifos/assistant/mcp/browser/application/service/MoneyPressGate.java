@@ -103,6 +103,21 @@ public class MoneyPressGate {
     }
 
 
+    /** 비밀값을 넣으며 단추를 누를 때도 돈이 나가는 단계는 사람에게 넘긴다. */
+    public Optional<Map<String, Object>> secretRefusal(McpCaller caller, List<PageStep> presses, MoneyPress money) {
+        if (!presses.isEmpty() && money == null) {
+            return Optional.of(McpToolService.jsonFailure(Map.of("status", "money_required", "message", "누르기 결과가 빠져 로그인 값을 넣지 않았다."),
+                ToolFailureText.alternative("money_required", "browser_secret_fill 의 money 에 kind, purchase_button, effect 를 채워 다시 부른다")));
+        }
+        if (money == null || money.kind() == Kind.NONE && !money.purchaseButton()) {
+            return refusal(caller, presses, false, null, money);
+        }
+        String kind = money.kind() == Kind.TRANSFER ? "transfer" : "payment";
+        toolSites.recordRule(caller.executionId(), caller.context().toolCallId(), "money_press:" + kind);
+        return Optional.of(person(kind + "_handoff_required", BrowserToolText.MONEY_PERSON_MESSAGE));
+    }
+
+
     /**
      * 조작 직전에 누를 수 있는지 본다. 부르는 쪽이 {@link #refusal} 과 번호, 로그인 화면 검사를 먼저 지난다. 결제 화면의 누르기는 부르는 쪽이 모두 거절하므로
      * 여기서 판단하지 않는다.
@@ -334,7 +349,7 @@ public class MoneyPressGate {
 
     private Map<String, Object> card(McpCaller caller, BrowserToolText message, String reason) {
         return purchase.attended(caller)
-            ? refused("purchase_approval_required", message, BrowserToolText.MONEY_CARD_NEXT, reason)
+            ? refused("purchase_approval_required", message, BrowserToolText.MONEY_CARD_NEXT, reason, purchase.boughtPayments(caller))
             : refused("purchase_unattended", BrowserToolText.MONEY_UNATTENDED_MESSAGE, BrowserToolText.MONEY_UNATTENDED_NEXT, reason);
     }
 
@@ -357,6 +372,12 @@ public class MoneyPressGate {
 
 
     private Map<String, Object> refused(String status, BrowserToolText message, BrowserToolText next, String reason) {
+        return refused(status, message, next, reason, Optional.empty());
+    }
+
+
+    /** @param bought 이 대화에서 이미 산 상품. 비서가 사용자의 글과 견줘 다시 살지 묻지 않게 한다 */
+    private Map<String, Object> refused(String status, BrowserToolText message, BrowserToolText next, String reason, Optional<String> bought) {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("status", status);
         body.put("message", resources.text(message));
@@ -365,6 +386,7 @@ public class MoneyPressGate {
             body.put("recheck_reason", reason);
             body.put("recheck_reason_notice", resources.text(BrowserToolText.NOTICE_RECHECK_REASON));
         }
+        bought.ifPresent(names -> body.put("bought_payments", names));
         return McpToolService.jsonFailure(body, ToolFailureText.alternative(status, resources.text(next)));
     }
 }
