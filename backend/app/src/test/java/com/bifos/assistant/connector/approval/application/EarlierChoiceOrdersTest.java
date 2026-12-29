@@ -1,6 +1,5 @@
 package com.bifos.assistant.connector.approval.application;
 
-import com.bifos.assistant.orchestration.subtask.domain.OrderDoubt;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
@@ -9,6 +8,7 @@ import com.bifos.assistant.shared.contract.common.ChoiceIntent;
 import com.bifos.assistant.connector.payment.domain.PaymentPhase;
 import com.bifos.assistant.mcp.application.port.PurchaseSubmissions.Order;
 import com.bifos.assistant.mcp.payment.application.port.PaymentHandoffs;
+import com.bifos.assistant.orchestration.subtask.domain.OrderDoubt;
 import com.bifos.assistant.testsupport.OwnCasesOnly;
 import java.time.Duration;
 import java.util.List;
@@ -179,7 +179,7 @@ class EarlierChoiceOrdersTest extends ChoiceSubmissionTest {
 
     @ParameterizedTest(name = "모두 엶={0}")
     @ValueSource(booleans = {true, false})
-    @DisplayName("애매한 주문을 물을 때도 확인할 범위를 앞 선택까지 맞추고, 화면을 다시 읽을 때도 같은 글을 준다")
+    @DisplayName("앞 가게를 확인하지 못했으면 화면을 다시 읽어도 그 가게를 안내하고, 다른 주문이라고 답한 뒤에도 내역을 다시 확인한다")
     void ambiguousOrderAsksAboutEarlierShop(boolean all) throws Exception {
         movedToOtherShop("일반 화면");
         assertThat(pay()).isFalse();
@@ -200,6 +200,14 @@ class EarlierChoiceOrdersTest extends ChoiceSubmissionTest {
         }
         assertThat(pay()).as("거둔 승인").isFalse();
         assertThat(clicks).hasValue(0);
+
+        picksDoubt(OrderDoubt.Answer.OTHER);
+        approves(new Listing("컵", "옆 가게", "example.net", 18900, false));
+        assertThat(pay()).as("모든 가게의 내역을 확인한 경우에만 결제한다").isEqualTo(all);
+        if (!all) {
+            assertThat(refusal).contains(EARLIER_TOO, "example.com");
+        }
+        assertThat(clicks).hasValue(all ? 1 : 0);
     }
 
 
