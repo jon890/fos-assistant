@@ -43,6 +43,11 @@ export class HttpStatusError extends Error {
   }
 }
 
+/** 잠깐의 장애로도 나오는 상태라 수집 끝에 그 소스만 다시 읽는다. */
+export const RETRYABLE_HTTP_STATUSES: readonly number[] = [404, 500, 503];
+/** 다시 읽기 전에 기다리는 시간. 원소 수가 다시 읽는 횟수다. */
+export const DEFAULT_RETRY_DELAYS_MS: readonly number[] = [5_000, 15_000];
+
 export interface ReadingSourceAdapter {
   id: ReadingSourceAdapterId;
   supports(source: ReadingSource): boolean;

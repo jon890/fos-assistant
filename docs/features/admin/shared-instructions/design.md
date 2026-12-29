@@ -174,11 +174,11 @@ Java 파일 51개, 51,732자다.
 | `mcp/tool/conversation/application/McpConversationTools.java` | 771 | 도구 설명과 결과 | `conversation_read`, `conversation_search`, `searchedFrom` | 아니오 |
 | `mcp/tool/delegate/application/service/McpAskAnswerTool.java` | 416 | 도구 설명과 결과 | `agent_delegate_steps`, `work_id`, `ask_id` | 아니오 |
 | `mcp/tool/delegate/application/support/WorkLookupFailure.java` | 117 | 도구 설명과 결과 | `work_id`, `subtask_id`, `execution_id` 외 1 | 아니오 |
-| `mcp/tool/delegate/application/support/DelegationCalls.java` | 137 | 도구 설명과 결과, 일 번호를 쓴 맡기기가 거절된 뒤의 다음 행동 안내 | `agent_status`, `agent_stop`, `subtask_id`, `work_id`, `replaces`, `purchase_scope`, `STOPPED`, `ALREADY_ENDED`, `APPROVED_RUNNING`, `PAYMENT_SENT`, `PAYMENT_DEFERRED` | 일부 문장: 승인, 결제 |
-| `mcp/tool/delegate/application/support/PlannedWorks.java` | 392 | 도구 설명과 결과 | `work_id`, `execution_id`, `agent_status` 외 1 | 아니오 |
+| `mcp/tool/delegate/application/support/DelegationCalls.java` | 137 | 도구 설명과 결과, 일을 만드는 맡기기가 거절된 뒤의 다음 행동 안내 | `agent_status`, `agent_stop`, `subtask_id` 외 8 | 일부 문장: 승인 |
+| `mcp/tool/delegate/application/support/PlannedWorks.java` | 392 | 도구 설명과 결과, 계획을 만드는 맡기기가 거절된 뒤의 다음 행동 안내 | `work_id`, `execution_id`, `agent_status` 외 5 | 아니오 |
 | `instructions/changes/delegate-result/1.md`(옮김) | — | 맡기기와 상태 도구의 결과 | `waiting_for`, `questions` | 일부 문장: 사실 |
 | `mcp/tool/delegate/application/support/SingleDelegations.java` | — | 이미 보낸 결제와 할 일로 옮긴 결제의 결과 안내, 실행 하나를 맡기기가 거절된 뒤의 다음 행동 안내 | 없음 | 일부 문장: 결제 |
-| `mcp/tool/delegate/application/support/WorkStates.java` | — | 결과를 모르는 결제의 재시도 금지와 다음 행동 안내 | `agent_status`, `browser_holder` | 일부 문장: 결제 |
+| `mcp/tool/delegate/application/support/WorkStates.java` | — | 결과를 모르는 결제의 재시도 금지와 다음 행동 안내 | `agent_status`, `browser_holder`, `waiting_for` 외 1 | 일부 문장: 결제 |
 | `mcp/tool/file/application/McpFileSpacePut.java` | 479 | 도구 설명과 결과 | 없음 | 아니오 |
 | `mcp/tool/file/application/McpFileSpaceRead.java` | 695 | 도구 설명과 결과 | `next_offset`, `file_space_search` | 아니오 |
 | `mcp/tool/file/application/McpFileSpaceSearch.java` | 325 | 도구 설명과 결과 | `file_space_read` | 아니오 |
@@ -269,7 +269,7 @@ Java 파일 32개, 30,105자다.
 
 | 지금 자리 | 글자 수 | 쓰는 실행 | 안에 든 이름 | 안전 규칙 |
 | --- | --- | --- | --- | --- |
-| `instructions/changes/tool-account-card/1.md`(옮김) | 273 | 도구 설명 | `action`, `SHOW`, `DELETE`, `account_id` | 일부 문장: 승인, 개인 정보, 삭제, 바깥 글 |
+| `instructions/changes/tool-account-card/1.md`(옮김. `2.md` 가 계좌가 둘 이상이면 먼저 묻는 문장을 보호함) | 273 | 도구 설명 | `action`, `SHOW`, `DELETE`, `account_id` | 일부 문장: 승인, 개인 정보, 삭제, 바깥 글 |
 | `instructions/changes/tool-account-list/1.md`(옮김) | 160 | 도구 설명 | 없음 | 일부 문장: 개인 정보 |
 | `instructions/changes/tool-account-save/1.md`(옮김) | 1,333 | 도구 설명 | `asked`, `true`, `false`, `number_tail` | 일부 문장: 승인, 비밀값, 개인 정보, 삭제, 바깥 글 |
 | `instructions/changes/tool-agent-ask-answer/1.md`(옮김) | 359 | 도구 설명 | `work_id`, `ask_id` | 아니오 |

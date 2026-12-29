@@ -12,7 +12,7 @@ import {
   runAct,
 } from "../../service/act/acts.ts";
 import { selectorEngine } from "../../service/page/page-read.ts";
-import { screenRows } from "../../service/act/targets.ts";
+import { screenRows, targetRow } from "../../service/act/targets.ts";
 
 const executablePath = process.env.TEST_CHROMIUM;
 const URL_NOW = "https://shop.example.org/products/1";
@@ -34,8 +34,9 @@ document.addEventListener("click", (event) => {
   if (!toggle) return;
   event.preventDefault();
   window.clicked = (window.clicked || []).concat(toggle.closest("section").id);
-  toggle.setAttribute("aria-expanded", "true");
-  toggle.nextElementSibling.hidden = false;
+  const wasOpen = toggle.getAttribute("aria-expanded") === "true";
+  toggle.setAttribute("aria-expanded", String(!wasOpen));
+  toggle.nextElementSibling.hidden = wasOpen;
 });
 </script>`;
 
@@ -78,9 +79,7 @@ test(
     async function read(ordinal: number, effect: string): Promise<ActRequest> {
       const value = (await driver.read()) as { url: string; document: string };
       const rows = screenRows(value, () => true);
-      const { ref, kind, label, human, state } = rows.filter(
-        (row) => row.label === "맛",
-      )[ordinal];
+      const matching = rows.filter((row) => row.label === "맛");
       return {
         documentUrl: value.url,
         document: value.document,
@@ -88,17 +87,17 @@ test(
           {
             action: "click",
             target: {
-              ref,
-              kind,
-              label,
-              human,
-              state,
-              rows: rows.map((row) => [
-                row.ref,
-                row.kind,
-                row.label,
-                row.human,
-              ]),
+              ...targetRow(matching[ordinal]),
+              ...(matching.length > 1
+                ? {
+                    rows: rows.map((row) => [
+                      row.ref,
+                      row.kind,
+                      row.label,
+                      row.human,
+                    ]),
+                  }
+                : {}),
             },
             effect,
             free: false,
@@ -119,6 +118,52 @@ test(
       page.evaluate(
         () => (window as unknown as { clicked?: string[] }).clicked ?? [],
       );
+
+    for (const [selector, ordinal] of [
+      ["#top a", 0],
+      ["#bottom a", 1],
+    ] as const) {
+      await t.test(
+        `집기 직전에 목록이 열리면 누르지 않는다 (${ordinal + 1}번째 요소)`,
+        async () => {
+          await open();
+          const request = await read(ordinal, "write");
+          const result = await act(request, {
+            ...driver,
+            click: async (command, timeout) => {
+              await page.locator(selector).evaluate((el) => {
+                el.setAttribute("aria-expanded", "true");
+                el.nextElementSibling?.removeAttribute("hidden");
+              });
+              return driver.click(command, timeout);
+            },
+          });
+          assert.equal(result.done, 0);
+          assert.equal(result.stopped, "changed");
+          assert.deepEqual(await clicked(), []);
+          assert.equal(
+            await page.locator(selector).getAttribute("aria-expanded"),
+            "true",
+          );
+        },
+      );
+    }
+
+    await t.test(
+      "이름이 하나뿐인 목록도 읽은 뒤 저절로 열리면 누르지 않는다",
+      async () => {
+        await open();
+        await page.locator("#bottom").evaluate((el) => el.remove());
+        const request = await read(0, "write");
+        await page.locator("#top a").evaluate((el) => {
+          el.setAttribute("aria-expanded", "true");
+          el.nextElementSibling?.removeAttribute("hidden");
+        });
+        await assert.rejects(act(request), { code: "page_changed" });
+        assert.deepEqual(await clicked(), []);
+        assert.equal((await read(0, "write")).steps[0].target.expanded, true);
+      },
+    );
 
     // write 는 일반 누르기, delegated 는 맡긴 구매의 누르기다
     for (const effect of ["write", "delegated"])

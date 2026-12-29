@@ -140,7 +140,7 @@ class BrowserTabControlTest {
         UserBrowser secondBrowser = repository.find(browser(OTHER)).orElseThrow();
         when(repository.find(second)).thenReturn(Optional.of(secondBrowser));
         // 사용자 번호로 찾으면 언제나 첫 브라우저가 나온다
-        when(repository.findByUserId(OWNER)).thenReturn(Optional.of(firstBrowser));
+        when(repository.findByUserIdAndSeatNo(OWNER, 1)).thenReturn(Optional.of(firstBrowser));
 
         assertThat(control.running(first).orElseThrow().browser().browserRef()).isEqualTo(OWNER_BROWSER);
         assertThat(control.running(second).orElseThrow().browser().browserRef()).isEqualTo(OTHER_BROWSER);
@@ -392,6 +392,22 @@ class BrowserTabControlTest {
 
         assertThat(control.read(browser(OWNER), scope, List.of()).read().status()).isEqualTo(PageReadStatus.OK);
         assertThat(control.read(browser(OWNER), null, List.of()).read().status()).isEqualTo(PageReadStatus.UNKNOWN_TAB);
+    }
+
+
+    @Test
+    @DisplayName("비서가 떠난 결제 화면의 탭은 목록에 없어도 그 범위의 조작을 받는 탭으로 답하고, 다른 범위와 조작 중인 탭과 없는 탭은 아니라고 답한다")
+    void leftPaymentTabIsActableOnlyInItsScope() {
+        BrowserTabScope scope = new BrowserTabScope(5L, null);
+        purchase.put("A1", scope.forActs());
+
+        assertThat(control.list(browser(OWNER), scope).tabs()).extracting(BrowserWindow::id).doesNotContain("A1");
+        assertThat(control.actable(browser(OWNER), scope, "A1")).isTrue();
+        assertThat(control.actable(browser(OWNER), new BrowserTabScope(5L, 9L), "A1")).isFalse();
+        assertThat(control.actable(browser(OWNER), scope, "GONE")).isFalse();
+        try (var held = agentTabs.hold(11L, "A1")) {
+            assertThat(control.actable(browser(OWNER), scope, "A1")).as("조작 중").isFalse();
+        }
     }
 
 

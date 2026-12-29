@@ -98,7 +98,7 @@ class BrowserLeftTabsTest {
         secondBrowser.markRunning(secondTarget.browser(), NOW);
         when(browsers.find(second)).thenReturn(Optional.of(secondBrowser));
         // 사용자 번호로 찾으면 언제나 첫 브라우저가 나온다
-        when(browsers.findByUserId(1L)).thenReturn(Optional.of(firstBrowser));
+        when(browsers.findByUserIdAndSeatNo(1L, 1)).thenReturn(Optional.of(firstBrowser));
         when(host.locate(secondTarget.browser())).thenReturn(true);
         BrowserWindow kept = new BrowserWindow("C", "", "https://second.example.org/");
         when(windows.windows(TARGET)).thenReturn(List.of(LEFT, OTHER));

@@ -295,6 +295,18 @@ class McpBrowserTabCallsTest {
     }
 
 
+    @Test
+    @DisplayName("로그인 알림은 카드 없이 확인만 하라는 check_only 를 더 받지 않는다. 확인할 때의 로그인은 비서가 값 넣기로 한다")
+    void loginNeededHasNoCheckOnly() {
+        var json = JsonMapper.builder().build();
+        var tool = mock(McpBrowserLoginNeededTool.class);
+        var calls = new McpBrowserTabCalls(null, null, null, tool, null, null, new McpBrowserTabDefinitions(), null, null);
+
+        assertThat(rejected(() -> calls.loginNeeded(mock(McpCaller.class), json.valueToTree(Map.of("check_only", true))))).startsWith("invalid_arguments");
+        verifyNoMoreInteractions(tool);
+    }
+
+
     private static McpBrowserTabCalls calls(McpBrowserTabDefinitions definitions) {
         var calls = new McpBrowserTabCalls(null, null, null, null, null, null, definitions, null, null);
         calls.registerScreenHandlers();

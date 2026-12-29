@@ -20,6 +20,8 @@ import {
   commitLabel,
   missingOptionText,
   needsOptionStep,
+  partlyRead,
+  PREPARE_LEFT,
   totalUnread,
   prefilledOptions,
   selectableOption,
@@ -171,7 +173,8 @@ export function PurchaseChoiceCard({
       head={
         stage === "CANDIDATES" || stage === "OPTIONS" || browsingCandidates ? (
           <>
-            {showtimeTitle(choice.candidates) && stage === "CANDIDATES" ? (
+            {showtimeTitle(choice.candidates) &&
+            (stage === "CANDIDATES" || browsingCandidates) ? (
               <h3 className="wrap-anywhere text-sm font-semibold">
                 {showtimeTitle(choice.candidates)}
               </h3>
@@ -650,7 +653,7 @@ function OptionPicker({
             rel="noreferrer noopener"
             className={cn(LINK_CLASS, "inline-flex min-h-11 items-center")}
           >
-            상품 화면
+            상품 화면에서 사진 보기
           </a>
         </p>
       ) : null}
@@ -804,6 +807,8 @@ function ChosenSummary({
         ? `${totalUnread(choice) ? "읽은 금액 " : ""}${won(choice.chargeKrw ?? 0)} 구매를 맡겼어요. 비서가 주문서를 채우고 결제 단추까지 눌러요.`
         : "주문서 준비를 맡겼어요. 결제하지 않아요.",
     );
+  if (stage === "CHOSEN" && choice.intent === "PREPARE" && partlyRead(choice))
+    lines.push(PREPARE_LEFT);
   if (stage === "DECLINED")
     lines.push("바뀐 금액으로는 결제하지 않았어요. 비서가 이 구매를 마쳐요.");
   const change = choice.change;

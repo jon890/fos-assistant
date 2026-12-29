@@ -58,12 +58,19 @@ public class WorkViews {
     static final String REMAINING_PAYMENT_NOTE = "결제 화면을 사용자에게 넘긴 일이다. 결과에 남은 결제가 적혀 있으면 다 끝났다고 하지 않는다. "
         + "사용자에게 묻지 않고 agent_delegate 로 남은 결제만 새 일로 맡기고, 그 지시에 이미 확인한 결제를 적어 다시 결제하지 않게 한다. ";
     /** 결제가 됐는지 모르는 주문을 다시 결제하지 않게 한다. 닫은 결제가 함께 있어도 늘 준다. */
-    static final String UNCONFIRMED_PAYMENT_NOTE = "결과를 확인하지 못한 결제는 새로 맡기지 않고 그렇다고 알린다.";
+    static final String UNCONFIRMED_PAYMENT_NOTE = "결과를 확인하지 못한 결제는 새로 맡기지 않고 그렇다고 알린다. "
+        + "사용자가 내역의 주문은 다른 주문이라고 분명히 답했을 때만 새 카드로 다시 승인받는다.";
 
     /** 목표를 이뤘는지 보고하지 않고 끝난 줄의 결과에 붙인다. */
     static final String NO_REPORT_NOTE = "맡은 에이전트가 목표를 이뤘는지 보고하지 않고 끝냈다. 상태가 끝남이어도 이룬 것으로 보지 않고, 이뤘는지는 위 답과 서버가 적은 결제 사실로 정한다. 결제나 신청을 이미 제출했을 수 있으면 다시 하거나 맡기지 않는다.";
-    /** 보고는 했지만 목표를 이뤘는지를 비워 둔 줄의 결과에 붙인다. 이미 제출하고 확인만 못 한 일은 이 칸을 비워 보고하므로, 다시 해 두 번 제출하지 않게 한다. */
-    static final String UNVERIFIED_NOTE = "맡은 에이전트가 보고했지만 목표를 이뤘는지는 비워 뒀다. 이룬 것으로 보지 않는다. 이미 제출했고 확인만 못 한 일이면 다시 하거나 맡기지 않고, 제출한 것과 확인하지 못한 것을 말하고 내역 확인을 권한다.";
+    /** 보고는 했지만 목표를 이뤘는지와 확인 여부를 모두 비워 둔 줄의 결과에 붙인다. 이미 제출한 일일 수 있어 다시 해 두 번 제출하지 않게 한다. */
+    static final String NO_GOAL_NOTE = "맡은 에이전트가 보고했지만 목표를 이뤘는지는 비워 뒀다. 이룬 것으로 보지 않는다. 이미 제출했고 확인만 못 한 일이면 다시 하거나 맡기지 않고, 제출한 것과 확인하지 못한 것을 말하고 내역 확인을 권한다.";
+    /** 제출했지만 확인하지 못했다고 보고한 줄에 붙인다. 뒤에 본 것이나 까닭을 감싸 붙인다. */
+    static final String UNVERIFIED_NOTE = "맡은 에이전트가 이미 제출했지만 된 것을 확인하지 못했다고 보고했다. 끝났다고 하지 않고, 본 것과 직접 볼 곳을 그대로 전한다. 되지 않은 것을 봤다고 했으면 되지 않았다고 전한다. 다시 제출하거나 새로 맡기지 않는다.";
+    /** 확인했다고 보고한 줄에 붙인다. 뒤에 본 곳과 본 상태를 감싸 붙인다. */
+    static final String VERIFIED_NOTE = "맡은 에이전트가 사이트에서 한 일의 결과를 읽어 확인했다고 보고했다.";
+    /** 확인 여부를 비워 둔 줄에 붙인다. 사이트에서 쓴 일인지는 서버가 몰라 비서가 정한다. */
+    static final String NO_VERIFICATION_NOTE = "맡은 에이전트가 확인 여부를 보고하지 않았다. 사이트에서 신청, 등록, 취소처럼 쓴 일이고 결과에 본 근거가 없으면 직접 한 번 읽고 답한다. 쓰지 않은 일과 결제는 이 말을 따르지 않는다.";
     /** 사이트가 막아 멈춘 줄의 까닭 뒤에 붙인다. 맡은 에이전트의 글이 아니라 서버의 지시라 감싸지 않는다. */
     static final String SITE_BLOCKED_NOTE = "브라우저로 열었을 때 사이트가 접근을 막아 멈췄다. 이 사이트를 직접 다시 열거나 이 사이트를 여는 일을 다시 맡기지 않는다.";
 
@@ -326,7 +333,7 @@ public class WorkViews {
             return null;
         }
         return switch (row.status()) {
-            case SUCCEEDED -> ExternalData.wrap(clip(resultOf(row), maxChars)) + Stream.of(missingReport(row), paymentFacts(row)).flatMap(Optional::stream)
+            case SUCCEEDED -> ExternalData.wrap(clip(resultOf(row), maxChars)) + Stream.of(reportFact(row), paymentFacts(row)).flatMap(Optional::stream)
                 .map(fact -> "\n" + fact).collect(Collectors.joining());
             case FAILED -> failureOf(row, maxChars).orElse("하위 작업을 시작하지 못했다.");
             default -> null;
@@ -420,41 +427,55 @@ public class WorkViews {
 
     /**
      * 그 실행이 사람이나 브라우저 차례를 기다리며 끝나 줄이 멈췄는가. 멈춘 시각은 지우지 않으므로 그 실행 앞의 멈춤과 가린다. 실패한 실행 뒤에 시작한 손자가 멈춘 것도 같은 칸에
-     * 적히지만, 부모는 실패한 일을 다시 하는 것이라 뺀다.
+     * 적히지만, 부모는 실패한 일을 다시 하는 것이라 뺀다. 실패한 때 열려 있던 카드를 사람이 그 뒤에 끝냈으면 부모도 그것을 기다린 것이라 손자가 또 멈춰도 빼지 않는다.
      */
     private boolean pausedBy(DelegatedSubtask row, AgentExecution last) {
         if (row.pausedAt() == null || !row.pausedAt().isAfter(last.startedAt())) {
             return false;
         }
         return last.status() != ExecutionStatus.FAILED
-            || !subtaskExecutions.existsByIdInAndStartedAtGreaterThanEqualAndStartedAtLessThan(subtaskExecutions.findIdsOf(row.id()), last.finishedAt(), row.pausedAt());
+            || !subtaskExecutions.startedBetween(row.id(), last.finishedAt(), row.pausedAt())
+            || waits.waitedAt(row.id(), last.finishedAt());
     }
 
 
-    /** 까닭 뒤에 사이트 막힘과 결제의 안내를 붙인다. 까닭이 없으면 안내만 준다. */
+    /** 까닭 뒤에 사이트 막힘, 제출의 확인 여부, 결제의 안내를 붙인다. 까닭이 없으면 안내만 준다. */
     private Optional<String> withNotes(DelegatedSubtask row, String cause) {
         Optional<String> note = waits.failureResultReason(row.id(), row.queuedAt());
         String blocked = siteBlocked(row) ? SITE_BLOCKED_NOTE : null;
-        List<String> parts = Stream.of(cause, blocked, note.orElse(null)).filter(Objects::nonNull).toList();
+        List<String> parts = Stream.of(cause, blocked, currentReport(row).flatMap(WorkViews::verification).orElse(null), note.orElse(null)).filter(Objects::nonNull).toList();
         return parts.isEmpty() ? Optional.empty() : Optional.of(String.join("\n", parts));
     }
 
 
     /**
-     * 끝난 줄의 결과를 낸 실행이 목표를 이뤘는지 보고하지 않았다는 사실이다. 실행이 답을 내면 줄은 끝남이 되므로, 이 말이 없으면 비서가 끝남을 목표를 이룬 것으로 읽는다. 서버는
-     * 답의 글을 보고 짐작하지 않는다. 보고했지만 이뤘는지를 비워 뒀으면 보고가 없다고 하지 않고 그 사실을 준다. 질문을 올려 일이 된 실행은 보고하라는 안내를 받지 않고 시작했으므로 뺀다.
+     * 끝난 줄의 결과를 낸 실행이 보고한 확인 여부와 본 근거, 사이트가 막았다는 사실, 또는 보고에 빠진 것이다. 실행이 답을 내면 줄은 끝남이 되므로, 이 말이 없으면 비서가 끝남을 목표를 이룬 것으로
+     * 읽는다. 서버는 답의 글을 보고 짐작하지 않는다. 질문을 올려 일이 된 실행은 보고하라는 안내를 받지 않고 시작했으므로 빠진 것은 알리지 않는다.
      *
-     * @return 이뤘는지까지 보고했거나 질문을 올려 일이 된 줄이면 빈 값
+     * @return 질문을 올려 일이 된 줄이 확인 여부를 보고하지 않았으면 빈 값
      */
-    public Optional<String> missingReport(DelegatedSubtask row) {
-        if (row.promoted()) {
+    public Optional<String> reportFact(DelegatedSubtask row) {
+        Optional<SubtaskReport> own = report(row).filter(found -> Objects.equals(found.executionId(), row.resultExecutionId()));
+        Optional<String> verification = own.flatMap(WorkViews::verification);
+        if (own.filter(SubtaskReport::siteBlocked).isPresent()) {
+            // 제출한 뒤 사이트가 막아 확인하지 못한 줄도 끝남이다. 막혔다는 사실이 없으면 비서가 확인하려고 그 사이트를 다시 연다
+            return Optional.of(verification.map(fact -> fact + "\n").orElse("") + SITE_BLOCKED_NOTE);
+        }
+        if (verification.isPresent() || row.promoted()) {
+            return verification;
+        }
+        return Optional.of(own.map(found -> found.achieved() == null ? NO_GOAL_NOTE : NO_VERIFICATION_NOTE).orElse(NO_REPORT_NOTE));
+    }
+
+
+    /** 보고한 확인 여부와 본 근거다. 근거는 맡은 에이전트가 쓴 글이라 감싼다. 확인 여부를 비웠으면 빈 값이다. */
+    private static Optional<String> verification(SubtaskReport report) {
+        if (report.verified() == null) {
             return Optional.empty();
         }
-        Optional<SubtaskReport> own = report(row).filter(found -> Objects.equals(found.executionId(), row.resultExecutionId()));
-        if (own.isEmpty()) {
-            return Optional.of(NO_REPORT_NOTE);
-        }
-        return own.get().achieved() == null ? Optional.of(UNVERIFIED_NOTE) : Optional.empty();
+        String evidence = nonNull(report.evidence());
+        String told = evidence.isBlank() ? " 본 근거나 까닭은 적지 않았다." : (report.unverified() ? " 본 것이나 까닭:\n" : " 본 곳과 본 상태:\n") + ExternalData.wrap(evidence);
+        return Optional.of((report.unverified() ? UNVERIFIED_NOTE : VERIFIED_NOTE) + told);
     }
 
 
@@ -475,7 +496,18 @@ public class WorkViews {
      * (docs/features/agent/multi-task-card/design.md 의 「실패한 하위 작업 다시 하기」).
      */
     public boolean siteBlocked(DelegatedSubtask row) {
-        return report(row).filter(found -> found.siteBlocked() && Objects.equals(found.executionId(), row.currentExecutionId())).isPresent();
+        return currentReport(row).filter(SubtaskReport::siteBlocked).isPresent();
+    }
+
+
+    /** 그 줄의 지금(마지막) 실행이 이미 제출했지만 확인하지 못했다고 보고했는가. 실행이 그 뒤 오류로 끝나도 다시 하면 두 번 제출된다. */
+    boolean unverified(DelegatedSubtask row) {
+        return currentReport(row).filter(SubtaskReport::unverified).isPresent();
+    }
+
+
+    private Optional<SubtaskReport> currentReport(DelegatedSubtask row) {
+        return report(row).filter(found -> Objects.equals(found.executionId(), row.currentExecutionId()));
     }
 
 

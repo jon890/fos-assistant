@@ -114,45 +114,38 @@ class Scenario:
             self.settled(name)
         self.answer(name)
 
-    def lose(self, name):
-        """토큰을 저장한 뒤 등록을 잃은 상태를 만든다."""
-        self.warm(name)
-        assert self.save(name)[0] == 200
-        for _ in range(30):
-            with self.queries(name, 4):
-                self.api.provider_loading.fresh_copy(self.directory(name) / PLUGIN)
-                time.sleep(2.5)
-            if self.api.provider_loading.registered(self.directory(name), PROVIDER, False, threading.Event()) is False:
-                break
-        else:
-            raise AssertionError("등록을 잃은 상태를 만들지 못했다")
-
     def exhausted(self, name):
-        """상한을 다 쓰면 실패로 남고, 다음 맞추기가 503 으로 답하며 살린 뒤에는 성공으로 답한다."""
-        self.lose(name)
+        """처음 읽지 못한 플러그인은 실패로 남아 다음 맞추기에 503 을 주고, 정상 사본을 받으면 등록된다."""
+        code = self.source / DECLARATION["plugin"] / "__init__.py"
+        original = code.read_bytes()
         loading = self.api.provider_loading
         limit, loading.TOTAL_SECONDS = loading.TOTAL_SECONDS, 0
         try:
+            code.write_text('raise RuntimeError("등록 검사용 플러그인 읽기 실패")\n', encoding="utf-8")
             assert self.save(name)[0] == 200 and self.status == "FAILED", self.status
+            assert self.save(name)[0] == 503 and self.status == "FAILED", self.status
         finally:
+            code.write_bytes(original)
             loading.TOTAL_SECONDS = limit
-        assert self.save(name)[0] == 503 and self.status == "REGISTERED", self.status
-        assert self.save(name)[0] == 200
+        assert self.save(name)[0] == 200 and self.status == "REGISTERED", self.status
         self.answer(name)
 
     def lost(self, name):
         """이미 등록을 잃은 profile 의 대화는 다른 모델로 넘어가지 않고 실패하며, 다음 맞추기가 고친다. 멀쩡하면 바꾸지 않는다."""
-        self.lose(name)
-        time.sleep(3)  # 앞선 목록 조회의 외부 접속이 끝나기를 기다린다
+        self.warm(name)
+        assert self.save(name)[0] == 200 and self.status == "REGISTERED", self.status
+        target = self.directory(name) / PLUGIN
+        target.rename(self.directory(name) / "missing-provider")
+        assert self.api.provider_loading.registered(self.directory(name), PROVIDER, True, threading.Event()) is False
         before = len(self.calls)
         failed = live_run.run(self.live, name)
         assert self.calls[before:] == [], self.calls[before:]
         assert live_run.failure_kind(failed)[0] == "CONNECT_FAILED", failed
         assert self.save(name)[0] == 200 and self.status == "REGISTERED", self.status
         self.answer(name)
-        before = os.stat(self.directory(name) / PLUGIN).st_ino
+        before = target.stat().st_ino
         assert self.save(name) == (200, {"changed": False, "refused": False, "reason": None})
-        assert os.stat(self.directory(name) / PLUGIN).st_ino == before
+        assert target.stat().st_ino == before
 
     def settled(self, name):
         """등록됐어야 한다. 상한 안에 못 살렸으면 실패로 남아야 하고, 다음 맞추기가 503 으로 답하며 다시 확인해 살려야 한다."""
@@ -247,60 +240,73 @@ class Scenario:
         self.answer(name)
 
     def overtaken(self, name):
-        """새 조회가 등록하고 확인까지 받은 뒤, 먼저 시작한 옛 조회의 빈 결과가 도착해 등록을 지워도 다시 봐 되살린다.
+        """같은 플러그인을 읽다 포기한 조회가 나중에 끝나도 성공한 등록을 지우지 않는다.
 
-        순서를 정하려고 gateway 대신 이 프로세스가 같은 Hermes 코드로 읽고 fos-ctx 로 답한다.
+        두 조회가 같은 프로세스의 등록부를 쓰도록 이 프로세스에서 Hermes 와 fos-ctx 를 함께 돈다.
         """
         import providers
+        from providers import plugin_reload
         from hermes_constants import reset_hermes_home_override, set_hermes_home_override
         sys.path.insert(0, str(HERMES / "plugins/fos-ctx"))
         import provider_check
         directory, load = self.directory(name), providers._import_user_module
-        reading, emptied, release = threading.Event(), threading.Event(), threading.Event()
+        publish = plugin_reload.import_into_layer
+        reading, timed_out, release = threading.Event(), threading.Event(), threading.Event()
         seen = []
 
-        def ordered(*args, **kwargs):
-            if threading.current_thread().name == "old-query":
-                result = load(*args, **kwargs)  # 모듈이 이미 있어 빈 결과다
-                emptied.set()
-                release.wait(30)
-                return result
-            result = load(*args, **kwargs)
-            if not emptied.is_set():
+        def ordered_load(*args, **kwargs):
+            if not reading.is_set():
                 reading.set()
-                emptied.wait(30)
+                assert timed_out.wait(25), "같은 플러그인을 읽던 조회가 대기를 끝내지 않았다"
+            return load(*args, **kwargs)
+
+        def ordered_publish(*args, **kwargs):
+            result = publish(*args, **kwargs)
+            if threading.current_thread().name == "old-query":
+                timed_out.set()
+                release.wait(30)
             return result
 
         def old_query():
             token = set_hermes_home_override(str(directory))
             try:
-                reading.wait(30)
-                providers.refresh_bound_home()
+                if reading.wait(25):
+                    providers.refresh_bound_home()
             finally:
                 reset_hermes_home_override(token)
 
         def late_result():
             old = threading.Thread(target=old_query, name="old-query")
             old.start()
-            assert emptied.wait(30), "옛 조회가 끼어들지 못했다"
-            time.sleep(provider_check.STABLE_SECONDS + 1.5)  # 첫 확인이 등록됨을 본 뒤다
-            seen.append(provider_check._registration(directory, PROVIDER) is not None)
-            release.set()
-            old.join(30)
-            seen.append(provider_check._registration(directory, PROVIDER) is not None)
+            try:
+                assert timed_out.wait(25), "겹친 조회가 먼저 읽은 스레드를 기다리지 않았다"
+                end = time.monotonic() + 15
+                while time.monotonic() < end:
+                    registered = provider_check._registration(directory, PROVIDER)
+                    if registered is not None:
+                        seen.append(registered)
+                        break
+                    time.sleep(0.1)
+                assert seen, "플러그인을 읽은 스레드가 등록하지 못했다"
+            finally:
+                release.set()
+                old.join(30)
+            assert not old.is_alive(), "겹친 조회가 끝나지 않았다"
+            assert provider_check._registration(directory, PROVIDER) is seen[0], "늦게 끝난 조회가 등록을 바꿨다"
 
         original, provider_check._is_gateway = provider_check._is_gateway, lambda: True
         watcher = provider_check.Watcher(directory)
         providers.list_providers()
-        providers._import_user_module = ordered
+        providers._import_user_module = ordered_load
+        plugin_reload.import_into_layer = ordered_publish
         watcher.start()
         try:
             assert self.save(name, meanwhile=late_result)[0] == 200
-            assert seen == [True, False], f"옛 결과가 도착하기 전과 뒤의 등록 {seen}"
             assert self.status == "REGISTERED", self.status
-            assert provider_check._registration(directory, PROVIDER) is not None
+            assert provider_check._registration(directory, PROVIDER) is seen[0]
         finally:
             providers._import_user_module, provider_check._is_gateway = load, original
+            plugin_reload.import_into_layer = publish
             watcher.stop()
 
     def deleted(self, name):

@@ -33,7 +33,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * 할 일의 「지금 하기」 와 제안의 「지금 바로 진행하기」, 그리고 「다르게 하기」 다. 저장한 시작 글이나 사용자가 적은 방향을 요청자의 기본 대화의 대기 줄에 새 사용자 메시지로
+ * 할 일과 제안의 「지금 하기」, 그리고 「다르게 하기」 다. 저장한 시작 글이나 사용자가 적은 방향을 요청자의 기본 대화의 대기 줄에 새 사용자 메시지로
  * 넣는다(docs/features/connectors/card-statement/design.md 의 「할 일에서 시작하기」, 「두 번 누르기 막기」). 제안이면 같은 트랜잭션에서 받아들인다.
  *
  * <p>할 일 줄을 잠근 한 트랜잭션에서 글을 넣고 시작 표시를 적는다. 둘은 함께 남거나 함께 되돌아간다. 화면 알림과 보내기는 커밋한 뒤에 한다. 이 할 일을 예약 실행이

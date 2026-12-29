@@ -4,13 +4,19 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import jakarta.persistence.AttributeConverter;
 import jakarta.persistence.Column;
+import jakarta.persistence.Convert;
 import jakarta.persistence.Embeddable;
 import jakarta.persistence.Entity;
 import jakarta.persistence.MappedSuperclass;
 import jakarta.persistence.Transient;
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
+import java.lang.reflect.ParameterizedType;
+import java.lang.reflect.Type;
+import java.lang.reflect.WildcardType;
+import java.time.Instant;
 import java.util.Arrays;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -56,7 +62,8 @@ class EntityJsonColumnTest {
         Map.entry("MemoryProvenanceConverter", "아직 옮기지 않았다. 값과 저장 모양이 다르고 빈 표시를 NULL 로 쓴다"),
         Map.entry("MemoryKindsConverter", "아직 옮기지 않았다. 모르는 종류만 버리고 나머지를 읽는다"),
         Map.entry("MaintenanceDetailConverter", "아직 옮기지 않았다. 모르는 모드를 null 로 읽고 근거를 Jackson 3 의 JsonNode 로 둔다"),
-        Map.entry("ResumeItemsJsonConverter", "아직 옮기지 않았다. 시각(Instant)을 Jackson 3 의 모양으로 쓴다"));
+        Map.entry("ResumeItemsJsonConverter", "아직 옮기지 않았다. 시각(Instant)을 Jackson 3 의 모양으로 쓴다"),
+        Map.entry("EvaluationSessionJsonConverter", "시각(Instant)이 든다. 실행 classpath 의 Hibernate JSON 매핑은 시각을 쓰지 못해 Jackson 3 로 쓴다"));
 
 
     @Test
@@ -87,6 +94,33 @@ class EntityJsonColumnTest {
         assertThat(converters())
             .as("JSON 칸은 변환기를 만들지 않고 @JdbcTypeCode(SqlTypes.JSON) 과 record, enum, 목록을 쓴다. JSON 이 아닌 글이거나 매핑을 쓸 수 없으면 까닭과 함께 목록에 적는다")
             .containsExactlyInAnyOrderElementsOf(CONVERTERS.keySet());
+    }
+
+
+    @Test
+    @DisplayName("변환기 없이 Hibernate 의 JSON 매핑에 맡긴 칸의 값에는 시각(java.time)이 없다")
+    void keepsTimeOutOfHibernateMappedJson() {
+        Set<String> timed = new TreeSet<>();
+        for (Class<?> type : mappedTypes()) {
+            for (Field field : type.getDeclaredFields()) {
+                if (hibernateMappedJson(field) && holdsTime(field.getGenericType(), new HashSet<>())) {
+                    timed.add(type.getSimpleName() + "." + field.getName());
+                }
+            }
+        }
+
+        assertThat(timed)
+            .as("실행 classpath 에는 Jackson 2 의 시각 모듈(jackson-datatype-jsr310)이 없어 저장할 때 실패한다. 테스트 classpath 에는 있어 저장 테스트는 통과한다. "
+                + "ResumeItemsJsonConverter 처럼 Jackson 3 로 쓰는 변환기를 두고 CONVERTERS 에 까닭을 적는다")
+            .isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("목록 안의 record 에 든 시각도 찾는다")
+    void findsTimeInNestedValues() throws NoSuchFieldException {
+        assertThat(holdsTime(Sample.class.getDeclaredField("timed").getGenericType(), new HashSet<>())).isTrue();
+        assertThat(holdsTime(Sample.class.getDeclaredField("typed").getGenericType(), new HashSet<>())).isFalse();
     }
 
 
@@ -168,6 +202,47 @@ class EntityJsonColumnTest {
     }
 
 
+    private static boolean hibernateMappedJson(Field field) {
+        JdbcTypeCode code = field.getAnnotation(JdbcTypeCode.class);
+        return code != null && code.value() == SqlTypes.JSON && !field.isAnnotationPresent(Convert.class);
+    }
+
+
+    /** 값 타입을 record 의 칸, 목록의 원소, sealed 의 갈래까지 따라가 {@code java.time} 이 있는지 본다. */
+    private static boolean holdsTime(Type type, Set<Type> seen) {
+        if (!seen.add(type)) {
+            return false;
+        }
+        if (type instanceof ParameterizedType generic) {
+            return holdsTime(generic.getRawType(), seen) || Arrays.stream(generic.getActualTypeArguments()).anyMatch(argument -> holdsTime(argument, seen));
+        }
+        if (type instanceof WildcardType wildcard) {
+            return Arrays.stream(wildcard.getUpperBounds()).anyMatch(bound -> holdsTime(bound, seen));
+        }
+        if (!(type instanceof Class<?> value)) {
+            return false;
+        }
+        if (value.isArray()) {
+            return holdsTime(value.getComponentType(), seen);
+        }
+        if (value.getName().startsWith("java.time.")) {
+            return true;
+        }
+        if (value.isEnum() || !value.getName().startsWith("com.bifos.")) {
+            return false;
+        }
+        if (value.isSealed() && Arrays.stream(value.getPermittedSubclasses()).anyMatch(branch -> holdsTime(branch, seen))) {
+            return true;
+        }
+        return Arrays.stream(value.getDeclaredFields())
+            .filter(field -> !Modifier.isStatic(field.getModifiers()))
+            .anyMatch(field -> holdsTime(field.getGenericType(), seen));
+    }
+
+
+    private record Stamped(Instant at) {
+    }
+
     private abstract static class ConverterBase implements AttributeConverter<List<String>, String> {
 
         @Override
@@ -202,6 +277,8 @@ class EntityJsonColumnTest {
 
         @Column(name = "typed_json")
         private List<String> typed;
+
+        private List<Stamped> timed;
 
         @Transient
         private String openedJson;

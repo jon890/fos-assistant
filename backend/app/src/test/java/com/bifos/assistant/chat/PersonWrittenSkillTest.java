@@ -19,6 +19,7 @@ import com.bifos.assistant.chat.attachment.infra.repository.ChatAttachmentReposi
 import com.bifos.assistant.chat.conversation.application.PendingMessageStore;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
+import com.bifos.assistant.chat.conversation.domain.Followed;
 import com.bifos.assistant.chat.conversation.domain.PendingMessages;
 import com.bifos.assistant.chat.conversation.domain.PlanEdit;
 import com.bifos.assistant.chat.conversation.domain.SentParts;
@@ -27,9 +28,11 @@ import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.chat.delivery.application.dto.AutoTurnResult;
 import com.bifos.assistant.chat.delivery.infra.repository.ResultDeliveryRepository;
+import com.bifos.assistant.chat.reply.application.dto.AskAnswerMark;
 import com.bifos.assistant.chat.turn.application.ChatService;
 import com.bifos.assistant.chat.turn.application.TurnCancellation;
 import com.bifos.assistant.chat.turn.application.TurnHandle;
+import com.bifos.assistant.chat.turn.application.dto.ChatEvent;
 import com.bifos.assistant.chat.turn.application.dto.ChatTurn;
 import com.bifos.assistant.chat.turn.application.dto.CheckAnswer;
 import com.bifos.assistant.chat.turn.application.port.CheckTurn;
@@ -58,6 +61,7 @@ import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -250,8 +254,42 @@ class PersonWrittenSkillTest {
     }
 
 
+    @Test
+    @DisplayName("화면이 카드가 든 답의 번호를 몰라도 질문 카드의 답이라고 표시하면, 바로 보내거나 대기 줄을 거치거나 흐르지 않게 보내도 맨 앞의 스킬만 본다")
+    void cardAnswerWithoutNumberCallsOnlyLeadingSkill() {
+        answerCard(null, TEXT);
+        assertSentWithoutSkill();
+
+        sendQueued(PendingMessages.EMPTY.append(TEXT, Instant.now(), null, null, PlanEdit.NONE, TextSource.PERSON, null, false, Followed.ofCardAnswer(null)));
+        assertSentWithoutSkill();
+
+        chat.send(dad, conversation.id(), TEXT, null, List.of(), null, PlanEdit.NONE, TextSource.PERSON, AskAnswerMark.of(true, null));
+        assertSentWithoutSkill();
+        chat.send(dad, conversation.id(), TEXT, null, List.of(), null, PlanEdit.NONE, TextSource.BUTTON, AskAnswerMark.NONE);
+        assertSentWithoutSkill();
+
+        answerCard(null, "/shopping 이번 주");
+        assertThat(lastInput()).contains(APPLIED);
+    }
+
+
+    @Test
+    @DisplayName("답이 시작될 때 적용한 스킬 이름을 함께 알린다. 적용한 스킬이 없으면 비어 있다")
+    void startedEventCarriesAppliedSkill() {
+        assertThat(startedBy(TEXT).appliedSkillName()).isEqualTo("shopping");
+        assertThat(startedBy("영수증 정리").appliedSkillName()).isNull();
+    }
+
+
+    private ChatEvent startedBy(String text) {
+        List<ChatEvent> events = new ArrayList<>();
+        chat.stream(dad, conversation.id(), text, null, events::add);
+        return events.stream().filter(event -> event.type().equals("started")).findFirst().orElseThrow();
+    }
+
+
     private void answerCard(Long card, String text) {
-        chat.stream(dad, conversation.id(), text, null, List.of(), null, null, PlanEdit.NONE, TextSource.PERSON, card, event -> {
+        chat.stream(dad, conversation.id(), text, null, List.of(), null, null, PlanEdit.NONE, TextSource.PERSON, AskAnswerMark.of(true, card), event -> {
         });
     }
 

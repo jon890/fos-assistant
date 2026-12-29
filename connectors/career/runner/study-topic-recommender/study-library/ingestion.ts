@@ -3,7 +3,11 @@ import { XMLParser, XMLValidator } from "fast-xml-parser";
 import type { ReadingSource } from "../reading_contracts.js";
 import { parseFeed } from "../source/feed.js";
 import { extractPageLinks } from "../source/adapters/page.js";
-import type { CollectedReading } from "../source/adapters/types.js";
+import {
+  DEFAULT_RETRY_DELAYS_MS,
+  RETRYABLE_HTTP_STATUSES,
+  type CollectedReading,
+} from "../source/adapters/types.js";
 import {
   collectArchiveSource,
   type ArchiveCursor,
@@ -81,6 +85,8 @@ export interface CollectAndIngestOptions {
   fetchImpl?: LibraryFetch;
   now?: () => Date;
   youtubeApiKey?: string;
+  /** 404, 500, 503 으로 실패한 소스를 다시 읽기 전에 기다리는 시간. 원소 수가 횟수다. */
+  retryDelaysMs?: readonly number[];
 }
 
 function stableJson(value: unknown): string {
@@ -497,28 +503,47 @@ export async function collectAndIngestStudyLibrary(
   if (input.resetCursor && (input.mode !== "archive" || sources.length !== 1)) {
     throw new Error("--reset-cursor는 archive 단일 source에서만 허용된다.");
   }
-  const statuses: LibraryCollectStatus[] = [];
-  let acceptedCount = 0;
-  let cursorUpdates = 0;
-  const maxItems = input.maxItems;
   const collectedAt = (input.now ?? (() => new Date()))().toISOString();
+  const excludedBySource = new Map<string, ExcludedItems>();
 
-  for (const source of sources) {
+  const collectSource = async (
+    source: ReadingSource,
+    previous?: LibraryCollectStatus,
+  ): Promise<{ status: LibraryCollectStatus; cursorUpdates: number }> => {
     let sourceAccepted = 0;
     let sourceUpdates = 0;
-    const excluded: ExcludedItems = new Map();
+    const excluded: ExcludedItems =
+      excludedBySource.get(source.key) ?? new Map();
+    excludedBySource.set(source.key, excluded);
+    // 다시 읽을 때는 앞 시도에서 저장한 만큼을 빼고, 저장한 커서를 처음으로 되돌리지 않는다.
+    const options = previous?.cursorUpdated
+      ? { ...input, resetCursor: false }
+      : input;
+    const status = (
+      result: Omit<
+        LibraryCollectStatus,
+        "sourceKey" | "acceptedCount" | "cursorUpdated"
+      >,
+    ) => ({
+      status: {
+        sourceKey: source.key,
+        acceptedCount: (previous?.acceptedCount ?? 0) + sourceAccepted,
+        cursorUpdated: (previous?.cursorUpdated ?? false) || sourceUpdates > 0,
+        ...result,
+      },
+      cursorUpdates: sourceUpdates,
+    });
     try {
       const cursorResult = await input.client.getSourceCursor(
         source.key,
         input.mode,
       );
       let cursor =
-        input.resetCursor && input.mode === "archive"
+        options.resetCursor && input.mode === "archive"
           ? null
           : cursorResult.cursor;
       let cursorVersion = cursorResult.version;
-      let remaining = maxItems;
-      let terminalStatus: LibraryCollectStatus | null = null;
+      let remaining = input.maxItems - (previous?.acceptedCount ?? 0);
 
       do {
         const batchLimit = Math.min(
@@ -526,7 +551,7 @@ export async function collectAndIngestStudyLibrary(
           remaining || INGESTION_BATCH_LIMIT,
         );
         const batch = await collectOneBatch({
-          options: input,
+          options,
           source,
           cursor,
           cursorVersion,
@@ -535,13 +560,10 @@ export async function collectAndIngestStudyLibrary(
           excluded,
         });
         if (batch.status !== "ingested") {
-          terminalStatus = batch;
-          break;
+          return status({ status: batch.status, reason: batch.reason });
         }
         sourceAccepted += batch.acceptedCount;
-        acceptedCount += batch.acceptedCount;
         sourceUpdates += 1;
-        cursorUpdates += 1;
         cursor = batch.nextCursor;
         cursorVersion += 1;
         remaining -= batch.accepted;
@@ -552,31 +574,39 @@ export async function collectAndIngestStudyLibrary(
         if (done) break;
       } while (remaining > 0);
 
-      statuses.push(
-        terminalStatus ?? {
-          sourceKey: source.key,
-          status: "ingested",
-          acceptedCount: sourceAccepted,
-          cursorUpdated: sourceUpdates > 0,
-          reason: excludedReason(excluded),
-        },
-      );
+      return status({ status: "ingested", reason: excludedReason(excluded) });
     } catch (error) {
       if (error instanceof CareerStoreError) throw error;
-      statuses.push({
-        sourceKey: source.key,
-        status: "failed",
-        reason: failureReason(error),
-        acceptedCount: sourceAccepted,
-        cursorUpdated: sourceUpdates > 0,
-      });
+      return status({ status: "failed", reason: failureReason(error) });
+    }
+  };
+
+  const results: Awaited<ReturnType<typeof collectSource>>[] = [];
+  for (const source of sources) results.push(await collectSource(source));
+  let cursorUpdates = results.reduce((sum, r) => sum + r.cursorUpdates, 0);
+  for (const delayMs of input.retryDelaysMs ?? DEFAULT_RETRY_DELAYS_MS) {
+    const failed = results.flatMap(({ status }, index) =>
+      status.status === "failed" &&
+      RETRYABLE_HTTP_STATUSES.some((code) => status.reason === `HTTP ${code}`)
+        ? [index]
+        : [],
+    );
+    if (failed.length === 0) break;
+    await new Promise((resolve) => setTimeout(resolve, delayMs));
+    for (const index of failed) {
+      results[index] = await collectSource(
+        sources[index]!,
+        results[index]!.status,
+      );
+      cursorUpdates += results[index]!.cursorUpdates;
     }
   }
+  const statuses = results.map(({ status }) => status);
 
   return {
     mode: input.mode,
     sourceCount: sources.length,
-    acceptedCount,
+    acceptedCount: statuses.reduce((sum, s) => sum + s.acceptedCount, 0),
     cursorUpdates,
     statuses,
   };

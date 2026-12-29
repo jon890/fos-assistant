@@ -1130,6 +1130,15 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
 
 
     @Test
+    @DisplayName("주문서까지만 맡긴 일에서 조건을 읽을 때는 바로 결제될 수 있는 단추를 누르지 말고 읽은 금액만 보고하라고 적고, 구매 승인을 받으면 누르라고 하지 않는다")
+    void neverPressesInstantOrderButtonWhenPreparing() {
+        preview(openChoice(withChoice("PREPARE")), 1);
+        assertThat(waits.of(subtaskId, Instant.EPOCH).inputs()).singleElement().asString()
+            .contains("누르면 바로 결제될 수 있거나 알 수 없으면 누르지 않고 읽은 금액과 수량만 보고한다.").doesNotContain("승인받으면 누른다");
+    }
+
+
+    @Test
     @DisplayName("배송 없음, 배송비 0원, 배송비 모름을 따로 받아 카드에 보내고, 배송이 없다면서 배송비가 있는 후보는 받지 않는다")
     void separatesNoShippingFromFreeAndUnknown() {
         var caller = withChoice("BUY");
@@ -2230,6 +2239,32 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
         assertThat(stale.actionId()).as("같은 개정의 재요청은 승인한 시도의 상태만 돌려준다").isEqualTo(approved.actionId());
         assertThat(subtaskStatus()).as("결제 중인 하위 작업을 그만두지 않는다").isNotEqualTo("STOPPED").isEqualTo(subtaskBefore);
         assertThat(paymentStatus()).as("결제 줄을 바꾸지 않는다").isEqualTo(paymentBefore);
+    }
+
+
+    @Test
+    @DisplayName("주문서를 띄운 실행이 끝난 뒤 사람이 그 주문서를 정했으면, 그 실행이 끝난 때 기다리던 카드로 본다. 실행이 끝나기 전의 시각에는 기다린 것이 아니다")
+    void sheetDecidedAfterRunCountsAsWaited() throws Exception {
+        useFinalPurchase();
+        showCard(UUID.randomUUID().toString());
+        UUID offerId = onlyCard().offerId();
+        offers.choose(user, offerId, new OfferChoice(0, Map.of("색상", "빨강"), 2), true);
+        background.awaitIdle(Duration.ofSeconds(10));
+        answerPreparation();
+        var caller = owners.resolve(profile, session, session);
+        resumes.resume(user, caller, null, false, offerId);
+        resumes.resume(user, caller, null, false, offerId);
+        Instant failedAt = clock.instant().plusSeconds(60);
+        jdbc.update("update agent_execution set status = 'FAILED', finished_at = ? where hermes_session_id = ?", Timestamp.from(failedAt), session);
+        clock.set(failedAt.plusSeconds(60));
+        assertThat(waits.waitedAt(subtaskId, failedAt)).as("아직 정하지 않았다").isFalse();
+
+        offers.decidePurchase(user, offerId, new PurchaseApprovalDecision(offers.list(user, conversationId()).getLast().purchaseApproval().revision(),
+            PurchaseApprovalDecision.Decision.MANUAL, null, null));
+        background.awaitIdle(Duration.ofSeconds(10));
+
+        assertThat(waits.waitedAt(subtaskId, failedAt)).isTrue();
+        assertThat(waits.waitedAt(subtaskId, failedAt.minusSeconds(30))).as("그때는 주문서를 띄운 실행이 돌고 있었다").isFalse();
     }
 
 

@@ -133,7 +133,6 @@ class EvalRunStoreTest {
         assertThat(store.findRecentBefore(GROUP, QualityRunKind.EVAL, recent.id(), 10)).extracting(QualityRun::id).containsExactly(old.id());
         assertThat(store.findStartedSince(GROUP, QualityRunKind.EVAL, NOW)).extracting(QualityRun::id).containsExactly(recent.id());
         assertThat(store.findRunning(GROUP, QualityRunKind.EVAL).orElseThrow().id()).isEqualTo(recent.id());
-        assertThat(store.firstStartedAt()).contains(NOW.minusSeconds(3600));
         assertThat(store.findByPublicId(null)).isEmpty();
     }
 

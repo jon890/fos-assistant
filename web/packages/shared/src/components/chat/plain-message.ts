@@ -34,6 +34,18 @@ const LANGUAGES = new Set(
   ).split(" "),
 );
 
+/** 글이 차지하는 열의 수다. 마크다운처럼 탭은 다음 네 칸 자리까지로 센다. */
+function columns(text: string): number {
+  let count = 0;
+  for (const char of text) count += char === "\t" ? 4 - (count % 4) : 1;
+  return count;
+}
+
+/** 줄 앞 들여쓰기의 열이다. 마크다운은 빈칸과 탭만 들여쓰기로 읽고 전각 빈칸과 NBSP 는 글자로 읽는다. */
+function indentOf(line: string): number {
+  return columns(/^[ \t]*/.exec(line)![0]);
+}
+
 type FenceBlock = {
   lines: string[];
   /** 함께 읽은 뒤 줄의 수다 */
@@ -55,7 +67,7 @@ function readFence(
 ): FenceBlock {
   const [line, prefix, mark, tail] = match;
   const info = tail.trim();
-  const width = prefix.length;
+  const width = columns(prefix);
   const inside = prefix.includes(">")
     ? "quote"
     : prefix.trim() !== "" || (inList && width > 0)
@@ -66,7 +78,7 @@ function readFence(
     return end?.[0] === mark[0] && end.length >= mark.length;
   };
   const outdented = (next: string) =>
-    next.trim() !== "" && next.search(/\S/) < width;
+    /[^ \t]/.test(next) && indentOf(next) < width;
   const unquoted = (next: string) => inside === "quote" && !/^\s*>/.test(next);
 
   let end = rest.findIndex((next) => unquoted(next) || closes(next));

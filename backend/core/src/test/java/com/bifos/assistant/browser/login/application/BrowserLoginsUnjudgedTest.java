@@ -969,7 +969,7 @@ class BrowserLoginsUnjudgedTest {
         when(elements.digest(browser(OWNER), "LOGIN1")).thenReturn(Optional.of(new LoginScreenDigest(LOGIN, "안내", 1,
             List.of(new LoginScreenDigest.Text(0, "로그인 알림을 받으시겠어요")),
             List.of(new LoginScreenDigest.Element(2, "button", "button", "", "다음에 하기")), List.of())));
-        judge.answer.set("{\"login\": true, \"stage\": \"human\", \"buttons\": [{\"n\": 2, \"use\": \"continue\"}], \"auto\": 2}");
+        judge.answer.set("{\"login\": true, \"stage\": \"human\", \"buttons\": [{\"n\": 2, \"use\": \"continue\"}], \"service\": \"site\", \"auto\": 2}");
         when(elements.attempt(any(), any(), any(), any())).thenReturn(PressOutcome.PRESSED);
         when(driver.judge(eq(browser(OWNER)), eq(tab), any())).thenReturn(new Judged(LoginStep.UNKNOWN, form(LOGIN), LoginForm.Progress.FRESH));
         logins.submit(browser(OWNER), key, STUCK, values().shownOn("shop.example"), ORIGIN);

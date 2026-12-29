@@ -1,6 +1,6 @@
 package com.bifos.assistant.quality.screenaction.application.dto;
 
-import com.bifos.assistant.quality.domain.EvalResult.MadeThing;
+import com.bifos.assistant.chat.conversation.domain.EvaluationSession.MadeThing;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;

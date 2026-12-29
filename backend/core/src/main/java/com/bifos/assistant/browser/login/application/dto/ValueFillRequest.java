@@ -12,9 +12,10 @@ import java.util.List;
  * @param screen 고른 번호가 있는 화면
  * @param submitRef 누를 단추. 누르지 않으면 null 이다
  * @param keepRef 켤 로그인 유지 선택. 없으면 null 이다
+ * @param unattended 사람이 할 단계를 맡을 사용자가 없는 실행인가. 아침 브리핑이다
  */
 public record ValueFillRequest(BrowserKey browserKey, String work, Long executionId, ScreenRead screen, List<Field> fields, String submitRef,
-    String keepRef) {
+    String keepRef, boolean unattended) {
 
     public ValueFillRequest {
         fields = List.copyOf(fields);

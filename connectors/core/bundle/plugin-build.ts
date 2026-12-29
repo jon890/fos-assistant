@@ -12,7 +12,7 @@ import type { BunPlugin } from "bun";
 type ExtraBundle = { name: string; entry: string; dependencies: string };
 export type Builder = (outdir: string) => Promise<void>;
 
-/** .mcp.json 의 하나뿐인 MCP 서버 이름이다. 묶음 파일 이름과 오류 코드의 접두어가 된다. */
+/** .mcp.json 의 하나뿐인 MCP 서버 이름이다. 묶음 파일 이름의 앞부분이 된다. */
 export async function serverName(root: string): Promise<string> {
   const mcp = JSON.parse(await readFile(join(root, ".mcp.json"), "utf8"));
   const names = Object.keys(mcp.mcpServers ?? {});

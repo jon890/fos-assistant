@@ -95,6 +95,8 @@ export type ChatEvent = {
   parts?: SentPart[] | null;
   /** 로그인을 마치고 이어 가는 turn 의 `started` 사건이 담는 이어 간 답의 번호다(multi-task-card 설계 "비서의 먼저 로그인(PR4)") */
   continuesMessageId?: number | null;
+  /** `started` 사건이 담는, 이 차례가 적용한 스킬 이름이다. 답이 도는 동안에도 말풍선에 스킬 표시를 그린다 */
+  appliedSkillName?: string | null;
 };
 
 /** 대기 줄에서 합쳐 저장한 사용자 메시지의 글 하나의 경계다. `ChatDtos.MessageView.parts` 와 `user` 사건이 같은 꼴로 싣는다 */
@@ -109,6 +111,8 @@ export type SentPart = {
   replyMessageId?: number | null;
   /** 서버가 질문 카드의 답으로 확인한 글이면 그 카드가 든 답의 번호다. 답장이 아닌 답에도 있다. 아니면 없다 */
   askMessageId?: number | null;
+  /** 질문 카드의 답으로 보낸 글이다. 서버가 열린 카드의 답으로 확인하지 못했어도 있다 */
+  cardAnswer?: boolean | null;
   /** [이어 하기] 로 보낸 글이면 그 브리핑 답의 항목이나 할 일 보드 대기 카드의 멈춘 일이다. 아니면 없다 */
   resume?: components["schemas"]["ResumeRef"];
   /** 답 중 글 판단을 거쳐 이 차례로 온 글의 한 줄이다. `CARRIED_OVER` 나 `STOPPED`, 아니면 없다(mid-turn-message 설계) */

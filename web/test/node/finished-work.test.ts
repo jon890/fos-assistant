@@ -211,7 +211,7 @@ test("맡긴 일을 펼친 결과는 끝남이면 첫 문장, 실패면 까닭, 
   ]);
 });
 
-test("할 일을 펼친 결과는 기한과 끝냈어요나 그만뒀어요다", () => {
+test("할 일을 펼친 결과는 기한과 끝남 또는 하지 않음을 보여 준다", () => {
   const base = item("f", "FOLLOW_UP", "2026-12-04");
   const due = {
     ...base,
@@ -219,10 +219,10 @@ test("할 일을 펼친 결과는 기한과 끝냈어요나 그만뒀어요다",
   };
   assert.deepEqual(resultLines(due, when), [
     "기한 [2026-12-05T00:00:00Z]",
-    "끝냈어요",
+    "끝남",
   ]);
   assert.deepEqual(resultLines({ ...base, state: "DROPPED" }, when), [
-    "그만뒀어요",
+    "하지 않음",
   ]);
 });
 

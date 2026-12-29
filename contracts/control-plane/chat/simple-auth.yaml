@@ -86,6 +86,9 @@ components:
         birth:
           type: string
           maxLength: 120
+        gender:
+          type: string
+          pattern: '^(MALE|FEMALE)$'
         gender_digit:
           type: string
           maxLength: 120
@@ -133,7 +136,7 @@ components:
           description: 비밀번호 칸처럼 가릴 칸인가
         options:
           type: array
-          description: 고를 칸이면 선택지 글이고 글자 칸이면 빈 목록이다. 고른 글을 그대로 보낸다
+          description: 고를 칸이면 선택지 글이고 글자 칸이면 빈 목록이다. 고른 글을 그대로 보낸다. 성별은 MALE 과 FEMALE 가운데 하나를 보낸다
           items:
             type: string
         saving:
@@ -150,6 +153,7 @@ components:
       enum:
       - name
       - birth
+      - gender
       - gender_digit
       - rrn_back
       - phone

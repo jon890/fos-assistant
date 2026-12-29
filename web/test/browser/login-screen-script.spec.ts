@@ -19,6 +19,7 @@ type Digest = {
     label: string;
     form: number;
     href: string;
+    checked?: boolean;
   }[];
   frames: { host: string }[];
 };
@@ -68,6 +69,35 @@ for (const source of loginScreenSources) {
     expect(digest.elements[3].form).toBe(0);
     expect(digest.elements[4].href).toBe("kauth.example.net");
     expect(digest.texts.map((each) => each.text)).toContain("처음 오셨나요?");
+  });
+
+  test(`[${source.name}] 체크 상자, 스위치, 라디오만 지금 켜짐을 담고, 사람이 바꾸면 다시 읽을 때 바뀐다 @both`, async ({
+    page,
+  }) => {
+    await page.setContent(`<input aria-label="아이디">
+      <label><input type="checkbox"> [필수] 이용약관</label>
+      <label><input type="checkbox" checked> [선택] 소식 받기</label>
+      <input type="checkbox" id="sms" checked style="position:absolute;opacity:0;width:0;height:0"><label for="sms">[선택] 문자 받기</label>
+      <label><input type="radio" name="age" checked> 만 14세 이상</label>
+      <div role="switch" aria-checked="true">알림 받기</div>
+      <button>계속</button>`);
+    const read = async () =>
+      (
+        (await source.evaluate(page, command({ op: "digest" }))) as Digest
+      ).elements.map((each) => [each.label, each.checked]);
+
+    expect(await read()).toEqual([
+      ["아이디", undefined],
+      ["[필수] 이용약관", false],
+      ["[선택] 소식 받기", true],
+      ["[선택] 문자 받기", true],
+      ["만 14세 이상", true],
+      ["알림 받기", true],
+      ["계속", undefined],
+    ]);
+
+    await page.getByLabel("[선택] 소식 받기").uncheck();
+    expect((await read())[2]).toEqual(["[선택] 소식 받기", false]);
   });
 
   test(`[${source.name}] 요소 좌표는 같은 문서의 같은 번호와 이름표일 때만 주고, 초점은 입력 칸에만 준다 @both`, async ({

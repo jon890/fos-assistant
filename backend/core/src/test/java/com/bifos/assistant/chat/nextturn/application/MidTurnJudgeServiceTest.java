@@ -190,6 +190,22 @@ class MidTurnJudgeServiceTest {
 
 
     @Test
+    @DisplayName("맡긴 일만 그만둔 글이라고 적지 못하면 글을 버리지 않고 도는 답에 넣어 비서가 읽게 한다")
+    void failedWorkStopRecordSteers() throws InterruptedException {
+        verdictIs(STOP_WORK);
+        when(steers.isOpen(ROOM, ROOT)).thenReturn(true);
+        when(works.stop(any(), eq(ROOM), eq("work:1"))).thenReturn(true);
+        when(ledger.recordWorkStopped(eq(conversation), any(), eq(1L), any())).thenThrow(new IllegalStateException("db"));
+        Long id = add(PendingJudgment.JUDGING, null);
+
+        judge();
+
+        verify(steer).steer(conversation, id, "글", 1L, ROOT);
+        assertThat(only().steering()).isTrue();
+    }
+
+
+    @Test
     @DisplayName("판단 스레드를 띄우지 못하면 기다리던 글을 모두 판단 없이 도는 답에 넣는다")
     void threadFailureSteersWaiting() {
         doThrow(new IllegalStateException("shutdown")).when(backgroundTasks).unstarted(anyString(), any());

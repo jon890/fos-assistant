@@ -13,6 +13,9 @@ import java.util.List;
  */
 public record SimpleAuthVerdict(Kind kind, SimpleAuthPlan plan, String site, String reason, List<SimpleAuthToggle> toggles) {
 
+
+    public static final String GENDER_CHOICES_HIDDEN = "gender_choices_hidden";
+
     public SimpleAuthVerdict {
         toggles = List.copyOf(toggles);
     }

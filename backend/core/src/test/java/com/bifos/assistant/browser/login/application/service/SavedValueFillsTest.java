@@ -107,7 +107,7 @@ class SavedValueFillsTest {
         List<Map<String, Object>> elements = List.of(Map.of("ref", "e1", "kind", "text", "label", "아이디"),
             Map.of("ref", "e2", "kind", "password", "label", "비밀번호"), Map.of("ref", "e3", "kind", "button", "label", "로그인"));
         PageRead read = new PageRead(PageReadStatus.OK, SITE, "", "", false, elements, false, "주소를 섞은 지문");
-        return new ValueFillRequest(browser(OWNER), work, 11L, new ScreenRead("T1", read, null, url, "D1"), List.of(fields), "e3", null);
+        return new ValueFillRequest(browser(OWNER), work, 11L, new ScreenRead("T1", read, null, url, "D1"), List.of(fields), "e3", null, false);
     }
 
 
@@ -149,7 +149,7 @@ class SavedValueFillsTest {
         JsonNode sample = ServiceFixtures.fill();
         ScreenRead screen = ServiceScreens.read("T1", sample.path("page"));
 
-        fills.fill(new ValueFillRequest(browser(OWNER), WORK, 11L, screen, List.of(USERNAME, PASSWORD), "e4", null));
+        fills.fill(new ValueFillRequest(browser(OWNER), WORK, 11L, screen, List.of(USERNAME, PASSWORD), "e4", null, false));
 
         assertThat(sent.getFirst()).isEqualTo(sample.path("request"));
     }
@@ -162,6 +162,20 @@ class SavedValueFillsTest {
 
         assertThat(sent.getFirst().path("account").asString()).isEqualTo("synthetic-user");
         assertThat(sent.getFirst().path("values").has("username")).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("저장한 아이디가 비밀번호와 같을 때만, 아이디만 넣는 화면에서도 비밀번호로 보고 가리라고 서비스에 알린다")
+    void tellsWhenAccountIsPassword() {
+        fill(USERNAME);
+        when(saved.open(eq(OWNER), eq(SITE), anySet())).thenAnswer(ignored -> Optional.of(new LoginCredentials(
+            "synthetic-value".getBytes(StandardCharsets.UTF_8), "synthetic-value".getBytes(StandardCharsets.UTF_8))));
+        fill(USERNAME);
+
+        assertThat(sent.getFirst().has("accountIsPassword")).isFalse();
+        assertThat(sent.getLast().path("accountIsPassword").booleanValue()).isTrue();
+        assertThat(sent.getLast().path("values").has("password")).isFalse();
     }
 
 
@@ -281,9 +295,9 @@ class SavedValueFillsTest {
         fill(USERNAME, PASSWORD);
 
         fills.rejected(OWNER, "turn:2", SITE);
-        verify(saved, never()).rejected(any(), any(), any());
+        verify(saved, never()).rejected(any(), any(), any(), anyBoolean());
         fills.rejected(OWNER, WORK, SITE);
-        verify(saved).rejected(OWNER, SITE, SAVED_AT);
+        verify(saved).rejected(OWNER, SITE, SAVED_AT, false);
         assertThat(fills.signedIn(OWNER, WORK, SITE)).isFalse();
     }
 
@@ -307,7 +321,7 @@ class SavedValueFillsTest {
 
         fill(USERNAME, PASSWORD);
         fills.rejected(OWNER, WORK, SITE);
-        verify(saved, never()).rejected(eq(OWNER), eq(other), any());
+        verify(saved, never()).rejected(eq(OWNER), eq(other), any(), anyBoolean());
 
         assertThat(fills.signedIn(OWNER, WORK, other)).isTrue();
         verify(workLogs).finished(1L, WorkLogResult.DONE);
@@ -322,12 +336,12 @@ class SavedValueFillsTest {
         assertThat(fills.signedIn(OWNER, WORK, "example.org")).isFalse();
         assertThat(fills.rejected(OWNER, WORK, "example.org")).isFalse();
         assertThat(fills.needsPerson(OWNER, WORK, "example.org")).isFalse();
-        verify(saved, never()).rejected(any(), any(), any());
+        verify(saved, never()).rejected(any(), any(), any(), anyBoolean());
         verify(saved, never()).neededPerson(any(), any());
 
         assertThat(fills.needsPerson(OWNER, WORK, SITE)).isTrue();
         assertThat(fills.rejected(OWNER, WORK, SITE)).isTrue();
-        verify(saved).rejected(OWNER, SITE, SAVED_AT);
+        verify(saved).rejected(OWNER, SITE, SAVED_AT, false);
     }
 
 
@@ -338,14 +352,14 @@ class SavedValueFillsTest {
         answer = "{\"status\":\"other_account\"}";
         fill(PASSWORD);
         fills.rejected(OWNER, WORK, SITE);
-        verify(saved, never()).rejected(any(), any(), any());
+        verify(saved, never()).rejected(any(), any(), any(), anyBoolean());
         verify(workLogs).finished(1L, WorkLogResult.FAILED);
 
         answer = "{\"status\":\"submitted\"}";
         fill(USERNAME);
         fill(PASSWORD);
         fills.rejected(OWNER, WORK, SITE);
-        verify(saved).rejected(OWNER, SITE, SAVED_AT);
+        verify(saved).rejected(OWNER, SITE, SAVED_AT, false);
     }
 
 
@@ -361,6 +375,139 @@ class SavedValueFillsTest {
 
         assertThat(fills.signedIn(OWNER, WORK, SITE)).isTrue();
         verify(saved).signedIn(OWNER, SITE, WORK, SAVED_AT, true);
+    }
+
+
+    @Test
+    @DisplayName("사용자가 없는 실행은 값을 내기 전에 사람이 필요했다는 표시를 남기고, 이미 표시가 있으면 값을 꺼내지도 않는다")
+    void unattendedMarksBeforeSending() {
+        when(saved.markUnattended(OWNER, SITE)).thenReturn(true);
+        doAnswer(call -> {
+            verify(saved).markUnattended(OWNER, SITE);
+            return JSON.readTree(answer);
+        }).when(service).fillPicked(any(), any());
+        assertThat(unattended(USERNAME, PASSWORD)).isEqualTo(ValueFillStatus.SUBMITTED);
+        verify(saved, never()).clearUnattended(any(), any());
+
+        when(saved.markUnattended(OWNER, SITE)).thenReturn(false);
+        assertThat(fills.fill(unattended("turn:2", USERNAME, PASSWORD))).isEqualTo(ValueFillStatus.NEEDS_PERSON);
+        verify(saved, times(1)).open(any(), any(), anySet());
+        verify(saved, never()).attempt(OWNER, SITE, "turn:2");
+    }
+
+
+    @Test
+    @DisplayName("사용자가 없는 실행의 표시는 값이 들어가지 않은 거절이면 지우고, 답이 끊겨 냈는지 모르면 남긴다")
+    void unattendedKeepsMarkOnlyWhenEntered() {
+        when(saved.markUnattended(OWNER, SITE)).thenReturn(true);
+        answer = "{\"status\":\"reopened\"}";
+        unattended(USERNAME, PASSWORD);
+        verify(saved, times(1)).clearUnattended(OWNER, SITE);
+
+        doThrow(new IllegalStateException("lost")).when(service).fillPicked(any(), any());
+        assertThat(unattended(USERNAME, PASSWORD)).isEqualTo(ValueFillStatus.SUBMITTED_UNKNOWN);
+        verify(saved, times(1)).clearUnattended(OWNER, SITE);
+    }
+
+
+    @Test
+    @DisplayName("사용자가 없는 실행이 아이디만 내고 로그인을 마쳤으면 표시를 지우고, 사람이 필요하다고 알렸으면 남기며 이어 넣지도 않는다")
+    void unattendedUsernameOnly() {
+        when(saved.markUnattended(OWNER, SITE)).thenReturn(true, true, false);
+        unattended(USERNAME);
+        assertThat(fills.markedHere(OWNER, WORK, SITE)).isTrue();
+        assertThat(fills.signedIn(OWNER, WORK, SITE)).isTrue();
+        verify(saved, times(1)).clearUnattended(OWNER, SITE);
+
+        unattended(USERNAME);
+        fills.needsPerson(OWNER, WORK, SITE);
+        verify(saved).neededPerson(OWNER, SITE);
+        assertThat(unattended(PASSWORD)).isEqualTo(ValueFillStatus.NEEDS_PERSON);
+        fills.signedIn(OWNER, WORK, SITE);
+        verify(saved, times(1)).clearUnattended(OWNER, SITE);
+    }
+
+
+    @Test
+    @DisplayName("사용자가 없는 실행은 한 사이트에 비밀번호를 한 번만 낸다. 아이디 다음의 비밀번호는 넣고, 그 뒤 비밀번호나 아이디를 다시 내면 거절한다")
+    void unattendedSubmitsPasswordOnce() {
+        when(saved.markUnattended(OWNER, SITE)).thenReturn(true, false);
+
+        assertThat(unattended(USERNAME)).isEqualTo(ValueFillStatus.SUBMITTED);
+        assertThat(unattended(USERNAME)).as("아이디만 다시").isEqualTo(ValueFillStatus.NEEDS_PERSON);
+        assertThat(unattended(PASSWORD)).as("아이디 다음의 비밀번호").isEqualTo(ValueFillStatus.SUBMITTED);
+        assertThat(fills.markedHere(OWNER, WORK, SITE)).as("이 일이 스스로 남긴 표시").isTrue();
+        assertThat(unattended(PASSWORD)).as("비밀번호 다시").isEqualTo(ValueFillStatus.NEEDS_PERSON);
+        assertThat(unattended(USERNAME, PASSWORD)).as("처음부터 다시").isEqualTo(ValueFillStatus.NEEDS_PERSON);
+        assertThat(sent).hasSize(2);
+    }
+
+
+    @Test
+    @DisplayName("사용자가 없는 실행도 넣기만 한 다음에는 같은 일에서 이어 낼 수 있고, 낸 뒤에는 거절한다. 단추를 직접 눌렀을 수 있어 표시는 지우지 않는다")
+    void unattendedSubmitsAfterFillingOnly() {
+        when(saved.markUnattended(OWNER, SITE)).thenReturn(true, false);
+
+        answer = "{\"status\":\"filled\"}";
+        assertThat(unattended(USERNAME)).isEqualTo(ValueFillStatus.FILLED);
+        answer = "{\"status\":\"submitted\"}";
+        assertThat(unattended(USERNAME)).as("넣은 아이디를 낸다").isEqualTo(ValueFillStatus.SUBMITTED);
+        answer = "{\"status\":\"filled\"}";
+        assertThat(unattended(PASSWORD)).isEqualTo(ValueFillStatus.FILLED);
+        assertThat(unattended(USERNAME)).as("이미 낸 아이디").isEqualTo(ValueFillStatus.NEEDS_PERSON);
+        answer = "{\"status\":\"submitted_unknown\"}";
+        assertThat(unattended(PASSWORD)).as("넣은 비밀번호를 낸다").isEqualTo(ValueFillStatus.SUBMITTED_UNKNOWN);
+
+        assertThat(unattended(PASSWORD)).as("냈는지 모르면 낸 것으로 본다").isEqualTo(ValueFillStatus.NEEDS_PERSON);
+        assertThat(sent).hasSize(4);
+        verify(saved, never()).clearUnattended(any(), any());
+    }
+
+
+    @Test
+    @DisplayName("사용자가 없는 실행이 비밀번호를 내거나 넣은 뒤 거절을 알리면 표시를 함께 지우고, 아이디만 냈거나 사람이 필요하다고 먼저 알렸으면 남긴다")
+    void unattendedRejectionClearsMark() {
+        when(saved.markUnattended(OWNER, SITE)).thenReturn(true);
+        unattended(USERNAME, PASSWORD);
+        fills.rejected(OWNER, WORK, SITE);
+        verify(saved).rejected(OWNER, SITE, SAVED_AT, true);
+        assertThat(fills.needsPerson(OWNER, WORK, SITE)).as("거절을 알린 뒤의 로그인 필요").isFalse();
+
+        unattended(USERNAME);
+        fills.rejected(OWNER, WORK, SITE);
+        verify(saved, times(1)).rejected(any(), any(), any(), anyBoolean());
+
+        unattended(USERNAME, PASSWORD);
+        fills.needsPerson(OWNER, WORK, SITE);
+        fills.rejected(OWNER, WORK, SITE);
+        verify(saved, times(1)).rejected(OWNER, SITE, SAVED_AT, false);
+
+        answer = "{\"status\":\"filled\"}";
+        unattended(USERNAME, PASSWORD);
+        fills.rejected(OWNER, WORK, SITE);
+        verify(saved, times(2)).rejected(OWNER, SITE, SAVED_AT, true);
+        verify(saved, never()).clearUnattended(any(), any());
+    }
+
+
+    @Test
+    @DisplayName("사용자가 있는 대화에서는 표시를 미리 남기지 않고, 사용자가 없다는 것을 서비스에 알리지도 않는다")
+    void attendedNeverMarks() {
+        fill(USERNAME, PASSWORD);
+
+        verify(saved, never()).markUnattended(any(), any());
+        assertThat(sent.getFirst().has("unattended")).isFalse();
+    }
+
+
+    private ValueFillStatus unattended(Field... fields) {
+        return fills.fill(unattended(WORK, fields));
+    }
+
+
+    private static ValueFillRequest unattended(String work, Field... fields) {
+        ValueFillRequest request = request("https://login.example.com/", work, fields);
+        return new ValueFillRequest(request.browserKey(), work, request.executionId(), request.screen(), request.fields(), request.submitRef(), null, true);
     }
 
 

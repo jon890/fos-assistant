@@ -37,6 +37,7 @@ import com.bifos.assistant.testsupport.TestPrimaryAgents;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -157,6 +158,27 @@ class ConnectorScheduledTasksTest {
         assertThat(resumed.state()).isEqualTo(TaskState.ACTIVE);
         assertThat(resumed.connectorOrigin().pausedAt()).isNull();
         assertThat(resumed.nextFireAt()).isEqualTo(Instant.parse("2027-01-31T11:00:00Z"));
+    }
+
+
+    @Test
+    @DisplayName("사람이 종료일을 둔 연결 작업은 종료일이 지난 뒤 다시 연결해도 다음 시각이 없고, 종료일 안이면 그날까지의 다음 시각이다")
+    void reconnectKeepsEndDate() {
+        readyNow(owner);
+        Task task = connectorTasks().getFirst();
+        task.repeatUntil(task.cronExpr(), LocalDate.parse("2027-01-31"), task.nextFireAt());
+        tasks.save(task);
+        disconnectNow(owner);
+
+        clock.set(Instant.parse("2027-01-05T00:00:00Z"));
+        readyNow(owner);
+        assertThat(connectorTasks().getFirst().nextFireAt()).isEqualTo(Instant.parse("2027-01-31T11:00:00Z"));
+
+        disconnectNow(owner);
+        clock.set(Instant.parse("2027-02-05T00:00:00Z"));
+        readyNow(owner);
+        assertThat(connectorTasks().getFirst().state()).isEqualTo(TaskState.ACTIVE);
+        assertThat(connectorTasks().getFirst().nextFireAt()).isNull();
     }
 
 

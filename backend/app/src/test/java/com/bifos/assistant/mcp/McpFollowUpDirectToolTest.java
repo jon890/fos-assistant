@@ -636,7 +636,7 @@ class McpFollowUpDirectToolTest {
 
 
     @Test
-    @DisplayName("「지금 바로 진행하기」 로 비서가 시작한 일은 웹 글을 읽고 다음 메시지에서 마쳐도 카드 없이 끝내고, 시작하지 않은 할 일은 확인 카드를 만든다")
+    @DisplayName("「지금 하기」 로 비서가 시작한 일은 웹 글을 읽고 다음 메시지에서 마쳐도 카드 없이 끝내고, 시작하지 않은 할 일은 확인 카드를 만든다")
     void finishesPressedWorkAfterWebRead() throws Exception {
         askedByHuman();
         call(PROPOSE, suggested(TITLE));

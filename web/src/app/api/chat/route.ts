@@ -3,6 +3,7 @@ import { callContract } from "@/lib/control-plane";
 import { readJsonBody } from "@/lib/json-body";
 import { isConversationId } from "@/lib/conversation-id";
 import { errorResponse } from "@/lib/api-response";
+import { askFields } from "@/lib/pending-messages";
 
 export async function POST(request: Request) {
   const parsed = await readJsonBody(request);
@@ -12,6 +13,9 @@ export async function POST(request: Request) {
     text?: string;
     agentCode?: string;
     attachmentIds?: number[];
+    button?: unknown;
+    askMessageId?: unknown;
+    cardAnswer?: unknown;
   };
   if (
     (!body.text || body.text.trim().length === 0) &&
@@ -37,6 +41,9 @@ export async function POST(request: Request) {
       text: body.text,
       agentCode: body.agentCode ?? null,
       attachmentIds: body.attachmentIds ?? [],
+      // 흐르는 보내기와 같은 표시다. 서버가 스킬 커맨드를 찾을 자리를 정한다
+      ...askFields(body),
+      ...(body.button === true ? { button: true } : {}),
     },
   });
 

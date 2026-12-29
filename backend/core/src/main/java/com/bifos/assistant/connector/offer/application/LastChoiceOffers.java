@@ -20,6 +20,9 @@ import com.bifos.assistant.mcp.purchase.application.PurchaseReachNotices;
 import com.bifos.assistant.connector.offer.application.port.HandedSheets;
 import com.bifos.assistant.mcp.application.port.PurchaseCandidates;
 import com.bifos.assistant.mcp.application.port.PurchasePreparationGrants.Bound;
+import com.bifos.assistant.browser.domain.BrowserSeatMap;
+import com.bifos.assistant.browser.domain.BrowserSeat;
+import com.bifos.assistant.orchestration.subtask.domain.BrowserTurnKeys;
 import com.bifos.assistant.mcp.application.port.PurchasePreparationGrants.ChoiceProgress;
 import com.bifos.assistant.mcp.application.port.PurchaseSubmissions.ConfigurationMismatch;
 import com.bifos.assistant.mcp.application.port.PurchaseSubmissions.TotalRequired;
@@ -52,6 +55,7 @@ import java.util.Optional;
 import java.util.function.BiConsumer;
 import java.util.function.Supplier;
 import java.util.function.Function;
+import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
@@ -96,6 +100,7 @@ public class LastChoiceOffers implements PurchaseCandidates {
     private final ConversationRepository conversations;
     private final DelegatedSubtaskRepository tasks;
     private final AgentExecutionRepository executions;
+    private final BrowserSeatMap browserSeats;
     private final ProductOfferRepository offers;
     private final ChoiceCards cards;
     private final ConnectorActionRepository actions;
@@ -373,7 +378,7 @@ public class LastChoiceOffers implements PurchaseCandidates {
                 return "주문서에서 확인한 수량과 옵션이 선택과 다르거나 확인되지 않았다. 선택한 구성으로 맞추고 quantity 와 options 를 다시 읽어 보고한다.";
             }
             boolean buying = "BUY".equals(state.listing().scope());
-            if (!terms.ready() && buying && terms.quantity() == null && (terms.orderTotalKrw() != null || terms.orderSubtotalKrw() != null)) {
+            if (!terms.ready() && terms.quantity() == null && (terms.orderTotalKrw() != null || terms.orderSubtotalKrw() != null)) {
                 return "읽은 금액이 몇 개의 금액인지 quantity 에 넣어 다시 보고한다.";
             }
             var saved = state.choice().report(state.listing(), lookupId, terms, state.now());
@@ -653,11 +658,25 @@ public class LastChoiceOffers implements PurchaseCandidates {
     }
 
 
+    /** 사람이 그 하위 작업의 마지막 카드에서 오른 금액을 거절한 때다. 때를 남기지 않은 카드면 지금까지 한 말을 모두 거둔 것으로 보게 지금을 준다. */
+    Optional<Instant> priceDeclinedAt(Long subtaskId) {
+        var rows = offers.findOfSubtask(subtaskId);
+        return rows.isEmpty() ? Optional.empty() : Optional.of(rows.getLast()).filter(row -> row.lastChoice() && row.status() == OfferStatus.CHOSEN)
+            .map(cards::read).filter(choice -> ChoiceCards.priceDeclined(rows.getLast(), choice))
+            .map(choice -> Objects.requireNonNullElseGet(choice.resumeAt(), clock::instant));
+    }
+
+
     /** 실제로 배정된 화면을 처음 읽을 때만 탭을 정한다. 이전 조작의 이동 결과가 없으면 현재 탭으로 추측하지 않는다. */
     Optional<Bound> bind(AgentExecution caller, String tab, Instant since, String document, boolean initial) {
         if (caller.subtaskId() == null || tab == null || document == null || document.isBlank() || !usesChoice(caller)) {
             return Optional.empty();
         }
+        var seat = browserSeats.assignedSeat(BrowserTurnKeys.browser(caller));
+        if (seat.isEmpty()) {
+            return Optional.empty();
+        }
+        int seatNo = seat.get().no();
         return new TransactionTemplate(transactions).execute(status -> {
             users.findByIdForUpdate(caller.userId()).orElseThrow(CheckoutDrafts::unavailable);
             var rows = offers.findOfSubtask(caller.subtaskId());
@@ -680,10 +699,11 @@ public class LastChoiceOffers implements PurchaseCandidates {
                 return Optional.empty();
             }
             var previous = choice.tab();
-            if (previous == null && !initial || previous != null && (previous.moving() || !previous.since().equals(since) || !previous.current().equals(tab))) {
+            if (previous == null && !initial || previous != null && (previous.moving() || !previous.since().equals(since) || !previous.current().equals(tab)
+                || boundSeat(previous) != seatNo)) {
                 return Optional.empty();
             }
-            var next = new LastChoice.Tab(since, previous == null ? tab : previous.first(), tab, document, false);
+            var next = new LastChoice.Tab(since, previous == null ? tab : previous.first(), tab, document, false, seatNo);
             if (!next.equals(previous)) {
                 cards.save(row, choice.withTab(next));
             }
@@ -692,15 +712,26 @@ public class LastChoiceOffers implements PurchaseCandidates {
     }
 
 
+    private static int boundSeat(LastChoice.Tab tab) {
+        // 자리 번호를 기록하기 전에 묶인 화면은 첫 자리였다
+        return tab.seatNo() == null ? 1 : tab.seatNo();
+    }
+
+
+    private boolean inBoundSeat(AgentExecution caller, LastChoice.Tab tab) {
+        return browserSeats.assignedSeat(BrowserTurnKeys.browser(caller)).map(BrowserSeat::no).filter(no -> no == boundSeat(tab)).isPresent();
+    }
+
+
     void move(AgentExecution caller, Bound bound, String next) {
         new TransactionTemplate(transactions).executeWithoutResult(status -> {
             var state = lock(caller.userId(), bound.offerId(), bound.revision(), null);
             require(current(caller, state.task()) && state.row().bindingId() == null);
             var tab = state.choice().tab();
-            require(tab != null && tab.moving() == (next != null) && tab.since().equals(bound.since())
+            require(tab != null && inBoundSeat(caller, tab) && tab.moving() == (next != null) && tab.since().equals(bound.since())
                 && tab.current().equals(bound.tab()) && Objects.equals(tab.document(), bound.document()));
             cards.save(state.row(), state.choice().withTab(new LastChoice.Tab(tab.since(), tab.first(),
-                next == null ? tab.current() : next, next == null ? tab.document() : null, next == null)));
+                next == null ? tab.current() : next, next == null ? tab.document() : null, next == null, boundSeat(tab))));
         });
     }
 
@@ -718,7 +749,7 @@ public class LastChoiceOffers implements PurchaseCandidates {
         require(current(caller, state.task()) && state.row().bindingId() == null && state.task().purchaseScope() == PurchaseScope.BUY);
         var choice = state.choice();
         var tab = choice.tab();
-        require(tab != null && !tab.moving() && tab.since().equals(bound.since()) && tab.current().equals(bound.tab())
+        require(tab != null && inBoundSeat(caller, tab) && !tab.moving() && tab.since().equals(bound.since()) && tab.current().equals(bound.tab())
             && bound.document().equals(tab.document()));
         handoffs.accept(choice, state.row().createdAt());
         if (!choice.matchesConfiguration(state.listing(), order.quantity(), order.matchedOptions())) {
@@ -766,6 +797,12 @@ public class LastChoiceOffers implements PurchaseCandidates {
         if (!"BUY".equals(choice.intent()) || row.actionId() != null && !choice.reopening()) {
             return Optional.empty();
         }
+        return Optional.of(new ApprovedPurchase(row, choice, order(row, choice)));
+    }
+
+
+    /** 사람이 그 카드에서 승인한 주문이다. */
+    private Order order(ProductOffer row, LastChoice choice) {
         var listing = cards.listing(row);
         var item = choice.selection();
         var candidate = listing.candidate(item.candidateId());
@@ -773,9 +810,9 @@ public class LastChoiceOffers implements PurchaseCandidates {
         // 내린 금액으로 제출하려 했으면 그 금액으로 내역과 대조한다
         var price = choice.orderPrice(null);
         String card = choice.terms().cards().stream().filter(found -> found.id().equals(item.cardId())).findFirst().map(LastChoice.Card::label).orElse(null);
-        return Optional.of(new ApprovedPurchase(row, choice, new Order(row.publicId(), choice.revision(), candidate.title(), candidate.store(), options, options,
+        return new Order(row.publicId(), choice.revision(), candidate.title(), candidate.store(), options, options,
             item.quantity(), item.pointsFor(price.orderTotalKrw()), card, choice.terms().destination(), price.orderTotalKrw(), price.chargeKrw(), null,
-            choice.terms().orderTotalKrw() == null)));
+            choice.terms().orderTotalKrw() == null);
     }
 
 
@@ -811,15 +848,22 @@ public class LastChoiceOffers implements PurchaseCandidates {
     }
 
 
-    /** 읽은 주문이 이번 주문인지 가릴 수 없어 승인을 거둔 뒤 아직 새 카드를 열지 않았는가. */
+    /** 읽은 주문이 이번 주문인지 가릴 수 없어 승인을 거둔 뒤 아직 새 카드를 열지 않았으면 그 확인이다. */
     @Transactional(readOnly = true)
-    public boolean maybeOrdered(Long subtaskId) {
+    public Optional<LastChoice.OrderCheck> maybeOrdered(Long subtaskId) {
         var rows = subtaskId == null ? List.<ProductOffer>of() : offers.findOfSubtask(subtaskId);
         if (rows.isEmpty() || !rows.getLast().lastChoice() || rows.getLast().status() != OfferStatus.RETRIED) {
-            return false;
+            return Optional.empty();
         }
-        var check = cards.read(rows.getLast()).orderCheck();
-        return check != null && check.maybeOrdered();
+        return Optional.ofNullable(cards.read(rows.getLast()).orderCheck()).filter(LastChoice.OrderCheck::maybeOrdered);
+    }
+
+
+    /** 그 하위 작업의 가장 새 후보 카드가 취소로 끝났는가. */
+    @Transactional(readOnly = true)
+    public boolean cancelled(Long subtaskId) {
+        var rows = subtaskId == null ? List.<ProductOffer>of() : offers.findOfSubtask(subtaskId);
+        return !rows.isEmpty() && rows.getLast().lastChoice() && rows.getLast().status() == OfferStatus.CANCELLED;
     }
 
 
@@ -868,7 +912,7 @@ public class LastChoiceOffers implements PurchaseCandidates {
         var next = choice.prepareAgain(now, retry);
         var tab = next.tab();
         if (opened != null && tab != null && !opened.equals(tab.current())) {
-            next = next.withTab(new LastChoice.Tab(tab.since(), tab.first(), opened, null, false));
+            next = next.withTab(new LastChoice.Tab(tab.since(), tab.first(), opened, null, false, boundSeat(tab)));
         }
         cards.save(row, next);
         return next.revision();
@@ -1018,16 +1062,20 @@ public class LastChoiceOffers implements PurchaseCandidates {
 
 
     private List<EarlierChoice> picked(List<ProductOffer> rows) {
-        return rows.stream().map(row -> {
+        return rows.stream().flatMap(row -> {
             var choice = cards.read(row);
+            if (choice.chosenAt() == null) {
+                return Stream.empty();
+            }
+            var order = order(row, choice);
             var check = choice.orderCheck();
             // 다시 찾기로 끝난 카드가 아니면 이 칸이 비어 있다
             var ended = row.choice() == null ? null : JsonMapper.shared().readTree(row.choice()).path(CHECKED);
-            return ended != null && ended.isObject()
-                ? new EarlierChoice(choice, Instant.parse(ended.path("at").stringValue()), ended.has("orderTotalKrw") ? new LastChoice.Price(ended.path("orderTotalKrw").longValue(), ended.path("chargeKrw").longValue()) : null,
+            return Stream.of(ended != null && ended.isObject()
+                ? new EarlierChoice(choice, order, Instant.parse(ended.path("at").stringValue()), ended.has("orderTotalKrw") ? new LastChoice.Price(ended.path("orderTotalKrw").longValue(), ended.path("chargeKrw").longValue()) : null,
                     ended.path("answered").asBoolean(false), ended.path("absent").asBoolean(false))
-                : check != null && check.absent() ? new EarlierChoice(choice, check.startedAt(), check.price(), false, true) : new EarlierChoice(choice, null, null, false, false);
-        }).filter(earlier -> earlier.choice().chosenAt() != null).toList();
+                : check != null && check.absent() ? new EarlierChoice(choice, order, check.startedAt(), check.price(), false, true) : new EarlierChoice(choice, order, null, null, false, false));
+        }).toList();
     }
 
 
