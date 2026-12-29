@@ -1,5 +1,6 @@
 """dashboard-profile-api 의 profiles 분기를 검사한다."""
 
+import asyncio
 import json
 import os
 import pathlib
@@ -569,6 +570,109 @@ class ProfileApiProfilesTest(support.ProfileApiRouteTest):
         self.assertEqual(self.create(), 500)
         self.assertEqual(sorted(p.name for p in self.root.iterdir()), ["owner"])
         self.assertEqual(self.deleted, [])
+
+    def failed_creation(self, failure, publish=(), name="alice"):
+        original = (self.root / "owner/config.yaml").read_bytes()
+
+        async def fail(*args):
+            for target in publish:
+                self.make_profile(target)
+            raise failure
+
+        with mock.patch.object(self.plugin.routes, "_collected_response", fail), \
+                mock.patch.object(self.plugin.profiles, "logger") as log, \
+                self.assertRaises(type(failure)) as caught:
+            self.create({"name": name, "mcp_token": TOKEN})
+        self.assertIs(caught.exception, failure)
+        self.assertEqual(self.deleted, [])
+        self.assertEqual(self.reloads, [])
+        self.assertEqual((self.root / "owner/config.yaml").read_bytes(), original)
+        for target in publish:
+            self.assertTrue((self.root / target).is_dir())
+        logged = str(log.mock_calls)
+        for value in (name, TOKEN, "carol", str(self.root)):
+            self.assertNotIn(value, logged)
+        return log
+
+    def test_create_exception_after_publish(self):
+        """예외 뒤 요청한 이름만 새로 보여도 누가 만들었는지 단정하거나 지우지 않는다."""
+        log = self.failed_creation(RuntimeError(str(self.root)), ["alice"])
+        self.assertIn("생성 주체를 알 수 없다", str(log.warning.call_args))
+
+    def test_create_cancel_with_concurrent_publish(self):
+        """취소 때 요청한 이름과 다른 이름이 함께 생기면 경합 가능성을 알리고 모두 보존한다."""
+        log = self.failed_creation(asyncio.CancelledError(TOKEN), ["alice", "carol"])
+        self.assertIn("여러 이름", str(log.warning.call_args))
+
+    def test_create_duplicate(self):
+        """이미 있는 이름으로 다시 요청한 경우 다른 이름이 생겨도 미완성으로 경고하지 않는다."""
+        log = self.failed_creation(FileExistsError(TOKEN), ["carol"], name="owner")
+        log.warning.assert_not_called()
+        self.assertIn("이미 있던", str(log.debug.call_args))
+
+    def test_create_only_unrelated_publish(self):
+        """다른 요청의 이름만 새로 보이면 미완성으로 경고하지 않는다."""
+        log = self.failed_creation(RuntimeError(TOKEN), ["carol"])
+        log.warning.assert_not_called()
+        self.assertIn("다른 이름만", str(log.debug.call_args))
+
+    def test_create_list_failure_after_exception(self):
+        """생성 예외 뒤 목록을 읽지 못하면 조회 실패를 알리고 처음 예외를 유지한다."""
+        with mock.patch.object(self.profiles, "list_profile_names", side_effect=[["owner"], OSError(TOKEN)]):
+            log = self.failed_creation(RuntimeError(TOKEN), ["alice"])
+        self.assertIn("목록을 읽지 못했다", str(log.error.call_args))
+        log.warning.assert_not_called()
+
+    def test_create_diagnostic_failure_preserves_cancel(self):
+        """진단 로그를 쓰지 못해도 처음 취소를 그대로 전달한다."""
+        failure = asyncio.CancelledError()
+        with mock.patch.object(self.plugin.routes, "_collected_response", side_effect=failure), \
+                mock.patch.object(self.plugin.profiles.logger, "debug", side_effect=OSError()), \
+                self.assertRaises(asyncio.CancelledError) as caught:
+            self.create({"name": "owner"})
+        self.assertIs(caught.exception, failure)
+
+    def test_create_http_failure_after_publish(self):
+        """생성기가 게시 뒤 500으로 응답하면 상태를 유지하고 새 이름을 진단한다."""
+        self.handler_status = 500
+        collect = self.plugin.routes._collected_response
+
+        async def publish_then_fail(*args):
+            self.make_profile("alice")
+            return await collect(*args)
+
+        with mock.patch.object(self.plugin.routes, "_collected_response", publish_then_fail), \
+                mock.patch.object(self.plugin.profiles.logger, "warning") as warning:
+            self.assertEqual(self.create(), 500)
+        self.assertIn("생성 주체를 알 수 없다", str(warning.call_args))
+        self.assertTrue((self.root / "alice").is_dir())
+        self.assertEqual(self.deleted, [])
+
+    def test_template_cleanup_failure(self):
+        """설정 틀 적용 뒤 정리까지 실패하면 오류를 기록하고 500을 유지한다."""
+        self.handler_copies_login = True
+        with mock.patch.object(self.profiles, "delete_profile", side_effect=OSError()) as remove, \
+                mock.patch.object(self.plugin.profiles.logger, "exception") as log:
+            self.assertEqual(self.create(), 500)
+        remove.assert_called_once_with("alice", yes=True)
+        self.assertIn("지우지 못했다", str(log.call_args))
+        self.assertTrue((self.root / "alice").is_dir())
+
+    def test_config_exception_restores_original(self):
+        """설정 수정 처리기가 예외를 내면 먼저 쓴 설정을 원래대로 복구하고 예외를 유지한다."""
+        config = self.disable_code_execution()
+        before = config.read_bytes()
+        failure = RuntimeError()
+
+        async def fail(*args):
+            self.assertNotEqual(config.read_bytes(), before)
+            raise failure
+
+        with mock.patch.object(self.plugin.routes, "_collected_response", fail), \
+                self.assertRaises(RuntimeError) as caught:
+            self.request("/api/config", "PUT", token="valid", body=self.code_execution_body())
+        self.assertIs(caught.exception, failure)
+        self.assertEqual(config.read_bytes(), before)
 
     def test_create_passes_handler_rejection_through(self):
         """handler 가 생성을 거절하면 그 응답을 그대로 돌려준다."""
