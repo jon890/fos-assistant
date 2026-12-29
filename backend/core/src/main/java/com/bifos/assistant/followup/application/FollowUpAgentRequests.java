@@ -9,6 +9,7 @@ import com.bifos.assistant.followup.application.dto.FollowUpPatch;
 import com.bifos.assistant.followup.application.dto.FollowUpProposalOutcome;
 import com.bifos.assistant.followup.application.dto.FollowUpSnapshot;
 import com.bifos.assistant.followup.application.port.ScheduledStartTexts;
+import com.bifos.assistant.followup.application.service.FollowUpAnswerFinishes;
 import com.bifos.assistant.followup.domain.FollowUp;
 import com.bifos.assistant.followup.domain.StartDetail;
 import com.bifos.assistant.followup.domain.type.FollowUpStatus;
@@ -54,6 +55,7 @@ public class FollowUpAgentRequests {
     private final ScheduledStartTexts startTexts;
     private final FollowUpStartDetails startDetails;
     private final FollowUpChatStarts chatStarts;
+    private final FollowUpAnswerFinishes finishes;
 
 
     // 생성자를 직접 쓴다. 저장만 감싸는 트랜잭션을 여기서 만든다.
@@ -66,7 +68,7 @@ public class FollowUpAgentRequests {
         Clock clock,
         ScheduledStartTexts startTexts,
         FollowUpStartDetails startDetails,
-        FollowUpChatStarts chatStarts) {
+        FollowUpChatStarts chatStarts, FollowUpAnswerFinishes finishes) {
         this.followUps = followUps;
         this.service = service;
         this.users = users;
@@ -76,6 +78,7 @@ public class FollowUpAgentRequests {
         this.startTexts = startTexts;
         this.startDetails = startDetails;
         this.chatStarts = chatStarts;
+        this.finishes = finishes;
     }
 
 
@@ -214,7 +217,7 @@ public class FollowUpAgentRequests {
      * 챙기는 할 일 하나를 끝낸다. 찾기는 {@link #locate} 다. 번호가 아니면 바꾸지 않고 고를 목록을 낸다. 결제 할 일은 비서의 판단과 상관없이 하지 않기로 닫아 결제했는지 모른다고 남긴다(결제 넘기기
      * 설계 DECISION51).
      */
-    public FollowUpFinish finish(CurrentUser user, String ref) {
+    public FollowUpFinish finish(CurrentUser user, String ref, Long executionId, Long conversationId, FollowUpFinish.Source source) {
         FollowUpMatch found = locate(user, ref);
         if (found.status() == FollowUpMatch.Status.ID_REQUIRED) {
             return new FollowUpFinish(FollowUpFinish.Status.ID_REQUIRED, found.matches());
@@ -226,9 +229,20 @@ public class FollowUpAgentRequests {
         }
         try {
             UUID id = found.matches().getFirst().publicId();
-            return payment(user, id)
-                ? new FollowUpFinish(FollowUpFinish.Status.CLOSED, List.of(service.drop(user, id)))
-                : new FollowUpFinish(FollowUpFinish.Status.DONE, List.of(service.done(user, id)));
+            if (payment(user, id)) {
+                return new FollowUpFinish(FollowUpFinish.Status.CLOSED, List.of(service.drop(user, id)));
+            }
+            boolean withAnswer = switch (source) {
+                case USER_STATEMENT -> false;
+                case STARTED_WORK_ONLY -> true;
+                case DIRECT -> startedByAssistant(user, conversationId, id);
+            };
+            if (withAnswer) {
+                return finishes.request(user.id(), executionId, id)
+                    ? new FollowUpFinish(FollowUpFinish.Status.REQUESTED, found.matches())
+                    : new FollowUpFinish(FollowUpFinish.Status.NOT_FOUND, List.of());
+            }
+            return new FollowUpFinish(FollowUpFinish.Status.DONE, List.of(service.done(user, id)));
         } catch (ApiException ex) {
             if (ex.code() != ErrorCode.FOLLOW_UP_NOT_FOUND && ex.code() != ErrorCode.FOLLOW_UP_STATE_CONFLICT) {
                 throw ex;

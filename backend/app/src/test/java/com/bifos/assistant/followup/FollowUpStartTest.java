@@ -82,6 +82,9 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import com.bifos.assistant.followup.application.service.FollowUpProgress;
 import com.bifos.assistant.followup.application.dto.NewFollowUp;
+import com.bifos.assistant.followup.application.dto.FollowUpFinish;
+import com.bifos.assistant.followup.infra.repository.FollowUpRepository;
+import org.junit.jupiter.params.provider.EnumSource;
 import jakarta.persistence.EntityManagerFactory;
 import org.hibernate.SessionFactory;
 
@@ -143,6 +146,9 @@ class FollowUpStartTest {
 
     @Autowired
     FollowUpAgentRequests agentRequests;
+
+    @Autowired
+    FollowUpRepository rows;
 
     @Autowired
     FollowUpStarts starts;
@@ -544,6 +550,87 @@ class FollowUpStartTest {
         assertThat(userTexts()).containsExactly("다른 질문", START_TEXT);
         assertThat(sent()).noneMatch(message -> message.steerState() != null);
         assertThat(stub().received().getFirst().input()).doesNotContain(START_TEXT);
+    }
+
+
+    @ParameterizedTest(name = "중복 완료 요청 뒤 답 실행이 {0}으로 끝난다")
+    @EnumSource(value = ExecutionStatus.class, names = {"FAILED", "CANCELLED", "SUCCEEDED"})
+    @DisplayName("비서의 중복 완료 요청은 답을 저장해야 한 번만 끝나고 실패하거나 취소하면 다시 고른다")
+    void finishesOnlyWithSavedAnswer(ExecutionStatus outcome) {
+        UUID id = startable();
+        if (outcome == ExecutionStatus.FAILED) {
+            stub().willFail(new ApiException(ErrorCode.HERMES_UNAVAILABLE, "실패"));
+        }
+        stub().beforeAwait(() -> {
+            AgentExecution run = currentRun();
+            requestFinish(id, run);
+            requestFinish(id, run);
+            assertThat(stateOf(id)).isEqualTo(FollowUpStatus.OPEN);
+            assertThat(successes(id)).isZero();
+            if (outcome == ExecutionStatus.CANCELLED) {
+                chat.stop(owner, run.id());
+            }
+        });
+
+        AgentExecution run = startedRun(id);
+
+        assertThat(run.status()).isEqualTo(outcome);
+        boolean success = outcome == ExecutionStatus.SUCCEEDED;
+        assertThat(stateOf(id)).isEqualTo(success ? FollowUpStatus.DONE : FollowUpStatus.OPEN);
+        assertThat(successes(id)).isEqualTo(success ? 1 : 0);
+        assertThat(userTexts()).containsExactly(START_TEXT);
+        if (!success) {
+            stub().reset();
+            stub().willReturn(HermesRunResult.of("next", "session", "completed", "다음 답", "model", "provider", TokenUsage.empty()));
+            assertThat(starts.start(owner, id, false).started()).isTrue();
+            awaitSent(2);
+            assertThat(currentRun().status()).isEqualTo(ExecutionStatus.SUCCEEDED);
+            assertThat(stateOf(id)).isEqualTo(FollowUpStatus.OPEN);
+            assertThat(successes(id)).isZero();
+        }
+    }
+
+
+    @ParameterizedTest(name = "사용자가 답을 기다리다 직접 완료했는가 {0}")
+    @ValueSource(booleans = {true, false})
+    @DisplayName("답을 쓰는 사이 사용자가 직접 끝내거나 하지 않기를 누르면 즉시 닫고 뒤의 답이 덮지 않는다")
+    void keepsManualChoice(boolean done) {
+        UUID id = startable();
+        FollowUpStatus expected = done ? FollowUpStatus.DONE : FollowUpStatus.DROPPED;
+        stub().beforeAwait(() -> {
+            requestFinish(id, currentRun());
+            if (done) {
+                followUps.done(owner, id);
+            } else {
+                followUps.drop(owner, id);
+            }
+            assertThat(stateOf(id)).isEqualTo(expected);
+        });
+
+        assertThat(startedRun(id).status()).isEqualTo(ExecutionStatus.SUCCEEDED);
+        assertThat(stateOf(id)).isEqualTo(expected);
+        assertThat(successes(id)).isEqualTo(done ? 1 : 0);
+    }
+
+
+    private AgentExecution currentRun() {
+        return executions.findByConversationIdAndQuestionMessageId(room.id(), sent().getLast().id()).getFirst();
+    }
+
+
+    private void requestFinish(UUID id, AgentExecution run) {
+        assertThat(agentRequests.finish(owner, id.toString(), run.id(), room.id(), FollowUpFinish.Source.DIRECT).status()).isEqualTo(FollowUpFinish.Status.REQUESTED);
+    }
+
+
+    private FollowUpStatus stateOf(UUID id) {
+        return rows.findByPublicIdAndUserId(id, owner.id()).orElseThrow().status();
+    }
+
+
+    private int successes(UUID id) {
+        return jdbc.queryForObject("SELECT COUNT(*) FROM decision_feedback_event WHERE user_id = ? AND subject_key = ? AND event_type = 'EXECUTION_SUCCEEDED'",
+            Integer.class, owner.id(), "follow_up:" + id);
     }
 
 

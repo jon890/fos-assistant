@@ -88,11 +88,11 @@ public interface ExecutionEventRepository extends JpaRepository<ExecutionEvent, 
      * <p>플러그인이 보낸 모델 왕복 줄({@code MODEL_CALL}, {@code MODEL_TURN_END})은 빼고 읽는다. 작업 과정에 넣지 않는 관리자 측정
      * 기록이다(docs/features/admin/response-time-trends/design.md). 실행 트리는 관리자에게만 {@link #findModelTraces} 로 따로 읽어 사건 목록 밖에 싣는다. 로그인 유지를 켠 줄
      * ({@code LOGIN_KEPT})도 답 끝 안내의 재료라 빼고, 보낸 지침의 측정 줄({@code INSTRUCTIONS_SENT})과 이어 연 실행 줄({@code CONTINUED_FROM}, {@code STOPPED_FROM}),
-     * 넘어온 말풍선 줄({@code CARRIED_MESSAGE}), 기다리던 일을 안내받은 줄({@code WAITING_TOLD}), 맡긴 일만 그만둔 말풍선 줄({@code WORK_STOPPED})도 뺀다.
+     * 넘어온 말풍선 줄({@code CARRIED_MESSAGE}), 기다리던 일을 안내받은 줄({@code WAITING_TOLD}), 맡긴 일만 그만둔 말풍선 줄({@code WORK_STOPPED}), 할 일 완료 요청({@code FOLLOW_UP_FINISH})도 뺀다.
      */
     @Query("""
             select event from ExecutionEvent event
-             where event.executionId in :executionIds and event.eventType not in ('MODEL_CALL', 'MODEL_TURN_END', 'LOGIN_KEPT', 'INSTRUCTIONS_SENT', 'CONTINUED_FROM', 'STOPPED_FROM', 'CARRIED_MESSAGE', 'WAITING_TOLD', 'WORK_STOPPED')
+             where event.executionId in :executionIds and event.eventType not in ('MODEL_CALL', 'MODEL_TURN_END', 'LOGIN_KEPT', 'INSTRUCTIONS_SENT', 'CONTINUED_FROM', 'STOPPED_FROM', 'CARRIED_MESSAGE', 'WAITING_TOLD', 'WORK_STOPPED', 'FOLLOW_UP_FINISH')
              order by event.executionId asc, event.sequence asc
             """)
     List<ExecutionEvent> findByExecutionIdInOrderByExecutionIdAscSequenceAsc(
@@ -112,7 +112,7 @@ public interface ExecutionEventRepository extends JpaRepository<ExecutionEvent, 
     /** 실행 트리에서 모델 측정 줄과 로그인 유지 줄을 뺀 마지막 사건 번호다. 사건이 없으면 0 이다. */
     @Query("""
             select coalesce(max(event.id), 0) from ExecutionEvent event
-             where event.executionId in :executionIds and event.eventType not in ('MODEL_CALL', 'MODEL_TURN_END', 'LOGIN_KEPT', 'INSTRUCTIONS_SENT', 'CONTINUED_FROM', 'STOPPED_FROM', 'CARRIED_MESSAGE', 'WAITING_TOLD', 'WORK_STOPPED')
+             where event.executionId in :executionIds and event.eventType not in ('MODEL_CALL', 'MODEL_TURN_END', 'LOGIN_KEPT', 'INSTRUCTIONS_SENT', 'CONTINUED_FROM', 'STOPPED_FROM', 'CARRIED_MESSAGE', 'WAITING_TOLD', 'WORK_STOPPED', 'FOLLOW_UP_FINISH')
             """)
     long lastTreeEventId(@Param("executionIds") Collection<Long> executionIds);
 

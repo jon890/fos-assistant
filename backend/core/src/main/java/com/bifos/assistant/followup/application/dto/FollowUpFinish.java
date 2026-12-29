@@ -5,13 +5,22 @@ import java.util.List;
 /**
  * 에이전트가 할 일 하나를 끝내려 한 결과다(서비스 개념 스펙 REQ12).
  *
- * @param matches {@code DONE} 이나 {@code CLOSED} 면 닫은 줄 하나, {@code ID_REQUIRED} 면 고를 챙기는 줄과 제안, 그 밖에는 비어 있다
+ * @param matches {@code DONE} 이나 {@code CLOSED} 면 닫은 줄 하나, {@code REQUESTED} 면 답과 함께 닫을 줄 하나, {@code ID_REQUIRED} 면 고를 챙기는 줄과 제안, 그 밖에는 비어 있다
  */
 public record FollowUpFinish(Status status, List<FollowUpSnapshot> matches) {
+
+    /** 사용자가 직접 끝낸 말인지, 시작한 일만 마칠 수 있는 답인지 구분한다. */
+    public enum Source {
+        USER_STATEMENT,
+        STARTED_WORK_ONLY,
+        DIRECT
+    }
 
     public enum Status {
         /** 하나를 찾아 끝냈다. */
         DONE,
+        /** 답이 저장될 때 끝내기로 했다. */
+        REQUESTED,
         /** 결제 할 일을 하지 않기로 닫았다. 결제됐는지는 모른다. */
         CLOSED,
         /** 번호가 아니라 바꾸지 않았다. */

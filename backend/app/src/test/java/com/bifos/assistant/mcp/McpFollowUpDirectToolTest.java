@@ -19,6 +19,8 @@ import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.followup.application.FollowUpService;
 import com.bifos.assistant.followup.application.dto.NewFollowUp;
+import com.bifos.assistant.chat.turn.application.dto.AnswerSaved;
+import org.springframework.context.ApplicationEventPublisher;
 import com.bifos.assistant.followup.domain.FollowUp;
 import com.bifos.assistant.followup.domain.ProposalText;
 import com.bifos.assistant.followup.domain.StartDetail;
@@ -124,6 +126,12 @@ class McpFollowUpDirectToolTest {
     FollowUpRepository followUps;
 
     @Autowired
+    ApplicationEventPublisher publisher;
+
+    @Autowired
+    TransactionTemplate answerTransactions;
+
+    @Autowired
     TestPrimaryAgents primaries;
 
     @Autowired
@@ -155,6 +163,16 @@ class McpFollowUpDirectToolTest {
     private Conversation room;
     private String dayBefore;
     private String yesterday;
+
+
+    private void saveAnswer(AgentExecution answer) {
+        answerTransactions.executeWithoutResult(status -> {
+            answer.markSucceeded("provider", "model", Instant.now(), answer.hermesSessionId());
+            executions.save(answer);
+            messages.save(ChatMessage.fromAssistant(conversation.id(), "처리했어요", answer.id(), Instant.now()));
+            publisher.publishEvent(new AnswerSaved(answer.id(), dad.id(), conversation.id()));
+        });
+    }
 
 
     @BeforeEach
@@ -213,6 +231,8 @@ class McpFollowUpDirectToolTest {
             String.class, dad.id(), "follow_up:" + id)).containsExactly("ACCEPTED");
 
         assertThat(text(call(DONE, json.createObjectNode().put("follow_up", "follow-up:" + id)))).contains("\"status\":\"done\"");
+        assertThat(rows().getFirst().status()).isEqualTo(FollowUpStatus.OPEN);
+        saveAnswer(run);
         assertThat(rows()).extracting(FollowUp::status).containsExactly(FollowUpStatus.DONE, FollowUpStatus.PROPOSED);
     }
 
@@ -630,6 +650,8 @@ class McpFollowUpDirectToolTest {
         JsonNode result = call(DONE, json.createObjectNode().put("follow_up", key));
 
         assertThat(text(result)).contains("\"status\":\"done\"");
+        assertThat(rows().getFirst().status()).isEqualTo(FollowUpStatus.OPEN);
+        saveAnswer(run);
         assertThat(onlyRow().status()).isEqualTo(FollowUpStatus.DONE);
         assertThat(cardEvents()).isZero();
     }
@@ -651,8 +673,24 @@ class McpFollowUpDirectToolTest {
         assertThat(cardEvents()).isZero();
         assertThat(text(call(DONE, json.createObjectNode().put("follow_up", idOf(OTHER_TITLE))))).contains("\"status\":\"confirm\"");
 
+        assertThat(rows().getFirst().status()).isEqualTo(FollowUpStatus.OPEN);
+        saveAnswer(run);
         assertThat(rows()).extracting(FollowUp::status).containsExactly(FollowUpStatus.DONE, FollowUpStatus.OPEN);
         assertThat(cardEvents()).isEqualTo(1);
+    }
+
+
+    @Test
+    @DisplayName("비서가 시작한 일도 사용자가 직접 끝냈다고 한 말을 확인하면 답을 기다리지 않고 닫는다")
+    void immediatelyFinishesStartedWorkOnUserStatement() throws Exception {
+        asked(ChatMessage.fromUser(conversation.id(), dad.id(), "그거 끝냈어", Instant.now()));
+        call(PROPOSE, suggested(TITLE));
+        String key = "follow-up:" + onlyRow().publicId();
+        call(DONE, startedInChat(key));
+        toolStarted(run.id(), "web_search");
+
+        assertThat(text(call(DONE, doneSaying(key, "그거 끝냈어")))).contains("\"status\":\"done\"");
+        assertThat(onlyRow().status()).isEqualTo(FollowUpStatus.DONE);
     }
 
 
@@ -1008,6 +1046,8 @@ class McpFollowUpDirectToolTest {
         assertThat(isError(scheduled)).as(text(scheduled)).isFalse();
         assertThat(text(call(DONE, json.createObjectNode().put("follow_up", "follow-up:" + pressed.publicId())))).contains("\"status\":\"done\"");
 
+        assertThat(rows().getFirst().status()).isEqualTo(FollowUpStatus.OPEN);
+        saveAnswer(run);
         assertThat(followUpService.list(current(dad))).as("목록에서 빠진다").isEmpty();
         assertThat(onlyRow().status()).isEqualTo(FollowUpStatus.DONE);
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM task WHERE owner_user_id = ?", Integer.class, dad.id())).isEqualTo(1);
