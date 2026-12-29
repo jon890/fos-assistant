@@ -189,15 +189,31 @@ class LoginJudgeTest {
 
 
     @Test
-    @DisplayName("누른 간편 로그인 단추를 알릴 때는 원래 사이트가 함께 쓰는 도메인을 모두 판단 맥락에 넣고, 알리지 않을 때는 넣지 않는다")
+    @DisplayName("어느 서비스의 화면인지 판단이 정하도록 원래 사이트가 함께 쓰는 도메인을 늘 판단 맥락에 모두 넣는다")
     void siteDomainsInContext() {
         LoginJudgeAsk ask = new LoginJudgeAsk(7L, 11L, false, JudgeQuestion.FIRST, "wanted.jobs", null, null, false, null, List.of());
 
         judge(null).judge(ask.withPressedProvider(new LoginMethod.Option("모모", "모모로 계속", "momo-id.net")), SCREEN);
         judge(null).judge(ask, SCREEN);
 
-        assertThat(runs.getFirst().input()).contains("\"siteDomains\":[\"wanted.jobs\",\"wanted.co.kr\"]");
-        assertThat(runs.getLast().input()).doesNotContain("siteDomains");
+        assertThat(runs).hasSize(2).allSatisfy(run -> assertThat(run.input()).contains("\"siteDomains\":[\"wanted.jobs\",\"wanted.co.kr\"]"));
+        assertThat(runs.getLast().instructions()).contains("`siteDomains` 는 `site` 와", "둘 다 아니거나 알 수 없으면 null");
+    }
+
+
+    @Test
+    @DisplayName("동의하는 단추인지는 낱말이 아니라 누르면 무엇이 되는지로 정하고, 필수 항목에만 동의하고 선택 항목은 고르지 말라고 알린다")
+    void consentIsJudgedByEffect() {
+        assertThat(LoginJudge.instructions(first(null))).contains("글에 든 낱말이 아니라 누르면 무엇이 되는지로 정한다", "\"개인정보 보호를 위해 다음에 변경\"",
+            "필수 항목에만 동의하고 선택 항목에는 동의하지 않는다", "필수만 동의하고 이어 가는 단추가 없으면 `allow` 는 null", "이미 켜져 있으면(`checked` 가 true)", "\"약관에 동의하고 인증번호 받기\"");
+    }
+
+
+    @Test
+    @DisplayName("비밀번호 변경을 권하는 화면은 아직 끝이 아니라고 알리고, 미루는 단추를 스스로 누를 단추로 고르게 한다")
+    void deferScreenIsNotDone() {
+        assertThat(LoginJudge.instructions(first(null))).contains("\"다음에 변경\" 같은 단추로 미뤄야 서비스로 넘어가는 화면은 아직 끝이 아니다",
+            "`login` 은 true, `stage` 는 `human`, `done` 은 false 로 두고, 미루는 단추를 `auto`");
     }
 
 
@@ -401,7 +417,7 @@ class LoginJudgeTest {
     @DisplayName("비서가 로그인을 요청한 화면에 로그인 입구만 있으면 사람에게 넘기지 말고 그 입구나 가린 안내 창의 닫기 단추를 고르라고 알린다")
     void loginRequestPicksEntranceInsteadOfPerson() {
         assertThat(LoginJudge.instructions(first(null).withLoginRequested()))
-            .contains("화면을 가린 창이 있으면 그 창을 닫는 단추", "로그인 화면을 열어 달라고 `human` 으로 답하지 않는다", "`login` 과 `done` 을 모두 false 로")
+            .contains("화면을 가린 창이 있으면 그 창을 닫기만 하는 단추", "로그인 화면을 열어 달라고 `human` 으로 답하지 않는다", "`login` 과 `done` 을 모두 false 로")
             .doesNotContain("화면 확인을 부탁한다");
     }
 
@@ -413,7 +429,7 @@ class LoginJudgeTest {
         var screen = new LoginScreenDigest("https://example.com/", "첫 화면", 1, List.of(new LoginScreenDigest.Text(0, "안녕")), List.of(), List.of());
 
         assertThat(LoginJudge.input(ask, screen)).isEqualTo(
-            "{\"question\":\"first\",\"site\":\"example.com\",\"providerSite\":null,\"previousStep\":null,\"submitted\":false}\n<external-data>\n"
+            "{\"question\":\"first\",\"site\":\"example.com\",\"providerSite\":null,\"siteDomains\":[\"example.com\"],\"previousStep\":null,\"submitted\":false}\n<external-data>\n"
                 + "{\"url\":\"https://example.com/\",\"title\":\"첫 화면\",\"texts\":[{\"n\":0,\"text\":\"안녕\",\"within\":-1}],\"elements\":[],\"frames\":[]}"
                 + "\n</external-data>");
     }

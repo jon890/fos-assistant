@@ -85,6 +85,15 @@ public interface DelegatedSubtaskRepository extends JpaRepository<DelegatedSubta
     List<Long> findUsersWithOpenWork(@Param("terminal") Collection<SubtaskStatus> terminal);
 
 
+    /** 그 대화에서 그 글들로 맡긴 구매나 스킬의 줄이다. */
+    @Query("""
+            select s from DelegatedSubtask s
+            where s.userId = :userId and s.conversationId = :conversationId
+                and (s.purchaseQuestionId in :messageIds or s.questionMessageId in :messageIds)
+            """)
+    List<DelegatedSubtask> findRequestedBy(@Param("userId") Long userId, @Param("conversationId") Long conversationId, @Param("messageIds") Collection<Long> messageIds);
+
+
     /** 차례 대기 줄을 실행 중으로 바꾼다. */
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("""

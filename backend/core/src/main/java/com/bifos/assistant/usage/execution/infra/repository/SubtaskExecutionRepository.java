@@ -79,8 +79,9 @@ public interface SubtaskExecutionRepository extends Repository<AgentExecution, L
     AgentExecution findLastSucceededOwn(@Param("subtaskId") Long subtaskId);
 
 
-    /** 그 실행들 가운데 {@code from} 부터 {@code until} 앞까지 시작한 것이 있는가. */
-    boolean existsByIdInAndStartedAtGreaterThanEqualAndStartedAtLessThan(Collection<Long> executionIds, Instant from, Instant until);
+    /** 그 하위 작업에서 {@code from} 부터 {@code until} 앞까지 시작한 실행이 있는가. */
+    @Query("select count(e) > 0 from AgentExecution e where e.subtaskId = :subtaskId and e.startedAt >= :from and e.startedAt < :until")
+    boolean startedBetween(@Param("subtaskId") Long subtaskId, @Param("from") Instant from, @Param("until") Instant until);
 
 
     /**

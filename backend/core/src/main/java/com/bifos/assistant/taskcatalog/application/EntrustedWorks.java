@@ -76,7 +76,7 @@ class EntrustedWorks {
                 .map(FollowUpSnapshot::title)
                 .toList()),
             read("예약 작업", user, () -> Stream.concat(
-                tasks.list(user).stream().map(TaskDetail::task).filter(task -> !fired(task)).map(EntrustedWorks::title),
+                tasks.list(user).stream().filter(detail -> !detail.ended()).map(TaskDetail::task).filter(task -> !fired(task)).map(EntrustedWorks::title),
                 tasks.activeBriefing(user).stream().map(briefing -> title(briefing) + ": " + BRIEFING_WORK)).toList()));
     }
 

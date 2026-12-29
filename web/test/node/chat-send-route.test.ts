@@ -178,7 +178,7 @@ test("첨부 없이 내용이 빈 보내기는 두 BFF 가 거절한다", async 
   assert.equal((await streaming.POST(emptyRequest())).status, 400);
 });
 
-test("스트림 보내기와 대기 저장 BFF 는 질문 카드 답의 번호를 넘기고, 직접 쓴 글에는 그 칸을 두지 않는다", async () => {
+test("스트림 보내기와 대기 저장 BFF 는 질문 카드의 답이라는 표시와 번호를 넘기고, 번호를 몰라도 표시는 넘기며, 직접 쓴 글에는 그 칸들을 두지 않는다", async () => {
   const id = "00000000-0000-4000-8000-000000000001";
   const forwarded: Record<string, unknown>[] = [];
   const accept = async (
@@ -201,15 +201,15 @@ test("스트림 보내기와 대기 저장 BFF 는 질문 카드 답의 번호�
       ) => (await accept(path, options)).response,
     },
   );
-  const request = (askMessageId?: number) =>
+  const request = (askMessageId?: number, cardAnswer?: boolean) =>
     new Request("https://example.test/api/chat", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ text: "점심: 비빔밥", askMessageId }),
+      body: JSON.stringify({ text: "점심: 비빔밥", askMessageId, cardAnswer }),
     });
   const context = { params: Promise.resolve({ conversationId: id }) };
-  await stream.POST(request(7));
-  await pending.POST(request(7), context);
+  await stream.POST(request(7, true));
+  await pending.POST(request(7, true), context);
   await stream.POST(request());
   await pending.POST(request(), context);
   assert.deepEqual(
@@ -217,4 +217,11 @@ test("스트림 보내기와 대기 저장 BFF 는 질문 카드 답의 번호�
     [7, 7, undefined, undefined],
   );
   assert.equal("askMessageId" in forwarded[3], false);
+  assert.equal("cardAnswer" in forwarded[3], false);
+  await stream.POST(request(undefined, true));
+  await pending.POST(request(undefined, true), context);
+  assert.deepEqual(
+    forwarded.map((body) => body.cardAnswer),
+    [true, true, undefined, undefined, true, true],
+  );
 });

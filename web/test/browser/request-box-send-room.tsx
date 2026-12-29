@@ -86,14 +86,10 @@ function SendList({ turns }: { turns: Turn[] }) {
         onVersionChange={ignore}
         onOpenArtifact={ignore}
         onAnswer={(text, _replyTo, askMessageId) => {
-          void send(
-            [],
-            text,
-            undefined,
-            undefined,
-            undefined,
-            askMessageId === null ? undefined : { askMessageId },
-          );
+          void send([], text, undefined, undefined, undefined, {
+            cardAnswer: true,
+            ...(askMessageId === null ? {} : { askMessageId }),
+          });
         }}
         tasksVersion=""
         cardsVersion=""

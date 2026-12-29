@@ -81,6 +81,7 @@ export function MessageList({
   paging,
   jumpTarget,
   queued,
+  openedQuestionId = null,
 }: Props) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
@@ -145,6 +146,7 @@ export function MessageList({
     lastVisible?.role === "USER" &&
     !isSteerTurn(lastVisible) &&
     !lastVisible.delegatedTo &&
+    lastVisible.id !== openedQuestionId &&
     latestView &&
     !sending &&
     !outgoing;

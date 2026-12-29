@@ -239,7 +239,7 @@ PR 2 의 앞부분만 구현했다. 제공자 단계를 서버가 이끄는 코�
 - 찾는 방법: 값이 적힐 수 있는 표기를 만들어 찾지 않는다. 글을 앞에서부터 풀어 가며 푼 글자를 값과 맞추고, 맞은 자리의 원래 글을 통째로 가린다. 푸는 것은 문서 원문의 번호와 이름, 주소의 `%XX`, 스크립트의 역슬래시 표기이고, 겹쳐 적은 것은 세 겹까지 푼다. 한 자리를 여러 가지로 읽을 수 있으면 모두 본다.
 - 화면의 글과 주소, 문서 원문이 같은 코드(`find-value.ts`)를 쓴다. 한 번 지나가며 찾으므로 걸리는 시간이 글의 길이에 비례한다. 새 표기는 푸는 쪽에만 더한다.
 - 사이트가 넣은 값을 코드처럼 다시 보이면 사이트가 띄운 코드로 비서에게 주지 않는다.
-- 지금 `browser_secret_fill` 이 넣은 비밀번호는 넣은 때부터 한 시간 동안 기억한다. 로그인 화면 읽기의 답은 봉인하기 전에 가린다.
+- 지금은 `secret.fill` 이 넣은 비밀번호와 계좌번호를 넣은 때부터 한 시간 동안 기억한다. 계좌번호는 구분 기호가 끼거나 다른 숫자에 이어져 있어도 가린다([저장한 계좌 설계](../../memory/account-numbers/design.md#칸에-넣기)). 로그인 화면 읽기의 답은 봉인하기 전에 가린다.
 - 아직 만들지 않은 것: 그 일이 끝날 때 지우기, 서비스만 다시 떠서 값을 잃었을 때 그 탭의 문서를 새로 열기 전까지 읽기를 거절하기.
 
 ### 값 넣기 도구
@@ -462,7 +462,7 @@ message      부탁 글. 비서가 화면에서 읽은 사실로 쓴다
 | 지운다 | 2 | `ProviderSteps` 516, `ProviderRelogin` 155, `AccountPicks` 119, `ProviderWatch` 108, `AccountItems` 103, `ProviderStage` 105, `ProviderLogins` 96, `ProviderFill` 10 | 간편 로그인의 단계와 제공자 창을 서버가 이끌던 코드다 |
 | 지운다 | 4 | `BrowserRelogin` 516, `ReloginOrder` 99, `Relogin` 79, `ReloginTry` 28, `ReloginOutcome` 20 | 서버가 비서 없이 다시 로그인하던 코드다 |
 | 지운다 | 5 | `LoginJudging` 932, `BrowserLogins` 894, `LoginEntry` 816, `LoginCards` 706, `LoginFill` 530, `SavedLoginFill` 505, `LoginApprovals` 298, `LoginCardState` 228, `LoginCardFollow` 144, `CardLoginFinish` 106, `LoginTabCleanup` 64, `LoginApproval` 28, `LoginCardSignals` 25, `LoginCardMarks` 23, `LoginCardTick` 22, `OfferedProvider` 18, `Judged` 16, `KeepPress` 16 | 로그인 카드의 단계, 휴대폰 승인 기다림, 카드가 뜬 동안의 판단이다 |
-| 지운다 | 6 | `BrowserLoginDriver` 723, `LoginJudgmentReader` 428, `LoginScreenDigest` 414, `SimpleAuthScreens` 380, `LoginReads` 363, `LoginJudge` 356, `LoginPages` 240, `LoginScreens` 201, `JudgeSlot` 190, `LoginJudgment` 166, `LoginForm` 128, `SimpleAuthPlan` 92, `LoginJudgeAsk` 103, `ConsentWords` 50, `LoginStep` 43, `LoginServiceScreen` 40, `JudgeStage` 38, `JudgeKeys` 36, `ButtonUse` 32, `SimpleAuthVerdict` 31, `LoginTab` 29, `SimpleAuthRequest` 24, `ScreenVerdict` 22, `JudgeStatus` 21, `LoginScreenCheck` 17, `JudgeQuestion` 14, `LoginTopRead` 14, `SimpleAuthRequested` 11, `LoginPage` 10 | 간편인증 화면의 판정, 로그인 전용 탭과 읽기, 로그인 판단이다 |
+| 지운다 | 6 | `BrowserLoginDriver` 723, `LoginJudgmentReader` 428, `LoginScreenDigest` 414, `SimpleAuthScreens` 380, `LoginReads` 363, `LoginJudge` 356, `LoginPages` 240, `LoginScreens` 201, `JudgeSlot` 190, `LoginJudgment` 166, `LoginForm` 128, `SimpleAuthPlan` 92, `LoginJudgeAsk` 103, `LoginStep` 43, `LoginServiceScreen` 40, `JudgeStage` 38, `JudgeKeys` 36, `ButtonUse` 32, `SimpleAuthVerdict` 31, `LoginTab` 29, `SimpleAuthRequest` 24, `ScreenVerdict` 22, `JudgeStatus` 21, `LoginScreenCheck` 17, `JudgeQuestion` 14, `LoginTopRead` 14, `SimpleAuthRequested` 11, `LoginPage` 10 | 간편인증 화면의 판정, 로그인 전용 탭과 읽기, 로그인 판단이다 |
 | 결제로 옮긴다 | 6 | `LoginJudgeRun` 18, `LoginJudgeRuns` 18 | 결제 판단의 실행 포트다 |
 | 값 넣기로 남긴다 | - | `SavedLogins` 572, `BrowserSavedLogin` 239, `SavedLoginHistory` 218, `LoginMethod` 198, `LoginValues` 148, `SavedLoginList` 130, `LoginSubmitWatch` 128, `SimpleAuthValues` 120, `SavedLoginController` 86, `SavedLoginWorkLogs` 73, `SavedAccountMatcher` 46, `SavedLoginReason` 40, `BrowserSavedLoginRepository` 38, `SaveOutcome` 35, `LoginCredentials` 33, `BrowserSiteCookies` 28, `SavedLoginProperties` 20, `SavedLoginStatus` 20, `SavedLoginTarget` 19, `LoginKeepRecords` 18, `LoginWorkLogContexts` 17, `SavedLoginEvent` 17, `LoginElementPick` 15, `SavedLoginKind` 12 | 저장, 암호화, 기록, 기억한 방식이다. `LoginSubmitWatch` 는 원격 화면에서 사람이 로그인한 값을 저장한다 |
 | 안전 경계로 남긴다 | - | `LoginSites` 166, `ReloginGate` 105, `OAuthRequests` 74, `SavedLoginSafety` 43 | 등록 도메인, 동시 넣기 잠금, 승인 요청 주소, 저장한 로그인의 안전 안내다 |
@@ -483,7 +483,7 @@ message      부탁 글. 비서가 화면에서 읽은 사실로 쓴다
 | 1 | `login-screen.ts` 에서 `page-read.ts` 와 겹치는 보임 판정, 요소 고르기, 이름 붙이기 |
 | 4 | `HandoffRelogins` 310, `CheckoutRelogins` 247, `PrepareRelogins` 102, `ReloginNotices` 65. 브리핑의 `WriteClickNames` 와 `write-click-names.txt`, `page-press.ts` 의 `click_kind` 와 누르기 단계의 `wide` 표시 |
 | 5 | `BrowserLoginRequester` 586, `McpBrowserLoginNeededTool` 498, 웹의 로그인 카드 단계 화면, `method`, `retry`, `action`, `screen`, `done` 요청 |
-| 6 | `McpBrowserSimpleAuthRequestTool` 292, `SimpleAuths` 506, `BrowserSimpleAuthRequester` 153, `LeftLoginTabSweep` 85, `SimpleAuthAsks` 72, `SimpleAuthRequests` 55, 웹의 간편인증 카드, 지시문 `login-judge.txt` 와 `consent-words.txt`, 이미지의 `login.*` 요청과 `login-screen.ts`, `login-form.ts`. `HandoffLoginJudgeRuns` 229 와 `LoginJudgePurge` 193 은 결제 판단이 쓰므로 로그인 이름만 뺀다 |
+| 6 | `McpBrowserSimpleAuthRequestTool` 292, `SimpleAuths` 506, `BrowserSimpleAuthRequester` 153, `LeftLoginTabSweep` 85, `SimpleAuthAsks` 72, `SimpleAuthRequests` 55, 웹의 간편인증 카드, 지시문 `login-judge.txt`, 이미지의 `login.*` 요청과 `login-screen.ts`, `login-form.ts`. `HandoffLoginJudgeRuns` 229 와 `LoginJudgePurge` 193 은 결제 판단이 쓰므로 로그인 이름만 뺀다 |
 
 지우는 파일의 테스트도 같은 PR 에서 지운다. 같은 commit 에서 `backend/core` 의 로그인 패키지 테스트는 13,776줄이다. 안전 경계를 보는 테스트는 새 도구의 테스트로 옮긴 뒤 지운다.
 

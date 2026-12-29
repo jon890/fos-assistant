@@ -970,17 +970,14 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
 
 
     /**
-     * 구매를 맡길 수 있는가. 금액을 모르는 후보를 고른 답은 어떤 조건이 붙어도 구매 승인이 되지 못한다. 합계나 결제수단을 다 읽지 못했어도 읽은 금액이 있으면 구매는 그 금액으로
-     * 맡길 수 있다.
+     * 구매나 주문서 준비를 맡길 수 있는가. 금액을 모르는 후보를 고른 답은 어떤 조건이 붙어도 구매 승인이 되지 못한다. 합계나 결제수단을 다 읽지 못했어도 읽은 금액이 있으면 그
+     * 금액으로 맡길 수 있다. 주문서 준비를 맡긴 선택은 결제를 제출할 권한이 되지 않는다.
      */
     public boolean selectable(Listing listing) {
         if (terms == null || price == null || intent != null || !picked(listing).priced() || !priceRead(listing)) {
             return false;
         }
-        if (!terms.ready()) {
-            return "BUY".equals(listing.scope()) && within(listing, price.orderTotalKrw());
-        }
-        return "PREPARE".equals(listing.scope()) ? within(listing, price.orderTotalKrw()) : terms.combinations().stream().anyMatch(row -> payable(listing, row));
+        return !terms.ready() || "PREPARE".equals(listing.scope()) ? within(listing, price.orderTotalKrw()) : terms.combinations().stream().anyMatch(row -> payable(listing, row));
     }
 
 

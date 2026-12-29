@@ -2,6 +2,7 @@ package com.bifos.assistant.chat.nextturn.application;
 
 import com.bifos.assistant.chat.conversation.domain.Followed;
 import com.bifos.assistant.chat.reply.application.CardAnswerOrigins;
+import com.bifos.assistant.chat.reply.application.dto.AskAnswerMark;
 import com.bifos.assistant.chat.reply.application.dto.CardAnswer;
 import com.bifos.assistant.chat.turn.application.ConversationEventHub;
 import com.bifos.assistant.chat.turn.application.MidTurnSwitch;
@@ -127,17 +128,17 @@ public class PendingMessageService {
     /**
      * {@link #enqueue(CurrentUser, Long, String, boolean, Long, PlanEdit)} 와 같고, 글을 누가 만들었는지를 함께 둔다.
      *
-     * @param askMessageId 질문 카드의 답이면 그 카드가 든 답의 번호. 아니면 null 이다. 열린 카드의 답이 맞을 때만 그 실행을 잇는 글로 적는다
+     * @param mark 질문 카드의 답인지와 그 카드가 든 답. 열린 카드의 답이 맞을 때만 그 실행을 잇는 글로 적는다
      */
     public PendingQueue enqueue(CurrentUser user, Long conversationId, String text, boolean steerRequested, Long replyMessageId,
-        PlanEdit planEdit, TextSource source, Long askMessageId) {
+        PlanEdit planEdit, TextSource source, AskAnswerMark mark) {
         if (source == TextSource.PERSON) {
             Long id = access.requireOwn(user, conversationId).id();
             // 카드의 답은 입력창 글이 아니라 도는 답에 끼우지 않는다. 끼운 글은 카드를 답한 것으로 만들지 않아 같은 카드가 다시 통과한다
-            return afterAppend(append(user, conversationId, text, steerRequested && askMessageId == null, replyMessageId, askMessageId, null, planEdit,
+            return afterAppend(append(user, conversationId, text, steerRequested && !mark.answer(), replyMessageId, mark.askMessageId(), null, planEdit,
                 TextSource.PERSON, null, false,
-                queue -> askMessageId == null ? Followed.NONE
-                    : Followed.ofCardAnswer(cardAnswers.executionOf(id, askMessageId, replyMessageId, text, queue, runningCardAnswer(id)).orElse(null))));
+                queue -> !mark.answer() ? Followed.NONE
+                    : Followed.ofCardAnswer(cardAnswers.executionOf(id, mark.askMessageId(), replyMessageId, text, queue, runningCardAnswer(id)).orElse(null))));
         }
         return enqueuePressed(user, conversationId, text, source, false, Followed.NONE);
     }

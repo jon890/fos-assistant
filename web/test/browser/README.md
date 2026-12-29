@@ -74,6 +74,7 @@
 - 기준: `fixtures.ts` 와 `helpers.ts` 가 아니라 `@playwright/test` 를 직접 가져오고, 상대 주소 이동, `page.request`, 웹이나 Control Plane 으로 가는 요청이 없다. 그 설정에는 baseURL 이 없어 상대 주소로 이동하면 실패한다.
 - 화면 안의 판단(스크롤 따라가기, 초점, 카드 옮기기)만 보는 시나리오는 앱을 여는 spec 에 늘리지 않고 서버 없는 spec 에 둔다. 제품 컴포넌트는 [`component-bundle.ts`](component-bundle.ts) 로 묶어 그대로 띄운다(`card-place.spec.ts`).
 - 전체 실행의 shard 는 목록의 spec 을 빼고 나눈다. 정기 실행에서도 `browser-pure` 만 돌리고, 실패하면 shard 와 같은 이슈로 남긴다.
+- CI 에서 실패하면 그 테스트의 trace 와 화면 사진이 실행의 산출물 `browser-results-pure-attempt-<시도>` 에 이레 동안 남는다. 누구나 받을 수 있으므로 spec 에 실제 계정, 토큰, 내부 주소를 쓰지 않는다.
 
 ## 반복 실행
 

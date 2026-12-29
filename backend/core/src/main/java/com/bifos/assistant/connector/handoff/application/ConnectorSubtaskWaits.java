@@ -118,6 +118,36 @@ public class ConnectorSubtaskWaits implements SubtaskWaits {
 
     @Override
     @Transactional(readOnly = true)
+    public boolean waitedAt(Long subtaskId, Instant at) {
+        return actions.findOfSubtask(subtaskId).stream().anyMatch(action -> openAt(action, at) || offerWaits.sheetDecidedAfter(action, at))
+            || offerWaits.waitedAt(subtaskId, at);
+    }
+
+
+    /**
+     * 그 시각에 열려 있던 넘기기나 끝나지 않은 승인이 그 뒤에 끝났는가. 넘긴 시각은 연결하기를 눌러 로그인 카드로 바뀌거나 같은 연결을 다시 부탁하면 새로 적히므로, 도구 호출이 바로 낸
+     * 카드는 만든 시각으로 본다. 승인 줄에는 넘기기가 나중에 붙을 수 있어 넘긴 시각으로 본다.
+     */
+    private static boolean openAt(ConnectorAction action, Instant at) {
+        var handoff = action.handoff();
+        if (handoff != null && later(handoff.closedAt(), at)) {
+            Instant shown = action.status() == null ? action.createdAt() : handoff.at();
+            if (shown != null && !shown.isAfter(at)) {
+                return true;
+            }
+        }
+        return !action.createdAt().isAfter(at)
+            && Stream.of(action.decidedAt(), action.executedAt(), action.acknowledgedAt()).anyMatch(ended -> later(ended, at));
+    }
+
+
+    private static boolean later(Instant ended, Instant at) {
+        return ended != null && ended.isAfter(at);
+    }
+
+
+    @Override
+    @Transactional(readOnly = true)
     public List<String> waitingOn(Long subtaskId) {
         SubtaskWaitRead read = read(subtaskId, clock.instant());
         List<String> waiting = new ArrayList<>(actions.findOfSubtask(subtaskId).stream()

@@ -59,6 +59,19 @@ class LoginScreenDigestTest {
 
 
     @Test
+    @DisplayName("체크 상자를 켜고 끄면 지문이 바뀌어 다시 판단하지만, 누를 요소가 같은지 볼 때는 같은 요소로 본다")
+    void checkedChangesFingerprintOnly() {
+        Element off = new Element(3, "input", "checkbox", "", "[선택] 소식 받기", "", "ads", "", 0, "", false, 0, null, false);
+        Element on = new Element(3, "input", "checkbox", "", "[선택] 소식 받기", "", "ads", "", 0, "", false, 0, null, true);
+
+        assertThat(digest(1, "", on).fingerprint()).isNotEqualTo(digest(1, "", off).fingerprint());
+        assertThat(digest(1, "", on).keepsElements(digest(1, "", off), List.of(3))).isTrue();
+        assertThat(digest(1, "", on).masked(List.of("비밀")).elements().getFirst().checked()).isTrue();
+        assertThat(on.in(1).checked()).isTrue();
+    }
+
+
+    @Test
     @DisplayName("광고가 끼어 접힌 단추의 번호만 밀리면 지문이 그대로이고, 이름이 같은 다른 단추가 접히면 지문이 바뀐다")
     void shiftedFoldedButtonKeepsFingerprint() {
         String first = digest(1, "", button(3, false), button(4, true)).fingerprint();
@@ -91,6 +104,22 @@ class LoginScreenDigestTest {
 
     private static Element button(int n, boolean pressable) {
         return new Element(n, "button", "button", "", "네이버", "", "", "", -1, "", false, 0, pressable);
+    }
+
+
+    @Test
+    @DisplayName("입력 칸이 새로 생겼는지는 칸의 수와 이름으로만 보고, 이름에 든 낱말과 바뀌는 안내 글은 보지 않는다")
+    void newInputIgnoresWords() {
+        Element plain = new Element(3, "input", "text", "", "메모", "", "memo", "", 0, "", false);
+        Element search = new Element(4, "input", "text", "", "추천 검색어");
+        Element rotated = new Element(4, "input", "text", "", "다른 추천");
+
+        assertThat(digest(1, "", USERNAME, plain).hasNewInput(digest(1, "", USERNAME))).isTrue();
+        assertThat(digest(1, "", USERNAME, rotated).hasNewInput(digest(1, "", USERNAME, search))).isFalse();
+        assertThat(digest(1, "", USERNAME).hasNewInput(digest(1, "", USERNAME, PASSWORD))).isFalse();
+        assertThat(digest(1, "", rotated).formPrint()).isEqualTo(digest(1, "", search).formPrint());
+        assertThat(digest(1, "", rotated).keepsInputs(digest(1, "", search), List.of(4))).as("고른 칸은 라벨까지 본다").isFalse();
+        assertThat(digest(1, "", rotated).keepsInputs(digest(1, "", search), List.of())).isTrue();
     }
 
 

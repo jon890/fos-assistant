@@ -35,6 +35,7 @@ import com.bifos.assistant.chat.turn.application.ConversationEventHub;
 import com.bifos.assistant.chat.turn.application.TurnCancellation;
 import com.bifos.assistant.chat.turn.application.TurnHandle;
 import com.bifos.assistant.chat.turn.application.dto.ChatEvent;
+import com.bifos.assistant.chat.turn.application.dto.SkillCommand;
 import com.bifos.assistant.chat.turn.application.dto.TurnIntent;
 import com.bifos.assistant.hermes.StubHermesRunsClient;
 import com.bifos.assistant.hermes.application.dto.HermesRunResult;
@@ -386,7 +387,7 @@ class SteerServiceTest {
 
 
     @Test
-    @DisplayName("스킬 목록을 읽지 못해도 /이름 이 든 글은 대기열에 남고 도는 답에는 끼우지 않는다")
+    @DisplayName("스킬 목록을 읽지 못하면 /이름 이 든 글은 도는 답에 끼우지 않고 대기열에 두었다가, 목록이 돌아온 뒤 다음 차례에 스킬과 함께 보낸다")
     void keepsMessageInQueueWhenSkillListIsUnavailable() throws InterruptedException {
         Thread running = startRunningTurn("질문");
         doThrow(new ApiException(ErrorCode.HERMES_UNAVAILABLE, "skill list unavailable"))
@@ -397,14 +398,13 @@ class SteerServiceTest {
         awaitJudged();
         assertThat(stub().steered()).isEmpty();
         assertThat(pendingRows.read(conversation.id()).items()).hasSize(1);
-        pending.cancel(dad, conversation.id(), pendingRows.read(conversation.id()).items().getFirst().id());
-        finish(running);
+        assertSentWithSkillAfter(running);
     }
 
 
     @ParameterizedTest(name = "스킬 목록을 읽을 수 있음 {0}")
     @ValueSource(booleans = {true, false})
-    @DisplayName("답을 준비하는 중에 스킬을 부르는 글을 보내도 준비하던 답이 끝나고, 그 글은 판단하지 않고 대기열에 둔다")
+    @DisplayName("답을 준비하는 중에 스킬을 부르는 글을 보내도 준비하던 답이 끝나고, 그 글은 판단하지 않고 대기열에 두었다가 다음 차례에 스킬과 함께 보낸다")
     void skillMessageWhilePreparingDoesNotHoldTurn(boolean readable) throws InterruptedException {
         (readable ? doReturn(new SkillList(List.of(new SkillListItem("summary", "", SkillSource.UPLOADED, true, null)), false, true, 30))
             : doThrow(new ApiException(ErrorCode.HERMES_UNAVAILABLE, "skill list unavailable")))
@@ -428,10 +428,20 @@ class SteerServiceTest {
 
         assertThat(pendingRows.read(conversation.id()).items()).singleElement()
             .satisfies(item -> assertThat(item.judgment()).as("판단 표시").isNull());
-        pending.cancel(dad, conversation.id(), pendingRows.read(conversation.id()).items().getFirst().id());
-        finish(running);
-        assertThat(stub().received()).as("준비하던 답").hasSize(1);
+        assertSentWithSkillAfter(running);
         assertThat(stub().judged()).isEmpty();
+    }
+
+
+    /** 스킬 목록을 읽을 수 있게 된 뒤 도는 답이 끝나면, 기다리던 글이 다음 차례에 스킬 커맨드로 나간다. */
+    private void assertSentWithSkillAfter(Thread running) throws InterruptedException {
+        doReturn(new SkillList(List.of(new SkillListItem("summary", "", SkillSource.UPLOADED, true, null)), false, true, 30))
+            .when(skillService).commandList(argThat(agent -> agent != null && conversation.agentId().equals(agent.id())));
+        finish(running);
+        awaitUntil("기다리던 글의 차례", () -> stub().received().size() == 2);
+        awaitIdle();
+        assertThat(stub().received().getLast().input()).endsWith(new SkillCommand("summary", "이 대화를  정리해 줘").hermesInput());
+        assertThat(pendingRows.read(conversation.id()).items()).isEmpty();
     }
 
 

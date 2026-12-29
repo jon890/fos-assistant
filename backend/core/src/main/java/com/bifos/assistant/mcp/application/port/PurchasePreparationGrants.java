@@ -72,6 +72,10 @@ public interface PurchasePreparationGrants {
     Optional<ChoiceProgress> progress(AgentExecution caller);
 
 
+    /** 그 하위 작업의 구매 카드에서 사람이 오른 금액을 거절한 때다. 거절하지 않았으면 비어 있다. */
+    Optional<Instant> priceDeclinedAt(Long subtaskId);
+
+
     Optional<Bound> bind(AgentExecution caller, String tab, Instant since, String document, boolean initial);
 
 

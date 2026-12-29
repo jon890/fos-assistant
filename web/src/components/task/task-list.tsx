@@ -11,7 +11,13 @@ import { ListSkeleton, LoadFailure } from "@/components/ui/page-state";
 import { agentLabel } from "@/lib/format";
 import { PAGE_HEADS } from "@/lib/page-head";
 import { fetchTasks } from "@/lib/task-api";
-import { describeSchedule, type TaskOverview, type TaskView } from "@/lib/task";
+import {
+  describeSchedule,
+  endDateSuffix,
+  stateLabel,
+  type TaskOverview,
+  type TaskView,
+} from "@/lib/task";
 import { WatchList } from "./watch-list";
 
 export function formatDateTime(value: string): string {
@@ -37,10 +43,10 @@ async function readTasks(): Promise<TaskOverview | string> {
 }
 
 /**
- * 다음 실행 한 줄이다. 멈춘 작업은 배지가, 한 번 하는 작업은 시각 줄이 이미 말하므로 그리지 않는다. 켜져 있어도 다시 돌지 않는 작업은 알린다
+ * 다음 실행 한 줄이다. 멈췄거나 끝난 작업은 배지가, 한 번 하는 작업은 시각 줄이 이미 말하므로 그리지 않는다. 켜져 있어도 다시 돌지 않는 작업은 알린다
  */
 function NextRun({ task }: { task: TaskView }) {
-  if (task.state !== "ACTIVE") return null;
+  if (stateLabel(task) !== null) return null;
   if (task.nextFireAt && task.schedule.type === "ONCE") return null;
   return (
     <span className="mt-0.5 block text-xs text-muted-foreground">
@@ -160,11 +166,12 @@ export function TaskList({
                     <span className="mt-0.5 block text-sm text-muted-foreground">
                       {showsAgent ? `${agentLabel(task.agentName)} · ` : null}
                       {describeSchedule(task.schedule)}
+                      {endDateSuffix(task.schedule)}
                     </span>
                     <NextRun task={task} />
                   </span>
-                  {task.state === "ACTIVE" ? null : (
-                    <Badge variant="outline">멈춤</Badge>
+                  {stateLabel(task) === null ? null : (
+                    <Badge variant="outline">{stateLabel(task)}</Badge>
                   )}
                 </Link>
               </li>

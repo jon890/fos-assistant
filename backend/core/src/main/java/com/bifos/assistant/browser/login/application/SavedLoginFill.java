@@ -368,8 +368,8 @@ public class SavedLoginFill {
                 driver.settle(entry.browserKey, tab.tab());
                 shown = judgeNow(entry, tab.tab());
                 presses++;
-                boolean more = shown.map(JudgeSlot.Result::judgment).filter(next -> opensSiteLogin(entry, next)).isPresent();
-                if (more && presses < LoginEntrance.MAX_PRESSES && LoginSites.belongs(shown.get().digest().host(), entry.site)) {
+                boolean more = shown.map(JudgeSlot.Result::judgment).filter(next -> opensSiteLogin(entry, next) && next.flow().onSite()).isPresent();
+                if (more && presses < LoginEntrance.MAX_PRESSES) {
                     // 안내 창을 닫았거나 메뉴를 열었다. 로그인 칸이 나올 때까지 이어서 누르고, 누르지 못한 횟수는 세지 않는다
                     attempt--;
                     continue;

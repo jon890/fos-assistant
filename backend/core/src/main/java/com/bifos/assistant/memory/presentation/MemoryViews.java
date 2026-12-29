@@ -42,7 +42,7 @@ public final class MemoryViews {
 
     /** 한 항목만 돌려주는 응답이다. 목록을 조회할 때만 판정하는 칸은 거짓과 null 이고 출처는 표시만 낸다. */
     static MemoryView memory(Memory memory) {
-        return memory(memory, false, null, null, MemoryProvenanceLinks.unlinked(memory), null, null);
+        return memory(memory, false, null, null, MemoryProvenanceLinks.unlinked(memory), null, List.of(), null);
     }
 
 
@@ -59,7 +59,7 @@ public final class MemoryViews {
      *
      * <p>{@code kind}, {@code state}, {@code key}, {@code summary}, {@code collection}, {@code merge} 는 한 목록으로 그리는 칸이다. 뜻은
      * {@code docs/features/memory/memory-capture-rules/design.md} 의 「목록, 이력, 보관 API」 가 갖는다. {@code merge} 는 그 항목이 아직 되돌릴 수 있는
-     * 합치기로 만든 새 문서일 때만 채운다.
+     * 합치기로 만든 새 문서일 때만 채운다. {@code replacedKeys} 는 합친 문서를 고친 뒤에도 옛 연결을 열 수 있게 {@code merge} 와 따로 낸다.
      *
      * <p>{@code hold} 는 사용자 프로필로 옮기는 중인 기억의 가림이다. 본문은 가림과 상관없이 원문이다(스펙 DECISION36).
      */
@@ -70,6 +70,7 @@ public final class MemoryViews {
         KnowledgeProposal proposal,
         List<ProvenanceLink> provenance,
         UndoableMerge merge,
+        List<String> replacedKeys,
         MemoryProfileHold hold) {
         return new MemoryView(
             memory.id(),
@@ -98,7 +99,8 @@ public final class MemoryViews {
             memory.documentKey(),
             memory.readable() ? memory.summary() : "",
             memory.collection(),
-            merge == null ? null : new MergeView(merge.captureId(), merge.count(), merge.until(), merge.replacedKeys()),
+            merge == null ? null : new MergeView(merge.captureId(), merge.count(), merge.until()),
+            replacedKeys,
             hold == null ? null : new ProfileMovingView(List.copyOf(hold.heldFields()), MemoryExecutionReads.dropped(memory, hold)));
     }
 

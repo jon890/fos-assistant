@@ -13,6 +13,9 @@ export const authValueField = (el: ElementInfo) =>
   el.tag === "select" ||
   (el.tag === "input" &&
     [...textTypes, "email", "search", "url", "password"].includes(el.type));
+/** 계좌번호를 넣을 수 있는 보통 글 칸인가. */
+export const numberField = (el: ElementInfo) =>
+  el.tag === "input" && textTypes.includes(el.type) && !el.readOnly;
 const pressable = (el: ElementInfo) =>
   ["a", "button", "summary"].includes(el.tag) ||
   (el.tag === "input" &&
@@ -191,6 +194,11 @@ async function undoUnpicked(
 
 function checkLogin(page: LoginPage) {
   const { fields, mode, submitted, submit } = page.request;
+  // 로그인 화면이 아니다. 화면의 비밀번호 칸은 보지 않는다
+  if (fields.some((f) => f.kind === "account_number")) {
+    check(!submit && fields.length === 1 && numberField(page.find(fields[0])));
+    return;
+  }
   const forms = page.docs.map((d) => d.form);
   const passwords = forms.reduce((sum, form) => sum + form.passwords, 0);
   check(passwords <= 1 && forms.every((f) => !f.newPassword));

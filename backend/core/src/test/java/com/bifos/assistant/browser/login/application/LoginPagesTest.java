@@ -603,7 +603,7 @@ class LoginPagesTest {
     @DisplayName("비서가 로그인을 요청한 화면에 로그인 입구만 있으면 결과에 입구라고 적고, 같은 화면은 모델을 다시 부르지 않으며, 요청이 아닌 화면 판단에는 적지 않는다")
     void remembersEntrance() {
         when(elements.digest(browser(USER), "T1", List.of())).thenReturn(Optional.of(screen("https://www.example.com/", "로그인")));
-        judge.answer.set("{\"login\": true, \"stage\": \"credentials\", \"buttons\": [{\"n\": 1, \"use\": \"continue\"}], \"auto\": 1}");
+        judge.answer.set("{\"login\": true, \"stage\": \"credentials\", \"buttons\": [{\"n\": 1, \"use\": \"continue\"}], \"service\": \"site\", \"auto\": 1}");
 
         LoginScreenCheck first = pages.screenForLoginRequest(browser(USER), ORIGIN, ROOT, "T1", true);
         LoginScreenCheck again = pages.screenForLoginRequest(browser(USER), ORIGIN, ROOT, "T1", true);
@@ -621,7 +621,7 @@ class LoginPagesTest {
     void entersLoginScreenPastSignupNotice() {
         when(elements.digest(browser(USER), "T1", List.of())).thenReturn(Optional.of(signup("https://www.example.com/", "로그인하기")));
         String notice = "\"login\": true, \"stage\": \"credentials\", \"providers\": [{\"n\": 2, \"site\": \"example.net\"}]";
-        judge.answer.set("{" + notice + ", \"buttons\": [{\"n\": 1, \"use\": \"continue\"}], \"auto\": 1}");
+        judge.answer.set("{" + notice + ", \"buttons\": [{\"n\": 1, \"use\": \"continue\"}], \"service\": \"site\", \"auto\": 1}");
         LoginScreenCheck signup = pages.screenForLoginRequest(browser(USER), ORIGIN, ROOT, "T1", true);
         when(elements.digest(browser(USER), "T1", List.of())).thenReturn(Optional.of(signup("https://www.example.com/login", "이메일로 로그인")));
         judge.answer.set("{" + notice + "}");
