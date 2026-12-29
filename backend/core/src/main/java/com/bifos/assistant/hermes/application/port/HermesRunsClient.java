@@ -65,6 +65,12 @@ public interface HermesRunsClient {
     HermesRunLookup lookupRun(String apiBaseUrl, String profileName, String runId);
 
 
+    /** 종료를 기다리거나 실행을 정리하지 않고 해당 실행에서 확인한 모델만 읽는다. 알 수 없으면 null 이다. */
+    default SessionRuntime readRunRuntime(String apiBaseUrl, String profileName, String runId) {
+        return null;
+    }
+
+
     /**
      * 그 세션이 마지막으로 실제로 쓴 provider 와 모델을 읽는다.
      *

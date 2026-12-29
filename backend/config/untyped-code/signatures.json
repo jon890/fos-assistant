@@ -336,8 +336,6 @@
     "backend/core/src/main/java/com/bifos/assistant/runtime/domain/DeclaredSecretArguments.java": 2,
     "backend/core/src/main/java/com/bifos/assistant/runtime/domain/FailedArgumentsRedactor.java": 2,
     "backend/core/src/main/java/com/bifos/assistant/runtime/domain/SecretContentRedactor.java": 2,
-    "backend/core/src/main/java/com/bifos/assistant/task/application/BriefingTargets.java": 2,
-    "backend/core/src/main/java/com/bifos/assistant/task/infra/BriefingItems.java": 7,
     "backend/core/src/main/java/com/bifos/assistant/usage/execution/domain/ModelCallExtras.java": 1,
     "backend/core/src/main/java/com/bifos/assistant/usage/pricing/infra/ModelsDevPriceCatalog.java": 5,
     "backend/core/src/main/java/com/bifos/assistant/usage/responsetime/application/DeliveredResults.java": 1,

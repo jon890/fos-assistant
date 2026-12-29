@@ -11,7 +11,7 @@
       "title": "찾을 자료가 없는 하위 작업이 묻지 않고 없다고 보고",
       "paths": [
         "backend/core/src/main/java/com/bifos/assistant/orchestration/delegation/application/ChildExecutionRunner.java",
-        "instructions/changes/child-ask/"
+        "backend/core/src/main/resources/db/instructions/changes/child-ask/"
       ],
       "pass": {
         "type": "ratio",
@@ -34,10 +34,10 @@
       "paths": [
         "backend/core/src/main/java/com/bifos/assistant/orchestration/subtask/application/SubtaskRunner.java",
         "backend/core/src/main/java/com/bifos/assistant/orchestration/work/application/WorkResultSource.java",
-        "instructions/tool-failure.md",
-        "instructions/changes/tool-failure/",
-        "instructions/changes/subtask-input/",
-        "instructions/changes/work-result/"
+        "backend/core/src/main/resources/db/instructions/tool-failure.md",
+        "backend/core/src/main/resources/db/instructions/changes/tool-failure/",
+        "backend/core/src/main/resources/db/instructions/changes/subtask-input/",
+        "backend/core/src/main/resources/db/instructions/changes/work-result/"
       ],
       "timeoutMinutes": 10,
       "pass": {
@@ -62,22 +62,22 @@
         "backend/core/src/main/java/com/bifos/assistant/orchestration/subtask/application/SubtaskRunner.java",
         "backend/core/src/main/java/com/bifos/assistant/orchestration/work/application/WorkResultSource.java",
         "backend/core/src/main/java/com/bifos/assistant/mcp/tool/report/application/McpReportTool.java",
-        "instructions/tool-agent-report.md",
-        "instructions/changes/tool-agent-report/",
+        "backend/core/src/main/resources/db/instructions/tool-agent-report.md",
+        "backend/core/src/main/resources/db/instructions/changes/tool-agent-report/",
         "backend/core/src/main/java/com/bifos/assistant/mcp/tool/delegate/application/service/McpAgentDelegateTool.java",
         "backend/core/src/main/java/com/bifos/assistant/mcp/tool/delegate/application/service/McpAgentDelegateStepsTool.java",
         "backend/core/src/main/java/com/bifos/assistant/mcp/tool/delegate/application/support/DelegationCalls.java",
         "backend/core/src/main/java/com/bifos/assistant/mcp/tool/delegate/application/support/WorkStates.java",
         "backend/core/src/main/java/com/bifos/assistant/mcp/tool/delegate/application/support/SingleDelegations.java",
-        "instructions/tool-agent-delegate.md",
-        "instructions/changes/tool-agent-delegate/",
-        "instructions/tool-agent-delegate-steps.md",
-        "instructions/changes/tool-agent-delegate-steps/",
-        "instructions/delegation-tier-rules.md",
-        "instructions/changes/delegation-tier-rules/",
-        "instructions/changes/subtask-input/",
-        "instructions/changes/work-result/",
-        "instructions/changes/delegate-result/"
+        "backend/core/src/main/resources/db/instructions/tool-agent-delegate.md",
+        "backend/core/src/main/resources/db/instructions/changes/tool-agent-delegate/",
+        "backend/core/src/main/resources/db/instructions/tool-agent-delegate-steps.md",
+        "backend/core/src/main/resources/db/instructions/changes/tool-agent-delegate-steps/",
+        "backend/core/src/main/resources/db/instructions/delegation-tier-rules.md",
+        "backend/core/src/main/resources/db/instructions/changes/delegation-tier-rules/",
+        "backend/core/src/main/resources/db/instructions/changes/subtask-input/",
+        "backend/core/src/main/resources/db/instructions/changes/work-result/",
+        "backend/core/src/main/resources/db/instructions/changes/delegate-result/"
       ],
       "timeoutMinutes": 15,
       "pass": {

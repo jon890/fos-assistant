@@ -2611,6 +2611,22 @@ test("금액을 모르는 회차는 묶음마다 시간 단추로 보이고, 골
   expect(sent[1]).toMatchObject({ revision: 3, candidateId: candidates[1].id });
 });
 
+test("띄어 쓴 회차만 다른 영화는 제목 끝 숫자를 남기고 단추에는 시각만 보인다", async ({
+  page,
+}) => {
+  const candidates = ["11 시 50 분", "12 : 10"].map((time) => ({
+    ...showtime("극장 A, 화요일", time),
+    title: `합성 영화 2 ${time}`,
+  }));
+  await openWith(page, [offer(choice({ candidates }))]);
+  const card = page.getByTestId("purchase-choice-card");
+  await expect(card).toHaveText(/^합성 영화 2후보를 골라 주세요/);
+  for (const { slotLabel } of candidates)
+    await expect(
+      card.getByRole("button", { name: slotLabel, exact: true }),
+    ).toBeVisible();
+});
+
 test("영화 두 편의 회차를 고르기 전에는 카드 제목이 한 편의 이름이 아니라 물음이고, 고르면 그 회차의 이름이다 @both", async ({
   page,
 }) => {

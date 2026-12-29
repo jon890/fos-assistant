@@ -1,4 +1,4 @@
-package com.bifos.assistant.proactive.organize.application;
+package com.bifos.assistant.proactive.organize.application.service;
 
 import com.bifos.assistant.memory.maintenance.application.service.MemoryMaintenanceJob;
 import com.bifos.assistant.proactive.organize.config.MemoryOrganizeProperties;

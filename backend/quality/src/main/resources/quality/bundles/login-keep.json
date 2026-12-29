@@ -12,12 +12,12 @@
         "backend/core/src/main/java/com/bifos/assistant/browser/login/",
         "backend/core/src/main/resources/browser/login-judge.txt",
         "web/src/components/chat/login",
-        "instructions/relogin.md",
-        "instructions/changes/relogin/",
-        "instructions/task-knowledge.md",
-        "instructions/changes/task-knowledge/",
-        "instructions/browser-guide.md",
-        "instructions/changes/browser-guide/"
+        "backend/core/src/main/resources/db/instructions/relogin.md",
+        "backend/core/src/main/resources/db/instructions/changes/relogin/",
+        "backend/core/src/main/resources/db/instructions/task-knowledge.md",
+        "backend/core/src/main/resources/db/instructions/changes/task-knowledge/",
+        "backend/core/src/main/resources/db/instructions/browser-guide.md",
+        "backend/core/src/main/resources/db/instructions/changes/browser-guide/"
       ],
       "humanSteps": [
         "로컬 web 설정의 저장한 로그인에 네이버 줄이 있는지 본다. 없으면 한 번 로그인해 저장해 둔다(이 칸은 그 저장값으로 사람 없이 이어 가는지 본다)"

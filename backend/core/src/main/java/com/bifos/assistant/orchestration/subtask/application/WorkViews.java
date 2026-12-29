@@ -485,6 +485,12 @@ public class WorkViews {
     }
 
 
+    /** 사용자가 결제를 닫은 구매가 그 하위 작업에 있으면 그 사실이다. */
+    public Optional<String> closedPayment(Long subtaskId) {
+        return subtasks.findById(subtaskId).flatMap(this::endedPayment);
+    }
+
+
     /** 끝남인 줄의 결과에 덧붙이는 결제의 사실이다. 완료를 확인했거나, 결과를 모른 채 닫혔거나, 사용자가 닫은 결제다. 맡은 에이전트의 마지막 답에 빠져도 비서가 받는다. */
     public Optional<String> paymentFacts(DelegatedSubtask row) {
         return waits.paymentFacts(row.id(), row.queuedAt());

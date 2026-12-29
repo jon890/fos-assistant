@@ -3,11 +3,13 @@ package com.bifos.assistant.followup.application;
 import com.bifos.assistant.feedback.application.DecisionFeedbackRecorder;
 import com.bifos.assistant.feedback.domain.type.FeedbackActor;
 import com.bifos.assistant.feedback.domain.type.FeedbackEventType;
+import com.bifos.assistant.followup.application.dto.ClosedPayment;
 import com.bifos.assistant.followup.application.dto.FollowUpFinish;
 import com.bifos.assistant.followup.application.dto.FollowUpMatch;
 import com.bifos.assistant.followup.application.dto.FollowUpPatch;
 import com.bifos.assistant.followup.application.dto.FollowUpProposalOutcome;
 import com.bifos.assistant.followup.application.dto.FollowUpSnapshot;
+import com.bifos.assistant.followup.application.port.ClosedPaymentFacts;
 import com.bifos.assistant.followup.application.port.ScheduledStartTexts;
 import com.bifos.assistant.followup.domain.FollowUp;
 import com.bifos.assistant.followup.domain.StartDetail;
@@ -26,6 +28,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.stereotype.Service;
@@ -54,6 +57,8 @@ public class FollowUpAgentRequests {
     private final ScheduledStartTexts startTexts;
     private final FollowUpStartDetails startDetails;
     private final FollowUpChatStarts chatStarts;
+    /** 구현이 없는 검사 문맥에서는 비어 있다. */
+    private final ObjectProvider<ClosedPaymentFacts> closedPayments;
 
 
     // 생성자를 직접 쓴다. 저장만 감싸는 트랜잭션을 여기서 만든다.
@@ -66,7 +71,8 @@ public class FollowUpAgentRequests {
         Clock clock,
         ScheduledStartTexts startTexts,
         FollowUpStartDetails startDetails,
-        FollowUpChatStarts chatStarts) {
+        FollowUpChatStarts chatStarts,
+        ObjectProvider<ClosedPaymentFacts> closedPayments) {
         this.followUps = followUps;
         this.service = service;
         this.users = users;
@@ -76,6 +82,7 @@ public class FollowUpAgentRequests {
         this.startTexts = startTexts;
         this.startDetails = startDetails;
         this.chatStarts = chatStarts;
+        this.closedPayments = closedPayments;
     }
 
 
@@ -193,7 +200,24 @@ public class FollowUpAgentRequests {
 
     /** 결제 할 일인가. 결제가 됐는지는 서버가 주문 내역으로 확인하므로 비서가 마쳤다는 말만으로 끝내지 않는다. */
     public boolean payment(CurrentUser user, UUID publicId) {
-        return followUps.findByPublicIdAndUserId(publicId, user.id()).filter(row -> row.paymentActionId() != null).isPresent();
+        return paymentActionOf(user, publicId).isPresent();
+    }
+
+
+    private Optional<Long> paymentActionOf(CurrentUser user, UUID publicId) {
+        return followUps.findByPublicIdAndUserId(publicId, user.id()).map(FollowUp::paymentActionId);
+    }
+
+
+    /** 닫은 구매와 남은 다른 구매의 사실이다. 할 일은 이미 닫혔으므로 읽지 못해도 닫은 결과를 그대로 낸다. */
+    private ClosedPayment closedPayment(CurrentUser user, Long paymentActionId) {
+        ClosedPaymentFacts facts = closedPayments.getIfAvailable();
+        try {
+            return facts == null ? null : facts.of(user.id(), paymentActionId).orElse(null);
+        } catch (RuntimeException ex) {
+            log.warn("닫은 결제의 사실을 읽지 못했다 userId={} kind={}", user.id(), ex.getClass().getSimpleName());
+            return null;
+        }
     }
 
 
@@ -226,9 +250,13 @@ public class FollowUpAgentRequests {
         }
         try {
             UUID id = found.matches().getFirst().publicId();
-            return payment(user, id)
-                ? new FollowUpFinish(FollowUpFinish.Status.CLOSED, List.of(service.drop(user, id)))
-                : new FollowUpFinish(FollowUpFinish.Status.DONE, List.of(service.done(user, id)));
+            Long paymentActionId = paymentActionOf(user, id).orElse(null);
+            if (paymentActionId == null) {
+                return new FollowUpFinish(FollowUpFinish.Status.DONE, List.of(service.done(user, id)));
+            }
+            FollowUpSnapshot closed = service.drop(user, id);
+            // 할 일이 닫힌 사건이 묶음을 끝낸 뒤라 끝난 구매로 읽힌다
+            return new FollowUpFinish(FollowUpFinish.Status.CLOSED, List.of(closed), closedPayment(user, paymentActionId));
         } catch (ApiException ex) {
             if (ex.code() != ErrorCode.FOLLOW_UP_NOT_FOUND && ex.code() != ErrorCode.FOLLOW_UP_STATE_CONFLICT) {
                 throw ex;

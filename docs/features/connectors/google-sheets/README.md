@@ -2,7 +2,7 @@
 
 상태: 일부 구현
 
-covers: `docs/features/connectors/google-sheets/spec.md`
+covers: `docs/features/connectors/google-sheets/spec.md`, `connectors/google-sheets/`
 
 비서가 대화에서 내 구글 시트를 읽고, 줄을 더하고, 값과 수식, 서식을 바꾸는 기능이다. **지금은 읽기와 줄 추가만 된다.** 값 고치기, 비우기, 지우기, 수식, 서식은 확인 카드를 만든 뒤에 연다([PR 나눔](design.md#pr-나눔)). 시트를 구글이 운영하는 공식 MCP 서버로 연결하고, 화면을 누르는 방식은 쓰지 않는다.
 

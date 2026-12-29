@@ -528,6 +528,13 @@ public class ProviderSteps {
      * 판단한다. 스스로 누를 단추가 있으면 누르고 다시 본다. 그 밖에는 판단의 단계를 돌려준다. 서버는 칸 수, 시간, 주소로 끝을 정하지 않는다.
      */
     private Judged track(LoginEntry entry, Long browserId, long deadline, boolean count) {
+        log.info("provider login tracking started");
+        return trackUntilDeadline(entry, browserId, deadline, count);
+    }
+
+
+    /** 저장값 제출 뒤에도 같은 상한을 이어 쓰므로 새 추적으로 세지 않는다. */
+    private Judged trackUntilDeadline(LoginEntry entry, Long browserId, long deadline, boolean count) {
         ProviderStage stage = entry.provider;
         long movingSince = 0;
         long pressedSince = 0;
@@ -634,6 +641,7 @@ public class ProviderSteps {
             return new Judged(LoginStep.UNKNOWN, null, entry.progress);
         }
         ProviderStage stage = entry.provider;
+        boolean checkedLastScreen = false;
         if (needsLastJudgment(entry, shown)) {
             if (entry.taken.getAsBoolean() || entry.screenHeld) {
                 return new Judged(LoginStep.UNKNOWN, null, entry.progress);
@@ -641,6 +649,8 @@ public class ProviderSteps {
             stage.current = pick(entry);
             shown = Optional.empty();
             if (!entry.ended && !entry.finished && !entry.taken.getAsBoolean() && !entry.screenHeld) {
+                checkedLastScreen = true;
+                log.info("provider login tracking last check started");
                 shown = judging.afterProviderDeadline(entry, stage.current.tab());
             }
         }
@@ -661,7 +671,6 @@ public class ProviderSteps {
                 }
                 return new Judged(LoginStep.UNKNOWN, null, entry.progress);
             }
-            log.info("provider login completed after tracking deadline");
         }
         if (originalSite) {
             seen(entry, tab, result, driver);
@@ -670,6 +679,13 @@ public class ProviderSteps {
         entry.shownTab = tab;
         if (unverified(entry, result) && step != LoginStep.HUMAN) {
             return new Judged(LoginStep.UNKNOWN, null, entry.progress);
+        }
+        if (step == LoginStep.DONE) {
+            if (checkedLastScreen) {
+                log.info("provider login tracking last check completed");
+            } else {
+                log.info("provider login tracking late answer completed");
+            }
         }
         return new Judged(step, null, entry.progress);
     }
@@ -901,7 +917,7 @@ public class ProviderSteps {
         }
         Judged last = null;
         try {
-            Judged after = track(entry, browserId, deadline, count);
+            Judged after = trackUntilDeadline(entry, browserId, deadline, count);
             Judged given = filled.get().judged();
             last = new Judged(after.step(), after.form(), moved(entry, account) ? entry.progress : given.progress(), given.submitted());
             // 결과는 값을 넣은 사이트에 적는다. 다른 사이트로 옮겨 간 뒤의 틀림이나 거부는 넣은 값의 결과가 아니다
