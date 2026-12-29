@@ -45,7 +45,7 @@ public record ResumeRef(Long messageId, String itemId, Catalog catalog, String f
     }
 
 
-    /** 비서가 스스로 낸 제안의 「지금 바로 진행하기」 로 보낸 시작 글의 참조다. 「다르게 하기」 로 보내는 할 일의 글도 비서가 썼으면 이것이다. */
+    /** 비서가 스스로 낸 제안의 「지금 하기」 로 보낸 시작 글의 참조다. 「다르게 하기」 로 보내는 할 일의 글도 비서가 썼으면 이것이다. */
     public static ResumeRef proposal(UUID publicId) {
         return new ResumeRef(null, null, null, publicId.toString(), true, null);
     }

@@ -1,5 +1,6 @@
 package com.bifos.assistant.quality.startup.application;
 
+import static org.mockito.Mockito.inOrder;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.mockito.ArgumentMatchers.any;
@@ -12,10 +13,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import com.bifos.assistant.quality.application.DeployCheckCleaner;
-import com.bifos.assistant.quality.application.DeployCheckRuns;
-import com.bifos.assistant.quality.application.EvalCleaner;
-import com.bifos.assistant.quality.application.EvalRuns;
+import com.bifos.assistant.quality.startup.application.service.EvaluationRestart;
 import com.bifos.assistant.quality.application.QualityModelCalls;
 import com.bifos.assistant.quality.liverun.application.service.LiveQualityRuns;
 import com.bifos.assistant.quality.question.application.service.EvalDefinitionDeploy;
@@ -25,6 +23,7 @@ import com.bifos.assistant.shared.concurrent.BackgroundTasks;
 import com.bifos.assistant.task.application.TaskRunRecovery;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.mockito.InOrder;
 import org.springframework.core.annotation.Order;
 
 /** 기동과 따로 평가 DB 에 붙는 것을 본다. */
@@ -32,7 +31,7 @@ class EvalStartupTest {
 
     private final BackgroundTasks background = mock(BackgroundTasks.class);
     private final EvalDefinitionDeploy definitions = mock(EvalDefinitionDeploy.class);
-    private final DeployCheckCleaner deployCheckCleaner = mock(DeployCheckCleaner.class);
+    private final EvaluationRestart restart = mock(EvaluationRestart.class);
     private final LiveQualityRuns live = mock(LiveQualityRuns.class);
 
 
@@ -55,7 +54,7 @@ class EvalStartupTest {
     void archivesLeftTasksBeforeTasksFire() throws NoSuchMethodException {
         startup(EvalTestDatabase.at("")).archiveLeftTasks();
 
-        verify(deployCheckCleaner).archiveLeftTasks();
+        verify(restart).archiveLeftTasks();
         assertThat(EvalStartup.class.getMethod("archiveLeftTasks").getAnnotation(Order.class).value())
             .isLessThan(TaskRunRecovery.class.getMethod("onReady").getAnnotation(Order.class).value());
     }
@@ -72,13 +71,15 @@ class EvalStartupTest {
         startup.connectInBackground();
 
         assertThat(database.open()).isFalse();
-        verifyNoInteractions(deployCheckCleaner);
+        verifyNoInteractions(restart);
 
         when(live.any()).thenReturn(false);
         startup.connectInBackground();
 
         assertThat(database.open()).isTrue();
-        verify(deployCheckCleaner).cleanInterrupted();
+        InOrder order = inOrder(restart);
+        order.verify(restart).closeInterrupted();
+        order.verify(restart).cleanLeft();
         database.destroy();
     }
 
@@ -132,8 +133,7 @@ class EvalStartupTest {
 
 
     private EvalStartup startup(EvalDatabase database) {
-        return new EvalStartup(database, definitions, deployCheckCleaner, mock(DeployCheckRuns.class), mock(EvalRuns.class), mock(QualityModelCalls.class),
-            mock(EvalCleaner.class), mock(LegacyEvalConversations.class), live, background);
+        return new EvalStartup(database, definitions, restart, mock(QualityModelCalls.class), live, background);
     }
 
 

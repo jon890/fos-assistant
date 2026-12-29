@@ -24,6 +24,7 @@ import {
   press,
 } from "./login-fill.ts";
 import { filledValues } from "../act/filled-values.ts";
+import { SHORTEST } from "../act/find-value.ts";
 import { typedCodes } from "../page/typed-codes.ts";
 import {
   type FillRequest,
@@ -266,9 +267,18 @@ export class LoginService {
         if (op === "login.fill" || op === "login.auth")
           values = new LoginBytes(request);
         if (op === "secret.fill") {
-          // 넣기 전에 기억해 그 뒤의 읽기에서 가린다
-          if (request.values.password)
-            filledValues.note(request.values.password);
+          // 아이디는 가리지 않는다. 사이트가 보이는 아이디는 비서가 볼 수 있다(스펙 REQ17). 비밀번호와 같은 아이디만 비밀번호로 본다
+          const { values: filled, account, accountIsPassword } = request;
+          const secrets: string[] = [
+            ...(filled.password === undefined ? [] : [filled.password]),
+            ...(accountIsPassword ? [account] : []),
+          ];
+          // 가릴 수 없는 짧은 비밀번호는 작업 탭에 넣지 않는다
+          if (secrets.some((value) => value.trim().length < SHORTEST))
+            return sealLogin(key, parts, "response", {
+              status: "not_allowed_page",
+            });
+          for (const value of secrets) filledValues.note(value);
           values = new LoginBytes(request);
           acted?.(request.conversation);
         }

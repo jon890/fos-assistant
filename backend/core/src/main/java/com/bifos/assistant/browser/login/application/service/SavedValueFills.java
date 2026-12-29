@@ -129,7 +129,7 @@ public class SavedValueFills {
         try {
             // 꺼내기 전에 읽는다. 결과가 오기 전에 사용자가 값을 바꾸면 새 값에 그 결과를 적지 않는다
             savedAt = saved.valuesSavedAt(userId, site).orElse(null);
-            Optional<LoginCredentials> opened = saved.open(userId, site, password ? Set.of(USERNAME, PASSWORD) : Set.of(USERNAME));
+            Optional<LoginCredentials> opened = saved.open(userId, site, Set.of(USERNAME, PASSWORD));
             if (opened.isEmpty()) {
                 result = ValueFillStatus.NO_SAVED_VALUE;
                 return result;
@@ -167,6 +167,10 @@ public class SavedValueFills {
             }
             body.put("values", values);
             body.put("account", username);
+            if (Arrays.equals(credentials.username(), credentials.password())) {
+                // 아이디만 넣는 화면에서도 브라우저 서비스가 비밀번호로 보고 가린다. 다른 아이디는 화면에 보여도 가리지 않는다
+                body.put("accountIsPassword", true);
+            }
             return ask(request, site, body);
         } finally {
             credentials.wipe();

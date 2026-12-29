@@ -288,13 +288,27 @@ public class UserBrowserService {
 
     /** 이미 있던 브라우저가 교체 중이면 켜질 때까지 기다린다. 삭제된 브라우저를 다시 만들지 않는다. */
     BrowserEndpoint awaitEndpoint(BrowserKey browserKey) {
-        UserBrowser running = awaitRunning(browserKey);
+        Instant deadline = clock.instant().plus(properties.current().startTimeout());
+        try {
+            return runningEndpoint(browserKey, deadline);
+        } catch (ApiException ex) {
+            if (ex.code() != ErrorCode.BROWSER_NOT_FOUND) {
+                throw ex;
+            }
+            // 켜려고 읽은 줄이 사라졌으면 같은 일의 자리에서 새 줄을 한 번 찾는다.
+            return runningEndpoint(browserKey, deadline);
+        }
+    }
+
+
+    private BrowserEndpoint runningEndpoint(BrowserKey browserKey, Instant deadline) {
+        UserBrowser running = awaitRunning(browserKey, deadline);
         boolean located = located(running);
         if (!located) {
             // 줄을 읽고 길을 찾는 사이에 다른 호출이 컨테이너를 지웠으면 새 컨테이너를 한 번 기다린다.
             UserBrowser current = owned(browserKey);
             if (current.status() != UserBrowserStatus.RUNNING || !Objects.equals(current.browserRef(), running.browserRef())) {
-                running = awaitRunning(browserKey);
+                running = awaitRunning(browserKey, deadline);
                 located = located(running);
             }
         }
@@ -311,9 +325,8 @@ public class UserBrowserService {
 
 
     /** 줄이 {@code RUNNING} 이 될 때까지 켜거나 기다린다. 자기 줄이 {@code STARTING} 이나 {@code STOPPING} 이면 {@code start} 를 부르지 않고 기다린다. 읽은 뒤에 다른 요청이 그 전이를 시작했으면 {@code start} 가 잠금 안에서 다시 읽어 {@code BROWSER_BUSY} 를 던지므로 그때도 기다린다. 제한 시간이 지났으면 끝내기 전에 한 번 더 읽는다. */
-    private UserBrowser awaitRunning(BrowserKey browserKey) {
+    private UserBrowser awaitRunning(BrowserKey browserKey, Instant deadline) {
         Long userId = browserKey.userId();
-        Instant deadline = clock.instant().plus(properties.current().startTimeout());
         ApiException busy = null;
         while (true) {
             UserBrowser browser = owned(browserKey);

@@ -21,6 +21,7 @@ public enum ValueFillStatus {
     OTHER_ACCOUNT,
     PAGE_CHANGED,
     COVERED,
+    HUMAN_HELD,
     ATTEMPTS_USED,
     ALREADY_REJECTED;
 

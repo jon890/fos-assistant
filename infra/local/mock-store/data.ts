@@ -32,6 +32,8 @@ export const SCREENS = [
   "sheet",
   "payment",
   "auth",
+  /** 인증을 마친 뒤 결제 확정을 한 번 더 누르는 화면이다. */
+  "confirm",
   "done",
   "orders",
   /** 주문 내역에서 여는 주문 한 건의 상세다. */
@@ -165,6 +167,11 @@ const action = variant("action", {
   popup: record({ action: text }),
   /** 이때부터 제출마다 인증을 묻는다. */
   askAuth: record({ action: text, kind: oneOf("password", "app") }),
+  /** 이때부터 인증을 마치면 결제 확정을 한 번 더 받는다. 확정 요청은 바로, 1초 넘게 지나, 또는 가게가 아닌 주소로 보낸다. */
+  askConfirm: record({
+    action: text,
+    send: oneOf("now", "late", "elsewhere"),
+  }),
   /** 다음 카드 승인 하나를 거절한다. */
   decline: record({ action: text }),
   /** 새 주문을 내역을 이만큼 연 뒤에 보인다. 주문 내역과 결제 내역을 따로 센다. */
@@ -196,6 +203,8 @@ export const STEPS = [
   "agreeRequired",
   "approve",
   "submit",
+  /** 인증 뒤의 화면에서 결제 확정을 누른다. */
+  "confirm",
   /** 넘겨받은 주문서에서 사람이 결제 단추를 누른다. */
   "personSubmit",
   "person",
@@ -243,7 +252,11 @@ const situation = record(
         consents: list(text),
       },
       /** 사람이 누른 결제 단추의 수다. 적지 않으면 0 이다. */
-      { personSubmits: count },
+      {
+        personSubmits: count,
+        /** 가게가 받은 결제 확정 요청의 주소를 온 순서대로 적는다. 적지 않으면 없다. */
+        confirms: list(text),
+      },
     ),
   },
   {

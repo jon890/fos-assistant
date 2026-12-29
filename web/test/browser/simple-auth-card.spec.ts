@@ -179,6 +179,33 @@ test("간편인증 카드는 빠진 칸만 묻고 요청한 뒤 승인 기다림
     );
   });
 
+  await test.step("빠진 성별은 한국어 선택지로 묻고 서버에 정해진 값으로 보낸다", async () => {
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+    const { card, posts } = await cardWith(page, {
+      ...FORM,
+      apps: [],
+      fields: [
+        {
+          kind: "gender",
+          label: "성별",
+          secret: false,
+          options: ["MALE", "FEMALE"],
+          saving: true,
+          onceOptions: [],
+        },
+      ],
+      saved: true,
+    });
+    await card.getByRole("button", { name: /정부24 간편인증하기/ }).click();
+    const request = card.getByRole("button", { name: "인증 요청" });
+    await expect(request).toBeDisabled();
+    const gender = card.getByLabel("성별");
+    await expect(gender.getByRole("option", { name: "남성" })).toBeAttached();
+    await gender.selectOption({ label: "여성" });
+    await request.click();
+    await expect.poll(() => posts).toEqual([{ gender: "FEMALE" }]);
+  });
+
   await test.step("저장한 본인 정보가 있으면 빠진 칸만 묻고 그 칸만 보낸다", async () => {
     await page.unrouteAll({ behavior: "ignoreErrors" });
     /** 저장한 칸까지 다시 묻거나 보내면 깨진다(스펙 REQ17). */

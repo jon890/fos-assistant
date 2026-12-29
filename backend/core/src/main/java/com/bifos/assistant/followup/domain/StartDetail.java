@@ -6,7 +6,7 @@ import tools.jackson.core.JacksonException;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * 할 일의 「지금 하기」 와 제안의 「지금 바로 진행하기」 가 쓰는 시작 글과, 「다르게 하기」 까지 셋이 남기는 시작 표시다. 할 일의 {@code detail_json} 에 암호화해
+ * 할 일과 제안의 「지금 하기」 가 쓰는 시작 글과, 「다르게 하기」 까지 셋이 남기는 시작 표시다. 할 일의 {@code detail_json} 에 암호화해
  * 둔다(docs/features/connectors/card-statement/design.md 의 「할 일에서 시작하기」).
  *
  * @param startText 누르면 사용자 메시지로 보낼 글. 시작 글이 없는 할 일을 「다르게 하기」 로 시작했으면 null

@@ -8,6 +8,7 @@ import com.bifos.assistant.browser.simpleauth.application.dto.SavedIdentityOpene
 import com.bifos.assistant.browser.simpleauth.application.dto.SavedIdentityTarget;
 import com.bifos.assistant.browser.login.application.dto.SimpleAuthMoved;
 import com.bifos.assistant.browser.login.application.dto.SimpleAuthRequested;
+import com.bifos.assistant.browser.login.application.dto.SimpleAuthRequest;
 import com.bifos.assistant.browser.login.application.dto.SimpleAuthToggle;
 
 import com.bifos.assistant.browser.login.application.BrowserLogins;
@@ -32,6 +33,7 @@ import com.bifos.assistant.browser.login.domain.LoginSites;
 import com.bifos.assistant.browser.login.domain.SimpleAuthPlan;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginEvent;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginReason;
+import com.bifos.assistant.browser.simpleauth.domain.ChoiceNames;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.worklog.domain.type.WorkLogResult;
@@ -49,6 +51,7 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationEventPublisher;
@@ -407,9 +410,9 @@ public class SimpleAuths {
             if (!requested.get().agreeChanged().isEmpty()) {
                 // 본인 정보를 넣지 않았거나 비웠고 요청도 하지 않았다. 앞서 보낸 요청이 갔는지 모르는 기억은 그대로 둔다
                 tab.get().release().close();
-                refusals.put(key, new Refusal(new Target(entry.userId, entry.site), names(requested.get().agreeChanged(), HeldIdentity.of(merged)),
-                    SimpleAuthAuto.AGREE_CHANGED,
-                    radios(requested.get().changedRadios(), HeldIdentity.of(merged)), clock.instant()));
+                HeldIdentity held = HeldIdentity.of(merged).maskingChoices(genderLabels(plan));
+                refusals.put(key, new Refusal(new Target(entry.userId, entry.site), names(requested.get().agreeChanged(), held),
+                    SimpleAuthAuto.AGREE_CHANGED, radios(requested.get().changedRadios(), held), clock.instant()));
                 entry.notice = REFUSED;
                 entry.step = Step.DONE;
                 finishSaved(entry, usedSaved, opened);
@@ -469,7 +472,7 @@ public class SimpleAuths {
      */
     private void confirm(UUID key, Entry entry) {
         entry.confirms++;
-        HeldIdentity held = HeldIdentity.of(entry.held);
+        HeldIdentity held = HeldIdentity.of(entry.held).maskingChoices(genderLabels(entry.plan));
         Optional<LoginScreenDigest> screen = screens.after(entry.browserKey, entry.tab, entry.requested, entry.confirms > 1);
         entry.print = screen.map(LoginScreenDigest::fingerprint).orElse(null);
         SimpleAuthJudged judged = screen.map(digest -> judge.judge(entry.userId, entry.originExecutionId, entry.child, entry.site, digest, held)).orElse(SimpleAuthJudged.UNKNOWN);
@@ -665,12 +668,38 @@ public class SimpleAuths {
     private Optional<SimpleAuthRequested> requestOn(Entry entry, LoginTab tab, String app, SimpleAuthValues values) {
         try {
             // 사이트가 넣은 값을 화면 글로 되보일 수 있어, 넣기 전에 가릴 값을 적는다
-            heldIdentities.hold(entry.userId, values);
+            heldIdentities.hold(entry.userId, values, entry.plan.host(), genderLabels(entry.plan));
             return screens.request(entry.browserKey, tab, entry.plan, app, values);
         } catch (RuntimeException ex) {
             log.warn("simple auth request failed kind={}", ex.getClass().getSimpleName());
             return Optional.empty();
         }
+    }
+
+
+    /** 가렸을 수 있는 선택지는 같은 실행이 그 탭에서 실제로 읽은 번호와 이름이 맞을 때만 쓴다. */
+    public boolean genderChoicesHidden(Long userId, Long executionId, String tab, SimpleAuthPlan plan, SimpleAuthRequest request) {
+        Optional<SimpleAuthRequest.Field> gender = request.fields().stream().filter(field -> field.gender() != null).findFirst();
+        List<String> current = genderLabels(plan);
+        if (gender.isEmpty() || heldIdentities.choiceNames(userId, plan.host()).stream()
+            .noneMatch(pair -> current.stream().anyMatch(ChoiceNames.of(pair, current)::matches))) {
+            return false;
+        }
+        Map<String, List<String>> shown = heldIdentities.shownChoices(userId, executionId, tab, plan.host());
+        SimpleAuthRequest.Field field = gender.get();
+        if (field.ref() != null) {
+            return !shown.getOrDefault(field.ref(), List.of()).containsAll(current);
+        }
+        SimpleAuthPlan.GenderOptions options = plan.fields().stream().map(SimpleAuthPlan.Field::gender).filter(Objects::nonNull).findFirst().orElseThrow();
+        return !shown.getOrDefault(field.gender().male(), List.of()).equals(List.of(options.male().label()))
+            || !shown.getOrDefault(field.gender().female(), List.of()).equals(List.of(options.female().label()));
+    }
+
+
+    /** 어느 값을 골랐는지 가려낸 글의 차이로 알 수 없게 두 선택지 이름을 모두 가린다. */
+    private static List<String> genderLabels(SimpleAuthPlan plan) {
+        return plan.fields().stream().filter(field -> field.gender() != null)
+            .flatMap(field -> Stream.of(field.gender().male().label(), field.gender().female().label())).distinct().toList();
     }
 
 

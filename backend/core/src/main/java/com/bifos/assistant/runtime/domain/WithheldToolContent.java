@@ -65,7 +65,7 @@ public final class WithheldToolContent {
      */
     public static final List<McpToolName> BROWSER_TOOLS = List.of(McpToolName.BROWSER_PAGE_READ, McpToolName.BROWSER_PAGE_OPEN,
         McpToolName.BROWSER_PAGE_ACT, McpToolName.BROWSER_PAGE_SCREENSHOT, McpToolName.BROWSER_PAGE_CLICK, McpToolName.SERVICE_CONNECT,
-        McpToolName.BROWSER_TURN_WAIT, McpToolName.BROWSER_LOGIN_NEEDED, McpToolName.BROWSER_SIMPLE_AUTH_REQUEST, McpToolName.BROWSER_FILE_SAVE,
+        McpToolName.BROWSER_TURN_WAIT, McpToolName.BROWSER_LOGIN_NEEDED, McpToolName.BROWSER_SECRET_FILL, McpToolName.BROWSER_SIMPLE_AUTH_REQUEST, McpToolName.BROWSER_FILE_SAVE,
         McpToolName.BROWSER_FILE_UPLOAD);
 
     /** 지금은 없고 지난 실행 기록에만 남은 탭 도구다. */

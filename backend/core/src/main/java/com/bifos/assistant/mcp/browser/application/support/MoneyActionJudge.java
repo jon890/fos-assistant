@@ -84,7 +84,7 @@ public class MoneyActionJudge {
 
     /** 판단 모델에게 한 번 묻는다. 한도를 넘었거나 실패하면 모름이다. 간편인증으로 넣은 본인 정보를 사이트가 화면에 되보일 수 있어, 글마다 가린 뒤 입력을 만든다. */
     public MoneyActionVerdict judge(McpCaller caller, PageRead read, String ref, String effect) {
-        return judge(caller, input(read, ref, effect, text -> screens.text(caller.user().id(), text)));
+        return judge(caller, input(read, ref, effect, text -> screens.text(caller.user().id(), read.site(), text)));
     }
 
 

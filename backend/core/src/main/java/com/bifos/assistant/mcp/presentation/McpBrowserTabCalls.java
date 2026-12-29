@@ -10,8 +10,10 @@ import com.bifos.assistant.mcp.application.McpBrowserTabDefinitions;
 import com.bifos.assistant.mcp.application.McpBrowserTabTools;
 import com.bifos.assistant.mcp.domain.BrowserScreenTools;
 import com.bifos.assistant.mcp.registry.domain.McpArgumentsRejected;
+import com.bifos.assistant.mcp.browser.domain.LoginResult;
 import com.bifos.assistant.mcp.presentation.McpController.ToolHandler;
 import jakarta.annotation.PostConstruct;
+import com.bifos.assistant.mcp.browser.application.dto.HandedButton;
 import com.bifos.assistant.mcp.browser.application.LoginBoundary;
 import com.bifos.assistant.mcp.payment.application.McpPaymentTools;
 import com.bifos.assistant.mcp.browser.application.McpBrowserLoginNeededTool;
@@ -85,6 +87,8 @@ public class McpBrowserTabCalls {
     private static final Pattern REF = Pattern.compile("^(?:f[1-9][0-9]{0,5})?e[1-9][0-9]{0,3}$");
     /** 넘기는 까닭이다. {@code payment} 는 모델이 누르는 순간 돈이 나가는 단추로 판단한 것이다. 서버는 단추 이름으로 다시 판정하지 않는다. */
     static final String HANDOFF_REASON = "handoff_reason";
+    /** 넘길 마지막 단추가 구매 단추인지다. 빠지면 인자 오류가 아니라 적어서 다시 부르라고 답한다. 결제 화면과 승인한 구매에서는 없어도 된다. */
+    static final String HANDOFF_PURCHASE_BUTTON = "handoff_purchase_button";
     private static final Set<String> HANDOFF_REASONS = Set.of("payment", "other");
     /** 누르기의 결과를 담은 인자다. 모양만 여기서 보고, 있어야 하는지는 {@link McpBrowserTabTools} 가 본다. */
     static final String MONEY = "money";
@@ -205,11 +209,32 @@ public class McpBrowserTabCalls {
 
 
     Map<String, Object> read(McpCaller caller, JsonNode arguments) {
-        return withoutPurpose(caller, arguments).filter(args -> args.isEmpty() || args.size() == 1 && (findable(args.get("find")) || continuable(args.get("text_from"))))
-            .map(args -> isolated(caller) ? synthetic.invoke(caller, List.of(), false)
-                : args.isEmpty() ? tools.read(caller)
-                    : args.has("find") ? tools.find(caller, args.get("find").asString().strip()) : tools.readOn(caller, args.get("text_from").asString()))
-            .orElseThrow(McpArgumentsRejected::new);
+        ObjectNode args = (ObjectNode)withoutPurpose(caller, arguments).orElseThrow(McpArgumentsRejected::new).deepCopy();
+        var reported = args.remove("login_result");
+        LoginResult result = loginResult(reported == null ? null : reported.asString(""));
+        if (!args.isEmpty() && (args.size() != 1 || !(findable(args.get("find")) || continuable(args.get("text_from"))))) {
+            throw new McpArgumentsRejected();
+        }
+        if (isolated(caller)) {
+            return synthetic.invoke(caller, List.of(), false);
+        }
+        if (result != null) {
+            tools.reportLogin(caller, result);
+        }
+        return args.isEmpty() ? tools.read(caller)
+            : args.has("find") ? tools.find(caller, args.get("find").asString().strip()) : tools.readOn(caller, args.get("text_from").asString());
+    }
+
+
+    private static LoginResult loginResult(String raw) {
+        if (raw == null) {
+            return null;
+        }
+        return switch (raw) {
+            case "signed_in" -> LoginResult.SIGNED_IN;
+            case "rejected" -> LoginResult.REJECTED;
+            default -> throw new McpArgumentsRejected();
+        };
     }
 
 
@@ -249,18 +274,26 @@ public class McpBrowserTabCalls {
         if (rest.isEmpty()) {
             throw new McpArgumentsRejected();
         }
-        JsonNode arguments = rest.get();
+        ObjectNode arguments = (ObjectNode)rest.get().deepCopy();
+        var reported = arguments.remove("login_result");
+        LoginResult loginResult = loginResult(reported == null ? null : reported.asString(""));
         if (arguments.path("steps").valueStream().anyMatch(step -> "dialog".equals(step.path("action").asString("")))) {
             // 창에 답하는 단계 하나와 선택 money 만 받는다. 다른 단계나 구매, 넘기기 인자와 섞이면 인자 오류다
             JsonNode effect = arguments.get(MONEY);
             MoneyPress press = effect == null ? null : press(effect).orElse(null);
             boolean alone = arguments.path("steps").size() == 1 && arguments.size() == (effect == null ? 1 : 2) && (effect == null || press != null);
             return DialogStep.read(arguments.path("steps").path(0).toString()).filter(step -> alone && !isolated(caller))
-                .map(step -> tools.answerDialog(caller, step.dialog(), step.accept(), step.text(), press))
+                .map(step -> {
+                    if (loginResult != null) {
+                        tools.reportLogin(caller, loginResult);
+                    }
+                    return tools.answerDialog(caller, step.dialog(), step.accept(), step.text(), press);
+                })
                 .orElseThrow(McpArgumentsRejected::new);
         }
         JsonNode handoff = arguments.get("handoff_required");
         JsonNode reason = arguments.get(HANDOFF_REASON);
+        JsonNode handedPurchase = arguments.get(HANDOFF_PURCHASE_BUTTON);
         JsonNode purchase = arguments.get("purchase");
         JsonNode submission = arguments.get("submission");
         // 결제로 넘길 때만 받는 주문서 요약이다.
@@ -272,11 +305,12 @@ public class McpBrowserTabCalls {
         if (steps.isEmpty() || money != null && press == null || order.isEmpty() || handoff != null && !handoff.isBoolean() || purchase != null && !purchase.isBoolean()
             || reason != null && (!reason.isString() || !HANDOFF_REASONS.contains(reason.asString()))
             || arguments.size() != 1 + (handoff == null ? 0 : 1) + (reason == null ? 0 : 1) + (purchase == null ? 0 : 1)
-                + (submission == null ? 0 : 1) + (sheet == null ? 0 : 1) + (money == null ? 0 : 1)) {
+                + (submission == null ? 0 : 1) + (sheet == null ? 0 : 1) + (money == null ? 0 : 1) + (handedPurchase == null ? 0 : 1)
+            || handedPurchase != null && !handedPurchase.isBoolean()) {
             throw new McpArgumentsRejected();
         }
         boolean stop = handoff != null && handoff.asBoolean();
-        if (reason != null && !stop) {
+        if ((reason != null || handedPurchase != null) && !stop) {
             throw new McpArgumentsRejected();
         }
         // 모델이 누르는 순간 돈이 나가는 단추로 판단해 넘겼다. 넘긴 카드를 결제 묶음으로 만든다
@@ -284,6 +318,9 @@ public class McpBrowserTabCalls {
         // 결제 묶음으로 넘길 것이면 넘기는 까닭을 적지 않았어도 주문 요약을 받는다. 결제 쪽 거절이 주문 요약을 더해 다시 넘기라고 안내한다
         if (sheet != null && !payment && !MoneyPressGate.handsMoney(steps.get(), stop, press)) {
             throw new McpArgumentsRejected();
+        }
+        if (loginResult != null && !isolated(caller)) {
+            tools.reportLogin(caller, loginResult);
         }
         if (submission != null) {
             if (stop || purchase == null || !purchase.asBoolean()) {
@@ -300,7 +337,8 @@ public class McpBrowserTabCalls {
             return tools.purchase(caller, steps.get(), press);
         }
         return isolated(caller) ? synthetic.invoke(caller, steps.get(), stop)
-            : tools.act(caller, steps.get(), stop, payment, order.get().orElse(null), press);
+            : tools.act(caller, steps.get(), stop ? new HandedButton(payment, handedPurchase == null ? null : handedPurchase.asBoolean()) : null,
+                order.get().orElse(null), press);
     }
 
 

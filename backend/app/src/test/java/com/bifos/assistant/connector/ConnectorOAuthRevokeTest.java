@@ -9,7 +9,6 @@ import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
-import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.agent.domain.Agent;
@@ -257,45 +256,23 @@ class ConnectorOAuthRevokeTest {
 
 
     @Test
-    @DisplayName("전용 앱의 연결은 같은 전용 앱을 쓰는 마지막 연결을 해제할 때만 취소하고 먼저 있던 공유 앱의 연결은 그대로 둔다")
-    void dedicatedAppIsRevokedOnlyForItsLastConnection() {
-        ConnectorConnection mail = sealed(SHARED, "google");
-        manualGoogle(Map.of("client_id", "shared-client"));
-        sealed(AGENT, "google-agent");
-        ConnectorConnection sheets = sealed(OTHER_AGENT, "google-agent");
-        when(oauth.revoke(any(), any(), any(), any(), any())).thenReturn(Outcome.OK);
-
-        ConnectionSnapshot first = service.disconnect(principal(), AGENT);
-
-        assertThat(first.oauthRevoke()).isEqualTo(new ConnectionOAuthRevoke(Status.FAILED, SETTINGS, null, true));
-        verify(oauth, never()).revoke(any(), any(), any(), any(), any());
-
-        ConnectionSnapshot last = service.disconnect(principal(), OTHER_AGENT);
-
-        assertThat(last.oauthRevoke()).isEqualTo(new ConnectionOAuthRevoke(Status.REVOKED, null, null));
-        verify(oauth).revoke(eq(sheets.vault()), eq(OTHER_AGENT), eq(new Credentials("agent-client", "agent-secret-for-test-123")),
-            isNull(), eq(REFRESH_TOKEN));
-        verifyNoMoreInteractions(oauth);
-        ConnectorConnection kept = connections.findById(mail.id()).orElseThrow();
-        assertThat(kept.status()).isEqualTo(ConnectionStatus.READY);
-        assertThat(kept.fields().auth()).isEqualTo(new ConnectionAuth("google", false));
-    }
-
-
-    @Test
-    @DisplayName("전용 앱의 연결이 남아 있어도 먼저 있던 공유 앱의 마지막 연결은 지금처럼 그 앱의 자격으로 취소한다")
-    void dedicatedAppDoesNotKeepTheSharedAppAlive() {
-        ConnectorConnection mail = sealed(SHARED, "google");
+    @DisplayName("다른 구글 앱을 쓰는 단추 연결이 남으면 허락을 보존하고 마지막 구글 연결을 해제할 때 취소한다")
+    void googleRevokesOnlyTheLastConnectionAcrossApps() {
+        sealed(SHARED, "google");
         ConnectorConnection drive = sealed(AGENT, "google-agent");
         when(oauth.revoke(any(), any(), any(), any(), any())).thenReturn(Outcome.OK);
 
-        ConnectionSnapshot disconnected = service.disconnect(principal(), SHARED);
+        ConnectionSnapshot first = service.disconnect(principal(), SHARED);
 
-        assertThat(disconnected.oauthRevoke()).isEqualTo(new ConnectionOAuthRevoke(Status.REVOKED, null, null));
-        verify(oauth).revoke(eq(mail.vault()), eq(SHARED), eq(new Credentials("shared-client", "shared-secret-for-test-123")),
-            isNull(), eq(REFRESH_TOKEN));
-        verifyNoMoreInteractions(oauth);
+        assertThat(first.oauthRevoke()).isEqualTo(new ConnectionOAuthRevoke(Status.FAILED, SETTINGS, null, true));
+        verify(oauth, never()).revoke(any(), any(), any(), any(), any());
         assertThat(connections.findById(drive.id()).orElseThrow().status()).isEqualTo(ConnectionStatus.READY);
+
+        ConnectionSnapshot last = service.disconnect(principal(), AGENT);
+
+        assertThat(last.oauthRevoke()).isEqualTo(new ConnectionOAuthRevoke(Status.REVOKED, null, null));
+        verify(oauth).revoke(eq(drive.vault()), eq(AGENT), eq(new Credentials("agent-client", "agent-secret-for-test-123")),
+            isNull(), eq(REFRESH_TOKEN));
     }
 
 
@@ -375,17 +352,11 @@ class ConnectorOAuthRevokeTest {
 
 
     @Test
-    @DisplayName("다른 앱을 직접 입력한 연결과 client ID 칸이 없는 다른 제공자의 직접 입력 연결은 세지 않고 취소한다")
-    void manualConnectionWithAnotherAppIsRevoked() {
+    @DisplayName("client ID 가 다른 직접 입력 구글 연결이 남아 있으면 허락을 보존한다")
+    void manualGoogleConnectionWithAnotherClientKeepsTheGrant() {
         manualGoogle(Map.of("client_id", "another-client"));
-        connection(PLUGIN, ConnectionAuth.MANUAL);
-        ConnectorConnection connection = sealed(SHARED, "google");
-        when(oauth.revoke(any(), any(), any(), any(), any())).thenReturn(Outcome.OK);
 
-        ConnectionSnapshot disconnected = service.disconnect(principal(), SHARED);
-
-        assertThat(disconnected.oauthRevoke()).isEqualTo(new ConnectionOAuthRevoke(Status.REVOKED, null, null));
-        verify(oauth).revoke(eq(connection.vault()), eq(SHARED), any(), isNull(), eq(REFRESH_TOKEN));
+        assertSkipped();
     }
 
 
@@ -435,11 +406,15 @@ class ConnectorOAuthRevokeTest {
 
 
     @Test
-    @DisplayName("제공자 이름이 다른 직접 입력 연결의 client ID 가 다르면 전용 앱의 마지막 연결을 지금처럼 취소한다")
-    void manualConnectionOfAnotherProviderWithAnotherAppIsRevoked() {
+    @DisplayName("전용 앱을 해제해도 다른 client ID 를 직접 입력한 구글 연결이 남으면 허락을 보존한다")
+    void manualConnectionOfAnotherGoogleProviderKeepsTheGrant() {
         manualGoogle(Map.of("client_id", "another-client"));
+        sealed(AGENT, "google-agent");
 
-        assertDedicatedAppRevoked();
+        ConnectionSnapshot disconnected = service.disconnect(principal(), AGENT);
+
+        assertThat(disconnected.oauthRevoke()).isEqualTo(new ConnectionOAuthRevoke(Status.FAILED, SETTINGS, null, true));
+        verify(oauth, never()).revoke(any(), any(), any(), any(), any());
     }
 
 
@@ -525,6 +500,49 @@ class ConnectorOAuthRevokeTest {
 
         assertThat(disconnected.oauthRevoke()).isEqualTo(new ConnectionOAuthRevoke(Status.REVOKED, null, null));
         verify(oauth).revoke(eq(drive.vault()), eq(AGENT), any(), isNull(), eq(REFRESH_TOKEN));
+    }
+
+
+    @Test
+    @DisplayName("구글 앱을 바꾼 뒤 새 앱으로 받은 다른 연결이 남아 있어도 이전 허락을 취소하지 않는다")
+    void changedGoogleAppKeepsNewAppConnection() {
+        sealed(AGENT, "google-agent");
+        apps.save(AGENT, "replacement-client", "replacement-secret-for-test", null, owner.id());
+        ConnectorConnection other = sealed(OTHER_AGENT, "google-agent");
+
+        ConnectionSnapshot disconnected = service.disconnect(principal(), AGENT);
+
+        assertThat(disconnected.oauthRevoke()).isEqualTo(new ConnectionOAuthRevoke(Status.FAILED, SETTINGS, null, true));
+        verify(oauth, never()).revoke(any(), any(), any(), any(), any());
+        assertThat(connections.findById(other.id()).orElseThrow().status()).isEqualTo(ConnectionStatus.READY);
+    }
+
+
+    @Test
+    @DisplayName("구글 앱을 바꿔도 다른 구글 연결이 없으면 저장된 refresh token 으로 허락을 취소한다")
+    void changedGoogleAppRevokesLastGoogleConnection() {
+        ConnectorConnection drive = sealed(AGENT, "google-agent");
+        apps.save(AGENT, "replacement-client", "replacement-secret-for-test", null, owner.id());
+        when(oauth.revoke(any(), any(), any(), any(), any())).thenReturn(Outcome.OK);
+
+        ConnectionSnapshot disconnected = service.disconnect(principal(), AGENT);
+
+        assertThat(disconnected.oauthRevoke()).isEqualTo(new ConnectionOAuthRevoke(Status.REVOKED, null, null));
+        verify(oauth).revoke(eq(drive.vault()), eq(AGENT), any(), isNull(), eq(REFRESH_TOKEN));
+    }
+
+
+    @Test
+    @DisplayName("구글 앱 등록이 사라져도 기존에 저장한 다른 구글 연결이 남으면 직접 허락을 거두라고 안내하지 않는다")
+    void missingAppDoesNotRecommendRevokingWhenAnotherGoogleConnectionRemains() {
+        sealed(AGENT, "google-agent");
+        sealed(SHARED, "google");
+        apps.clear(AGENT, owner.id());
+
+        ConnectionSnapshot disconnected = service.disconnect(principal(), AGENT);
+
+        assertThat(disconnected.oauthRevoke()).isEqualTo(new ConnectionOAuthRevoke(Status.FAILED, SETTINGS, null, true));
+        verify(oauth, never()).revoke(any(), any(), any(), any(), any());
     }
 
 

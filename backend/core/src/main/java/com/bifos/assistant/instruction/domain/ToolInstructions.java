@@ -17,9 +17,12 @@ import lombok.NoArgsConstructor;
 public final class ToolInstructions {
 
     private static final Map<McpToolName, InstructionDeclaration> DECLARATIONS = new EnumMap<>(Map.ofEntries(
-        Map.entry(McpToolName.ACCOUNT_CARD, tool("tool-account-card", "도구: 저장한 계좌 보기 또는 지우기",
+        Map.entry(McpToolName.ACCOUNT_CARD, tool(2, "tool-account-card", "도구: 저장한 계좌 보기 또는 지우기",
             "action", "SHOW", "DELETE", "account_id", "account_list", "status", "card_opened")),
         Map.entry(McpToolName.ACCOUNT_LIST, tool("tool-account-list", "도구: 저장한 계좌 찾기")),
+        Map.entry(McpToolName.BROWSER_SECRET_FILL, tool("tool-browser-secret-fill", "도구: 저장한 로그인 값 넣기",
+            "browser_page_read", "browser_login_needed", "fields", "username", "password", "submit_ref", "keep_ref", "money", "kind", "purchase_button", "effect",
+            "login_result", "signed_in", "rejected")),
         Map.entry(McpToolName.ACCOUNT_SAVE, tool("tool-account-save", "도구: 계좌 저장 또는 수정",
             "asked", "true", "false", "number_tail", "owner", "SELF", "holder", "account_list", "account_id", "account_card", "status", "saved", "updated", "card_opened", "card_waiting", "isError")),
         Map.entry(McpToolName.BROWSER_FILE_SAVE, tool("tool-browser-file-save", "도구: 브라우저에서 받은 파일 저장",
@@ -76,11 +79,11 @@ public final class ToolInstructions {
             "paused", "active", "task_delete", "watch", "site_blocked", "isError", "next")),
         Map.entry(McpToolName.TASK_DELETE, tool("tool-task-delete", "도구: 예약 작업 지우기",
             "watch", "task_set_state", "isError", "next")),
-        Map.entry(McpToolName.FOLLOW_UP_PROPOSE, tool("tool-follow-up-propose", "도구: 할 일 남기기",
+        Map.entry(McpToolName.FOLLOW_UP_PROPOSE, tool(2, "tool-follow-up-propose", "도구: 할 일 남기기",
             "offer", "requested", "reason", "source", "start_text", "due_at", "/todo", "isError")),
         Map.entry(McpToolName.FOLLOW_UP_LIST, tool("tool-follow-up-list", "도구: 할 일 목록",
             "id", "title", "due_at", "waiting", "start_text", "follow_up_propose", "/todo")),
-        Map.entry(McpToolName.FOLLOW_UP_DONE, tool(3, "tool-follow-up-done", "도구: 할 일 끝내기",
+        Map.entry(McpToolName.FOLLOW_UP_DONE, tool(4, "tool-follow-up-done", "도구: 할 일 끝내기",
             "user_said", "follow_up_list", "start_text", "started", "status", "already_closed", "follow_up", "follow-up:", "key", "id", "id_required", "done",
             "confirm", "confirm_exists", "revised", "due_at", "none", "task_create", "work_tree_list", "column", "finished", "query", "title", "state", "/todo", "isError", "message")),
         Map.entry(McpToolName.BROWSER_FILE_UPLOAD, tool("tool-browser-file-upload", "도구: 사이트에 파일 올리기",

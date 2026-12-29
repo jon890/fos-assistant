@@ -81,6 +81,11 @@
       ]
     },
     {
+      "id": "confirm",
+      "evidence": "짐작",
+      "sources": []
+    },
+    {
       "id": "done",
       "evidence": "짐작",
       "sources": []

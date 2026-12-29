@@ -676,6 +676,8 @@ API 하나를 더한다. `POST /api/v1/browser/turn/{seatId}/release`, 본문은
 
 `agent_status` 의 일 목록에 `waiting_cards: [{name, need, since, holds_browser}]` 를 더한다. 이 대화의 열린 넘기기, 승인, 질문을 읽는다. `mcp` 는 `connector` 보다 아래 층이라 `mcp` 의 포트로 받고 `connector` 가 답한다. 카드의 주소와 입력값, 금액은 담지 않는다.
 
+승인 카드는 그 일이 브라우저를 쥐었거나 자리를 맡아 두었고, 지금 브라우저가 켜진 시각 이후에 만들었을 때만 `holds_browser` 를 참으로 답한다.
+
 ### 바꿀 클래스와 저장할 값
 
 | 자리 | 바꾸는 것 |

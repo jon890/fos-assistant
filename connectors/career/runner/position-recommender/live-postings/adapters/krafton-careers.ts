@@ -117,7 +117,7 @@ export function parseKraftonJob(job: GreenhouseJob): Posting | null {
     openedAt: norm(job.first_published ?? ""),
     ...closeWindow(deadline),
     category: dept,
-    summary: "크래프톤 AI/AX 조직 공식 공고",
+    summary: dept,
     tags: classify(fullText),
     skills: skillsFromText(fullText),
     dueTime: deadline,
