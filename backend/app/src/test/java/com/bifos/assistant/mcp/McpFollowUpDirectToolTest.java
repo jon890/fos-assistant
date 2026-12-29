@@ -18,6 +18,8 @@ import com.bifos.assistant.chat.conversation.domain.RoomLines;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.followup.application.FollowUpService;
+import com.bifos.assistant.followup.application.FollowUpChatStarts;
+import org.junit.jupiter.params.provider.EnumSource;
 import com.bifos.assistant.followup.application.dto.NewFollowUp;
 import com.bifos.assistant.chat.turn.application.dto.AnswerSaved;
 import org.springframework.context.ApplicationEventPublisher;
@@ -141,6 +143,9 @@ class McpFollowUpDirectToolTest {
     FollowUpService followUpService;
 
     @Autowired
+    FollowUpChatStarts chatStarts;
+
+    @Autowired
     BrowserToolSites toolDetails;
 
     @Autowired
@@ -169,8 +174,8 @@ class McpFollowUpDirectToolTest {
         answerTransactions.executeWithoutResult(status -> {
             answer.markSucceeded("provider", "model", Instant.now(), answer.hermesSessionId());
             executions.save(answer);
-            messages.save(ChatMessage.fromAssistant(conversation.id(), "처리했어요", answer.id(), Instant.now()));
-            publisher.publishEvent(new AnswerSaved(answer.id(), dad.id(), conversation.id()));
+            messages.save(ChatMessage.fromAssistant(answer.conversationId(), "처리했어요", answer.id(), Instant.now()));
+            publisher.publishEvent(new AnswerSaved(answer.id(), dad.id(), answer.conversationId()));
         });
     }
 
@@ -677,6 +682,51 @@ class McpFollowUpDirectToolTest {
         saveAnswer(run);
         assertThat(rows()).extracting(FollowUp::status).containsExactly(FollowUpStatus.DONE, FollowUpStatus.OPEN);
         assertThat(cardEvents()).isEqualTo(1);
+    }
+
+
+    @ParameterizedTest(name = "앞 대화의 실행이 {0}으로 끝나도 다른 대화에서 다시 시작한 일을 보호한다")
+    @EnumSource(value = ExecutionStatus.class, names = {"SUCCEEDED", "FAILED", "CANCELLED"})
+    @DisplayName("제안을 되돌린 뒤 다른 대화에서 시작하면 이전 대화의 늦은 완료 요청은 새 일을 닫지 못한다")
+    void protectsChatRestartInAnotherConversation(ExecutionStatus outcome) throws Exception {
+        askedByHuman();
+        call(PROPOSE, suggested(TITLE));
+        UUID id = onlyRow().publicId();
+        String key = "follow-up:" + id;
+        assertThat(text(call(DONE, startedInChat(key)))).contains("\"status\":\"started\"");
+        assertThat(text(call(DONE, json.createObjectNode().put("follow_up", key)))).contains("\"status\":\"done\"");
+        chatStarts.undo(current(dad), id, run.id());
+        Conversation next = conversations.save(Conversation.startedBy(dad.id(), "다른 대화", agent.id(), Instant.now()));
+        AgentExecution another = McpCallSigner.running(executions, agents, dad.id(), next.id(), PROFILE, McpCallSigner.newRoot());
+        questions.link(another.id(), messages.save(ChatMessage.fromUser(next.id(), dad.id(), "다시 해 줘", Instant.now())).id());
+        assertThat(chatStarts.start(current(dad), next.id(), another.id(), id)).isPresent();
+
+        JsonNode late = call(DONE, json.createObjectNode().put("follow_up", key));
+        if (outcome == ExecutionStatus.SUCCEEDED) {
+            saveAnswer(run);
+        } else {
+            if (outcome == ExecutionStatus.CANCELLED) {
+                run.markCancelled(Instant.now());
+            } else {
+                run.markFailed("HERMES_UNAVAILABLE", Instant.now());
+            }
+            executions.save(run);
+        }
+
+        assertThat(onlyRow().status()).isEqualTo(FollowUpStatus.OPEN);
+        assertThat(text(late)).doesNotContain("\"status\":\"done\"");
+        assertThat(successes(id)).isZero();
+        assertThat(text(call(DONE, json.createObjectNode().put("follow_up", key), another.hermesSessionId()))).contains("\"status\":\"done\"");
+        assertThat(onlyRow().status()).isEqualTo(FollowUpStatus.OPEN);
+        saveAnswer(another);
+        assertThat(onlyRow().status()).isEqualTo(FollowUpStatus.DONE);
+        assertThat(successes(id)).isOne();
+    }
+
+
+    private int successes(UUID id) {
+        return jdbc.queryForObject("SELECT COUNT(*) FROM decision_feedback_event WHERE user_id = ? AND subject_key = ? AND event_type = 'EXECUTION_SUCCEEDED'",
+            Integer.class, dad.id(), "follow_up:" + id);
     }
 
 

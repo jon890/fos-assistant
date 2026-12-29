@@ -217,7 +217,7 @@ public class FollowUpAgentRequests {
      * 챙기는 할 일 하나를 끝낸다. 찾기는 {@link #locate} 다. 번호가 아니면 바꾸지 않고 고를 목록을 낸다. 결제 할 일은 비서의 판단과 상관없이 하지 않기로 닫아 결제했는지 모른다고 남긴다(결제 넘기기
      * 설계 DECISION51).
      */
-    public FollowUpFinish finish(CurrentUser user, String ref, Long executionId, Long conversationId, FollowUpFinish.Source source) {
+    public FollowUpFinish finish(CurrentUser user, String ref, Long executionId, FollowUpFinish.Source source) {
         FollowUpMatch found = locate(user, ref);
         if (found.status() == FollowUpMatch.Status.ID_REQUIRED) {
             return new FollowUpFinish(FollowUpFinish.Status.ID_REQUIRED, found.matches());
@@ -232,17 +232,11 @@ public class FollowUpAgentRequests {
             if (payment(user, id)) {
                 return new FollowUpFinish(FollowUpFinish.Status.CLOSED, List.of(service.drop(user, id)));
             }
-            boolean withAnswer = switch (source) {
-                case USER_STATEMENT -> false;
-                case STARTED_WORK_ONLY -> true;
-                case DIRECT -> startedByAssistant(user, conversationId, id);
-            };
-            if (withAnswer) {
-                return finishes.request(user.id(), executionId, id)
-                    ? new FollowUpFinish(FollowUpFinish.Status.REQUESTED, found.matches())
-                    : new FollowUpFinish(FollowUpFinish.Status.NOT_FOUND, List.of());
+            if (source == FollowUpFinish.Source.USER_STATEMENT) {
+                return new FollowUpFinish(FollowUpFinish.Status.DONE, List.of(service.done(user, id)));
             }
-            return new FollowUpFinish(FollowUpFinish.Status.DONE, List.of(service.done(user, id)));
+            FollowUpFinish.Status result = finishes.request(user.id(), executionId, id, source);
+            return new FollowUpFinish(result, result == FollowUpFinish.Status.NOT_FOUND ? List.of() : found.matches());
         } catch (ApiException ex) {
             if (ex.code() != ErrorCode.FOLLOW_UP_NOT_FOUND && ex.code() != ErrorCode.FOLLOW_UP_STATE_CONFLICT) {
                 throw ex;

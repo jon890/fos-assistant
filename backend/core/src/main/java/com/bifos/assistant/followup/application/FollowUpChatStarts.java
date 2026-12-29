@@ -186,13 +186,21 @@ public class FollowUpChatStarts {
 
     /** 그 대화의 어느 답이든 그 할 일을 시작했고 되돌리지 않았는가. */
     boolean startedIn(Long userId, Long conversationId, UUID followUpId) {
-        return startExecution(userId, conversationId, followUpId).isPresent();
+        return places(userId, conversationId).anyMatch(place -> place.followUpId().equals(followUpId));
     }
 
 
-    /** 되돌린 뒤 같은 제안을 다시 시작하면 새 답의 실행 번호로 구분한다. */
-    public Optional<Long> startExecution(Long userId, Long conversationId, UUID followUpId) {
-        return places(userId, conversationId).filter(place -> place.followUpId().equals(followUpId)).map(Place::answerExecutionId).max(Long::compareTo);
+    /** 시작과 되돌리기는 할 일을 잠그고 적는다. 같은 잠금 안에서 모든 대화를 통틀어 마지막 시작을 확인한다. */
+    public Optional<Long> startExecution(Long userId, UUID followUpId) {
+        return ledger.latestBySuffix(userId, TYPE, ":" + followUpId)
+            .filter(event -> event.type() == FeedbackEventType.SURFACED)
+            .map(event -> Place.of(event.subjectKey()).answerExecutionId());
+    }
+
+
+    /** 답 저장 중 앞선 일반 조회 뒤에 되돌린 경우도 보도록 유일한 되돌림 열쇠를 잠금 조회한다. */
+    public boolean undoneNow(Long userId, UUID followUpId, long executionId) {
+        return ledger.existsNow(userId, UNDO_PREFIX + executionId + ":" + followUpId);
     }
 
 

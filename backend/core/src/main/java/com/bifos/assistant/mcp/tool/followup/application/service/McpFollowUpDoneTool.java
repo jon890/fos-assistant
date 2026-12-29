@@ -232,7 +232,7 @@ public class McpFollowUpDoneTool implements McpTool<FollowUpDoneArguments> {
 
     private McpToolResult finish(McpCaller caller, String ref, FollowUpFinish.Source source) {
         AgentExecution run = caller.originExecution();
-        FollowUpFinish finished = requests.finish(caller.user(), withoutWorkTreeKey(ref), run.id(), run.conversationId(), source);
+        FollowUpFinish finished = requests.finish(caller.user(), withoutWorkTreeKey(ref), run.id(), source);
         return switch (finished.status()) {
             case REQUESTED -> completed(caller, new FollowUpReply(FollowUpReplyStatus.DONE, "이번 답이 저장되면 할 일이 끝난다. 다시 부르지 않고 결과를 답한다.", replies.item(finished.matches().getFirst()), "/todo"));
             case DONE -> completed(caller, new FollowUpReply(FollowUpReplyStatus.DONE, FINISHED, replies.item(finished.matches().getFirst()), "/todo"));

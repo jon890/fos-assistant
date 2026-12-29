@@ -619,7 +619,7 @@ class FollowUpStartTest {
 
 
     private void requestFinish(UUID id, AgentExecution run) {
-        assertThat(agentRequests.finish(owner, id.toString(), run.id(), room.id(), FollowUpFinish.Source.DIRECT).status()).isEqualTo(FollowUpFinish.Status.REQUESTED);
+        assertThat(agentRequests.finish(owner, id.toString(), run.id(), FollowUpFinish.Source.DIRECT).status()).isEqualTo(FollowUpFinish.Status.REQUESTED);
     }
 
 

@@ -276,7 +276,7 @@ class ReturnedPaymentTodoTest extends FinancialConnectorTestBase {
     void assistantClosesPaymentTodoAsUnknown() throws Exception {
         deferred(true);
 
-        assertThat(todoRequests.finish(user, todo().publicId().toString(), currentRun(), conversation, FollowUpFinish.Source.USER_STATEMENT).status()).isEqualTo(FollowUpFinish.Status.CLOSED);
+        assertThat(todoRequests.finish(user, todo().publicId().toString(), currentRun(), FollowUpFinish.Source.USER_STATEMENT).status()).isEqualTo(FollowUpFinish.Status.CLOSED);
         background.awaitIdle(Duration.ofSeconds(20));
 
         assertThat(flow().phase()).isEqualTo(PaymentPhase.TODO_CLOSED);
