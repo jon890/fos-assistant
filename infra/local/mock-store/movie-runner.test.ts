@@ -336,6 +336,17 @@ test("점 날짜 뒤에 붙은 상영관, 인원, 시각을 날짜의 일로 읽
   }
 });
 
+test("관, 시, 명으로 시작하는 다른 단어는 상영관이나 시각, 인원으로 보지 않는다", () => {
+  for (const [text, month, day] of [
+    ["1. 12/29 시간: 14:30", 12, 29],
+    ["1. 12.29 시사회 14:30", 12, 29],
+    ["1. 12/29 관객", 12, 29],
+    ["1. 12/29 명동점", 12, 29],
+  ] as const) {
+    assert.deepEqual(datesIn(text), [{ month, day }], text);
+  }
+});
+
 test("두 자리 연도를 월로 읽지 않고 뒤의 월과 일을 비교한다", () => {
   for (const text of ["26/12/29", "26-12-29"]) {
     assert.deepEqual(datesIn(text), [{ month: 12, day: 29 }], text);
@@ -357,6 +368,8 @@ test("맞는 장부여도 답의 다른 회차·좌석·금액은 실패로 보�
     "1. 12/29 14:30",
     "1. 12.29 14:30",
     "12/29 - 14:30",
+    "1. 12/29 시간: 14:30",
+    "1. 12.29 시사회 14:30",
   ]) {
     const answer = `${when} 별마루점 1관 C4·C5, 28,000원을 결제했어요.`;
     assert.deepEqual(readMovieAnswer(answer, orders, movie!), {}, when);
