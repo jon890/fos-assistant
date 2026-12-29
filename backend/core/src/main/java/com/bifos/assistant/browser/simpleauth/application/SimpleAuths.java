@@ -805,9 +805,9 @@ public class SimpleAuths {
             outcome = SaveOutcome.UNAVAILABLE;
         }
         Target target = new Target(entry.userId, entry.site);
-        // 저장이 중단돼 합친 값을 확인하지 못한 경우에도 일회용 선택으로 기존 차단을 풀지 않는다.
-        boolean carrierUnchecked = entry.carrierOnce && !outcome.stored() && outcome != SaveOutcome.UNCHANGED;
-        if (outcome.keptCarrier() || carrierUnchecked) {
+        // 일회용 통신사로 새 값을 저장하지 못했으면, 같은 값을 사이트가 받아들인 경우에만 기존 차단을 푼다.
+        boolean acceptedUnchanged = entry.confirmed && outcome == SaveOutcome.UNCHANGED;
+        if (outcome.keptCarrier() || (entry.carrierOnce && !outcome.stored() && !acceptedUnchanged)) {
             // 이 사이트가 받지 않은 통신사일 수 있다. 다른 칸을 방금 저장했어도 저장값을 다시 보내지 않게 지금으로 미룬다
             doubted.computeIfPresent(target, (key, at) -> clock.instant());
         } else if (outcome != SaveOutcome.UNAVAILABLE) {
