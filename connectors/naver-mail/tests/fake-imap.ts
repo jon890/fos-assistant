@@ -166,7 +166,8 @@ type Env = Record<string, string | undefined>;
 
 /** 도구 결과에서 테스트가 바로 읽는 칸이다. 도구마다 있는 칸이 다르다. */
 type ToolValue = {
-  folders: string[];
+  folders: Array<{ ref: string; name: string }>;
+  folder: string;
   messages: Array<{ id: string }>;
   since: string | null;
   total_matched: number;

@@ -9,6 +9,7 @@ import {
   STOP_MS,
 } from "./constants.ts";
 import { NaverMailError, waiting } from "./errors.ts";
+import { FolderRefs } from "./folder-refs.ts";
 import { hideConnectionSecrets } from "./hide-secrets.ts";
 import { ImapSession } from "./imap-session.ts";
 
@@ -38,6 +39,7 @@ export class NaverMail {
   private calls: number[] = [];
   private stopped: { reason: string; until: number } | undefined;
   private last: Promise<unknown> = Promise.resolve();
+  private readonly folderRefs = new FolderRefs();
 
   constructor(options: NaverMailOptions = {}) {
     this.env = options.env ?? process.env;
@@ -47,10 +49,24 @@ export class NaverMail {
 
   /** 성공 응답을 내보내기 전에 연결 아이디와 애플리케이션 비밀번호를 `[가림]`으로 바꾼다. */
   hideSecrets<T>(value: T) {
-    return hideConnectionSecrets(value, {
+    return hideConnectionSecrets(value, this.connectionSecrets());
+  }
+
+  /** 목록에 넣을 메일함이다. name 은 아직 가리기 전이고, 응답 직전에 hideSecrets 가 가린다. */
+  folderEntries(names: readonly string[]) {
+    return this.folderRefs.entries(names, this.connectionSecrets());
+  }
+
+  /** folder 인자를 열 IMAP 이름과, 응답에 넣어도 연결 값이 남지 않는 ref 로 바꾼다. */
+  resolveFolder(argument: string) {
+    return this.folderRefs.resolve(argument, this.connectionSecrets());
+  }
+
+  private connectionSecrets() {
+    return {
       username: this.env.NAVER_MAIL_USERNAME?.trim() ?? "",
       password: this.env.NAVER_MAIL_APP_PASSWORD?.trim() ?? "",
-    });
+    };
   }
 
   use<T>(timeoutMs: number, work: (session: ImapSession) => Promise<T>) {

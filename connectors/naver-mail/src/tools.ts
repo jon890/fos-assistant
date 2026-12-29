@@ -105,8 +105,9 @@ export function registerTools(register: RegisterTool<NaverMail>) {
     const names = await naver.use(FOLDERS_TIMEOUT_MS, (session) =>
       session.folders(),
     );
+    const decoded = names.slice(0, FOLDERS_MAX).map(decodeFolderName);
     return naver.hideSecrets({
-      folders: names.slice(0, FOLDERS_MAX).map(decodeFolderName),
+      folders: naver.folderEntries(decoded),
       folders_truncated: names.length > FOLDERS_MAX,
       notice: MAIL_NOTICE,
     });
@@ -126,7 +127,7 @@ export function registerTools(register: RegisterTool<NaverMail>) {
     async (input, naver) => {
       if (input.max_results < 1 || input.max_results > SEARCH_MAX)
         throw invalidInput();
-      const folder = folderName(input.folder);
+      const selected = naver.resolveFolder(folderName(input.folder));
       const subject = plainText(input.subject, SEARCH_WORD_MAX_CHARS);
       const from = plainText(input.from, SEARCH_WORD_MAX_CHARS);
       const before = input.before.trim();
@@ -148,7 +149,7 @@ export function registerTools(register: RegisterTool<NaverMail>) {
 
       return naver.hideSecrets(
         await naver.use(MAIL_TIMEOUT_MS, async (session) => {
-          const validity = await openFolder(session, folder);
+          const validity = await openFolder(session, selected.imapName);
           if (page && page.validity !== validity) throw notFound();
           const matched = await session.search(criteria);
           const rest = page ? matched.filter((uid) => uid < page.uid) : matched;
@@ -157,7 +158,7 @@ export function registerTools(register: RegisterTool<NaverMail>) {
             ? await session.summaries(uids)
             : new Map<number, FetchedMail>();
           return {
-            folder,
+            folder: selected.ref,
             since: since || null,
             before: before || null,
             total_matched: matched.length,
@@ -185,13 +186,14 @@ export function registerTools(register: RegisterTool<NaverMail>) {
     },
     async ({ message_id, folder, body_start }, naver) => {
       const { validity, uid } = parseId(message_id.trim());
-      const name = folderName(folder);
+      const selected = naver.resolveFolder(folderName(folder));
       const readLimit = BODY_CHUNK_CHARS * BODY_CHUNKS_MAX;
       if (body_start < 0 || body_start >= readLimit) throw invalidInput();
 
       return naver.hideSecrets(
         await naver.use(MAIL_TIMEOUT_MS, async (session) => {
-          if ((await openFolder(session, name)) !== validity) throw notFound();
+          if ((await openFolder(session, selected.imapName)) !== validity)
+            throw notFound();
           const mail = await session.structure(uid);
           if (!mail) throw notFound();
           const described = mail.get("BODYSTRUCTURE");
@@ -222,7 +224,7 @@ export function registerTools(register: RegisterTool<NaverMail>) {
           const hasMore = body.length > end;
           return {
             id: mailId(validity, uid),
-            folder: name,
+            folder: selected.ref,
             ...envelope(mail),
             body: body.slice(body_start, Math.min(end, readLimit)).join(""),
             next_body_start: hasMore && end < readLimit ? end : null,

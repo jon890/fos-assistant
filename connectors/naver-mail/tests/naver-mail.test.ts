@@ -32,7 +32,10 @@ test("메일함 이름을 한글로 풀어 주고 메일은 읽지 않는다", a
     { folders: ["INBOX", encodeFolderName("청구·결제")] },
     async ({ call, fake }) => {
       const { value } = await call("list_naver_mail_folders");
-      expect(value.folders).toEqual(["INBOX", "청구·결제"]);
+      expect(value.folders).toEqual([
+        { ref: "INBOX", name: "INBOX" },
+        { ref: "청구·결제", name: "청구·결제" },
+      ]);
       // 끊는 명령(LOGOUT)은 답을 기다리지 않아 아직 오지 않았을 수 있다.
       expect(
         fake.commands
@@ -40,6 +43,86 @@ test("메일함 이름을 한글로 풀어 주고 메일은 읽지 않는다", a
           .filter((name) => name !== "LOGOUT"),
       ).toEqual(["LOGIN", "LIST"]);
       expect(fake.forbidden).toEqual([]);
+    },
+  );
+});
+
+test("연결 아이디가 든 메일함은 보이는 이름만 가리고 ref 로 다시 연다", async () => {
+  const secretName = `${USERNAME} 예약`;
+  const passwordName = `영수증 ${PASSWORD}`;
+  const plain = "청구·결제";
+  await withNaverMail(
+    {
+      folders: [
+        "INBOX",
+        encodeFolderName(secretName),
+        encodeFolderName(passwordName),
+        encodeFolderName(plain),
+      ],
+      mails: [mail(4)],
+    },
+    async ({ call, fake }) => {
+      const listed = await call("list_naver_mail_folders");
+      expect(listed.isError).toBe(false);
+      const folders = listed.value.folders;
+      expect(folders.map((item) => item.name)).toEqual([
+        "INBOX",
+        "[가림] 예약",
+        "영수증 [가림]",
+        plain,
+      ]);
+      for (const item of folders)
+        for (const secret of [USERNAME, USERNAME.toUpperCase(), PASSWORD])
+          expect(item.ref).not.toContain(secret);
+      expect(folders[0]).toEqual({ ref: "INBOX", name: "INBOX" });
+      expect(folders[3]).toEqual({ ref: plain, name: plain });
+      expect(listed.text).not.toContain(USERNAME);
+      expect(listed.text).not.toContain(PASSWORD);
+      expect(listed.text).not.toContain(secretName);
+
+      const secret = folders[1]!;
+      const opened = `EXAMINE "${encodeFolderName(secretName)}"`;
+      const found = await call("search_naver_mail", {
+        folder: secret.ref,
+        from: "stay",
+      });
+      expect(found.isError).toBe(false);
+      expect(found.value.folder).toBe(secret.ref);
+      expect(found.text).not.toContain(USERNAME);
+      expect(found.text).not.toContain(PASSWORD);
+      expect(found.text).not.toContain(secretName);
+      expect(fake.commands).toContain(opened);
+
+      const byName = await call("search_naver_mail", {
+        folder: secret.name,
+        from: "stay",
+      });
+      expect(byName.isError).toBe(false);
+      expect(byName.value.folder).toBe(secret.ref);
+      expect(byName.text).not.toContain(secretName);
+      expect(
+        fake.commands.filter((command) => command === opened),
+      ).toHaveLength(2);
+
+      const read = await call("read_naver_mail", {
+        message_id: found.value.messages[0]!.id,
+        folder: found.value.folder,
+      });
+      expect(read.isError).toBe(false);
+      expect(read.value.folder).toBe(secret.ref);
+      expect(read.text).not.toContain(USERNAME);
+      expect(read.text).not.toContain(PASSWORD);
+      expect(read.text).not.toContain(secretName);
+      expect(
+        fake.commands.filter((command) => command === opened),
+      ).toHaveLength(3);
+
+      const plainFound = await call("search_naver_mail", {
+        folder: plain,
+        from: "stay",
+      });
+      expect(plainFound.value.folder).toBe(plain);
+      expect(fake.commands).toContain(`EXAMINE "${encodeFolderName(plain)}"`);
     },
   );
 });
