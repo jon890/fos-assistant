@@ -55,7 +55,7 @@ Control Plane 이다. Spring Boot 와 MySQL 을 쓴다. 버전은 `gradle/libs.v
 
 설정에 따라 설명이나 스키마가 달라지는 도구는 도구 클래스가 `variant()` 를 다시 정의해, 지금 설정의 스키마 파일과 자리에 넣을 값(`fills`), 다른 도구와 함께 싣는 지시문(`shared`), 지시문 안에서 이을 문장의 이름(`parts`)과 요지로 쓸 문장(`leadPart`)만 준다(예: `McpAgentDelegateStepsTool`). 그 설정이 꺼졌을 때 받지 않을 인자는 `call` 이 거절한다.
 
-메서드에 `@McpToolMethod` 표시를 붙인 도구는 옛 방식이다. 새로 만들지 않고 묶음마다 PR 하나로 옮긴다. 옮길 때 지운 표시 줄을 `McpToolMoveTest` 의 `Before` 에 가져와, 비서가 받는 목록이 옮기기 전과 같은지 본다.
+운영 코드의 도구는 `@McpToolMethod` 를 쓰지 않는다. 아직 옮기지 않은 도구는 `McpToolDeclaration` 으로 선언하므로, 그 선언을 새로 만들지 않고 묶음마다 PR 하나로 `McpTool` 구현으로 옮긴다. 옮긴 뒤 비서가 받는 목록이 같은지는 `McpToolMoveTest` 가 본다.
 
 결과는 record 와 상태 enum 으로 만든다. `Map` 은 컴파일되지 않거나 구조 규칙이 거절한다.
 
