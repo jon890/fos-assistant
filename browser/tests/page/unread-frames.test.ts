@@ -339,6 +339,13 @@ test("보이는데 읽지 못한 끼워진 화면을 알린다", { skip }, async
       [],
     ],
     [
+      "열린 웹 컴포넌트 루트 바로 아래의 본문은 읽지 못했다고 알린다",
+      `<div style="height:900px"><template shadowrootmode="open">${"안내 문장입니다. ".repeat(8)}</template></div>`,
+      {},
+      ["바깥"],
+      [{ reason: "unsupported", count: 1 }],
+    ],
+    [
       "끼워진 화면의 자리는 기존 버튼에 먼저 주고, 역할 없는 칸은 남는 자리에 담는다",
       frame(NEAR),
       {
@@ -357,6 +364,23 @@ test("보이는데 읽지 못한 끼워진 화면을 알린다", { skip }, async
           { length: limits.MAX_FRAME_ELEMENTS - 2 },
           (_, at) => `b${at}`,
         ),
+      ],
+      [],
+    ],
+    [
+      "앞 화면의 역할 없는 칸이 많아도 뒤 화면의 기존 단추는 남긴다",
+      frame(NEAR) + frame(NEAR + "next"),
+      {
+        [NEAR]: many(limits.MAX_FRAME_ELEMENTS, (at) => pointed(`앞 ${at}`)),
+        [NEAR + "next"]: "<button>조회</button>",
+      },
+      [
+        "바깥",
+        ...Array.from(
+          { length: limits.MAX_FRAME_ELEMENTS - 1 },
+          (_, at) => `앞 ${at}`,
+        ),
+        "조회",
       ],
       [],
     ],

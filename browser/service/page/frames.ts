@@ -102,13 +102,34 @@ export interface FrameFacts {
   page?: Omit<PageValue, "mergeable" | "url">;
 }
 
-/** 끼워진 화면의 요소를 room 개까지 문서 차례로 고른다. 역할 표시 없는 칸은 기존 요소를 담고 남는 자리에만 담는다. */
+/** 한 화면의 요소를 room 개까지 문서 차례로 고른다. 역할 표시 없는 칸은 그 room 에서 기존 요소를 담고 남는 자리에만 담는다. */
 const fit = (rows: Row[], room: number): Row[] => {
   let base = room;
   let spare = room - rows.filter((row) => !row.custom).length;
   return rows
     .filter((row) => (row.custom ? spare-- : base--) > 0)
     .map(({ custom: _custom, ...row }) => row as Row);
+};
+
+/**
+ * 여러 화면을 합칠 때 화면마다 fit 에 넘길 room 이다. 기존 요소 자리를 모든 화면에서 먼저 확보하고, 역할 표시 없는 칸은 그때
+ * 남은 자리에만 담는다.
+ */
+const frameRooms = (pages: Row[][], room: number): number[] => {
+  let baseLeft = room;
+  const bases = pages.map((rows) => {
+    const count = rows.filter((row) => !row.custom).length;
+    const take = Math.min(count, baseLeft);
+    baseLeft -= take;
+    return take;
+  });
+  let spare = baseLeft;
+  return pages.map((rows, index) => {
+    const count = rows.filter((row) => row.custom).length;
+    const take = Math.min(count, spare);
+    spare -= take;
+    return bases[index] + take;
+  });
 };
 
 /** 응답에 넣을 주소다. data: 주소는 종류까지만 남긴다. */
@@ -217,8 +238,8 @@ function shownOwner(
 }
 /**
  * 웹 컴포넌트(shadow DOM) 안에 글을 그려 읽기에서 빠진 큰 영역의 수다. 버튼이나 아이콘 같은 작은 부품은 세지 않는다. 겹친 것은 바깥 하나만
- * 센다. 바깥의 글을 slot 으로 받아 그리는 것은 그 글을 읽으므로, 안에만 있는 글이 더 길 때만 센다. 닫힌(closed) shadow root 는 알아볼 수
- * 없다.
+ * 센다. 바깥의 글을 slot 으로 받아 그리는 것은 그 글을 읽으므로, 안에만 있는 글이 더 길 때만 센다. 열린 shadow root 바로
+ * 아래의 글도 센다. 닫힌(closed) shadow root 는 알아볼 수 없다.
  */
 function shadowedAreas(): { count: number } {
   // @ts-expect-error 이 자리에 공통 판정 함수의 글을 끼워 넣는다
@@ -228,14 +249,17 @@ function shadowedAreas(): { count: number } {
     return width * height * 4 >= innerWidth * innerHeight && visible(el);
   };
   const length = (node: Node) => dom.content(node).trim().length;
+  const ownText = (node: Node) =>
+    Array.from(dom.get(node, "childNodes") as NodeListOf<Node>)
+      .filter((child) => dom.type(child) === 3)
+      .reduce((sum, child) => sum + length(child), 0);
   const written = (root: ShadowRoot): number =>
+    ownText(root) +
     Array.from(root.querySelectorAll("*")).reduce((sum, el) => {
       const inner = dom.shadow(el) ? written(dom.shadow(el)) : 0;
       if (dom.matches(el, "style,script,slot,template") || !visible(el))
         return sum + inner;
-      return Array.from(dom.get(el, "childNodes") as NodeListOf<Node>)
-        .filter((node) => dom.type(node) === 3)
-        .reduce((own, node) => own + length(node), sum + inner);
+      return sum + inner + ownText(el);
     }, 0);
   const hosts = Array.from(document.querySelectorAll("*")).filter(
     (el) => dom.shadow(el) && large(el) && written(dom.shadow(el)) > length(el),
@@ -697,10 +721,14 @@ export async function mergeFrames(
     if (unread.length) value.unread_frames = unread;
   }
   if (blocked) return inner;
-  let room = limits.MAX_FRAME_ELEMENTS;
-  for (const { frame, page } of reads) {
+  const rooms = frameRooms(
+    reads.map(({ page }) => page.elements),
+    limits.MAX_FRAME_ELEMENTS,
+  );
+  for (let index = 0; index < reads.length; index++) {
+    const { frame, page } = reads[index];
     inner.push(frame);
-    const rows = fit(page.elements, room).map((row) => {
+    const rows = fit(page.elements, rooms[index]).map((row) => {
       const copy: Row = { ...row, ref: `f${frame.number}${row.ref}` };
       delete copy.at;
       for (const name of RELAXED) delete copy[name];
@@ -711,7 +739,6 @@ export async function mergeFrames(
       if (copy.effect !== "locked") copy.effect = "write";
       return copy;
     });
-    room -= rows.length;
     value.elements.push(...rows);
     if (rows.length < page.elements.length || page.elements_truncated)
       value.elements_truncated = true;
