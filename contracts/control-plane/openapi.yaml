@@ -1,13 +1,13 @@
 openapi: 3.0.3
 info:
   title: Control Plane API
-  version: 73.1.0
+  version: 74.1.0
   description: |
+    74.1.0 은 예약 작업의 시각에 되풀이를 끝내는 날 `endDate` 를, 응답에 끝났는지 알리는 `ended` 를 더하고 오류 code `TASK_END_DATE_PAST`, `TASK_END_DATE_NO_RUN` 을 더한다.
+    74.0.0 은 기억 목록에서 합친 옛 문서의 key 를 `merge` 밖의 `replacedKeys` 칸으로 옮겨, 합친 문서를 고쳐 되돌릴 수 없는 동안에도 준다
+    73.2.0 은 보내기와 대기 저장이 질문 카드의 답이라는 표시(`cardAnswer`)를 받아 글의 경계(`Part`)로도 주고, 대화 스트림의 `started` 사건이 적용한 스킬 이름(`appliedSkillName`)을 담는다
     73.1.0 은 간편인증 카드에서 성별을 고르고 저장한 성별을 인증 화면에 넣을 수 있다.
     73.0.0 은 할 일 카드에서 쓰던 직접 수정과 제안 거절 경로를 없앴다.
-    72.1.1 은 OAuth 해제 응답의 안내 값이 다른 연결에 미칠 영향을 설명하도록 고쳤다.
-    72.1.0 은 할 일 응답 `FollowUpView` 에 비서가 그 할 일을 진행 중인 대화 `runningConversationId` 를 더한다. "다르게 하기" `POST /api/v1/follow-ups/{id}/redirect` 를 더하고, "하지 않기" `POST /api/v1/follow-ups/{id}/drop` 이 받아들이지 않은 제안도 받아 거절로 닫는다
-    72.0.2 은 - 동반 플러그인의 준비된 연결이 독립 기능의 담당 비서에도 붙는 조건을 설명한다.
   license:
     name: Apache-2.0
     url: https://www.apache.org/licenses/LICENSE-2.0.html
