@@ -413,6 +413,15 @@ export class LiveBrowser {
 
   /** 저장한 값 넣기를 서명하고 봉해 보낸다. 넣었으면 결과의 상태를, 거절이면 오류 코드를 준다. */
   async fill(given: object, deadline = 20_000): Promise<string> {
+    return (await this.filled(given, deadline)).status;
+  }
+
+  /** 저장한 값 넣기의 결과 전체다. 거절이면 status 가 오류 코드다. */
+  async filled(
+    given: object,
+    deadline = 20_000,
+    signal?: AbortSignal,
+  ): Promise<{ status: string; reopened?: true }> {
     const request = {
       method: "POST",
       path: "/v1/secret.fill",
@@ -423,17 +432,21 @@ export class LiveBrowser {
     const { headers, body, parts } = this.sign(request, given);
     const response = await this.request(
       `http://127.0.0.1:${this.port}${request.path}`,
-      { method: "POST", body, headers },
+      { method: "POST", body, headers, signal },
     );
-    const answer = (await response.json()) as Answer;
-    if (!answer.ok) return answer.code!;
+    const answer = (await response.json()) as Answer & { reopened?: true };
+    if (!answer.ok)
+      return {
+        status: answer.code!,
+        ...(answer.reopened ? { reopened: true } : {}),
+      };
     const opened = openLogin(
       Buffer.from(this.key, "base64"),
       parts,
       "response",
       Buffer.from(JSON.stringify(answer.result)),
     );
-    return (opened as { status: string }).status;
+    return opened as { status: string; reopened?: true };
   }
 
   /** 서비스가 이 비밀번호를 넣은 값으로 기억하게 한다. 없는 탭에 넣기를 부탁해 화면에는 넣지 않는다. */

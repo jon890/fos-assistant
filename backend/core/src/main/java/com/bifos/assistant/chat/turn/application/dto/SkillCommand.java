@@ -30,25 +30,39 @@ public record SkillCommand(String name, String rest) {
 
     /** 사람이 쓴 글 하나에서 코드 블록을 건너뛰고 처음으로 켜진 스킬을 고른다. 후보가 있을 때만 이름 목록을 확인한다. */
     public static Optional<SkillCommand> findEnabled(String text, Predicate<String> enabled) {
-        return text == null ? Optional.empty() : findEnabled(text, new SkillScope.Typed(List.of(new SkillScope.Span(0, text.length()))), enabled);
+        return text == null ? Optional.empty() : findEnabled(text, new SkillScope.Typed(List.of(new SkillScope.Span(0, text.length(), false))), enabled);
     }
 
 
-    /** 여러 글을 합친 본문에서 사람이 쓴 자리만 본다. 고른 커맨드를 뺀 나머지는 본문 전체다. */
+    /**
+     * 여러 글을 합친 본문에서 사람이 쓴 글만 하나씩 본다. 코드 블록도 글마다 따로 찾아, 앞 글이 닫지 않은 코드 블록이 뒤 글의 커맨드를 가리지 않는다. 고른 커맨드를 뺀 나머지는 본문 전체다.
+     */
     public static Optional<SkillCommand> findEnabled(String text, SkillScope.Typed typed, Predicate<String> enabled) {
-        Matcher candidates = CANDIDATE.matcher(text);
-        Matcher blocks = CODE.matcher(text);
-        boolean hasBlock = blocks.find();
-        while (candidates.find()) {
-            while (hasBlock && blocks.end() <= candidates.start()) {
-                hasBlock = blocks.find();
-            }
-            if ((!hasBlock || candidates.start() < blocks.start()) && typed.contains(candidates.start()) && enabled.test(candidates.group(1))) {
-                String rest = text.substring(0, candidates.start()) + text.substring(candidates.end());
-                return Optional.of(new SkillCommand(candidates.group(1), rest.strip()));
+        for (SkillScope.Span span : typed.spans()) {
+            Matcher found = candidateIn(text.substring(span.start(), span.end()), span.headOnly(), enabled);
+            if (found != null) {
+                String rest = text.substring(0, span.start() + found.start()) + text.substring(span.start() + found.end());
+                return Optional.of(new SkillCommand(found.group(1), rest.strip()));
             }
         }
         return Optional.empty();
+    }
+
+
+    /** 글 하나에서 코드 블록 밖의 처음으로 켜진 후보다. 없으면 null 이다. */
+    private static Matcher candidateIn(String text, boolean headOnly, Predicate<String> enabled) {
+        Matcher candidates = CANDIDATE.matcher(text);
+        Matcher blocks = CODE.matcher(text);
+        boolean hasBlock = blocks.find();
+        while (candidates.find() && (!headOnly || candidates.start() == 0)) {
+            while (hasBlock && blocks.end() <= candidates.start()) {
+                hasBlock = blocks.find();
+            }
+            if ((!hasBlock || candidates.start() < blocks.start()) && enabled.test(candidates.group(1))) {
+                return candidates;
+            }
+        }
+        return null;
     }
 
 

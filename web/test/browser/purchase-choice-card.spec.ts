@@ -454,7 +454,7 @@ test("옵션이 있는 후보를 고르면 옵션 사진과 추가 금액, 품�
   await expect(tiles.nth(2)).toContainText("품절");
   await expect(tiles.nth(2)).toBeDisabled();
   await expect(
-    card.getByRole("link", { name: "상품 화면", exact: true }),
+    card.getByRole("link", { name: "상품 화면에서 사진 보기", exact: true }),
   ).toBeVisible();
   const done = card.getByTestId("purchase-choice-options-done");
   await expect(done).toBeDisabled();
@@ -1692,6 +1692,21 @@ test("다른 후보를 살펴보는 동안 결제 단추가 사라지고 고른 
   await expect(commit).toHaveText("9,900원 구매 진행");
 });
 
+/** 주문서까지만 맡긴 일에서 주문서를 열지 못해 상품 금액만 읽은 카드다 */
+const partlyPrepared = (overrides: Record<string, unknown> = {}) =>
+  ready({
+    intent: "PREPARE",
+    conditions: {
+      cardsSupported: false,
+      cards: [],
+      ready: false,
+      failureReason: "주문서를 열지 못했어요.",
+    },
+    orderTotalKrw: 17000,
+    chargeKrw: 17000,
+    ...overrides,
+  });
+
 /** 포인트 2,000원과 합성카드를 비서가 미리 고른 마지막 카드다 */
 const REASON = "기억한 카드와 포인트로 골랐어요";
 const defaults = (
@@ -1823,6 +1838,67 @@ test("결제 조건 단계의 카드는 읽은 조건대로 포인트와 카드�
         await expect(
           card.getByTestId("purchase-choice-card-option"),
         ).toHaveCount(0);
+      },
+    },
+    {
+      name: "주문서까지만 맡긴 일에서 합계를 읽지 못했으면 읽은 금액으로 준비를 맡기고, 주문서를 열지 못할 때 할 일을 알린다",
+      offers: [offer(partlyPrepared())],
+      check: async (card) => {
+        await expect(
+          card.getByTestId("purchase-choice-order-total"),
+        ).toContainText("17,000원");
+        await expect(card.getByTestId("purchase-choice-partly")).toHaveText(
+          /^주문서를 열지 못했어요\. 모르는 값이 있어도 주문서 준비를 맡길 수 있어요\. .*비서가 누르지 않아요.*직접 주문/,
+        );
+        await expect(card.getByTestId("purchase-choice-notice")).toContainText(
+          "결제하지 않아요",
+        );
+        await expect(card.getByTestId("purchase-choice-blocked")).toHaveCount(
+          0,
+        );
+        const commit = card.getByTestId("purchase-choice-commit");
+        await expect(commit).toHaveText("주문서 준비");
+        await expect(commit).toBeEnabled();
+      },
+    },
+    {
+      name: "주문서까지만 맡긴 일에서 금액을 하나도 읽지 못했으면 단추를 끄고 사용자가 할 일을 알린다",
+      offers: [
+        offer(
+          partlyPrepared({
+            orderTotalKrw: undefined,
+            chargeKrw: undefined,
+            canCommit: false,
+          }),
+        ),
+      ],
+      check: async (card) => {
+        await expect(card.getByTestId("purchase-choice-commit")).toBeDisabled();
+        await expect(card.getByTestId("purchase-choice-blocked")).toHaveText(
+          "주문서를 열지 못했어요. 결제 조건을 다시 읽거나 상품 화면에서 직접 주문해 주세요.",
+        );
+        await expect(
+          card.getByRole("button", { name: "결제 조건 다시 읽기" }),
+        ).toBeEnabled();
+      },
+    },
+    {
+      name: "합계를 읽지 못한 채 주문서 준비를 맡긴 뒤에도 주문서를 열지 못할 때 할 일이 남는다",
+      offers: [
+        offer(
+          partlyPrepared({
+            stage: "CHOSEN",
+            canCommit: false,
+            canPreview: false,
+            committed: true,
+          }),
+          { status: "CHOSEN" },
+        ),
+      ],
+      check: async (card) => {
+        await expect(card.getByTestId("purchase-choice-summary")).toContainText(
+          /주문서 준비를 맡겼어요\. 결제하지 않아요\..*직접 주문/,
+        );
       },
     },
     {
@@ -2588,6 +2664,116 @@ test("영화 두 편의 회차를 고르기 전에는 카드 제목이 한 편�
         ),
       ],
       check: (card) => title(card, /^다른 영화 11:50/),
+    },
+  ]);
+});
+
+test("좌석마다 금액이 다른 회차는 시간 단추 아래에 어느 좌석의 금액인지 보이고, 좌석을 고를 것이 없으면 보이지 않는다", async ({
+  page,
+}) => {
+  const seats = ["앞자리", "뒷자리"].map((label, index) => ({
+    id: label,
+    group: "좌석",
+    label,
+    extraKrw: index * 1000,
+    soldOut: false,
+  }));
+  const priced = (time: string, options: typeof seats) => ({
+    ...showtime("극장 A, 화요일", time),
+    priceKrw: 14000,
+    options,
+  });
+  const seated = priced("09:20", seats);
+  const plain = priced("11:50", []);
+  await openWith(page, [
+    offer(
+      choice({
+        candidates: [seated, plain],
+        requestedQuantity: 1,
+        comparisons: [
+          ...seats.map(({ id, extraKrw }) => ({
+            title: seated.title,
+            candidateId: seated.id,
+            optionIds: [id],
+            expectedTotalKrw: 14000 + extraKrw,
+          })),
+          {
+            title: plain.title,
+            candidateId: plain.id,
+            optionIds: [],
+            configuration: "합성 구성",
+            expectedTotalKrw: 14000,
+          },
+        ],
+      }),
+    ),
+  ]);
+  const group = page.getByTestId("purchase-choice-showtimes");
+  await expect(group).toContainText("14,000원");
+  await expect(group.getByTestId("purchase-choice-compared-name")).toHaveText([
+    "앞자리 기준",
+  ]);
+});
+
+test("회차를 고른 뒤 다른 후보를 펼쳐도 영화 이름이 남고, 돌아오면 고른 회차의 이름을 한 번만 보인다", async ({
+  page,
+}) => {
+  const candidates = ["09:20", "11:50"].map((time) =>
+    showtime("극장 A, 화요일", time),
+  );
+  const picked = {
+    candidates,
+    candidateId: candidates[0].id,
+    quantity: 2,
+    revision: 3,
+  };
+  const seats = ["앞자리", "뒷자리"].map((label) => ({
+    id: label,
+    group: "좌석",
+    label,
+    extraKrw: 0,
+    soldOut: false,
+  }));
+  const browse = async (card: Locator) => {
+    await card.getByRole("button", { name: "다른 후보 보기" }).click();
+    await expect(card.getByTestId("purchase-choice-showtime")).toHaveCount(2);
+    await expect(
+      card.getByRole("heading", { name: "합성 영화", exact: true }),
+    ).toBeVisible();
+    await card.getByRole("button", { name: "고른 상품으로 돌아가기" }).click();
+    await expect(card.getByTestId("purchase-choice-slot")).toBeVisible();
+    await expect(card.getByTestId("purchase-choice-showtime")).toHaveCount(0);
+  };
+  await checkEach(page, [
+    {
+      name: "자리와 금액을 읽지 못한 회차에서 펼친다",
+      offers: [
+        offer(
+          choice({
+            ...picked,
+            stage: "READY",
+            conditions: { cards: [], ready: false },
+          }),
+        ),
+      ],
+      check: browse,
+    },
+    {
+      name: "좌석을 고르는 단계에서 펼친다",
+      offers: [
+        offer(
+          choice({
+            ...picked,
+            candidates: candidates.map((row) => ({
+              ...row,
+              priceKrw: 9000,
+              options: seats,
+            })),
+            stage: "OPTIONS",
+          }),
+        ),
+      ],
+      check: browse,
     },
   ]);
 });

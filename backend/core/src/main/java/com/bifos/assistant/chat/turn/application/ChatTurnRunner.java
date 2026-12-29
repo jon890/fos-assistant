@@ -326,7 +326,7 @@ public class ChatTurnRunner {
                 // 이어 가는 turn 은 이어 간 답의 번호를 함께 보내 흐르는 동안에도 그 답에 붙여 그리게 한다
                 onEvent.accept(ChatEvent.started(
                     conversation.publicId(), pending.execution().id(),
-                    chatTurnLifecycle.continuedAnswerId(conversation.id(), intent)));
+                    chatTurnLifecycle.continuedAnswerId(conversation.id(), intent)).withAppliedSkill(command == null ? null : command.name()));
             }
 
             // [이어 하기] 로 보낸 글의 turn 이면 Hermes 로 보내기 전에 루트 실행을 알린다. 웹 서비스 읽기 turn 의 브라우저 범위가 이 번호로 정해진다

@@ -90,11 +90,11 @@ public record SentParts(List<Part> parts, StoppedQuestionRef stoppedQuestion, bo
      * 카드 글은 주인과 대화를 본다. 「다시 시도」 는 다른 대화의 실행일 수 있어 주인만 본다. 번호가 있는데 저장된 실행이 없거나 남의
      * 실행이면 이어 간 답은 바깥 서비스를 보기만 한다. 번호가 없으면 카드 글은 보기만 하고, 단추 글은 새 일로 보아 쓸 수 있다. 화면에는 보내지 않는다
      * @param askMessageId 서버가 열린 질문 카드의 답으로 확인한 글이면 그 카드가 든 답의 번호, 아니면 null 이다. 답장이 아닌 답에도 있다. 화면이 그 답을 카드가 있던 부탁에 잇는다
-     * @param cardAnswer 화면이 질문 카드의 답으로 보낸 글이면 참, 아니면 null 이다. 열린 카드의 답으로 확인하지 못했어도 적는다. 스킬을 글 중간에서 찾지 않는 데 쓴다. 화면에는 보내지 않는다
+     * @param cardAnswer 화면이 질문 카드의 답으로 보낸 글이면 참, 아니면 null 이다. 열린 카드의 답으로 확인하지 못했어도 적는다. 스킬을 글 중간에서 찾지 않는 데 쓴다. 화면도 이 값으로 스킬 표시를 붙일 자리를 찾는다
      */
     @JsonInclude(JsonInclude.Include.NON_NULL)
     public record Part(long pendingId, int length, Instant sentAt, Long replyMessageId, ResumeRef resume, SteerState line, Boolean card,
-        Boolean button, @JsonIgnore Long originExecutionId, Long askMessageId, @JsonIgnore Boolean cardAnswer) {
+        Boolean button, @JsonIgnore Long originExecutionId, Long askMessageId, Boolean cardAnswer) {
 
         public Part(long pendingId, int length, Instant sentAt, Long replyMessageId, ResumeRef resume, SteerState line, Boolean card, Boolean button,
             Long originExecutionId, Long askMessageId) {

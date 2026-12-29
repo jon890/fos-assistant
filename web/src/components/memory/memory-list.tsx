@@ -233,7 +233,7 @@ export function MemoryList({
           .map(row)}
         openedMerge={
           params.get("merged") === "1" &&
-          Boolean(focusedMemory?.merge) &&
+          Boolean(focusedMemory?.replacedKeys.length) &&
           focusMemoryId === openId
         }
       />

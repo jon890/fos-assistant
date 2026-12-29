@@ -117,7 +117,14 @@ export async function readScreen(
       );
       await noteShadowed(session, frameTree.frame.id, inner, value);
     }
+    const partial = filledValues.leftPartial(frameTree);
     for (const row of value.elements) {
+      // 넣은 계좌번호나 그 일부가 든 칸은 값 대신 채워졌다는 것만 알린다
+      if (row.value && (partial || filledValues.isNumber(String(row.value)))) {
+        delete row.value;
+        row.value_withheld = true;
+        row.value_present = true;
+      }
       const code = String(row.shown_code ?? "");
       if (!code || !(typedCodes.has(code) || filledValues.shown(code)))
         continue;
@@ -151,6 +158,7 @@ export async function readScreen(
   ) => {
     if (
       top.safe !== true ||
+      filledValues.leftPartial(tree) ||
       top.codes?.some((code) => typedCodes.has(code)) ||
       !actualFramesReadable() ||
       !framesReadable(tree, readable) ||

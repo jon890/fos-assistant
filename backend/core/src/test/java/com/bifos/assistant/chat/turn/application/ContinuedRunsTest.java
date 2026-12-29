@@ -133,12 +133,12 @@ class ContinuedRunsTest {
         said(31L, ROOM, OPENED, "구매하기는 내가 누를게");
         when(executionQuestions.messageIdOf(1L)).thenReturn(Optional.of(31L));
 
-        assertThat(origins.askedAt(3L, DAD, ROOM)).contains(OPENED);
-        assertThat(origins.askedAt(3L, DAD, 99L)).as("다른 대화의 글").isEmpty();
+        assertThat(origins.askedBy(3L, DAD, ROOM).map(ChatMessage::createdAt)).contains(OPENED);
+        assertThat(origins.askedBy(3L, DAD, 99L).map(ChatMessage::createdAt)).as("다른 대화의 글").isEmpty();
 
         when(executionQuestions.stopped(2L)).thenReturn(true);
-        assertThat(origins.askedAt(2L, DAD, ROOM)).as("그만둔 뒤의 마무리 답").isEmpty();
-        assertThat(origins.askedAt(3L, DAD, ROOM)).as("그만둔 일을 이어 간 실행").isEmpty();
+        assertThat(origins.askedBy(2L, DAD, ROOM).map(ChatMessage::createdAt)).as("그만둔 뒤의 마무리 답").isEmpty();
+        assertThat(origins.askedBy(3L, DAD, ROOM).map(ChatMessage::createdAt)).as("그만둔 일을 이어 간 실행").isEmpty();
     }
 
 
@@ -151,7 +151,7 @@ class ContinuedRunsTest {
         said(33L, ROOM, CLOSED, "이어서 해 줘");
         when(executionQuestions.messageIdOf(3L)).thenReturn(Optional.of(33L));
 
-        assertThat(origins.askedAt(3L, DAD, ROOM)).contains(CLOSED);
+        assertThat(origins.askedBy(3L, DAD, ROOM).map(ChatMessage::createdAt)).contains(CLOSED);
     }
 
 
