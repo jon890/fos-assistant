@@ -65,7 +65,7 @@ flowchart TD
 | --- | --- | --- |
 | `NAVER_MAIL_UNAUTHORIZED` | 칸이 비었거나 로그인을 거절당했다. 대화에 연결 카드가 뜬다 | 거절이면 10분 동안 멈춤 |
 | `NAVER_MAIL_BLOCKED` | 서버가 경고(`ALERT`)를 주거나, 막았다는 코드로 거절하거나, 먼저 끊었다(`BYE`) | 10분 동안 멈춤 |
-| `NAVER_MAIL_PAUSED` | 위 두 코드 뒤에 멈춘 동안 불렀다. 접속하지 않고 멈춘 까닭(`reason`)을 준다. 같은 비밀번호로 다시 연결하면 프로세스가 그대로라 멈춤도 남는다 | `retry_after_seconds` 뒤 |
+| `NAVER_MAIL_PAUSED` | 위 두 코드 뒤에 멈춘 동안 불렀다. 접속하지 않고 멈춘 까닭(`reason`)을 준다. | `retry_after_seconds` 뒤. 새 비밀번호로 다시 연결하면 프로세스가 다시 떠 바로 된다. 같은 비밀번호면 멈춤이 남는다 |
 | `NAVER_MAIL_SEARCH_UNSUPPORTED` | 서버가 한글 검색을 받지 않았다. 모델이 기간으로 목록을 받아 고른다 | 바로 됨 |
 | `NAVER_MAIL_NOT_FOUND` | 메일이나 메일함이 없다 | 바로 됨 |
 | `NAVER_MAIL_INVALID_INPUT` | 입력이 틀렸다. 접속하지 않는다 | 바로 됨 |
