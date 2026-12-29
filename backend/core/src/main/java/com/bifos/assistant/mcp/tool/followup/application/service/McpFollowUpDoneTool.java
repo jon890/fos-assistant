@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.tool.followup.application.service;
 
+import com.bifos.assistant.chat.turn.application.TurnQuestions;
 import com.bifos.assistant.followup.application.FollowUpAgentRequests;
 import com.bifos.assistant.followup.application.FollowUpChatStarts;
 import com.bifos.assistant.followup.application.FollowUpConfirmCards;
@@ -86,6 +87,7 @@ public class McpFollowUpDoneTool implements McpTool<FollowUpDoneArguments> {
     static final String NOT_STARTED = "이 실행은 제안을 대화에서 시작한 것으로 내리지 못한다. 바꾸지 않았다. 제안 이야기는 하지 않고 하던 일을 계속한다.";
     static final String NO_SUGGESTION = "열린 제안 가운데 그런 key 가 없다. 바꾸지 않았다. 제안 이야기는 하지 않고 하던 일을 계속한다.";
     private final FollowUpRights rights;
+    private final TurnQuestions questions;
     private final FollowUpAgentRequests requests;
     private final FollowUpConfirmCards confirmCards;
     private final BrowserToolSites toolDetails;
@@ -150,7 +152,7 @@ public class McpFollowUpDoneTool implements McpTool<FollowUpDoneArguments> {
                 return revise(caller, ref, right, patch);
             }
             return switch (right.run()) {
-                case DIRECT -> finish(caller, ref);
+                case DIRECT -> finish(caller, ref, source(caller, right, arguments));
                 case CONFIRM -> confirm(caller, ref);
                 case NONE -> replies.failed(FollowUpReplyStatus.NOT_DIRECTED, NOT_DIRECTED, List.of());
             };
@@ -241,9 +243,20 @@ public class McpFollowUpDoneTool implements McpTool<FollowUpDoneArguments> {
     }
 
 
-    private McpToolResult finish(McpCaller caller, String ref) {
-        FollowUpFinish finished = requests.finish(caller.user(), withoutWorkTreeKey(ref));
+    private FollowUpFinish.Source source(McpCaller caller, FollowUpRight right, FollowUpDoneArguments arguments) {
+        if (right.only() != null) {
+            return FollowUpFinish.Source.STARTED_WORK_ONLY;
+        }
+        return questions.typedInQuestion(caller.originExecution().id(), caller.user().id(), arguments.userSaid())
+            ? FollowUpFinish.Source.USER_STATEMENT : FollowUpFinish.Source.DIRECT;
+    }
+
+
+    private McpToolResult finish(McpCaller caller, String ref, FollowUpFinish.Source source) {
+        AgentExecution run = caller.originExecution();
+        FollowUpFinish finished = requests.finish(caller.user(), withoutWorkTreeKey(ref), run.id(), source);
         return switch (finished.status()) {
+            case REQUESTED -> completed(caller, new FollowUpReply(FollowUpReplyStatus.DONE, "이번 답이 저장되면 할 일이 끝난다. 다시 부르지 않고 결과를 답한다.", replies.item(finished.matches().getFirst()), "/todo"));
             case DONE -> completed(caller, new FollowUpReply(FollowUpReplyStatus.DONE, FINISHED, replies.item(finished.matches().getFirst()), "/todo"));
             case CLOSED -> completed(caller, closed(replies.item(finished.matches().getFirst()), finished.payment()));
             case ID_REQUIRED -> idRequired(finished.matches());
@@ -307,7 +320,7 @@ public class McpFollowUpDoneTool implements McpTool<FollowUpDoneArguments> {
                 if (requests.startedByAssistant(caller.user(), origin.conversationId(), target.publicId())
                     && !requests.payment(caller.user(), target.publicId())) {
                     // 사용자가 비서에게 맡긴 일이다. 비서가 마쳤으니 사용자에게 다 했는지 묻지 않는다
-                    yield finish(caller, target.publicId().toString());
+                    yield finish(caller, target.publicId().toString(), FollowUpFinish.Source.STARTED_WORK_ONLY);
                 }
                 yield switch (confirmCards.show(caller.user(), origin.conversationId(), origin.id(), target.publicId())) {
                     case SHOWN -> confirmed(caller, FollowUpReplyStatus.CONFIRM, CONFIRM, target);

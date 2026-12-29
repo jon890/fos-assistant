@@ -3,6 +3,8 @@ package com.bifos.assistant.feedback.infra.repository;
 import com.bifos.assistant.feedback.domain.entity.FeedbackEvent;
 import com.bifos.assistant.feedback.domain.type.FeedbackEventType;
 import com.bifos.assistant.feedback.domain.type.FeedbackSubjectType;
+import jakarta.persistence.LockModeType;
+import org.springframework.data.jpa.repository.Lock;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
@@ -98,7 +100,15 @@ public interface FeedbackEventRepository extends JpaRepository<FeedbackEvent, Lo
         @Param("types") Collection<FeedbackEventType> types);
 
 
+    Optional<FeedbackEvent> findFirstByUserIdAndSubjectTypeAndSubjectKeyEndingWithOrderByIdDesc(
+        Long userId, FeedbackSubjectType subjectType, String suffix);
+
+
     boolean existsByUserIdAndEventKey(Long userId, String eventKey);
+
+
+    @Lock(LockModeType.PESSIMISTIC_READ)
+    Optional<FeedbackEvent> findLockedByUserIdAndEventKey(Long userId, String eventKey);
 
 
     Optional<FeedbackEvent> findByUserIdAndEventKey(Long userId, String eventKey);
