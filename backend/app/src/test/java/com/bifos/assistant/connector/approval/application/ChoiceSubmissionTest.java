@@ -1724,7 +1724,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         judgeRuns.answer("{\"verdict\": \"NONE\", \"matchedLine\": null, \"matchedOrder\": null, \"reason\": \"일치하는 주문이 없다\"}");
         var earlier = new PaymentHandoffs.Line("컵", 18900L, 1, clock.instant().minus(Duration.ofHours(9)), null, "ORDERS", "CONFIRMED", "one", List.of(), "ORDER_TOTAL");
 
-        assertThat(checked(true, List.of(earlier))).contains("화면을 처음 넘기기 하루 전부터의 내역", "이 승인으로는 결제를 보내지 않았다")
+        assertThat(checked(true, List.of(earlier))).contains("화면을 처음 넘기기 하루 전부터의 내역", "이번 확인에서는 결제를 보내지 않았다")
             .doesNotContain("일치하는 주문이 없다", "다시 승인받지 않는다", "결제를 보내기 하루 전");
 
         assertThat(pay()).isFalse();
