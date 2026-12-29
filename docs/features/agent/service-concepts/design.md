@@ -110,10 +110,10 @@ PR2 부터 기대에 `instructionIncludes` 가 있다. 답이 링크한 예약 �
 
 | 도구 | 인자 | 하는 일 |
 | --- | --- | --- |
-| `task_list` | 없음 | 요청자의 일반 예약 작업(`TURN`, 지우지 않은 것)마다 `id`, `title`, `state`, `schedule`(cron 이나 한 번의 시각과 시간대), `next_run`, `notify`, `link` 를 준다. 매일 깨우기(`CHECK`)는 넣지 않는다. |
+| `task_list` | 없음 | 요청자의 일반 예약 작업(`TURN`, 지우지 않은 것)마다 `id`, `title`, `state`, `schedule`(cron 이나 한 번의 시각과 시간대), `next_run`, `notify`, `link` 를 준다. 종료일이 있으면 `end_date` 를, 그날까지 다 돌았으면 `ended`(true)를 더하고 없으면 칸을 뺀다. 매일 깨우기(`CHECK`)는 넣지 않는다. |
 | `task_read` | `task` | 그 작업 하나를 `task` 칸에 주고 목록의 칸에 `instruction`(지시문)과 `base_hash`(지문)를 더한다. 아래 "작업 하나의 지시문 읽기" 를 따른다 |
-| `task_create` | `title`, `instruction`, `cron` 이나 `fire_at` 하나, `notify`(선택), `start_text`(선택) | 만든다. 결과는 `id`, `title`, `next_run`, `link`(`/tasks/{id}`)이고 시작 글이 있으면 `start_text` 도 준다. `start_text` 는 사람이 보낸 메시지로 시작한 실행만 받는다([카드 내역 설계](../../connectors/card-statement/design.md)의 "할 일에서 시작하기") |
-| `task_update` | `task`, 고칠 칸(`title`, `instruction`, `cron`/`fire_at`, `notify`, `start_text`) 하나 이상, `base_hash`(`instruction` 을 바꿀 때 필수) | 고친다. `start_text` 의 빈 글은 지운다. 모델 단계, 에이전트, 시간대, 대화 방식 인자는 스키마에 없다 |
+| `task_create` | `title`, `instruction`, `cron` 이나 `fire_at` 하나, `end_date`(선택, `cron` 과 함께), `notify`(선택), `start_text`(선택) | 만든다. 결과는 `id`, `title`, `next_run`, `link`(`/tasks/{id}`)이고 시작 글이 있으면 `start_text` 도 준다. `start_text` 는 사람이 보낸 메시지로 시작한 실행만 받는다([카드 내역 설계](../../connectors/card-statement/design.md)의 "할 일에서 시작하기") |
+| `task_update` | `task`, 고칠 칸(`title`, `instruction`, `cron`/`fire_at`, `end_date`, `notify`, `start_text`) 하나 이상, `base_hash`(`instruction` 을 바꿀 때 필수) | 고친다. `start_text` 와 `end_date` 의 빈 글은 지우고, 주지 않으면 그대로 둔다. 모델 단계, 에이전트, 시간대, 대화 방식 인자는 스키마에 없다 |
 | `task_set_state` | `task`, `state`(`paused`, `active`) | 멈추거나 다시 켠다. 사람이 없는 실행은 멈춘 작업을 켜지 못하고 `user_only` 를 받는다([예약 작업 흐름](../../proactive/schedule/flow.md#작업)) |
 | `task_delete` | `task` | 바로 지우고 `status=deleted` 와 지우기 전의 요약을 돌려준다 |
 
@@ -249,7 +249,7 @@ PR2 부터 기대에 `instructionIncludes` 가 있다. 답이 링크한 예약 �
 | REQ7-REQ10(PR2) | `TaskAgentRequestsTest` 가 기본값, 하루 발화 수 거절, 이름이 겹칠 때의 후보, 남의 작업, 매일 깨우기 제외, 승인 카드 없는 지우기를 본다. `McpTaskToolsTest` 가 HTTP 경계에서 인자 오류와 살펴보기의 쓰기 조건(지우기 포함)을 본다 |
 | REQ11-REQ14(PR3) | `McpFollowUpDirectToolTest` 가 HTTP 경계에서 실행 출처마다의 상태(사람이 보낸 메시지, 바깥 글을 읽은 대화, 예약 작업의 실행, 맡긴 실행, 살펴보기 트리), 제안 받아들이기, 끝내기와 후보, 남의 할 일을 본다. `McpMemoryForgetToolTest` 가 카드 줄과 내용, 승인 뒤 지움과 알림 줄, 거절, 남의 기억과 문서, 살펴보기에서 받는 것을 본다. 모델이 따르는지는 평가 세트의 할 일과 기억 문항이 본다 |
 | REQ15-REQ16(PR4) | 2026-12-24 에 붙이기 도구를 없앴다. [연결한 서비스를 기본 비서가 직접 쓰기](../../connectors/primary-connections/design.md) |
-| DECISION18 | 저장소 테스트가 `instructions/changes/service-concepts/` 의 변경 파일을 번호 순서로 적용한 글의 주소마다 `web/src/app` 아래 경로가, 도구 이름마다 `mcp/application` 의 Java 파일이 선언한 도구 이름(목록 정의의 이름과 도구 클래스의 이름 상수)에 있는지 본다. 질의 문자열(`?agent=`)은 떼고, `{id}` 나 `<code>` 같은 틀 자리는 동적 경로 폴더(`[id]`)와 맞춘다 |
+| DECISION18 | 저장소 테스트가 `backend/core/src/main/resources/db/instructions/changes/service-concepts/` 의 변경 파일을 번호 순서로 적용한 글의 주소마다 `web/src/app` 아래 경로가, 도구 이름마다 `mcp/application` 의 Java 파일이 선언한 도구 이름(목록 정의의 이름과 도구 클래스의 이름 상수)에 있는지 본다. 질의 문자열(`?agent=`)은 떼고, `{id}` 나 `<code>` 같은 틀 자리는 동적 경로 폴더(`[id]`)와 맞춘다 |
 
 **평가를 돌리는 때.** 평가는 운영 Control Plane 과 실제 모델을 거친다. 바뀐 지침은 배포한 뒤에야 운영에 있으므로 PR 이 머지되기 전에는 바뀐 지침으로 돌릴 수 없다. 구현자는 실제 provider 와 운영에 닿지 않는다. 그래서 PR 에는 평가 틀과 문항을 넣는다. 머지 전에 코디네이터가 이 브랜치의 문항과 실행기로 지금 운영(바뀌기 전 지침)을 돌려 기준선을 PR 본문에 남기고, 머지·배포 뒤 다시 돌려 기능 완료 증거와 PR 댓글에 남긴다(스펙 DECISION33).
 

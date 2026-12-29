@@ -85,6 +85,11 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
+import org.slf4j.LoggerFactory;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -229,6 +234,8 @@ class ProviderLoginsTest {
         String tab;
         /** 판단 대역이 간편 로그인 단추를 스스로 누를 단추로도 잘못 고르는 화면인가. */
         boolean providerAsAuto;
+        /** 판단 대역이 어느 서비스의 화면인지 모르겠다고 답하는 화면인가. */
+        boolean unknownService;
 
 
         Page(String url, double origin, List<String> kinds, List<String> providers) {
@@ -375,8 +382,8 @@ class ProviderLoginsTest {
             return null;
         }
         // 화면이 어느 서비스의 것인지는 판단이 답한다. 계정 사이트의 화면은 제공자, 그 밖은 원래 사이트다
-        String service = page.url.contains("momo-id.net") || page.url.contains("wrong-id.org") ? "provider" : "site";
-        return answer.substring(0, answer.length() - 1) + ", \"service\": \"" + service + "\"}";
+        String service = page.unknownService ? "null" : page.url.contains("momo-id.net") || page.url.contains("wrong-id.org") ? "\"provider\"" : "\"site\"";
+        return answer.substring(0, answer.length() - 1) + ", \"service\": " + service + "}";
     }
 
 
@@ -2722,13 +2729,12 @@ class ProviderLoginsTest {
 
 
     @Test
-    @DisplayName("사람이 화면을 열어 다시 로그인을 멈춘 사이트도, 다음 브리핑이 저장한 간편 로그인으로 다시 해 본다")
-    void briefingTriesAgainAfterOpenedScreen() {
+    @DisplayName("사람이 화면을 열어 다시 로그인을 멈춘 사이트도, 다음 일이 저장한 간편 로그인으로 다시 해 본다")
+    void triesAgainAfterOpenedScreen() {
         remembered(LABEL);
         var history = new AtomicReference<>(SavedLoginHistory.empty().add(SavedLoginEvent.USED, null, Instant.parse("2026-12-01T00:00:00Z")));
         doAnswer(call -> history.updateAndGet(before -> before.add(call.getArgument(2), call.getArgument(3), Instant.parse("2026-12-02T00:00:00Z"))))
             .when(saved).record(eq(OWNER), anyString(), any(), any());
-        when(saved.lastNeededHuman(eq(OWNER), anyString())).thenAnswer(call -> history.get().lastNeededHuman());
         doAnswer(call -> {
             when(humans.screenOpens(any())).thenReturn(1L);
             return null;
@@ -2737,9 +2743,9 @@ class ProviderLoginsTest {
         assertThat(service.requests(Action.PRESS)).as("화면을 연 동안").isEmpty();
         assertThat(history.get().days()).as("앞의 성공 기록만 남는다").singleElement().extracting(SavedLoginHistory.Day::kind).isEqualTo(SavedLoginEvent.USED);
 
-        relogin.attemptUnattended(browser(OWNER), "STUCK", 46L);
+        relogin.attemptRequested(browser(OWNER), "STUCK", 46L);
 
-        assertThat(service.requests(Action.PRESS)).as("브리핑의 다시 로그인").isNotEmpty();
+        assertThat(service.requests(Action.PRESS)).as("다음 일의 다시 로그인").isNotEmpty();
     }
 
 
@@ -2833,7 +2839,7 @@ class ProviderLoginsTest {
         Page home = page(SITE_LOGIN, List.of(), List.of());
         home.tab = "로그인";
         pages.put(LOGIN_TAB, home);
-        answers.put(SITE_LOGIN, "{\"login\": true, \"stage\": \"credentials\", \"buttons\": [{\"n\": " + TAB_N + ", \"use\": \"continue\"}], \"auto\": " + TAB_N + "}");
+        answers.put(SITE_LOGIN, "{\"login\": true, \"stage\": \"credentials\", \"buttons\": [{\"n\": " + TAB_N + ", \"use\": \"continue\"}], \"service\": \"site\", \"auto\": " + TAB_N + "}");
         onProviderPress = () -> {
             pages.put(LOGIN_TAB, page(SITE_LOGIN + "/member", List.of("username", "password"), List.of(LABEL)));
             onProviderPress = () -> openPopup("POP2", page(ACCOUNT_LOGIN, List.of("username", "password"), List.of()));
@@ -3811,6 +3817,30 @@ class ProviderLoginsTest {
     }
 
 
+    private static final String STARTED = "provider login tracking started";
+    private static final String DEADLINE = "provider login tracking deadline reached";
+    private static final String LAST_CHECK = "provider login tracking last check started";
+    private static final String LAST_DONE = "provider login tracking last check completed";
+    private static final String LATE_DONE = "provider login tracking late answer completed";
+
+
+    private static <T> T assertTracking(Supplier<T> attempt, String... expected) {
+        Logger logger = (Logger)LoggerFactory.getLogger(ProviderSteps.class);
+        var logs = new ListAppender<ILoggingEvent>();
+        logs.start();
+        logger.addAppender(logs);
+        try {
+            T result = attempt.get();
+            assertThat(logs.list.stream().map(ILoggingEvent::getFormattedMessage).filter(message -> message.startsWith("provider login tracking")))
+                .as("추적 한 번의 고정 기록이 빠지거나 중복되지 않는다").containsExactly(expected);
+            return result;
+        } finally {
+            logger.detachAppender(logs);
+            logs.stop();
+        }
+    }
+
+
     /** 저장값을 제출한 직후 전체 기다림을 넘기고, 마지막에 볼 화면을 준비한다. */
     private Relogin reloginPastDeadline(String lastUrl) {
         AtomicLong elapsed = new AtomicLong();
@@ -3883,7 +3913,7 @@ class ProviderLoginsTest {
     @Test
     @DisplayName("저장한 비밀번호를 제출한 뒤 시간 상한에 닿아도 마지막 화면에서 로그인 완료를 확인하면 카드 없이 이어 간다")
     void reloginCompletesAtDeadline() {
-        Relogin result = reloginPastDeadline(SITE_HOME);
+        Relogin result = assertTracking(() -> reloginPastDeadline(SITE_HOME), STARTED, DEADLINE, LAST_CHECK, LAST_DONE);
 
         assertThat(result.done()).isTrue();
         assertThat(result.tab()).isNull();
@@ -3897,7 +3927,7 @@ class ProviderLoginsTest {
     @Test
     @DisplayName("시간 상한 뒤에도 마지막 화면에 비밀번호 칸이 남으면 비밀번호를 다시 넣지 않고 카드에 이어 준다")
     void reloginDoesNotFillAgainAtDeadline() {
-        Relogin result = reloginPastDeadline(ACCOUNT_LOGIN);
+        Relogin result = assertTracking(() -> reloginPastDeadline(ACCOUNT_LOGIN), STARTED, DEADLINE, LAST_CHECK);
 
         assertThat(result.done()).isFalse();
         assertThat(result.tab().tab()).isEqualTo(LOGIN_TAB);
@@ -3908,7 +3938,7 @@ class ProviderLoginsTest {
     @Test
     @DisplayName("시간 상한 뒤 마지막 화면을 판단하지 못하면 카드에 이어 준다")
     void reloginOpensCardWhenDeadlineJudgmentFails() {
-        Relogin result = reloginPastDeadline(SITE_BROKEN);
+        Relogin result = assertTracking(() -> reloginPastDeadline(SITE_BROKEN), STARTED, DEADLINE, LAST_CHECK);
 
         assertThat(result.done()).isFalse();
         assertThat(result.step()).isEqualTo(LoginStep.UNKNOWN);
@@ -3934,7 +3964,7 @@ class ProviderLoginsTest {
         """)
     void usesLateTrackingAnswer(String scenario, String site, String stage, LoginStep expected, int calls) {
         onProviderPress = () -> openPopup(POPUP, page(ACCOUNT_LOGIN, List.of("username", "password"), List.of()));
-        choose(LABEL);
+        assertTracking(() -> choose(LABEL), STARTED);
         LoginEntry entry = logins.entry(browser(OWNER), KEY).orElseThrow();
         String lastUrl = "https://" + site + "/last";
         List<String> kinds = switch (stage) {
@@ -3982,7 +4012,14 @@ class ProviderLoginsTest {
         };
         int presses = service.requests(Action.PRESS).size();
 
-        Judged result = steps.afterFill(entry, new Judged(LoginStep.UNKNOWN, null, entry.progress));
+        String[] events = switch (stage) {
+            case "returned" -> new String[] {STARTED, DEADLINE, LATE_DONE};
+            case "moving" -> new String[] {STARTED, DEADLINE, LAST_CHECK, LAST_DONE};
+            case "return-human" -> new String[] {STARTED, DEADLINE, LAST_CHECK};
+            case "done" -> expected == LoginStep.DONE ? new String[] {STARTED, DEADLINE, LAST_CHECK, LAST_DONE} : new String[] {STARTED, DEADLINE};
+            default -> new String[] {STARTED, DEADLINE};
+        };
+        Judged result = assertTracking(() -> steps.afterFill(entry, new Judged(LoginStep.UNKNOWN, null, entry.progress)), events);
 
         assertThat(result.step()).as(scenario).isEqualTo(expected);
         assertThat(judgeInputs.stream().filter(input -> input.contains(lastUrl))).hasSize(calls);
@@ -4014,7 +4051,8 @@ class ProviderLoginsTest {
         steps.timing(Duration.ofMillis(5), Duration.ofMillis(40), Duration.ofSeconds(15), Duration.ZERO);
         int calls = judgeInputs.size();
 
-        Judged result = steps.afterFill(entry, new Judged(LoginStep.UNKNOWN, null, entry.progress));
+        String[] events = state.equals("unreadable") ? new String[] {STARTED, DEADLINE, LAST_CHECK} : new String[] {STARTED, DEADLINE};
+        Judged result = assertTracking(() -> steps.afterFill(entry, new Judged(LoginStep.UNKNOWN, null, entry.progress)), events);
 
         assertThat(result.step()).as(scenario).isEqualTo(LoginStep.UNKNOWN);
         assertThat(judgeInputs).hasSize(calls);
@@ -4682,6 +4720,26 @@ class ProviderLoginsTest {
         assertThat(providerPresses()).as("여는 탭만 누른다").isEqualTo(1);
         verify(saved).record(OWNER, "example.com", SavedLoginEvent.FAILED, SavedLoginReason.METHOD_MISSING);
         assertThat(cdp.closed).contains(LOGIN_TAB);
+    }
+
+
+    @Test
+    @DisplayName("여는 탭을 누른 뒤의 화면을 판단이 원래 사이트로 보지 않으면 기억한 간편 로그인 단추가 보여도 누르지 않는다")
+    void reloginStopsWhenOpenedScreenIsNotSite() {
+        foldedProviders();
+        onProviderPress = () -> {
+            Page now = pages.get(LOGIN_TAB);
+            Page opened = new Page(now.url, now.origin, now.kinds, now.providers);
+            opened.unknownService = true;
+            pages.put(LOGIN_TAB, opened);
+        };
+        when(saved.available()).thenReturn(true);
+        rows.put("example.com", new ReloginOrder.Row(true, false, LoginMethod.provider(LABEL, "모모", "momo-id.net", List.of()).confirmedByUser(), 0));
+
+        Relogin result = relogin.attempt(browser(OWNER), "STUCK", 41L);
+
+        assertThat(result.done()).isFalse();
+        assertThat(providerPresses()).as("여는 탭만 누른다").isEqualTo(1);
     }
 
 

@@ -337,6 +337,29 @@ public class ExecutionEvent {
     }
 
 
+    /** 연결 준비를 기다리던 일을 안내받은 실행의 줄을 만든다. {@code sequence} 는 실시간 사건과 겹치지 않는 음수다. */
+    public static ExecutionEvent waitingTold(Long executionId, int sequence, Instant occurredAt) {
+        return builder()
+            .executionId(executionId)
+            .sequence(sequence)
+            .eventType(ExecutionEventType.WAITING_TOLD)
+            .occurredAt(occurredAt)
+            .build();
+    }
+
+
+    /** 답은 두고 맡긴 일 하나만 그만둔 말풍선 하나의 줄을 만든다. {@code sequence} 는 실시간 사건과 겹치지 않는 음수다. */
+    public static ExecutionEvent workStopped(Long executionId, int sequence, Long messageId, Instant occurredAt) {
+        return builder()
+            .executionId(executionId)
+            .sequence(sequence)
+            .eventType(ExecutionEventType.WORK_STOPPED)
+            .detail(messageId.toString())
+            .occurredAt(occurredAt)
+            .build();
+    }
+
+
     /** 카드에서 그만둔 일의 마무리 답을 쓰는 실행의 줄을 만든다. {@code sequence} 는 실시간 사건과 겹치지 않는 음수다. */
     public static ExecutionEvent stoppedFrom(Long executionId, int sequence, Long originExecutionId, Instant occurredAt) {
         return builder()

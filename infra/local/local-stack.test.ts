@@ -302,7 +302,7 @@ test("가짜 플러그인의 서버는 프로세스로 띄워도 선언에 있�
   }
 });
 
-test("가짜 GitHub 은 등록과 댓글의 링크를 주고, 새로 쓴 이슈는 번호로만, 새로 쓴 댓글은 다시 읽히지 않으며, 검색은 낱말이 모두 든 이슈만 준다", async () => {
+test("가짜 GitHub 은 등록과 댓글의 링크를 주고, 새로 쓴 이슈는 번호로만 읽히며, 단 댓글은 다시 읽히고, 검색은 낱말이 모두 든 이슈만 준다", async () => {
   const repo = "jon890/fos-assistant";
   const title = "표가 한 칸에 몰린다 (사용자 12-27)";
   const [
@@ -345,9 +345,107 @@ test("가짜 GitHub 은 등록과 댓글의 링크를 주고, 새로 쓴 이슈�
   assert.deepEqual(partial.issues, []);
   assert.deepEqual([same.created, same.existing.number], [false, 901]);
   assert.match(comment.url, /issues\/901#issuecomment-1$/);
-  assert.deepEqual([reread.comments_total, reread.comments], [0, []]);
+  assert.equal(comment.verified, true);
+  assert.equal(reread.comments_total, 1);
+  assert.equal(reread.comments[0].body, "또 겪었다");
+  assert.equal(reread.comments[0].url, comment.url);
   assert.deepEqual([label.failed, label.code], [true, "GITHUB_UNKNOWN_LABEL"]);
   assert.equal(away.code, "GITHUB_REPO_NOT_ACCESSIBLE");
+});
+
+test("가짜 GitHub 은 같은 저장소의 같은 이슈에 단 댓글을 다시 읽을 때 쓴 순서와 수로 주고, 다른 저장소와 다른 번호와 새 실행에는 섞지 않는다", async () => {
+  const repo = "jon890/fos-assistant";
+  const other = "gasang/reading-notes";
+  const comment = (
+    name: string,
+    number: number,
+    body: string,
+  ): [string, object] => [
+    "add_github_issue_comment",
+    { repo: name, number, body },
+  ];
+  const read = (name: string, number: number): [string, object] => [
+    "get_github_issue",
+    { repo: name, number },
+  ];
+  const long = "가".repeat(5_001);
+  const answers = await callFake("gasang-github", [
+    comment(repo, 901, "첫째"),
+    comment(repo, 901, "둘째"),
+    comment(repo, 901, long),
+    ["create_github_issue", { repo: other, title: "다른 저장소 글" }],
+    comment(other, 1000, "다른 저장소 댓글"),
+    read(repo, 901),
+    ["search_github_issues", { repo, query: "사진 검색" }],
+    ...Array.from({ length: 31 }, (_, index) =>
+      comment(repo, 902, `차례 ${index + 1}`),
+    ),
+    read(repo, 902),
+    ["search_github_issues", { repo, query: "예약 작업" }],
+    read(other, 1000),
+  ]);
+  // 가운데 31개는 902번에 단 댓글이라 그 앞의 읽기와 끝의 읽기를 자리로 고른다.
+  const first = answers[0];
+  const read901 = answers[5];
+  const searched = answers[6];
+  const read902 = answers.at(-3);
+  const listed = answers.at(-2);
+  const readOther = answers.at(-1);
+  const seen = read901.comments as {
+    author: string;
+    created_at: string;
+    body: string;
+    body_truncated: boolean;
+    url: string;
+  }[];
+  assert.equal(first.verified, true);
+  assert.equal(read901.comments_total, 3);
+  assert.equal(read901.comments_truncated, false);
+  assert.deepEqual(
+    seen.map((item) => item.body),
+    ["첫째", "둘째", "가".repeat(5_000)],
+  );
+  assert.deepEqual(
+    seen.map((item) => item.body_truncated),
+    [false, false, true],
+  );
+  assert.equal(seen[0].url, first.url);
+  assert.equal(seen[0].author, "gasang");
+  assert.match(seen[0].created_at, /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/);
+  assert.deepEqual(
+    searched.issues.map((issue: { number: number; comments: number }) => [
+      issue.number,
+      issue.comments,
+    ]),
+    [[901, 3]],
+  );
+  const tail = read902.comments as { body: string }[];
+  assert.equal(read902.comments_total, 31);
+  assert.equal(read902.comments_truncated, true);
+  assert.equal(tail.length, 30);
+  assert.equal(tail[0].body, "차례 2");
+  assert.equal(tail[29].body, "차례 31");
+  assert.deepEqual(
+    listed.issues.map((issue: { number: number; comments: number }) => [
+      issue.number,
+      issue.comments,
+    ]),
+    [[902, 31]],
+  );
+  assert.deepEqual(
+    [readOther.comments_total, readOther.comments[0].body],
+    [1, "다른 저장소 댓글"],
+  );
+  assert.ok(
+    seen.every((item) => item.body !== "다른 저장소 댓글"),
+    "다른 저장소 댓글이 이 이슈에 섞였다",
+  );
+  assert.ok(
+    tail.every((item) => !item.body.startsWith("첫째")),
+    "다른 번호의 댓글이 이 이슈에 섞였다",
+  );
+  const [fresh] = await callFake("gasang-github", [read(repo, 901)]);
+  assert.deepEqual([fresh.comments_total, fresh.comments], [0, []]);
 });
 
 test("가짜 GitHub 의 검색, 읽기, 이미 있는 이슈는 GitHub 플러그인과 같은 칸을 준다", async () => {

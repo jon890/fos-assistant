@@ -11,6 +11,7 @@ import com.bifos.assistant.chat.turn.application.dto.DelegationLine;
 import com.bifos.assistant.chat.turn.application.dto.ActivitySummary;
 import com.bifos.assistant.chat.conversation.application.dto.MemoryUseReaction;
 import com.bifos.assistant.chat.turn.application.dto.PendingQueue;
+import com.bifos.assistant.chat.reply.application.dto.AskAnswerMark;
 import com.bifos.assistant.chat.reply.application.dto.ReplyPick;
 import com.bifos.assistant.chat.turn.application.dto.RunningTurn;
 import com.bifos.assistant.chat.conversation.application.dto.SourceReadSummary;
@@ -27,7 +28,9 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import com.bifos.assistant.chat.conversation.domain.type.ConversationPurpose;
 import com.bifos.assistant.chat.conversation.domain.type.ModelSelectionMode;
 import com.bifos.assistant.memory.application.dto.CapturedMemory;
+import com.bifos.assistant.memory.application.dto.MemoryCaptureChanges;
 import com.bifos.assistant.memory.domain.MemoryCollection;
+import com.bifos.assistant.memory.domain.entity.Memory;
 import com.bifos.assistant.memory.domain.type.MemoryCaptureKind;
 import com.bifos.assistant.memory.domain.type.MemoryEntryType;
 import com.bifos.assistant.memory.domain.type.MemoryRetrieval;
@@ -59,8 +62,9 @@ public final class ChatDtos {
      * {@code VALIDATION_FAILED} 로 거절한다
      * @param reply 답장으로 집은 것(스펙 chat-reference). 흐르는 보내기만 받는다. 답장이 아니면 null
      * @param planWorkId 계획 카드의 「고칠게요」 로 보낸 글이면 그 계획의 일 번호. 아니면 null
-     * @param button 제안의 「시작하기」 처럼 단추가 대신 넣은 글이면 참. 흐르는 보내기만 받는다. 사용자가 직접 쓴 글로 세지 않는 데만 쓰고 권한을 늘리지 않는다
-     * @param askMessageId 질문 카드(선택 카드)의 답이면 그 카드가 든 답의 번호. 흐르는 보내기만 받는다. 하루 한도를 다 써도 이 답을 막지 않으려고 받는다. 서버가 열린 카드의 답인지 확인하고, 아니면 새 요청으로 본다
+     * @param button 제안의 「시작하기」 처럼 단추가 대신 넣은 글이면 참. 사용자가 직접 쓴 글로 세지 않는 데만 쓰고 권한을 늘리지 않는다
+     * @param askMessageId 질문 카드(선택 카드)의 답이면 그 카드가 든 답의 번호. 하루 한도를 다 써도 이 답을 막지 않으려고 받는다. 서버가 열린 카드의 답인지 확인하고, 아니면 새 요청으로 본다
+     * @param cardAnswer 질문 카드의 답이면 참. 화면이 카드가 든 답의 번호를 아직 몰라도 보낸다. 스킬을 글 맨 앞에서만 찾는 데 쓴다
      */
     public record SendMessageRequest(
         UUID conversationId,
@@ -72,7 +76,8 @@ public final class ChatDtos {
         @Size(max = 3) List<@NotNull @Valid PlanChoice> planChoices,
         Long planWorkId,
         Boolean button,
-        Long askMessageId) {
+        Long askMessageId,
+        Boolean cardAnswer) {
 
         public SendMessageRequest {
             attachmentIds = attachmentIds == null ? List.of() : attachmentIds;
@@ -90,14 +95,19 @@ public final class ChatDtos {
         }
 
 
+        public AskAnswerMark askAnswer() {
+            return AskAnswerMark.of(cardAnswer, askMessageId);
+        }
+
+
         public SendMessageRequest(UUID conversationId, String text, String agentCode, List<Long> attachmentIds) {
-            this(conversationId, text, agentCode, attachmentIds, null, null, null, null, null, null);
+            this(conversationId, text, agentCode, attachmentIds, null, null, null, null, null, null, null);
         }
 
 
         public SendMessageRequest(
             UUID conversationId, String text, String agentCode, List<Long> attachmentIds, String delegateTo) {
-            this(conversationId, text, agentCode, attachmentIds, delegateTo, null, null, null, null, null);
+            this(conversationId, text, agentCode, attachmentIds, delegateTo, null, null, null, null, null, null);
         }
 
 
@@ -252,6 +262,7 @@ public final class ChatDtos {
      * @param planWorkId 계획 카드의 「고칠게요」 로 보낸 글이면 그 계획의 일 번호. 아니면 null
      * @param button 제안의 「시작하기」 처럼 단추가 대신 넣은 글이면 참
      * @param askMessageId 질문 카드(선택 카드)의 답이면 그 카드가 든 답의 번호. 하루 한도를 다 써도 이 답을 막지 않으려고 받는다. 서버가 열린 카드의 답인지 확인하고, 아니면 새 요청으로 본다
+     * @param cardAnswer 질문 카드의 답이면 참. 화면이 카드가 든 답의 번호를 아직 몰라도 보낸다. 스킬을 글 맨 앞에서만 찾는 데 쓴다
      */
     public record PendingMessageRequest(
         @NotBlank @Size(max = 8000) String text,
@@ -260,15 +271,16 @@ public final class ChatDtos {
         @Size(max = 3) List<@NotNull @Valid PlanChoice> planChoices,
         Long planWorkId,
         Boolean button,
-        Long askMessageId) {
+        Long askMessageId,
+        Boolean cardAnswer) {
 
         public PendingMessageRequest(String text) {
-            this(text, null, null, null, null, null, null);
+            this(text, null, null, null, null, null, null, null);
         }
 
 
         public PendingMessageRequest(String text, Boolean steer) {
-            this(text, steer, null, null, null, null, null);
+            this(text, steer, null, null, null, null, null, null);
         }
 
 
@@ -280,6 +292,11 @@ public final class ChatDtos {
         /** 단추 표시로 정한, 이 글을 만든 쪽이다. */
         public TextSource source() {
             return Boolean.TRUE.equals(button) ? TextSource.BUTTON : TextSource.PERSON;
+        }
+
+
+        public AskAnswerMark askAnswer() {
+            return AskAnswerMark.of(cardAnswer, askMessageId);
         }
     }
 
@@ -448,12 +465,21 @@ public final class ChatDtos {
     }
 
     /**
+     * 고친 기억 기록의 고치기 전과 뒤의 본문이다. {@code comparable} 이 거짓이면 어느 한쪽 버전을 읽을 수 없어 두 본문이 빈 글이다.
+     */
+    public record MemoryCaptureChangesView(boolean comparable, String before, String after) {
+        static MemoryCaptureChangesView from(MemoryCaptureChanges changes) {
+            return new MemoryCaptureChangesView(changes.comparable(), changes.before(), changes.after());
+        }
+    }
+
+    /**
      * 대화의 답 아래에 그릴 기억 기록 하나다(ADR-20261204 / memory-auto-save).
      * <p>{@code kind} 는 {@code CREATED}, {@code UPDATED}, {@code PROPOSED}, {@code ARCHIVED} 이고 {@code status} 는 항목의 지금 승인 상태다. 풀지
-     * 못한 항목은 본문을 싣지 않는다. {@code replacedTitles} 는 합치기에서 대신한(제안이면 대신할) 옛 기억 가운데 요청자가 지금 읽을 수 있는 것의
+     * 못한 항목과 고친 기록({@code UPDATED})은 본문을 싣지 않는다. 고친 기록의 앞뒤 본문은 {@link MemoryCaptureChangesView} 가 따로 준다. {@code replacedTitles} 는 합치기에서 대신한(제안이면 대신할) 옛 기억 가운데 요청자가 지금 읽을 수 있는 것의
      * 제목이고 합치기가 아니면 빈 배열이다. {@code document} 는 개인 지식 문서의 기록이고, {@code archive} 는 그 항목이 보관(제안이면 보관 제안)이다.
      * {@code revision} 은 항목의 지금 버전 번호다. 카드의 고치기가 {@code expectedRevision} 으로 돌려보낸다. 지우기가
-     * 확정되어 항목이 없으면 null 이다.
+     * 확정되어 항목이 없으면 null 이다. {@code changeNote} 는 고친 기록에 비서가 쓴 바뀐 점 한 줄이고 없으면 null 이다.
      */
     public record MemoryCaptureView(
         Long id,
@@ -473,7 +499,8 @@ public final class ChatDtos {
         boolean taskKnowledge,
         String documentKey,
         boolean archive,
-        boolean undoable) {
+        boolean undoable,
+        String changeNote) {
         static MemoryCaptureView from(CapturedMemory captured, Long answerExecutionId) {
             var capture = captured.capture();
             var memory = captured.memory();
@@ -488,7 +515,7 @@ public final class ChatDtos {
                 capture.kind().name(),
                 memory.status().name(),
                 memory.title(),
-                memory.readable() && !MemoryCollection.TASK_KNOWLEDGE.equals(memory.collection()) ? memory.content() : "",
+                showsContent(capture.kind(), memory) ? memory.content() : "",
                 memory.alwaysInject(),
                 memory.revision(),
                 capture.externalRead(),
@@ -498,7 +525,13 @@ public final class ChatDtos {
                 MemoryCollection.TASK_KNOWLEDGE.equals(memory.collection()),
                 memory.documentKey(),
                 memory.retrieval() == MemoryRetrieval.ARCHIVE,
-                captured.undoable());
+                captured.undoable(),
+                captured.changeNote());
+        }
+
+
+        private static boolean showsContent(MemoryCaptureKind kind, Memory memory) {
+            return kind != MemoryCaptureKind.UPDATED && memory.readable() && !MemoryCollection.TASK_KNOWLEDGE.equals(memory.collection());
         }
 
 
@@ -525,7 +558,8 @@ public final class ChatDtos {
                 memory != null && MemoryCollection.TASK_KNOWLEDGE.equals(memory.collection()),
                 memory == null ? null : memory.documentKey(),
                 false,
-                captured.undoable());
+                captured.undoable(),
+                null);
         }
     }
 

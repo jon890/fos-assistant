@@ -151,14 +151,15 @@ H2 용 `*MigrationTest` 가 데이터베이스를 만드는 메서드를 열어 
 | `task` | `start_text` | 함. 옆 칸 `start_text_key_id`. 시작 글이 없으면 두 칸이 모두 비어 있다. KEK 가 없는 설치의 줄은 평문이고, 옛 줄 배치가 제목, 지시문과 함께 암호화한다 |
 | `task` | `briefing_items` | 함. 옆 칸 `briefing_items_key_id`. AAD 는 `task:<id>:briefing_items:user:<owner_user_id>` 다. `BRIEFING` 줄만 쓰고, KEK 가 없는 설치의 줄은 평문이다. 사용자가 쓴 서비스 지침이 있어 운영 조회 계정에서 뺀다([브리핑 맞춤 지침 설계](../../docs/features/proactive/briefing-personalization/design.md) "저장") |
 | `proactive_check` | `report_json` | 함. 옆 칸 `report_key_id`. AAD 는 `proactive_check:<id>:report:user:<user_id>` 다. KEK 가 없는 설치의 줄은 평문이다. 봉인하지 못하면 저장하지 않는다. 메일에서 읽은 사실이 들 수 있어 운영 조회 계정에서 뺀다 |
-| `proactive_check` | `result_text` | 함. 옆 칸 `result_key_id`. AAD 는 `proactive_check:<id>:result:user:<user_id>` 다. KEK 가 없는 설치의 줄은 평문이다. 운영 조회 계정의 칸 권한에서 빼는 일은 운영 저장소가 한다 |
+| `proactive_check` | `result_text` | 함. 옆 칸 `result_key_id`. AAD 는 `proactive_check:<id>:result:user:<user_id>` 다. KEK 가 없는 설치의 줄은 평문이다 |
 | `memory`, `memory_revision` | `title`, `content` | 함. 옆 칸 `data_key_id`([ADR-20261103 / memory-encryption](adr/ADR-20261103-memory-encryption.md)). KEK 가 없는 설치의 줄과 암호화 전에 만들고 고치지 않은 줄은 평문이다 |
 | `memory` | `profile_hold` | 함. 기억의 `data_key_id` 로 봉인하고 AAD 는 `memory:<id>:profile_hold:<범위>:<주인>` 이다. 평문 기억과 KEK 가 없는 설치의 줄은 평문이다. 봉인하지 못하면 저장하지 않는다. 호칭, 생일, 직업 같은 칸 구절이 있어 운영 조회 계정에서 뺀다([사용자 프로필 설계](../../docs/features/memory/user-profile/design.md) "저장", "가린 글로 읽기") |
+| `memory_capture` | `change_note` | 함. [칸 설명](#memory_capture) |
 | `browser_saved_login` | `username_sealed`, `password_sealed`, `identity_sealed` | 함. 한 줄의 칸이 같은 `content_key_id` 를 쓴다. KEK 를 쓸 수 없으면 줄을 만들지 않아 평문 줄이 없다([ADR-20261201 / saved-login](../../browser/docs/adr/ADR-20261201-saved-login.md)) |
 | `app_user` | `provider_credentials` | 함. 항목마다 `keyId` 와 `sealed` 를 둔다. KEK 나 데이터 key 를 쓸 수 없으면 저장하지 않아 평문 항목이 없다. 토큰 앞부분이 있어 운영 조회 계정에서도 뺀다([Claude 구독 설계](../../docs/features/admin/claude-subscription/design.md) "토큰 보관") |
 | `app_user` | `push_devices` | 안 함. 모델이 만든 글은 아니지만 웹 푸시 기기의 주소와 인증 값이 있어 운영 조회 계정에서 뺀다. 이 값만으로는 보낼 수 없고 VAPID 비밀 키는 데이터베이스 밖에 있다([ADR-20261120 / web-push](../../docs/adr/ADR-20261120-web-push.md)) |
 | `user_site_notice` | `site` | 안 함. 사용자 글이 아니라 로그인 유지와 약관 안내를 보인 사이트의 등록 도메인이다. 어느 사이트에 로그인했는지는 같은 사용자의 저장한 로그인 줄(`browser_saved_login.site`)이 이미 평문으로 갖고 있어 운영 조회 계정에서 가리지 않는다 |
-| `user_purchase_reach` | `site`, `stage` | 안 함. 사이트마다 구매가 이른 단계다. 상품과 금액이 없어 운영 조회 계정에서 가리지 않는다. 같은 까닭으로 암호화하지 않는다([구매 단계 기록 설계](../../docs/features/connectors/purchase-site-reach/design.md) "저장") |
+| `user_purchase_reach` | `site`, `stage` | 안 함. 사이트마다 구매가 이른 단계다. 상품과 금액이 없어 운영 조회 계정에서 가리지 않는다([구매 단계 기록 설계](../../docs/features/connectors/purchase-site-reach/design.md) "저장") |
 | `app_user` | `user_profile_text` | 함. 옆 칸 `user_profile_key_id`. AAD 는 `app_user:<id>:user_profile:user:<id>` 다. KEK 가 없는 설치는 평문이다. 켜져 있는데 봉인하지 못하면 저장하지 않는다. 호칭, 생일, 사는 곳, 직업이 있어 운영 조회 계정에서 뺀다([사용자 프로필 설계](../../docs/features/memory/user-profile/design.md) "저장(PR1)") |
 
 **운영 조회 계정의 계약.** 운영자가 데이터베이스를 살피는 계정에는 위 칸의 SELECT 를 주지 않는다.
@@ -201,7 +202,7 @@ Control Plane 이 쓰는 애플리케이션 계정과 운영 조회 계정을 �
 Memory 는 줄을 지운다. 화면에서 지우면 마지막 값을 `memory_revision` 에 `DELETED` 로 남기므로 본문은 그 표에 남는다. KEK 가 있는 설치는 암호문이다. 대화의 기억 지우기는 줄을 지우기 대기(`status = FORGOTTEN`)로 두었다가 확정할 때 줄을 지우고 그 기억의 모든 버전의 제목과 본문을 빈 글로 바꾼다(`memory_revision.erased_at`). 이 동작 전에 남은 기억 지우기 승인 줄(`connector_action.args_json`)에는 카드에 보인 제목과 본문 앞부분이 남고 그 대화를 정리할 때 지워진다.
 그 항목의 벡터는 줄의 `embedding_*` 컬럼이라 줄과 함께 지워진다. 대신한 새 항목을 지우면 그 항목이 대신한 옛 항목도 함께 지운다. 합친 옛 항목은 지우기 대기를 거쳐 확정할 때 지운다.
 화면의 삭제는 목록과 주입에서 빼는 것이고, 본문을 완전히 없애는 길은 아직 없다.
-기억 기록(`memory_capture`)은 항목을 지워도 남는다. 대화는 항목이 없는 기록을 그리지 않는다. 지우기 기록(`FORGOTTEN`, `FORGOTTEN_PART`)만 항목이 없어도 제목 없이 그린다. 되돌린 기록은 `undone_at` 을 적고 남긴다.
+기억 기록(`memory_capture`)은 항목을 지워도 남는다. 대화는 항목이 없는 기록을 그리지 않는다. 지우기 기록(`FORGOTTEN`, `FORGOTTEN_PART`)만 항목이 없어도 제목 없이 그린다. 되돌린 기록은 `undone_at` 을 적고 남긴다. 고친 기록의 바뀐 점 한 줄(`change_note`)은 고치기 전 버전의 값을 지울 때와 사용자를 정리할 때 비운다.
 허용 목록에서 빼는 것도 지우지 않고 `enabled` 를 내리며 그 사람의 브라우저는 멈춘다.
 그 사람의 `app_user` 와 실행 기록은 그대로 둔다.
 그 사람의 Hermes profile 도 지우지 않는다. 다시 들일 때 그것을 다시 만들지 않아도 된다.
@@ -433,7 +434,8 @@ Hermes profile 이 Control Plane 의 MCP 도구를 부를 때 쓰는 장기 토�
 구매 방식은 최초 실행의 `last_choice`에 기록한다. 기존 실행과 전환 전 신규 요청은 거짓이다. 새 방식에서 `purchase_registered`는 구매 범위를 처음 기록할 때만 바뀐다. 사용자 잠금 아래에서 같은 질문의 재등록을 막는다. 그 질문에서 외부 화면을 먼저 읽었는지는 기록하지 않는다.
 
 에이전트가 한 번 답한 기록이다. **이 줄은 실행이 끝난 뒤가 아니라 시작할 때 만들어진다**([ADR-011](adr/ADR-011-실행은-시작할-때-기록하고-끝날-때-갱신한다.md)).
-모델 단계와 요청값은 시작할 때 옮겨 적고, 실제 provider 와 모델은 끝날 때 갱신한다.
+모델 단계와 요청값은 시작할 때 옮겨 적고, 비용 계산에 쓸 provider 와 모델은 끝날 때 갱신한다.
+`model_confirmed` 는 실행 또는 세션 조회 한 곳에서 두 값을 모두 확인했을 때만 참이다. 요청값으로 채운 기록과 기존 이력은 거짓이다.
 
 - `conversation_id` 가 비면 대화 밖에서 돈 실행이다. 추천 질문을 만드는 실행과 옛 시스템 판단 실행이 그렇다. 옛 시스템 판단 실행은 시스템 profile 로 돌아 `agent_id` 도 비어 있다. 시작하는 코드는 지웠고 옛 줄만 남았다
 - `retry_of_execution_id` 는 지금 채우는 경로가 없어 늘 비어 있다
@@ -565,6 +567,10 @@ Control Plane 이 막은 도구의 완료 줄은 오류 종류가 `policy_blocke
 **`LOGIN_KEPT` 줄은 그 실행이 넘긴 로그인에서 서버가 로그인 상태 유지를 켠 사이트 하나다.** `detail` 은 `{"site":"<등록 도메인>"}` 이고 사용자 값을 넣지 않는다. 쓰임은 [로그인 상태 오래 유지하기 설계](../../docs/features/browser/login-keep/design.md) 의 "켠 사실의 기록" 이 갖는다. 실행 중에 적을 수 있어 모델 왕복 줄과 같은 음수 `sequence` 를 실행 줄을 잠근 트랜잭션에서 받고, 작업 과정과 실행 트리 읽기와 마지막 트리 사건 번호(`lastTreeEventId`)에서 뺀다.
 **`CARRIED_MESSAGE` 줄은 앞 turn 에 들어가지 못하고 넘어와 그 실행을 함께 연 사용자 말풍선 하나다.** `detail` 은 그 메시지 번호다. `question_message_id` 로 이은 말풍선은 적지 않는다. `LOGIN_KEPT` 와 같은 음수 `sequence` 를 쓰고 같은 읽기에서 뺀다. 대화를 지우면 `detail` 을 비운다.
 
+**`WAITING_TOLD` 줄은 연결 준비를 기다리던 일을 안내받은 실행에 하나 적는다.** `detail` 은 비어 있다. 늦게 온 중지 글이 멈추려던 답이 그 일을 알고 있었는지 가릴 때 읽는다([대화에서 서비스 연결 설계](../../docs/features/connectors/chat-service-connection/design.md) 의 "준비를 기다렸다가 이어 가기"). `LOGIN_KEPT` 와 같은 음수 `sequence` 를 쓰고 같은 읽기에서 뺀다.
+
+**`WORK_STOPPED` 줄은 그 실행이 도는 동안 답은 두고 맡긴 일 하나만 그만둔 사용자 말풍선 하나다.** `detail` 은 그 메시지 번호다. 답을 멈춘 글과 말풍선 상태가 같아서, 이어 가는 비서에게 다른 답을 멈춘 글이라고 알릴지 가릴 때 읽는다. `LOGIN_KEPT` 와 같은 음수 `sequence` 를 쓰고 같은 읽기에서 뺀다. 대화를 지우면 `detail` 을 비운다.
+
 **`INSTRUCTIONS_SENT` 줄은 응답 시간을 재는 대화 실행이 런타임에 보낸 지침 전체의 지문과 절별 글자 수다.** `detail` 은 `{"hash", "chars", "sections": [["<절 이름>", <글자 수>], ...]}` 이고 지침 본문과 사용자가 적은 제목을 넣지 않는다. 절은 코드가 아는 제목에서만 나누고, 모르는 제목과 제목 없이 덧붙은 글(오늘 날짜 줄 등)은 바로 앞 절에 든다. 한 줄이 `detail` 길이를 넘으면 절을 여러 줄로 나누고 지문과 전체 글자 수는 줄마다 같다. `LOGIN_KEPT` 와 같은 음수 `sequence` 를 쓰고 같은 읽기에서 뺀다. 대화를 지워도 비우지 않는다. 적지 못해도 실행은 그대로 간다.
 **`CONTINUED_FROM` 줄은 질문 메시지 없이 앞 실행을 이어 연 실행에 하나 적는 앞 실행 번호다.** 맡긴 일의 결과를 전하던 답에서 로그인 카드를 마친 뒤 이어 간 실행이 그렇다. `detail` 은 앞 실행의 번호이고 사용자 글을 넣지 않는다. 이어 간 답이 어느 구매의 일인지 가릴 때 읽는다([결제 넘기기 설계](../../docs/features/connectors/payment-handoff/design.md) 의 "늦은 주문서 거절"). `LOGIN_KEPT` 와 같은 음수 `sequence` 를 실행 줄을 잠근 트랜잭션에서 받고 같은 읽기에서 뺀다. 대화를 지우면 `detail` 을 비운다.
 
@@ -672,6 +678,8 @@ Control Plane 이 다시 떠도 등록 줄은 그대로라, 이미 등록한 하
 ### memory_capture
 
 에이전트가 기억을 저장하거나 고치거나 지운 기록 하나가 한 줄이다. 엔티티는 [`MemoryCapture`](../core/src/main/java/com/bifos/assistant/memory/domain/entity/MemoryCapture.java) 다.
+
+- `change_note` 는 비서가 쓴 바뀐 점 한 줄이고 고친 기록만 갖는다. 본문 칸이라 고친 기억의 `data_key_id` 로 암호화한다. AAD 는 `memory:<id>:change_note:<고치기 전 버전>:<범위>:<주인>` 이다. 평문 기억과 KEK 가 없는 설치의 줄은 평문이다. 뒤에 기억이 암호문으로 바뀌면 옛 평문 설명은 내지 않는다.
 
 ## 플러그인 표
 
@@ -875,6 +883,7 @@ action 을 지우면 실행 내용도 지운다(`ON DELETE CASCADE`). 연결·�
 예약 작업, 매일 깨우기, 아침 브리핑, 조건 지켜보기 하나와 그 일정이 한 줄이다. 엔티티는 [`Task`](../core/src/main/java/com/bifos/assistant/task/domain/Task.java) 다.
 
 - `loop_enabled` 와 `snoozed_until` 은 `CHECK` 줄만 쓰던 매일 루프의 동의와 쉬기 끝 시각(UTC)이다. 매일 루프를 지워 읽는 곳이 없고 값만 남는다. 동의는 일정의 켜짐(`state`)과 다른 동의라 따로 둔다. 기본은 동의 없음이고 쉬기는 비어 있으면 쉬지 않는다
+- `end_date` 는 `CRON` 을 끝내는 날이다. UTC 가 아니라 서비스 시간대의 날짜이고 그날의 마지막 시각까지 발화한다. 끝이 없거나 `ONCE` 면 비어 있다
 - `conversation_id` 는 `SINGLE` 일 때 결과를 쌓는 대화다. 첫 발화가 만들기 전에는 비어 있고, `NEW_PER_RUN` 은 늘 비어 있다
 
 ### task_run

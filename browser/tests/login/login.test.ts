@@ -2211,8 +2211,12 @@ test(
             .screen.elements.filter((e) => e.type === "checkbox");
         const terms = await checks();
         assert.deepEqual(
-          terms.map((e) => e.name),
-          ["use", "third", "ads"],
+          terms.map((e) => [e.name, e.checked]),
+          [
+            ["use", false],
+            ["third", false],
+            ["ads", false],
+          ],
         );
         const frame = page.frames().at(-1)!;
         const state = () =>

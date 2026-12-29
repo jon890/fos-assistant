@@ -4,7 +4,7 @@
 
 비서가 도구 한 번이 실패했을 때 바로 사용자에게 넘기지 않고, 다른 방법을 정해진 횟수까지 해 본 뒤에만 사용자에게 묻게 하는 기능이다.
 
-covers: `backend/core/src/main/java/com/bifos/assistant/context/application/ContextAssembler.java`, `instructions/changes/tool-failure/1.md`, `instructions/changes/approval-card/1.md`, `backend/core/src/main/java/com/bifos/assistant/mcp/`, `backend/core/src/main/java/com/bifos/assistant/connector/approval/application/`, `backend/core/src/main/java/com/bifos/assistant/orchestration/trace/application/EventToolGuard.java`, `backend/shared/src/main/java/com/bifos/assistant/shared/util/`, `backend/shared/src/main/java/com/bifos/assistant/shared/net/LinkPageParts.java`, `backend/core/src/main/java/com/bifos/assistant/chat/artifact/infra/`, `hermes/plugins/fos-ctx/`
+covers: `backend/core/src/main/java/com/bifos/assistant/context/application/ContextAssembler.java`, `backend/core/src/main/resources/db/instructions/changes/tool-failure/1.md`, `backend/core/src/main/resources/db/instructions/changes/approval-card/1.md`, `backend/core/src/main/java/com/bifos/assistant/mcp/`, `backend/core/src/main/java/com/bifos/assistant/connector/approval/application/`, `backend/core/src/main/java/com/bifos/assistant/orchestration/trace/application/EventToolGuard.java`, `backend/shared/src/main/java/com/bifos/assistant/shared/util/`, `backend/shared/src/main/java/com/bifos/assistant/shared/net/LinkPageParts.java`, `backend/core/src/main/java/com/bifos/assistant/chat/artifact/infra/`, `hermes/plugins/fos-ctx/`
 
 요구와 결정은 스펙 [`tool-fallback/spec.md`](spec.md), 구조는 설계 [`tool-fallback/design.md`](design.md) 가 갖는다.
 PR1 과 PR2 로 들어온 것은 아래다.

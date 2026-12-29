@@ -110,6 +110,10 @@ public class AgentExecution {
     @Column(name = "model", length = 128)
     private String model;
 
+    @ColumnDefault("false")
+    @Column(name = "model_confirmed", nullable = false)
+    private boolean modelConfirmed;
+
     /** 이 실행에 요청한 reasoning effort. 기본값으로 보냈으면 비어 있다. */
     @Column(name = "reasoning_effort", length = 16)
     private String reasoningEffort;
@@ -477,6 +481,12 @@ public class AgentExecution {
     public void recordSealedOutput(String sealed, Long keyId) {
         recordOutput(sealed);
         this.outputKeyId = keyId;
+    }
+
+
+    /** 실행을 끝낼 때 비용 계산용 모델의 출처를 함께 남긴다. ACP 의 실행 설정은 실제 호출 결과가 아니다. */
+    public void recordModelConfirmation(boolean confirmed) {
+        modelConfirmed = runtime == RuntimeKind.HERMES && confirmed;
     }
 
 

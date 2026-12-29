@@ -229,32 +229,6 @@ class BrowserLoginRequester implements BrowserLoginRequests, ServiceConnectResum
 
 
     @Override
-    public String reloginOnly(CurrentUser user, Long originExecutionId, String tabId) {
-        try {
-            BrowserKey browserKey = keys.ofExecution(user.id(), originExecutionId)
-                .orElseThrow(() -> new ApiException(ErrorCode.FORBIDDEN, "no origin execution"));
-            long opens = relogin.screenOpens(browserKey);
-            Relogin result = relogin.attemptUnattended(browserKey, tabId, originExecutionId);
-            if (result.done()) {
-                reload(browserKey, tabId, opens);
-                return RELOGGED;
-            }
-            // 카드가 이어받지 않는다. 사람 단계에서 멈춘 로그인 탭을 닫고 잠금을 놓는다
-            relogin.discard(browserKey, result);
-            if (result.outcome() == ReloginOutcome.NO_LOGIN_SCREEN) {
-                reload(browserKey, tabId, opens);
-                return REFRESHED;
-            }
-            alerts.blocked(user.id(), result);
-            return UNATTENDED;
-        } catch (RuntimeException ex) {
-            log.warn("unattended relogin failed kind={}", ex.getClass().getSimpleName());
-            return UNATTENDED;
-        }
-    }
-
-
-    @Override
     public Optional<LoginCardResult> existingAt(CurrentUser user, Long originExecutionId, String site) {
         try {
             return actions.findByDedupeKey(siteLoginKey(user.id(), originExecutionId, site)).map(BrowserLoginRequester::cardOf);

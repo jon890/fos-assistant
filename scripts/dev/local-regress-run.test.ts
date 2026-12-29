@@ -38,7 +38,13 @@ const ask = (id: string, more: object = {}) => ({
   ...more,
 });
 const SCENARIOS: Record<string, object> = {
-  date: ask("date", { paths: ["backend/date/"] }),
+  date: ask("date", {
+    paths: ["backend/date/"],
+    bundle: {
+      id: "local-date",
+      questions: [{ id: "q", expect: { meaning: "오늘 날짜를 답한다" } }],
+    },
+  }),
   other: ask("other", { paths: ["web/"] }),
   off: { disabled: "사이트가 막혀 껐다" },
   fresh: ask("fresh", { freshProfile: true }),
@@ -155,7 +161,7 @@ async function setUp(
       export * from ${JSON.stringify(real("infra/local/shared/quality-bundles.ts"))};
       const scenarios = ${JSON.stringify(SCENARIOS)};
       export const readQualityBundles = () => ({
-        files: new Map(),
+        files: new Map([["local-date.json", JSON.stringify(scenarios.date.bundle)]]),
         scenarios: new Map(Object.entries(scenarios).map(([name, raw]) => [name, { text: JSON.stringify(raw), sources: [] }])),
       });`,
   };
@@ -274,6 +280,33 @@ async function setUp(
   };
 }
 
+test("모델을 고정하면 답변 기록만 있는 의미 채점 문항은 통과로 저장하지 않는다", async (t) => {
+  const at = await setUp(t, ({ method, path }) => {
+    if (method === "POST" && path.endsWith("/quality/evals"))
+      return evalOf({
+        ...item("PASSED"),
+        bundle: "local-date",
+        usageByModel: [
+          { provider: "p", model: "m", executions: 1, judge: false },
+        ],
+      });
+    return undefined;
+  });
+  const { code } = await at.run([
+    "--scenario",
+    "date",
+    "--provider",
+    "p",
+    "--model",
+    "m",
+  ]);
+  assert.equal(code, 1);
+  const [result] = JSON.parse(at.latest("result.json")).cells;
+  assert.equal(result.passed, 0);
+  assert.equal(result.errored, 1);
+  assert.deepEqual(result.failures, ["실행 실패(MODEL_MISMATCH)"]);
+});
+
 test("고른 시나리오를 준 횟수와 고정한 모델로 돌리고, 끝날 때까지 다시 읽어 결과 파일 셋을 남긴다", async (t) => {
   let polls = 0;
   const at = await setUp(t, ({ method, path }) => {
@@ -281,7 +314,14 @@ test("고른 시나리오를 준 횟수와 고정한 모델로 돌리고, 끝날
       return { status: 202, body: { publicId: "e1", status: "RUNNING" } };
     if (path.endsWith("/quality/evals/e1"))
       return ++polls % 2 === 0
-        ? evalOf(item("PASSED"))
+        ? evalOf({
+            ...item("PASSED"),
+            bundle: "local-date",
+            usageByModel: [
+              { provider: "p", model: "m", executions: 1, judge: false },
+              { provider: "p", model: "m", executions: 1, judge: true },
+            ],
+          })
         : { body: { publicId: "e1", status: "RUNNING", items: [] } };
     return undefined;
   });

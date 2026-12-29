@@ -23,6 +23,7 @@ import com.bifos.assistant.memory.application.dto.KnowledgeWriteRequest;
 import com.bifos.assistant.memory.application.dto.MemoryAccess;
 import com.bifos.assistant.memory.application.dto.MemoryRemainder;
 import com.bifos.assistant.memory.application.dto.UndoableMerge;
+import com.bifos.assistant.memory.application.dto.MemoryCaptureChanges;
 import com.bifos.assistant.memory.application.dto.MemoryRememberRequest;
 import com.bifos.assistant.memory.application.dto.MemoryRememberResult;
 import com.bifos.assistant.memory.domain.MemoryCollection;
@@ -214,8 +215,9 @@ class MemoryMergeTest {
         Map<Long, UndoableMerge> open = merges.undoableMergesOf(DAD, memoryService.readableBy(DAD));
 
         assertThat(open).containsOnlyKeys(merged.memoryId());
-        assertThat(open.get(merged.memoryId())).isEqualTo(new UndoableMerge(capture.id(), 2, capture.createdAt().plus(Duration.ofHours(24)),
-            List.of(key(first), key(second)).stream().sorted().toList()));
+        assertThat(open.get(merged.memoryId())).isEqualTo(new UndoableMerge(capture.id(), 2, capture.createdAt().plus(Duration.ofHours(24))));
+        assertThat(merges.replacedKeysOf(DAD)).containsOnlyKeys(merged.memoryId());
+        assertThat(merges.replacedKeysOf(DAD).get(merged.memoryId())).containsExactlyInAnyOrder(key(first), key(second));
         assertThat(open).doesNotContainKey(plain);
 
         messages.save(ChatMessage.fromUser(conversationId, DAD.id(), "다음 질문", NOW.plusSeconds(60)));
@@ -781,8 +783,7 @@ class MemoryMergeTest {
         assertThat(merged.outcome()).isEqualTo(Outcome.CREATED);
         assertThat(merged.assignedKey()).startsWith("ankle-").isNotEqualTo("ankle");
         assertThat(memories.findById(merged.memoryId()).orElseThrow().documentKey()).isEqualTo(merged.assignedKey());
-        Map<Long, UndoableMerge> open = merges.undoableMergesOf(DAD, memoryService.readableBy(DAD));
-        assertThat(open.get(merged.memoryId()).replacedKeys()).doesNotContain("ankle");
+        assertThat(merges.replacedKeysOf(DAD).values()).noneMatch(keys -> keys.contains("ankle"));
         assertThat(knowledge.appendixOf(DAD, WIDE, memories.findById(linking).orElseThrow())).contains("[[ankle]] 번호 " + second);
 
         forgetting.settle(first);
@@ -801,14 +802,32 @@ class MemoryMergeTest {
 
         KnowledgeResult merged = healthDoc("left-ankle", "왼쪽 발목", "점프는 피한다. 반깁스 중", List.of(old));
 
-        Map<Long, UndoableMerge> open = merges.undoableMergesOf(DAD, memoryService.readableBy(DAD));
-        assertThat(open.get(merged.memoryId()).replacedKeys()).containsExactly(oldKey);
+        assertThat(merges.replacedKeysOf(DAD).get(merged.memoryId())).containsExactly(oldKey);
         assertThat(knowledge.appendixOf(DAD, WIDE, memories.findById(linking).orElseThrow()))
             .contains("[[" + oldKey + "]] 번호 " + merged.memoryId() + ": 왼쪽 발목");
 
         forgetting.settle(old);
 
         assertThat(memories.findById(linking).orElseThrow().content()).isEqualTo("[[left-ankle]] 를 본다");
+        assertThat(merges.replacedKeysOf(DAD)).as("확정하면 본문을 고쳤으므로 옛 key 를 내지 않는다").isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("합친 문서를 고쳐 되돌릴 수 없게 된 뒤에도 옛 key 목록은 그대로 내고, 그 문서를 또 합쳤으면 앞 단계의 옛 key 까지 마지막 문서에 낸다")
+    void keepsReplacedKeysAfterEdit() {
+        Long first = knowledgeWrite("trip-a", "여행 메모", "부산 여행", List.of()).memoryId();
+        Long middle = knowledgeWrite("trip-b", "여행", "부산 여행 2박", List.of(first)).memoryId();
+
+        KnowledgeResult edited = knowledge.write(DAD, new KnowledgeWriteRequest(
+            null, "여행", "부산 여행 2박. 표를 샀다", middle, EXECUTIONS.incrementAndGet(), conversationId, false, List.of()));
+        assertThat(edited.memoryId()).isEqualTo(middle);
+
+        assertThat(merges.undoableMergesOf(DAD, memoryService.readableBy(DAD))).as("되돌리기 단추").isEmpty();
+        assertThat(merges.replacedKeysOf(DAD)).isEqualTo(Map.of(middle, List.of("trip-a")));
+
+        Long last = knowledgeWrite("trip-c", "여행 정리", "부산 여행 2박 3일", List.of(middle)).memoryId();
+        assertThat(merges.replacedKeysOf(DAD)).isEqualTo(Map.of(last, List.of("trip-a", "trip-b")));
     }
 
 
@@ -840,6 +859,65 @@ class MemoryMergeTest {
         assertThat(merges.resolveOldKey(DAD.id(), "ankle-a")).map(Memory::id).contains(last.memoryId());
         assertThat(knowledge.appendixOf(DAD, WIDE, memories.findById(linking).orElseThrow()))
             .contains("[[ankle-a]] 번호 " + last.memoryId() + ": 왼쪽 발목");
+    }
+
+
+    @Test
+    @DisplayName("고친 기억을 합치면 그 고친 줄이 숨고, 24시간 안에 합치기를 되돌리면 합친 줄은 사라지고 고친 줄이 바뀐 점 한 줄, 바뀐 곳과 함께 다시 보인다")
+    void showsUpdatedRowAgainAfterMergeUndo() {
+        Long old = remember("산책 습관", "아침에 걷는다");
+        update(old, "저녁에 걷는다", "산책 시간을 저녁으로 바꿨어요.");
+        Long merged = merge("운동 습관", "저녁에 걷고 주말에 달린다", old).memoryId();
+        assertThat(rows()).containsExactly("CREATED 운동 습관 true null");
+
+        captureService.undo(DAD, mergeCapture(merged).id());
+
+        assertThat(rows()).containsExactly("CREATED 산책 습관 true null", "UPDATED 산책 습관 true 산책 시간을 저녁으로 바꿨어요.");
+        Long updated = captures.findByMemoryIdAndKindAndUndoneAtIsNull(old, MemoryCaptureKind.UPDATED).getFirst().id();
+        assertThat(captureService.changesOf(DAD, updated)).isEqualTo(MemoryCaptureChanges.of("아침에 걷는다", "저녁에 걷는다"));
+    }
+
+
+    @Test
+    @DisplayName("합친 문서를 고치면 합친 줄에서 되돌리기만 빠지고 고친 줄은 설명과 함께 보인다. 고치기를 되돌리면 그 줄만 사라진다")
+    void showsRowsOfEditedMerge() {
+        Long old = remember("산책 습관", "아침에 걷는다");
+        Long merged = merge("운동 습관", "아침에 걷고 주말에 달린다", old).memoryId();
+        update(merged, "저녁에 걷고 주말에 달린다", "산책 시간을 저녁으로 바꿨어요.");
+        assertThat(rows()).containsExactly("CREATED 운동 습관 false null", "UPDATED 운동 습관 true 산책 시간을 저녁으로 바꿨어요.");
+
+        captureService.undo(DAD, captures.findByMemoryIdAndKindAndUndoneAtIsNull(merged, MemoryCaptureKind.UPDATED).getFirst().id());
+
+        assertThat(rows()).containsExactly("CREATED 운동 습관 false null");
+        assertThat(memories.findById(merged).orElseThrow().content()).isEqualTo("아침에 걷고 주말에 달린다");
+    }
+
+
+    @Test
+    @DisplayName("24시간이 지나면 합친 줄은 되돌리기 없이 남고 합쳐진 기억의 고친 줄은 다시 보이지 않는다")
+    void keepsUpdatedRowHiddenAfterWindow() {
+        Long old = remember("산책 습관", "아침에 걷는다");
+        update(old, "저녁에 걷는다", "산책 시간을 저녁으로 바꿨어요.");
+        Long merged = merge("운동 습관", "저녁에 걷고 주말에 달린다", old).memoryId();
+        clock.set(NOW.plus(Duration.ofHours(25)));
+
+        assertThat(rows()).containsExactly("CREATED 운동 습관 false null");
+        assertThatThrownBy(() -> captureService.undo(DAD, mergeCapture(merged).id())).isInstanceOf(ApiException.class);
+        assertThat(rows()).containsExactly("CREATED 운동 습관 false null");
+    }
+
+
+    private void update(Long memoryId, String content, String changeNote) {
+        captureService.remember(DAD, ACCESS, new MemoryRememberRequest(
+            null, content, null, null, memoryId, EXECUTIONS.incrementAndGet(), conversationId, false, List.of(), List.of(), null, changeNote));
+    }
+
+
+    /** 대화 화면에 가는 줄마다의 종류, 제목, 되돌리기를 둘지, 바뀐 점 한 줄이다. */
+    private List<String> rows() {
+        return captureService.capturesOf(DAD, conversationId).stream()
+            .map(row -> row.capture().kind() + " " + row.memory().title() + " " + row.undoable() + " " + row.changeNote())
+            .toList();
     }
 
 

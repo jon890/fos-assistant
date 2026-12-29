@@ -275,12 +275,12 @@ public class ConnectorScheduledTasks implements ConnectionLifecycleListener, Sch
     }
 
 
-    /** 사람이 고쳤을 수 있는 그 줄의 시각으로 지금 뒤 첫 시각을 낸다. 지난 한 번 시각이면 null 이다. */
+    /** 사람이 고쳤을 수 있는 그 줄의 시각으로 지금 뒤 첫 시각을 낸다. 지난 한 번 시각이거나 종료일이 지났으면 null 이다. */
     private Instant nextOf(Task task, Instant now) {
         if (task.type() == TriggerType.ONCE) {
             return task.fireAt() != null && task.fireAt().isAfter(now) ? task.fireAt() : null;
         }
-        return TaskSchedule.nextAfter(TaskSchedule.parseCron(task.cronExpr()), serviceTime.zone(), now);
+        return TaskSchedule.nextUntil(TaskSchedule.parseCron(task.cronExpr()), serviceTime.zone(), now, task.endDate());
     }
 
 

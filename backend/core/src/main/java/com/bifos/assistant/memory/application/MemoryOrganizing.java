@@ -143,7 +143,7 @@ public class MemoryOrganizing {
             .filter(Memory::readable)
             .sorted((left, right) -> Long.compare(left.id(), right.id()))
             .toList()).stream()
-            .map(memory -> new OrganizeDocument(memory.id(), memory.collection(), memory.title(), memory.updatedAt()))
+            .map(memory -> new OrganizeDocument(memory.id(), memory.collection(), memory.title(), memory.summary(), memory.updatedAt()))
             .toList();
     }
 
@@ -220,7 +220,7 @@ public class MemoryOrganizing {
         row.provenance(row.provenance().with(List.of(new Mark(Kind.CLEANUP, null, null, at))));
         memories.saveAndFlush(row);
         revisions.markErased(row.id(), at);
-        revisions.blankErased(row.id());
+        revisionWriter.blankErased(row.id());
     }
 
 

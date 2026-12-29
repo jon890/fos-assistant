@@ -1,11 +1,14 @@
-// 비서가 고른 칸에 저장한 아이디와 비밀번호를 넣는다(docs/features/browser/assistant-login/design.md 의 "값 넣기 도구").
+// 비서가 고른 칸에 저장한 아이디와 비밀번호(docs/features/browser/assistant-login/design.md 의 "값 넣기 도구"), 저장한 계좌번호
+// (docs/features/memory/account-numbers/design.md 의 "칸에 넣기")를 넣는다.
 // 화면이 무엇인지와 어느 칸, 어느 단추인지는 비서가 정했다. 여기서는 비밀값을 넣어도 되는 문서와 칸인지만 본다.
 
 import { setTimeout as pause } from "node:timers/promises";
-import type { CDPSession, Page } from "playwright-core";
+import type { CDPSession, Page, Protocol } from "playwright-core";
 import { evaluateIn, mergeFrames } from "../page/frames.ts";
+import { within } from "../page/photo-check.ts";
+import { screenParts } from "../page/screen-parts.ts";
 import { requireLogin } from "../login/login-codec.ts";
-import { fill } from "../login/login-fill.ts";
+import { fill, numberField } from "../login/login-fill.ts";
 import {
   check,
   invoke,
@@ -14,6 +17,7 @@ import {
 } from "../login/login-page.ts";
 import {
   allowed,
+  type DocumentId,
   LoginBytes,
   type LoginRequest,
   type Picked,
@@ -23,10 +27,13 @@ import {
 import { readableAddress } from "../page/page-address.ts";
 import { pageExpression } from "../page/page-read.ts";
 import { ScreenFailure } from "../server/sites.ts";
+import { filledValues } from "./filled-values.ts";
 import { screenRows } from "./targets.ts";
 import type { BrowserWindows } from "../server/windows.ts";
 
 const KINDS = ["username", "password"] as const;
+/** 저장한 계좌번호다. 칸 하나에 이것만 넣고 단추는 누르지 않는다. */
+const NUMBER = "account_number";
 const MAX_BYTES = 512;
 /** 다시 연 화면의 스크립트가 칸을 그리기를 기다리는 상한이다. */
 const DRAWN_MS = 3000;
@@ -41,14 +48,16 @@ export type FillRequest = {
   site: string;
   /** 비서가 읽은 문서의 번호다. */
   document: string;
-  fields: (Target & { secret: (typeof KINDS)[number] })[];
+  fields: (Target & { secret: (typeof KINDS)[number] | typeof NUMBER })[];
   submit?: Target;
   keep?: Target;
   values: Record<string, string>;
-  /** 저장한 아이디다. 비밀번호만 묻는 화면의 계정과 비교하고 화면에는 넣지 않는다. */
-  account: string;
+  /** 저장한 아이디다. 비밀번호만 묻는 화면의 계정과 비교하고 화면에는 넣지 않는다. 계좌번호를 넣을 때는 없다. */
+  account?: string;
   /** 저장한 아이디가 비밀번호와 같은 값이다. 아이디만 넣을 때도 비밀번호로 보고 가린다. */
   accountIsPassword?: true;
+  /** 사용자가 없는 실행이다. 비밀번호만 묻는 화면에는 같은 일에서 바로 앞에 그 아이디를 냈을 때만 넣는다. */
+  unattended?: true;
 };
 
 export type FillStatus =
@@ -60,7 +69,20 @@ export type FillStatus =
   | "new_password_page"
   | "other_account"
   | "page_changed"
-  | "covered";
+  | "covered"
+  /** 비밀 칸이거나 글 칸이 아니다. */
+  | "not_allowed_field"
+  /** 번호 전체가 한 칸에 들어가지 않는다. 나눠 받는 화면일 수 있어 사람이 넣는다. */
+  | "does_not_fit";
+type FillResult = { status: FillStatus; kept?: boolean; reopened?: true };
+/**
+ * 계좌번호 넣기가 어디까지 갔는가. typing 은 치기 시작해 아직 다 넣지 못한 칸이다. earlier 는 앞선 넣기의 일부가 이미 남아 있을 수 있던 문서인가다.
+ * 이번 칸을 다 넣거나 비워도 앞의 것은 그대로라 그 문서의 기억을 지우지 않는다.
+ */
+type Progress = {
+  reopened?: true;
+  typing?: { document: DocumentId; identity: string; earlier: boolean };
+};
 
 class Refused extends Error {
   readonly status: FillStatus;
@@ -81,6 +103,9 @@ const target = (each: Target | undefined) =>
 const targetsOf = (r: FillRequest): Target[] =>
   [...r.fields, r.submit, r.keep].filter((each) => each !== undefined);
 
+export const fillsNumber = (r: FillRequest) =>
+  r.fields.some((field) => field.secret === NUMBER);
+
 export function validateFill(caller: string, r: FillRequest) {
   requireLogin(r && typeof r === "object" && !Array.isArray(r));
   requireLogin(
@@ -90,9 +115,6 @@ export function validateFill(caller: string, r: FillRequest) {
       /^[A-Za-z0-9:_-]{1,64}$/.test(r.work) &&
       registeredDomain(r.site) &&
       typeof r.document === "string" &&
-      typeof r.account === "string" &&
-      r.account.trim().length > 0 &&
-      (r.accountIsPassword === undefined || r.accountIsPassword === true) &&
       (r.submit === undefined || target(r.submit)) &&
       (r.keep === undefined || target(r.keep)) &&
       Array.isArray(r.fields) &&
@@ -102,7 +124,27 @@ export function validateFill(caller: string, r: FillRequest) {
       r.values !== null &&
       typeof r.values === "object",
   );
-  const kinds = r.fields.map((field) => field.secret);
+  if (fillsNumber(r)) {
+    requireLogin(
+      r.fields.length === 1 &&
+        !r.submit &&
+        !r.keep &&
+        r.account === undefined &&
+        r.accountIsPassword === undefined &&
+        r.unattended === undefined &&
+        Object.keys(r.values).length === 1 &&
+        typeof r.values[NUMBER] === "string" &&
+        /^\d{7,14}$/.test(r.values[NUMBER]),
+    );
+    return;
+  }
+  requireLogin(
+    typeof r.account === "string" &&
+      r.account.trim().length > 0 &&
+      (r.accountIsPassword === undefined || r.accountIsPassword === true) &&
+      (r.unattended === undefined || r.unattended === true),
+  );
+  const kinds = r.fields.map((field) => field.secret as (typeof KINDS)[number]);
   const refs = targetsOf(r).map((each) => each.ref);
   requireLogin(
     kinds.every((kind) => KINDS.includes(kind)) &&
@@ -189,22 +231,36 @@ export class ValueFills {
     values: LoginBytes,
     signal: AbortSignal,
     navigate: Navigate,
-  ): Promise<{ status: FillStatus; kept?: boolean }> {
+    /** 신청서를 다시 열기 시작하면 부른다. 마감이 먼저 와 결과를 주지 못해도 알리게 한다. */
+    reopening: () => void = () => {},
+  ): Promise<FillResult> {
+    const at: Progress = {};
+    // 화면을 다시 열어 신청서의 다른 칸이 비었다. 넣지 못했어도 알려 비서가 다시 채우게 한다
+    const answer = (result: FillResult): FillResult =>
+      at.reopened ? { ...result, reopened: true } : result;
     try {
-      return await this.steps(active, r, values, signal, navigate);
+      const reopen: Navigate = (page, url) => {
+        if (fillsNumber(r)) {
+          at.reopened = true;
+          reopening();
+        }
+        return navigate(page, url);
+      };
+      return answer(await this.steps(active, r, values, signal, reopen, at));
     } catch (error) {
-      if (error instanceof Refused) return { status: error.status };
+      if (error instanceof Refused) return answer({ status: error.status });
       if (error instanceof ScreenFailure && error.code === "blocked_site")
-        return { status: "not_allowed_page" };
+        return answer({ status: "not_allowed_page" });
       if (
         error instanceof ScreenFailure &&
         error.code === "page_changed" &&
         !signal.aborted
       )
-        return { status: "page_changed" };
+        return answer({ status: "page_changed" });
       throw error;
     } finally {
       values.wipe();
+      if (at.typing) await emptied(active.page, at.typing);
     }
   }
 
@@ -214,8 +270,10 @@ export class ValueFills {
     values: LoginBytes,
     signal: AbortSignal,
     navigate: Navigate,
-  ): Promise<{ status: FillStatus; kept?: boolean }> {
+    at: Progress,
+  ): Promise<FillResult> {
     const { session } = active;
+    const number = fillsNumber(r);
     const open = async () => {
       const { frame } = (await session.send("Page.getFrameTree")).frameTree;
       const url = frame.url + (frame.urlFragment ?? "");
@@ -226,6 +284,7 @@ export class ValueFills {
         refs: targetsOf(r).map((each) => each.ref),
       } as LoginRequest;
       request.host = allowed(url, request);
+      request.sameHost = number;
       return {
         url,
         page: new LoginPage(session, signal, request, new Set(), active.drop),
@@ -234,8 +293,15 @@ export class ValueFills {
     const { page: read, url } = await open();
     await unchanged(active.page, session, r);
     await read.read();
-    const chosen = pick(read, r);
+    if (number && r.fields[0].kind !== "input")
+      throw new Refused("not_allowed_field");
+    // 바로 앞에서 화면에 있는 것을 본 칸이다. 여기에 없으면 다른 호스트의 끼워진 화면에 있다
+    const chosen = pick(read, r, number ? "not_allowed_page" : undefined);
     let now = { page: read, picks: named(r, chosen) };
+    const fits = async ({ page, picks }: typeof now) => {
+      if (number) await fitting(page, picks.fields[0], values.length(NUMBER));
+    };
+    await fits(now);
     const key = [r.work, r.tabId, r.site].join("|");
     if (!this.fresh.has(key)) {
       await this.reopen(active, r, key, () => navigate(read, url));
@@ -243,6 +309,7 @@ export class ValueFills {
       if (!found) throw new Refused("reopened");
       checkPayment(await readTargets(active.page, session));
       now = found;
+      await fits(now);
     }
     const { page, picks } = now;
     const { windows } = this;
@@ -256,8 +323,10 @@ export class ValueFills {
       entered.account === r.account &&
       entered.acts === acts;
     const username = r.fields.some((each) => each.secret === "username");
-    const typedHere = username ? () => false : values.same("password");
-    await allowedScreen(page, r, justEntered, typedHere);
+    const typedHere =
+      username || number ? () => false : values.same("password");
+    const whole = number ? values.same(NUMBER) : undefined;
+    if (!number) await allowedScreen(page, r, justEntered, typedHere);
     Object.assign(page.request, {
       documents: page.documents,
       mode: "judged",
@@ -279,13 +348,24 @@ export class ValueFills {
         });
     untouched();
     const submitting = async () => {
+      if (whole) {
+        // 화면이 붙임표를 넣는 것은 두고, 숫자를 버렸으면 비운다
+        const { value } = await fieldNow(page, picks.fields[0]);
+        if (!whole(value.replace(/\D/g, ""))) throw new Refused("does_not_fit");
+      }
       // 사이트가 늦게 계정을 바꾸면 조작 횟수로는 알 수 없다. 비밀번호만 넣을 때는 내기 전에 다시 본다
-      if (!username)
+      else if (!username)
         await allowedScreen(page, r, justEntered, typedHere).catch((error) => {
           throw error instanceof Refused ? new Refused("page_changed") : error;
         });
       untouched();
     };
+    if (number) {
+      const { document } = page.target;
+      const earlier = filledValues.partial.has(document.loader);
+      at.typing = { document, identity: picks.fields[0].identity, earlier };
+      filledValues.partial.add(document.loader);
+    }
     // 던지면 제출을 누르기 전이다. 같은 계정의 비밀번호는 다시 넣을 수 있어 앞서 낸 아이디를 계속 기억한다
     const result = await fill(page, values, undefined, submitting).catch(
       (error) => {
@@ -293,10 +373,13 @@ export class ValueFills {
         throw error;
       },
     );
+    if (at.typing && !at.typing.earlier)
+      filledValues.partial.delete(at.typing.document.loader);
+    at.typing = undefined;
     // 내는 동안 누가 조작했으면 횟수가 이미 달라져 다음 화면에서 쓰지 못한다
     windows.entered =
       username && r.submit && !("unknown" in result)
-        ? { fill: key, account: r.account, acts }
+        ? { fill: key, account: r.account!, acts }
         : undefined;
     if ("unknown" in result) return { status: "submitted_unknown" };
     return {
@@ -419,7 +502,9 @@ async function allowedScreen(
   // 비밀번호만 묻는 화면은 저장한 아이디가 글자까지 그대로 보이면 넣는다. 계정이 안 보이거나 일부만 보이면
   // 바로 앞 화면에 그 아이디를 직접 넣어 제출했고 다른 계정이 보이지 않을 때만 넣는다(사용자 결정 2026-12-26).
   // 직접 넣지 않았으면 저장한 아이디가 보여도 고른 계정은 함께 보이는 다른 계정일 수 있다
-  const account = plain(r.account);
+  // 사용자가 없으면 저장한 아이디가 보여도 바로 앞에 내지 않았으면 넣지 않는다. 로그인이 아니라 중요한 일의 본인 확인일 수 있다
+  if (r.unattended && !justEntered) throw new Refused("other_account");
+  const account = plain(r.account!);
   let mine = false;
   let other = false;
   for (const doc of page.docs) {
@@ -458,7 +543,11 @@ function named(r: FillRequest, found: ElementInfo[]): Picks {
 }
 
 /** 비서가 고른 번호의 요소다. 모두 한 화면에 있어야 한다. */
-function pick(page: LoginPage, r: FillRequest): ElementInfo[] {
+function pick(
+  page: LoginPage,
+  r: FillRequest,
+  missing?: FillStatus,
+): ElementInfo[] {
   for (const doc of page.docs) {
     const elements = targetsOf(r).flatMap(({ ref }) => {
       const n = doc.screen.refs?.find((each) => each.ref === ref)?.n;
@@ -468,5 +557,112 @@ function pick(page: LoginPage, r: FillRequest): ElementInfo[] {
     page.request.frameId = doc.document.id;
     return elements;
   }
+  if (missing) throw new Refused(missing);
   throw new ScreenFailure("page_changed");
+}
+
+/** 칸의 글자 수 상한과 지금 값, 비서의 읽기가 비밀 칸으로 보는 칸인지다. 값은 넣은 번호와 비교만 하고 응답에 담지 않는다. */
+function fieldState(
+  identity: string,
+  parts: {
+    secretField: (el: Element, name: string) => boolean;
+    fieldName: (el: Element) => string;
+  },
+) {
+  const el = Array.from(document.querySelectorAll("input")).find(
+    (each) => loginIds()?.get(each) === identity,
+  );
+  return (
+    el && {
+      room: el.maxLength,
+      secret:
+        parts.secretField(el, parts.fieldName(el)) ||
+        /^(?:disc|circle|square)$/.test(
+          getComputedStyle(el).getPropertyValue("-webkit-text-security"),
+        ),
+      value: el.value,
+    }
+  );
+}
+/** 칸을 비우고 초점을 뗀다. 그 칸이 비었는가를 준다. */
+function emptyField(identity: string) {
+  const el = Array.from(document.querySelectorAll("input")).find(
+    (each) => loginIds()?.get(each) === identity,
+  );
+  if (!el) return false;
+  el.blur();
+  if (!el.value) return true;
+  el.value = "";
+  for (const type of ["input", "change"])
+    el.dispatchEvent(new Event(type, { bubbles: true }));
+  return !el.value;
+}
+/** 화면 안에서 요소에 붙인 번호다(login-screen.ts 의 identity). 두 함수와 함께 보낸다. */
+function loginIds() {
+  return (globalThis as unknown as { __fosLoginIds?: WeakMap<Element, string> })
+    .__fosLoginIds;
+}
+const inPage = (fn: (...args: never[]) => unknown, more = "undefined") =>
+  `(identity) => { ${loginIds.toString()} return (${fn.toString()})(identity, ${more}); }`;
+const FIELD_STATE = inPage(fieldState, `(${screenParts.toString()})()`);
+const EMPTY_FIELD = inPage(emptyField);
+
+async function fieldNow(page: LoginPage, picked: Picked) {
+  const state: ReturnType<typeof fieldState> = await invoke(
+    page.session,
+    page.target.context,
+    FIELD_STATE,
+    picked.identity,
+  );
+  check(state);
+  return state;
+}
+
+const loaders = (tree: Protocol.Page.FrameTree): string[] => [
+  tree.frame.loaderId,
+  ...(tree.childFrames ?? []).flatMap(loaders),
+];
+
+/** 번호 전체를 넣을 수 있는 글 칸이 아니면 거절한다. 어느 칸인지는 비서가 정했다. */
+async function fitting(page: LoginPage, picked: Picked, length: number) {
+  if (!numberField(page.find(picked))) throw new Refused("not_allowed_field");
+  const { room, secret } = await fieldNow(page, picked);
+  if (secret) throw new Refused("not_allowed_field");
+  if (room >= 0 && room < length) throw new Refused("does_not_fit");
+}
+
+/**
+ * 치다 멈춘 칸을 비운다. 마감이 오면 넣던 세션은 이미 떼어져 새 세션으로 한다. 비운 것을 확인하지 못하면 그 문서의 기억을 남겨, 문서를 벗어날
+ * 때까지 칸의 값과 사진을 주지 않게 한다.
+ */
+async function emptied(
+  page: Page,
+  { document, identity, earlier }: NonNullable<Progress["typing"]>,
+) {
+  const work = async (session: CDPSession) => {
+    // 멈추기 전에 보낸 글자가 늦게 들어올 수 있어 잠시 뒤에 한 번 더 본다
+    for (const wait of [0, 150]) {
+      await pause(wait);
+      const { frameTree } = await session.send("Page.getFrameTree");
+      // 벗어난 문서는 뒤로 가기로 되살아날 수 있어 기억을 남긴다
+      if (!loaders(frameTree).includes(document.loader)) return false;
+      const { executionContextId } = await session.send(
+        "Page.createIsolatedWorld",
+        { frameId: document.id, worldName: "fos-login" },
+      );
+      if (!(await invoke(session, executionContextId, EMPTY_FIELD, identity)))
+        return false;
+    }
+    return true;
+  };
+  let session: CDPSession | undefined;
+  try {
+    session = await within(page.context().newCDPSession(page));
+    if ((await within(work(session))) && !earlier)
+      filledValues.partial.delete(document.loader);
+  } catch {
+    // 화면이 멈췄거나 연결이 끊겼다. 남았을 수 있다는 기억을 그대로 둔다
+  } finally {
+    void session?.detach().catch(() => {});
+  }
 }

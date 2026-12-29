@@ -37,6 +37,8 @@ export type Wanted = {
   first: number;
   last: number;
   digits: boolean;
+  /** 글자 사이에 구분 기호가 끼어도 같은 값인가. */
+  separated?: boolean;
 };
 
 const cases = (letter: string) => [
@@ -85,6 +87,25 @@ export function wanted(value: string): Wanted {
         digits: /^\d+$/.test(value.replace(OUTER_BLANKS, "")),
       };
 }
+
+/** 계좌번호처럼 긴 번호다. 화면이 붙임표나 빈칸을 넣거나 전각으로 보이거나 다른 숫자에 이어 적어도 찾는다. */
+export const wantedNumber = (value: string): Wanted => ({
+  tokens: Array.from(
+    value,
+    (digit) => (letter) =>
+      letter.length === 1 && letter.charCodeAt(0) < 128
+        ? letter === digit
+        : letter.normalize("NFKC") === digit,
+  ),
+  first: 0,
+  last: value.length,
+  digits: false,
+  separated: true,
+});
+/** 번호 사이에 낀 태그 하나의 길이 상한이다. */
+const MAX_TAG = 500;
+const isSeparator = (letter: string) =>
+  isBlank(letter) || /[-+.\u00b7\u2010-\u2015\u2212\uff0d]/.test(letter);
 
 /** 글의 한 자리에서 읽을 수 있는 글자를 모두 준다. bytes 면 바이트를 글자 하나씩으로 적은 문서 원문이다. */
 class Letters {
@@ -356,7 +377,7 @@ export function find(
 }
 
 function one(
-  { tokens, first, last, digits }: Wanted,
+  { tokens, first, last, digits, separated }: Wanted,
   text: string,
   letters: Letters,
   bytes: boolean,
@@ -398,6 +419,8 @@ function one(
       before[end] |= after.apart;
   };
   let inLetter = 0;
+  // 앞에서부터 읽으므로 닫는 꺾쇠를 지날 때까지 다음 태그 후보도 같은 곳에서 끝난다.
+  let tagEnd = -1;
   for (let at = 0; at < text.length; at++) {
     const code = text.charCodeAt(at);
     const states = waiting.get(at);
@@ -410,6 +433,15 @@ function one(
     if (whole && !(before[at] & after.apart)) start = false;
     if (!start && !states) continue;
     waiting.delete(at);
+    // 원문은 번호를 태그로 나눠 적기도 한다
+    if (separated && bytes && states && code === 0x3c) {
+      if (tagEnd < at) {
+        const close = text.indexOf(">", at);
+        tagEnd = close < 0 ? Infinity : close;
+      }
+      if (tagEnd < at + MAX_TAG)
+        for (const [count, from] of states) reach(count, tagEnd + 1, from);
+    }
     for (const unit of letters.at(at)) {
       if (start && fits(tokens[0], unit.letter)) reach(1, unit.end, at);
       if (start && first && fits(tokens[first], unit.letter))
@@ -423,7 +455,8 @@ function one(
         if (
           tokens[count - 1] === "blank"
             ? fits("blank", unit.letter)
-            : blank && !unit.percent && !digits
+            : (blank && !unit.percent && !digits) ||
+              (separated && isSeparator(unit.letter))
         )
           reach(count, unit.end, from);
       }

@@ -2,6 +2,7 @@ package com.bifos.assistant.connector.offer.application;
 
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.infra.AgentRepository;
+import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.offer.application.port.HandedSheets;
 import com.bifos.assistant.orchestration.subtask.domain.DelegatedSubtask;
 import com.bifos.assistant.orchestration.subtask.infra.repository.DelegatedSubtaskRepository;
@@ -161,13 +162,33 @@ public class SubtaskOfferWaits {
     /** 그 하위 작업의 카드 기다림이다. */
     @Transactional(readOnly = true)
     public OfferWaitState of(Long subtaskId, Instant since) {
+        return of(subtaskId, offers.findOfSubtask(subtaskId), since);
+    }
+
+
+    /** 그 시각에 이미 떠 있던 카드를 그 뒤에 사람이 고르거나 다시 찾게 했는가. */
+    @Transactional(readOnly = true)
+    public boolean waitedAt(Long subtaskId, Instant at) {
+        List<ProductOffer> shown = offers.findOfSubtask(subtaskId).stream().filter(offer -> !offer.createdAt().isAfter(at)).toList();
+        return !of(subtaskId, shown, at).inputs().isEmpty();
+    }
+
+
+    /** 그 시각까지 끝난 실행이 띄워 둔 주문서를 사람이 그 뒤에 승인하거나 그만둔 줄인가. 이 줄은 사람이 정할 때 생기므로 만든 시각이 아니라 주문서를 준비한 실행으로 본다. */
+    @Transactional(readOnly = true)
+    public boolean sheetDecidedAfter(ConnectorAction action, Instant at) {
+        return action.productOfferId() != null && action.createdAt().isAfter(at)
+            && executions.findById(action.originExecutionId()).map(AgentExecution::finishedAt).filter(finished -> !finished.isAfter(at)).isPresent();
+    }
+
+
+    private OfferWaitState of(Long subtaskId, List<ProductOffer> found, Instant since) {
         Instant now = clock.instant();
         boolean human = false;
         boolean timedOut = false;
         boolean picked = false;
         Instant purchaseChosenAt = null;
         List<String> inputs = new ArrayList<>();
-        List<ProductOffer> found = offers.findOfSubtask(subtaskId);
         Long newest = found.isEmpty() ? null : found.getLast().id();
         for (ProductOffer offer : found) {
             switch (counted(waitOf(offer, now), offer.id(), newest)) {

@@ -22,7 +22,7 @@ import com.bifos.assistant.memory.domain.type.MemoryScope;
 import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
 import com.bifos.assistant.proactive.check.domain.type.CheckStatus;
 import com.bifos.assistant.proactive.check.domain.type.CheckTrigger;
-import com.bifos.assistant.proactive.organize.application.MemoryOrganizeRunner;
+import com.bifos.assistant.proactive.organize.application.service.MemoryOrganizeRunner;
 import com.bifos.assistant.proactive.organize.config.MemoryOrganizeProperties;
 import com.bifos.assistant.runtime.domain.TokenUsage;
 import com.bifos.assistant.runtime.domain.ToolDetailScope;
@@ -168,6 +168,21 @@ class MemoryOrganizeResumeTest extends ProactiveTestSupport {
 
 
     @Test
+    @DisplayName("문서 목록은 요약이 있는 문서에 요약을 한 줄로 함께 주어 본문을 읽지 않고도 정리할 문서를 고르게 하고, 요약이 없으면 제목만 준다")
+    void listsSummaries() throws Exception {
+        Long brief = memoryService.create(user, MemoryScope.USER, "합성 산책", "아침마다\n걷는다", false).id();
+        Long lengthy = memoryService.create(user, MemoryScope.USER, "합성 긴 글", "가".repeat(Memory.SUMMARY_MAX + 1), false).id();
+        finishes();
+
+        tick();
+
+        assertThat(section(lastInput(), "아직 보지 않은 문서", "앞 실행이 본 문서").lines())
+            .anyMatch(line -> line.startsWith("- 번호 " + brief + ",") && line.endsWith("제목: 합성 산책, 요약: 아침마다 걷는다"))
+            .anyMatch(line -> line.startsWith("- 번호 " + lengthy + ",") && line.endsWith("제목: 합성 긴 글"));
+    }
+
+
+    @Test
     @DisplayName("상한에 걸렸는데 새로 읽은 문서가 없으면 같은 밤에 다시 열지 않고 다음 날 연다")
     void doesNotRepeatWithoutProgress() throws Exception {
         documents(3);
@@ -243,6 +258,76 @@ class MemoryOrganizeResumeTest extends ProactiveTestSupport {
 
 
     @Test
+    @DisplayName("201개 중 첫 문서를 읽고 멈추면 다음 목록에는 빠졌던 마지막 문서까지 200개가 번호순으로 나온다")
+    void listsOverflowAfterProgress() throws Exception {
+        List<Long> all = documents(201);
+        stopAtToolLimit(() -> {
+            read(all.subList(0, 1));
+            read(all.subList(1, 2));
+        });
+
+        tick();
+
+        String unread = section(lastInput(), "아직 보지 않은 문서", "앞 실행이 본 문서");
+        assertThat(unread).startsWith(" 201개").contains("목록에 싣지 못한 문서가 1개 더 있다");
+        assertThat(listedIds(unread)).containsExactlyElementsOf(all.subList(0, 200));
+
+        finishes();
+        tick();
+
+        String remaining = section(lastInput(), "아직 보지 않은 문서", "앞 실행이 본 문서");
+        assertThat(remaining).startsWith(" 200개").doesNotContain("목록에 싣지 못한 문서");
+        assertThat(listedIds(remaining)).containsExactlyElementsOf(all.subList(1, 201));
+    }
+
+
+    @Test
+    @DisplayName("긴 본문 묶음에서 빠진 번호는 다음 실행에서 다시 읽고 후속 도구를 부른 뒤에야 읽은 목록에 들어간다")
+    void countsOmittedDocumentOnlyAfterRetry() throws Exception {
+        String lastBody = "나".repeat(2_000);
+        List<Long> all = IntStream.rangeClosed(1, 20)
+            .mapToObj(i -> memoryService.create(user, MemoryScope.USER, "합성 긴 문서 " + i, i == 20 ? lastBody : "가".repeat(2_000), false).id())
+            .toList();
+        List<String> results = new ArrayList<>();
+        stopAtToolLimit(() -> results.add(readThenSearch(all)));
+        tick();
+        assertThat(results).hasSize(1);
+        assertThat(results.getFirst()).contains("글이 길어 싣지 못한 번호: " + all.getLast() + ".").doesNotContain(lastBody);
+
+        stopAtToolLimit(() -> results.add(readThenSearch(List.of(all.getLast()))));
+        tick();
+        assertThat(listedIds(section(lastInput(), "아직 보지 않은 문서", "앞 실행이 본 문서"))).containsExactly(all.getLast());
+        assertThat(results).hasSize(2);
+        assertThat(results.getLast()).contains(lastBody);
+
+        finishes();
+        tick();
+        assertThat(listedIds(section(lastInput(), "앞 실행이 본 문서", "남은 제안"))).containsExactlyElementsOf(all);
+    }
+
+
+    @Test
+    @DisplayName("같은 밤에 세 번 멈추면 다음 날까지 진행을 유지하되 읽은 시각과 수정 시각이 같은 문서는 다시 확인한다")
+    void rechecksConcurrentEditAfterNightlyAttempts() throws Exception {
+        List<Long> all = documents(5);
+        for (List<Long> batch : List.of(all.subList(0, 1), all.subList(1, 2), all.subList(2, 4))) {
+            stopAtToolLimit(() -> readThenSearch(batch));
+            tick();
+        }
+        jdbc.update("UPDATE memory SET updated_at = ? WHERE id = ?", Timestamp.from(clock.instant()), all.get(2));
+        finishes();
+        tick();
+        assertThat(organizeChecks()).extracting(ProactiveCheck::status).containsExactly(CheckStatus.STOPPED, CheckStatus.STOPPED, CheckStatus.STOPPED);
+
+        clock.set(clock.instant().plus(Duration.ofDays(1)));
+        tick();
+
+        assertThat(listedIds(section(lastInput(), "아직 보지 않은 문서", "앞 실행이 본 문서"))).containsExactly(all.get(2), all.get(4));
+        assertThat(listedIds(section(lastInput(), "앞 실행이 본 문서", "남은 제안"))).containsExactly(all.get(0), all.get(1), all.get(3));
+    }
+
+
+    @Test
     @DisplayName("모델 한도로 실패한 날은 다시 열지 않고, 다음 날 읽지 않은 문서부터 이어 한다")
     void waitsForNextDayAfterModelQuota() throws Exception {
         List<Long> all = documents(3);
@@ -266,6 +351,22 @@ class MemoryOrganizeResumeTest extends ProactiveTestSupport {
         tick();
         assertThat(organizeChecks()).hasSize(2);
         assertThat(section(lastInput(), "아직 보지 않은 문서", "앞 실행이 본 문서")).startsWith(" 1개").contains("번호 " + all.get(2) + ",");
+    }
+
+
+    private String readThenSearch(List<Long> ids) {
+        String result = read(ids);
+        toolEvent(1, ExecutionEventType.TOOL_STARTED, "memory_read", "call_" + toolCalls);
+        toolEvent(2, ExecutionEventType.TOOL_COMPLETED, "memory_read", "call_" + toolCalls);
+        toolEvent(3, ExecutionEventType.TOOL_STARTED, "memory_search", "call_search");
+        return result;
+    }
+
+
+    private static List<Long> listedIds(String section) {
+        return section.lines().filter(line -> line.startsWith("- 번호 "))
+            .map(line -> Long.valueOf(line.substring("- 번호 ".length(), line.indexOf(','))))
+            .toList();
     }
 
 

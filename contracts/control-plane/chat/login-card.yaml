@@ -474,7 +474,7 @@ components:
         allow:
           type: string
           nullable: true
-          description: 허용 단추의 번호다. 사람이 "동의하고 계속" 을 누르면 이 번호로 login/action 을 부른다. 계정 고르기 화면은 항목을 누르는 것이 동의라 null 이다
+          description: 허용 단추의 번호다. 사람이 "동의하고 계속" 을 누르면 이 번호로 login/action 을 부른다. 계정 고르기 화면은 항목을 누르는 것이 동의라 null 이다. 동의 화면에서도 선택 항목이 이미 켜져 있는 등 카드로 누를 허용 단추가 없으면 null 이고, 웹은 항목만 보이고 화면을 열게 한다
     LoginAccount:
       type: object
       required: [id, texts]

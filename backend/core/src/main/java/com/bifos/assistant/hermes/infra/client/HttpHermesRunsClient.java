@@ -213,6 +213,15 @@ public class HttpHermesRunsClient implements HermesRunsClient {
      * 예외를 올리지 않고 로그만 남긴다.
      */
     @Override
+    public SessionRuntime readRunRuntime(String apiBaseUrl, String profileName, String runId) {
+        JsonNode run = fetch(apiBaseUrl, runId, keyStore.resolve(profileName));
+        // 최상위 model 은 요청값이고, 같은 세션의 마지막 모델은 앞 실행의 값일 수 있다.
+        JsonNode runtime = run.path("runtime");
+        return new SessionRuntime(text(runtime, "model"), text(runtime, "provider"));
+    }
+
+
+    @Override
     public SessionRuntime readSessionRuntime(String apiBaseUrl, String profileName, String sessionId) {
         if (sessionId == null || sessionId.isBlank()) {
             return null;
@@ -335,7 +344,7 @@ public class HttpHermesRunsClient implements HermesRunsClient {
                 .body(JsonNode.class);
         } catch (RestClientException ex) {
             log.warn("hermes run submit failed profile={}", command.profileName(), ex);
-            throw HermesCallFailure.of(ex, "could not reach the Hermes runtime");
+            throw HermesCallFailure.ofDistinguishingRejection(ex, "could not reach the Hermes runtime");
         }
     }
 
@@ -374,8 +383,11 @@ public class HttpHermesRunsClient implements HermesRunsClient {
                 .header("Authorization", "Bearer " + apiKey)
                 .retrieve()
                 .body(JsonNode.class);
-        } catch (RestClientException ex) {
+        } catch (HttpClientErrorException.NotFound ex) {
+            // 받은 run 을 Hermes 가 잃었다. 요청을 거절한 것이 아니다
             throw HermesCallFailure.of(ex, "could not read the run status");
+        } catch (RestClientException ex) {
+            throw HermesCallFailure.ofDistinguishingRejection(ex, "could not read the run status");
         }
     }
 

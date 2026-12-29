@@ -16,6 +16,7 @@ import com.bifos.assistant.mcp.domain.McpToolRule;
 import com.bifos.assistant.mcp.domain.MemorySaveStatus;
 import com.bifos.assistant.memory.application.KnowledgeDocuments;
 import com.bifos.assistant.memory.application.MemoryService;
+import com.bifos.assistant.memory.domain.MemoryChangeNote;
 import com.bifos.assistant.memory.domain.MemoryPlacement;
 import com.bifos.assistant.memory.domain.MemoryTopics;
 import com.bifos.assistant.memory.application.dto.KnowledgeResult;
@@ -96,6 +97,10 @@ public class McpKnowledgeWriteTool implements McpTool<KnowledgeWriteArguments> {
         if (summary != null && summary.codePointCount(0, summary.length()) > Memory.SUMMARY_MAX) {
             return invalid(ToolFailureText.alternative("summary 는 200자까지다.", "길이에 맞게 고쳐 다시 부른다"));
         }
+        String changeNote = MemoryChangeNote.oneLine(arguments.changeNote());
+        if (MemoryChangeNote.tooLong(changeNote)) {
+            return invalid(ToolFailureText.alternative("change_note 는 " + MemoryChangeNote.MAX + "자까지다.", "길이에 맞게 고쳐 다시 부른다"));
+        }
         if (collection != null && !MemoryPlacement.isCollectionKey(collection)) {
             return invalid(ToolFailureText.alternative("collection 은 소문자로 시작하는 key 다.", "받는 기억 영역 가운데 골라 다시 부른다"));
         }
@@ -118,7 +123,7 @@ public class McpKnowledgeWriteTool implements McpTool<KnowledgeWriteArguments> {
         try {
             result = knowledge.write(caller.user(), caller.memoryAccess(memories::accessOf), new KnowledgeWriteRequest(
                 documentKey, title, content, memoryId, origin.id(), origin.conversationId(), source.externalRead(),
-                source.marks(), summary, replaces, collection, arguments.memoryKinds()), judge.organizeScopeOf(caller));
+                source.marks(), summary, replaces, collection, arguments.memoryKinds(), changeNote), judge.organizeScopeOf(caller));
         } catch (MemoryHeldEditRefused refused) {
             return McpToolResult.failed(McpMemoryRemember.heldFailure(refused)).after(MemorySaveStatus.HELD.line());
         } catch (DataIntegrityViolationException ex) {
@@ -128,7 +133,7 @@ public class McpKnowledgeWriteTool implements McpTool<KnowledgeWriteArguments> {
         }
         log.info("knowledge write userId={} executionId={} outcome={}", caller.user().id(), origin.id(), result.outcome());
         McpToolResult written = result.outcome() == Outcome.SECRET_REFUSED
-            ? done(refusals.textFor(caller, title, summary, content))
+            ? done(refusals.textFor(caller, title, summary, content, changeNote))
             : writeResult(result);
         return written.after(statusOf(result.outcome()).line(result.memoryId(), result.kinds().keys(), result.notReplaced()));
     }
@@ -172,8 +177,8 @@ public class McpKnowledgeWriteTool implements McpTool<KnowledgeWriteArguments> {
                 + replacedText(result) + (result.assignedKey() == null ? ""
                     : " 다른 영역의 문서도 그 document_key 를 써서 새 문서의 document_key 는 " + result.assignedKey() + " 이다. 이 문서를 가리킬 때 [["
                         + result.assignedKey() + "]] 를 쓴다."));
-            case UPDATED -> done("지식 문서를 고쳤다. 이전 값은 이력에 남았다. 답에서 무엇을 바꿨는지 짧게 알린다.");
-            case UPDATED_HELD -> done("지식 문서를 고쳤다. 이전 값은 이력에 남았다. 답에서 무엇을 바꿨는지 짧게 알린다." + McpMemoryRemember.HELD_NOTICE);
+            case UPDATED -> done("지식 문서를 고쳤다. 이전 값은 이력에 남았다. 사용자 화면에 「기억을 고쳤어요」 와 바뀐 곳이 보인다. 답에서 고쳤다고 짧게 알리고 바뀐 본문을 길게 옮기지 않는다. 다른 지침이 알리라고 한 것은 그대로 알린다.");
+            case UPDATED_HELD -> done("지식 문서를 고쳤다. 이전 값은 이력에 남았다. 사용자 화면에 「기억을 고쳤어요」 와 바뀐 곳이 보인다. 답에서 고쳤다고 짧게 알리고 바뀐 본문을 길게 옮기지 않는다. 다른 지침이 알리라고 한 것은 그대로 알린다." + McpMemoryRemember.HELD_NOTICE);
             case KINDS_UPDATED -> done(McpMemoryRemember.KINDS_UPDATED);
             case ALREADY_KNOWN -> done("이미 같은 내용이 저장돼 있다. 새로 남기지 않았다.");
             case ARCHIVED_COPY -> done(McpMemoryRemember.ARCHIVED_COPY);

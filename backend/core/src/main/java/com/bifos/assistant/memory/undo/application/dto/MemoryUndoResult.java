@@ -8,8 +8,9 @@ import org.jspecify.annotations.Nullable;
  *
  * @param restored 다시 쓰이게 된 문서 번호. 되돌리지 못했으면 비어 있다
  * @param currentId 합친 뒤 고쳐 되돌리지 못했을 때 그 내용이 지금 든 문서 번호. 그 실행이 읽을 수 있는 문서가 없으면 null 이다
+ * @param laterFirst {@code currentId} 의 합치기부터 차례로 되돌리면 이 합치기까지 되돌릴 수 있는가
  */
-public record MemoryUndoResult(Outcome outcome, List<Long> restored, @Nullable Long currentId) {
+public record MemoryUndoResult(Outcome outcome, List<Long> restored, @Nullable Long currentId, boolean laterFirst) {
 
     public MemoryUndoResult {
         restored = List.copyOf(restored);
@@ -17,7 +18,7 @@ public record MemoryUndoResult(Outcome outcome, List<Long> restored, @Nullable L
 
 
     public static MemoryUndoResult of(Outcome outcome) {
-        return new MemoryUndoResult(outcome, List.of(), null);
+        return new MemoryUndoResult(outcome, List.of(), null, false);
     }
 
 

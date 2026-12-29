@@ -209,7 +209,12 @@ function quietScheduled(lines: VisibleTurn[]): VisibleTurn[] {
       answer.turn.status !== "FAILED" &&
       lines[index + 3]?.turn.role !== "ASSISTANT"
     ) {
-      out.push({ turn: { ...start.turn, content: quietScheduledLine(title) } });
+      out.push({
+        turn: {
+          ...start.turn,
+          content: quietScheduledLine(start.turn.content),
+        },
+      });
       index += 2;
       continue;
     }

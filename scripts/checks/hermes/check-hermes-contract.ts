@@ -18,6 +18,8 @@ const ROOT = fileURLToPath(new URL("../../..", import.meta.url));
 export const CONTRACT_TESTS = [
   "test_hermes_contract.py",
   "test_hermes_runs_stream_contract.py",
+  // 대시보드 plugin 이 새 profile 의 틀 쓰기와 설정 되돌리기를 응답을 보내기 전에 하는지 실제 미들웨어로 본다(hermes/docs/contract/profile-provisioning.md).
+  "test_inline_response_contract.py",
   // 사건 실행의 도구 판정이 기대는 내장 도구 목록과 코드 실행 안의 session 전달 지점이다(ADR-20261105 / event-watch).
   "test_tool_guard_contract.py",
   // 사진 원본을 native 이미지로 넘기는 경로(도구 등록, 결과 변환, 실패 판정, 사건 필드)와 core 의 Pillow 고정이다(ADR-20261202 / attachment-inspect-tool).

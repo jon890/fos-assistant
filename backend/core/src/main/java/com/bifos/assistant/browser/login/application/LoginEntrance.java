@@ -70,7 +70,7 @@ public class LoginEntrance {
             AtomicBoolean offered = new AtomicBoolean();
             Optional<JudgeSlot.Result> shown = walk(entry, judging, driver, () -> {
                 Optional<JudgeSlot.Result> judged = fill.judgeNow(entry, entry.tab.tab());
-                judged.filter(result -> offers(result, site)).ifPresent(result -> offered.set(true));
+                judged.filter(LoginEntrance::offers).ifPresent(result -> offered.set(true));
                 return judged;
             }, result -> false);
             return finish(entry, shown, offered.get());
@@ -94,7 +94,7 @@ public class LoginEntrance {
             // 앞 화면의 닫기 단추와 로그인 링크도 입구라, 다시 들어가는 동안만 누를 수 있게 한다
             entry.entranceLeft = false;
             try {
-                walk(entry, judging, driver, () -> judging.nowOn(entry, entry.tab.tab()), result -> offers(result, entry.site));
+                walk(entry, judging, driver, () -> judging.nowOn(entry, entry.tab.tab()), LoginEntrance::offers);
             } finally {
                 entry.entranceLeft = true;
             }
@@ -103,14 +103,14 @@ public class LoginEntrance {
 
 
     /**
-     * 입구가 아닌 화면이 나올 때까지 누르고 다시 판단한다. 카드의 사이트를 벗어난 화면에서는 누르지 않는다. 마지막으로 본 화면의 판단을 돌려준다.
+     * 입구가 아닌 화면이 나올 때까지 누르고 다시 판단한다. 판단이 카드의 사이트라고 답하지 않은 화면에서는 누르지 않는다. 마지막으로 본 화면의 판단을 돌려준다.
      *
      * @param enough 입구가 남아 있어도 더 누르지 않고 멈출 화면인가
      */
     private static Optional<JudgeSlot.Result> walk(LoginEntry entry, LoginJudging judging, BrowserLoginDriver driver,
         Supplier<Optional<JudgeSlot.Result>> judge, Predicate<JudgeSlot.Result> enough) {
         Optional<JudgeSlot.Result> shown = judge.get();
-        for (int i = 0; i < MAX_PRESSES && more(shown) && shown.filter(enough).isEmpty() && LoginSites.belongs(shown.get().digest().host(), entry.site); i++) {
+        for (int i = 0; i < MAX_PRESSES && more(shown) && shown.filter(enough).isEmpty(); i++) {
             if (!moving(shown) && judging.autoPress(entry, entry.tab, shown.get()) == AutoPressResult.NONE) {
                 return shown;
             }
@@ -158,10 +158,11 @@ public class LoginEntrance {
      */
     private Relogin left(LoginEntry entry, Optional<JudgeSlot.Result> shown, String reason, boolean offered) {
         if (offered && !entry.taken.getAsBoolean()) {
-            Optional<JudgeSlot.Result> back = shown.filter(result -> offers(result, entry.site));
+            // 카드는 이 화면의 호스트에 값을 받는다. 카드의 사이트가 아닌 곳은 맡기지 않는다
+            Predicate<JudgeSlot.Result> fits = result -> offers(result) && LoginSites.belongs(result.digest().host(), entry.site);
+            Optional<JudgeSlot.Result> back = shown.filter(fits);
             if (back.isEmpty() && driver.reopen(entry.browserKey, entry.tab) == TabReopen.OPENED) {
-                back = walk(entry, judging, driver, () -> fill.judgeNow(entry, entry.tab.tab()), result -> offers(result, entry.site))
-                    .filter(result -> offers(result, entry.site));
+                back = walk(entry, judging, driver, () -> fill.judgeNow(entry, entry.tab.tab()), LoginEntrance::offers).filter(fits);
             }
             if (back.isPresent()) {
                 entry.entranceLeft = true;
@@ -174,10 +175,10 @@ public class LoginEntrance {
     }
 
 
-    /** 카드의 사이트 화면이고, 카드에 보일 간편 로그인 단추가 있는 로그인 화면인가. */
-    private static boolean offers(JudgeSlot.Result shown, String site) {
+    /** 판단이 카드의 사이트 화면이라고 답했고, 카드에 보일 간편 로그인 단추가 있는 로그인 화면인가. */
+    private static boolean offers(JudgeSlot.Result shown) {
         LoginJudgment judgment = shown.judgment();
-        return judgment != null && judgment.login() && !judgment.providers().isEmpty() && LoginSites.belongs(shown.digest().host(), site);
+        return judgment != null && judgment.login() && !judgment.providers().isEmpty() && judgment.flow().onSite();
     }
 
 

@@ -51,13 +51,24 @@ export function timesIn(text: string, inAnswer = false): string[] {
   });
 }
 
+/** 띄어 쓴 관, 시, 명 뒤에 이어질 수 있는 조사. 긴 조사를 앞에 둔다. */
+const unitParticle =
+  "(?:에서|으로|부터|까지|에게|로|에|의|은|는|이|가|을|를|도|만|과|와)";
+
 /** 카드와 답에 나오는 날짜에서 연도는 적혀 있을 때 비교한다. */
 export function datesIn(
   text: string,
 ): { year?: number; month: number; day: number }[] {
   // 날짜가 바로 이어지는 목록 번호만 빼고, 월 뒤에 점을 찍은 날짜는 남긴다.
+  // 숫자에 붙은 관, 시, 명은 관람과 시작을 빼고 상영관, 시각, 인원으로 본다.
+  // 띄어 쓴 경우에는 조사가 없거나 조사로 끝날 때만 단위로 본다. 시간, 시사회, 관객, 명동은 날짜로 남긴다.
+  const gluedUnit = String.raw`(?:관(?!람)|시(?!작)|명)`;
+  const spacedUnit = String.raw`\s+${gluedUnit}${unitParticle}*(?![가-힣])`;
   const dated = text.replace(
-    /(?<![A-Za-z0-9./:])\d{1,2}\.\s+(?=(?:\d{4}\s*[-./]\s*)?(?:0?[1-9]|1[0-2])(?:\s*[./]|-)\s*\d{1,2}(?!\d|[관시명]|\s*(?::\d|[관시명](?![가-힣]))))/g,
+    new RegExp(
+      String.raw`(?<![A-Za-z0-9./:])\d{1,2}\.\s+(?=(?:\d{4}\s*[-./]\s*)?(?:0?[1-9]|1[0-2])(?:\s*[./]|-)\s*\d{1,2}(?!\d|\s*(?::\d)|${gluedUnit}|${spacedUnit}))`,
+      "g",
+    ),
     "",
   );
   return [

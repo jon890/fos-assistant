@@ -114,18 +114,21 @@ public class TaskFiring {
         Instant scheduled = task.nextFireAt();
         TaskRunStatus outcome = TaskRunStatus.QUEUED;
         TaskRunReason reason = null;
+        // 종료일 뒤에 다시 뜬 서버는 밀린 회차를 늦게 돌리지 않는다. 마지막 회차가 유예 안이면 제때다
+        boolean ended = task.ended(now, zone);
         if (isLate(scheduled, now)) {
             // 여러 회차가 밀렸으면 가장 늦은 회차로 정한다. 그 회차가 유예 안이면 SKIP 이어도 놓친 것이 아니다
-            Instant latest = cron == null ? null : TaskSchedule.latestAtOrBefore(cron, zone, scheduled, now);
+            Instant latest = cron == null ? null : TaskSchedule.latestAtOrBefore(cron, zone, scheduled,
+                ended ? TaskSchedule.endOf(task.endDate(), zone).minusNanos(1) : now);
             Instant last = latest == null ? scheduled : latest;
-            if (task.missedPolicy() == MissedPolicy.SKIP && isLate(last, now)) {
+            if ((ended || task.missedPolicy() == MissedPolicy.SKIP) && isLate(last, now)) {
                 outcome = TaskRunStatus.SKIPPED;
                 reason = TaskRunReason.MISSED;
             } else {
                 scheduled = last;
             }
         }
-        Instant next = cron == null ? null : TaskSchedule.nextAfter(cron, zone, now);
+        Instant next = cron == null ? null : TaskSchedule.nextUntil(cron, zone, now, task.endDate());
         task.advance(scheduled, next);
         if (runs.existsByTaskIdAndScheduledFor(task.id(), scheduled)) {
             return false;

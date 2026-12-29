@@ -89,6 +89,20 @@ class HermesRuntimeReadTest {
 
 
     @Test
+    @DisplayName("도는 실행은 요청 모델을 무시하고 실행 번호로 조회한 실제 제공자와 모델만 확인한다")
+    void readsOnlyLiveRuntime() {
+        bodies.put("/p/dad/v1/runs/open", """
+            {"status":"running","model":"requested","provider":"requested","runtime":{"model":"actual","provider":"served"}}
+            """);
+        assertThat(client.readRunRuntime(baseUrl, "dad", "open")).isEqualTo(new SessionRuntime("actual", "served"));
+        bodies.put("/p/dad/v1/runs/open", """
+            {"status":"running","model":"requested","provider":"requested","runtime":{"model":"actual"}}
+            """);
+        assertThat(client.readRunRuntime(baseUrl, "dad", "open").confirmed()).isFalse();
+    }
+
+
+    @Test
     @DisplayName("실행 조회는 runtime 의 provider 와 모델을 결과에 싣는다")
     void runQueryCarriesRuntimeProviderAndModelInResult() {
         // 기본값으로 보낸 실행이라 model 칸은 profile 이름을 되돌려 준다.

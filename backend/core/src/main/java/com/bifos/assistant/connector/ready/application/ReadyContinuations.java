@@ -188,7 +188,7 @@ public class ReadyContinuations {
             .map(user -> new CurrentUser(user.id(), user.email(), user.displayName(), user.groupId(), user.role())).orElseThrow();
         try {
             continuation.resume(new LoginContinuationRequest(owner, action.conversationId(), action.originExecutionId(), ConnectedTexts.resume(action, siteNames.reference(action),
-                () -> runs.requests(action.originExecutionId(), action.userId(), action.conversationId(), action.createdAt(), null)),
+                () -> runs.requestsAfterWaiting(action.originExecutionId(), action.userId(), action.conversationId(), action.createdAt(), action.handoff().closedAt())),
                 () -> endForResume(action)).withFailedNotice(ConnectedTexts.notContinued(titleOf(action))));
         } catch (ApiException ex) {
             if (LATER.contains(ex.code())) {

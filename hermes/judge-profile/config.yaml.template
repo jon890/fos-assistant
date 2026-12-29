@@ -14,6 +14,12 @@ providers:
       fos-unselected:
         context_length: 100000000
 fallback_providers: []
+cron:
+  proactive: false
+approvals:
+  shared_chat_always: false
+dashboard:
+  replay_coalesce_deltas: false
 platform_toolsets:
   api_server: [no_mcp]
 memory:

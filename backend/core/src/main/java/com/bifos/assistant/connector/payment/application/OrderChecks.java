@@ -6,6 +6,7 @@ import com.bifos.assistant.connector.offer.application.dto.ApprovedPurchase;
 import com.bifos.assistant.connector.offer.application.dto.EarlierChoice;
 import com.bifos.assistant.connector.offer.domain.LastChoice;
 import com.bifos.assistant.connector.offer.domain.LastChoice.OrderCheck;
+import com.bifos.assistant.connector.payment.application.support.OriginStops;
 import com.bifos.assistant.connector.payment.application.dto.HandedScreen;
 import com.bifos.assistant.connector.payment.application.dto.PaymentOrderVerdict;
 import com.bifos.assistant.connector.payment.domain.ChoicePayment.Attempt;
@@ -77,6 +78,9 @@ class OrderChecks {
     static final String HANDED_NOT_ANSWERED = "새 카드를 만들지 않았다. 주문 내역에는 이 주문이 없지만, 넘겨받은 화면에서 결제했는지 사용자가 답한 기록이 없다. "
         + "ask_user 로 결제했는지 한 번 묻고, 결제하지 않았고 이어서 산다고 답했을 때만 purchase_candidates 를 다시 부른다. ask_user 의 답은 결제 승인이 아니다.";
     static final String ALREADY_ORDERED = "이 주문이 이미 들어가 있어 결제하지 않고 마무리했다. 사용자에게 이미 주문됐다고 알린다. 다시 결제하거나 구매하지 않는다.";
+    /** 결제를 누르기 전의 확인이다. 결제 뒤 확인의 글을 쓰면 비서가 방금 결제를 보냈다고 전할 수 있어 따로 둔다. 다시 준비하는 구매에서는 앞서 보낸 결제가 있을 수 있어 그 사실까지 말하지 않는다. */
+    static final String NOT_RULED_OUT = "화면을 처음 넘기기 하루 전부터의 내역에 금액이 같거나 금액을 읽지 못한 줄이 있어, 넘긴 동안 주문이 들어가지 않았다고 볼 수 없다. "
+        + "이번 확인에서는 결제를 보내지 않았다. 주문이 들어갔다거나 들어가지 않았다고 단정하지 않고, 결제되지 않았다고 전하지 않는다.";
     static final String UNCLEAR = "화면을 넘긴 동안 주문이 들어갔는지 확인하지 못해 앞선 승인을 거뒀다. 결제하지 않는다. 사용자에게 주문 내역을 직접 확인해 달라고 알리고, "
         + "purchase_candidates 로 지금 가격과 조건의 새 카드를 열어 다시 승인받는다.";
     /** 주문 줄을 읽었는데 이번 주문인지 가릴 수 없을 때의 글이다. 곧바로 새 카드를 열면 이미 들어간 주문을 두 번 살 수 있어 사람에게 먼저 묻게 한다. */
@@ -111,6 +115,7 @@ class OrderChecks {
     private final ConnectorActionRepository actions;
     private final PaymentFlows flows;
     private final PaymentOrderJudge judge;
+    private final OriginStops stops;
     private final DelegatedAskRepository asks;
     private final ServiceTimeProperties serviceTime;
     private final PlatformTransactionManager transactions;
@@ -318,6 +323,9 @@ class OrderChecks {
         boolean earlierUnread = target.unread(report) && !target.sought().others().isEmpty();
         // 판정은 트랜잭션 밖에서 돈다. 다시 잠가 같은 확인을 아직 기다릴 때만 적는다(rule-68)
         return Optional.of(new TransactionTemplate(transactions).execute(status -> {
+            if (verdict.unanswered() && stops.stopped(caller.id())) {
+                return PaymentFlows.REPORT_STOPPED;
+            }
             var approved = waiting(caller, lookupId).orElse(null);
             if (approved == null) {
                 return PaymentFlows.REPORT_IGNORED;
@@ -350,7 +358,7 @@ class OrderChecks {
                     withdraw(caller, maybeOrdered ? doubtful(approved, earlierUnread) : approved, false);
                     String next = maybeOrdered ? earlierUnread ? MAYBE_ORDERED + unclearToo : MAYBE_ORDERED : UNCLEAR + unclearToo;
                     // 서버가 뒤집은 "없다" 의 까닭을 주면 비서가 주문되지 않았다고 전할 수 있다
-                    yield result == PaymentOrderMatch.Result.UNREADABLE ? next : verdict.result() == PaymentOrderMatch.Result.NONE ? next + "\n" + PaymentFlows.REPORT_MAYBE_PAID
+                    yield result == PaymentOrderMatch.Result.UNREADABLE ? next : verdict.result() == PaymentOrderMatch.Result.NONE ? next + "\n" + NOT_RULED_OUT
                         : PaymentOrderMatch.twin(flow, List.of(), report, verdict.result(), verdict.matchedLine(), verdict.matchedOrder()) ? next + "\n" + PaymentFlows.REPORT_TWIN
                             : verdict.reason() == null || verdict.reason().isBlank() ? next
                                 : next + "\n애매한 까닭(내역 판정의 글):\n" + ExternalData.wrap(verdict.reason());
