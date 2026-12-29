@@ -36,6 +36,10 @@ import org.springframework.stereotype.Component;
 @Component
 @RequiredArgsConstructor
 public class OrderDoubts {
+    /** 앞서 고른 주문까지 찾다가 정하지 못했을 때 덧붙인다. 사용자에게 부탁할 확인도 같은 범위로 맞춘다. */
+    public static final String EARLIER_UNCLEAR = "앞서 고른 주문도 함께 찾던 확인이라, 찾을 주문의 가게를 모두 열어 본 기록이 있어야 주문이 없다고 본다. "
+        + "가게마다 site 를 적은 주문 줄이나, 그 가게의 내역이 비었다고 본 근거(emptyHistories 의 seenText, viewedRange, site)도 있어야 한다. "
+        + "사용자에게 확인을 부탁할 때도 지금 고른 가게와 앞서 고른 가게의 주문 내역을 모두 봐 달라고 한다.";
     /** 이번 주문인지 묻는 방법이다. 번호를 넣은 질문에 사용자가 카드에서 고른 답만 서버가 근거로 쓴다. */
     private static final String ASK_DOUBT = "이번 주문이 맞는지 ask_user 로 한 번 묻는다. 그 질문의 orderCheckId 에 %s 를 넣고 options 와 reason 은 뺀다. 내역에서 읽은 주문과 선택지는 서버가 질문에 적는다. "
         + "답을 받기 전에는 purchase_candidates 로 새 카드를 열지 않는다. ";
@@ -75,7 +79,7 @@ public class OrderDoubts {
 
 
     /** 질문에 적을 주문을 붙인 확인이다. 질문 하나에 다 적지 못하면 그 사실을 남겨 새 승인 뒤에 내역을 다시 확인하게 한다. */
-    public OrderCheck asked(OrderCheck check, List<PaymentOrderReport.Line> lines) {
+    public OrderCheck asked(OrderCheck check, List<PaymentOrderReport.Line> lines, boolean earlierUnread) {
         List<AskedOrder> asked = new ArrayList<>();
         for (var line : lines) {
             var next = new AskedOrder(key(line).orElse(null), shown(line));
@@ -85,7 +89,7 @@ public class OrderDoubts {
             }
             asked.add(next);
         }
-        return check.doubtful(asked, asked.size() < lines.size());
+        return check.doubtful(asked, asked.size() < lines.size(), earlierUnread);
     }
 
 
@@ -134,7 +138,7 @@ public class OrderDoubts {
 
     /** 읽은 주문을 질문에 모두 적고 다른 주문이라는 답을 받아, 그 앞에 돌려받은 화면을 다시 확인하지 않아도 되는 확인을 시작한 때다. 이번 주문이라고 했다가 바꾼 답은 세지 않는다. */
     public List<Instant> answeredChecks(Long subtaskId) {
-        return unchangedOthers(subtaskId).filter(check -> !check.partial()).map(OrderCheck::startedAt).toList();
+        return unchangedOthers(subtaskId).filter(check -> !check.partial() && !check.earlierUnread()).map(OrderCheck::startedAt).toList();
     }
 
 
@@ -216,7 +220,7 @@ public class OrderDoubts {
             case OTHER -> changed(subtaskId, check) ? DOUBT_CHANGED : DOUBT_OTHER;
             case SAME -> disputed(subtaskId, check, pick) ? DOUBT_DISPUTED.formatted(check.lookupId()) : DOUBT_SAME;
             case UNSURE -> DOUBT_UNSURE;
-        }).orElseGet(() -> MAYBE_ORDERED_NEXT.formatted(check.lookupId()));
+        }).orElseGet(() -> MAYBE_ORDERED_NEXT.formatted(check.lookupId()) + (check.earlierUnread() ? "\n" + EARLIER_UNCLEAR : ""));
     }
 
 

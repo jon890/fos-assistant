@@ -5,6 +5,7 @@ import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.browser.domain.BrowserHolds;
 import com.bifos.assistant.browser.application.port.BrowserCheckoutPages;
 import com.bifos.assistant.browser.application.port.BrowserKeptTabs;
 import com.bifos.assistant.browser.application.port.BrowserStartupCookies;
@@ -14,6 +15,7 @@ import com.bifos.assistant.browser.docker.infra.DockerServiceRoutes;
 import com.bifos.assistant.browser.domain.BrowserFileLink;
 import com.bifos.assistant.browser.domain.BrowserLoginLink;
 import com.bifos.assistant.browser.domain.BrowserRef;
+import com.bifos.assistant.browser.domain.BrowserSeat;
 import com.bifos.assistant.browser.domain.BrowserScreenLink;
 import com.bifos.assistant.browser.domain.BrowserWindowLink;
 import com.bifos.assistant.browser.domain.UserBrowser;
@@ -65,7 +67,7 @@ public final class BrowserHostAssembly {
 
     public final TestClock clock = new TestClock();
     public final BrowserUsage usage = new BrowserUsage();
-    public final BrowserLoginHold loginHold = new BrowserLoginHold();
+    public final BrowserLoginHold loginHold = BrowserHolds.login();
     public final BrowserAgentTabs agentTabs = new BrowserAgentTabs();
     /** 켜기 전에 지울 쿠키가 남았는가. */
     final AtomicBoolean pendingCookies = new AtomicBoolean();
@@ -165,10 +167,10 @@ public final class BrowserHostAssembly {
         });
         var checkout = mock(BrowserCheckoutPages.class);
         when(checkout.blocked()).thenReturn(url -> false);
-        acts = new BrowserPageActs(tabs, windows, screenLink, agentTabs, stops, owners, usage, browsers, workLogs, mock(WorkLogResults.class), background,
+        fileLink = new BrowserServiceFiles(client);
+        acts = new BrowserPageActs(tabs, windows, screenLink, fileLink, agentTabs, stops, owners, usage, browsers, workLogs, mock(WorkLogResults.class), background,
             checkout);
         leftTabs = new BrowserLeftTabs(repository, host, windows, tabs);
-        fileLink = new BrowserServiceFiles(client);
         files = new BrowserReceivedFiles(tabs, usage, fileLink);
         @SuppressWarnings("unchecked")
         ObjectProvider<BrowserScreens> remote = mock(ObjectProvider.class);
@@ -185,12 +187,12 @@ public final class BrowserHostAssembly {
 
     /** 차례가 끝난 뒤 창을 정리한다. 차례 기록을 거치지 않고 부르려고 패키지 밖에서 연다. */
     void trimWindows(Long userId) {
-        ReflectionTestUtils.invokeMethod(lifecycle, "trim", userId, true);
+        ReflectionTestUtils.invokeMethod(lifecycle, "trim", new BrowserSeat(userId, 1), true);
     }
 
 
     /** 일하는 동안 딸린 창을 상한에 맞춘다. */
     void enforceWindowLimit(Long userId) {
-        ReflectionTestUtils.invokeMethod(lifecycle, "enforceLimit", userId);
+        ReflectionTestUtils.invokeMethod(lifecycle, "enforceLimit", new BrowserSeat(userId, 1));
     }
 }

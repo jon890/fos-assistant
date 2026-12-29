@@ -103,11 +103,11 @@ test("답이 도는 동안 지난 카드에 답하면 인용 상자가 붙은 �
   await expect(stopButton(page)).toHaveCount(0, { timeout: 30_000 });
 });
 
-test("카드의 답에는 그 카드가 든 답의 번호가 붙고 입력창에 직접 쓴 글에는 붙지 않는다 @both", async ({
+test("카드의 답에는 카드의 답이라는 표시와 그 카드가 든 답의 번호가 붙고 입력창에 직접 쓴 글에는 붙지 않는다 @both", async ({
   page,
   hermes,
 }) => {
-  type Sent = { text: string; askMessageId?: number };
+  type Sent = { text: string; askMessageId?: number; cardAnswer?: boolean };
   const streamed: Sent[] = [];
   const queued: Sent[] = [];
   page.on("request", (request) => {
@@ -133,7 +133,12 @@ test("카드의 답에는 그 카드가 든 답의 번호가 붙고 입력창에
     await expect(stopButton(page)).toHaveCount(0);
     expect(streamed).toHaveLength(2);
     expect(streamed[0]).not.toHaveProperty("askMessageId");
-    expect(streamed[1]).toMatchObject({ text: "점심: 비빔밥", reply: null });
+    expect(streamed[0]).not.toHaveProperty("cardAnswer");
+    expect(streamed[1]).toMatchObject({
+      text: "점심: 비빔밥",
+      reply: null,
+      cardAnswer: true,
+    });
     expect(streamed[1].askMessageId).toBeGreaterThan(0);
   });
 
@@ -144,11 +149,21 @@ test("카드의 답에는 그 카드가 든 답의 번호가 붙고 입력창에
     await sendText(page, "다른 일도 맡길게");
     await hermes.waitForHeldRun();
     await expect(stopButton(page)).toBeEnabled();
+    // 대기 말풍선은 사건으로 저장 응답보다 먼저 보일 수 있고, 응답을 받기 전의 다음 보내기는 받지 않는다
+    const saved = page.waitForResponse(
+      (response) =>
+        response.request().method() === "POST" &&
+        new URL(response.url()).pathname.endsWith("/pending"),
+    );
     await pick(1, "김치찌개");
     await expect(page.getByTestId("queued-bubble")).toHaveCount(1);
+    await (await saved).finished();
     await sendText(page, "점심: 김치찌개");
     await expect.poll(() => queued.length).toBe(2);
-    expect(queued[0]).toMatchObject({ text: "점심: 김치찌개" });
+    expect(queued[0]).toMatchObject({
+      text: "점심: 김치찌개",
+      cardAnswer: true,
+    });
     expect(queued[0].askMessageId).toBeGreaterThan(streamed[1].askMessageId!);
     expect(queued[1]).not.toHaveProperty("askMessageId");
     expect(streamed.at(-1)).not.toHaveProperty("askMessageId");

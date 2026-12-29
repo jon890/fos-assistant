@@ -218,13 +218,6 @@ public class EvalRunStore {
     }
 
 
-    /** 이 서버가 돌린 줄 가운데 그 시각 전에 시작해 그 상태로 끝난 그 종류의 줄이다. 보관 기간이 지난 대화를 찾는다. */
-    public List<QualityRun> findStartedBefore(QualityRunKind kind, QualityRunStatus status, Instant before) {
-        return find("where kind = :kind and source = 'OPERATIONS' and status = :status and started_at < :before order by id",
-            Map.of("kind", kind.name(), "status", status.name(), "before", EvalColumns.utc(before)));
-    }
-
-
     /** 그룹에서 그 시각부터 시작한 그 종류의 줄을 오래된 것부터 읽는다. 기간을 모아 셀 때 쓴다. */
     public List<QualityRun> findStartedSince(Long groupId, QualityRunKind kind, Instant from) {
         return find("where group_id = :groupId and kind = :kind and started_at >= :from order by started_at, id",
@@ -272,13 +265,6 @@ public class EvalRunStore {
     /** 진행 중인 모든 종류의 줄 수다. 배포가 끊길 일을 셀 때 쓴다. */
     public int countRunning() {
         return database.query(jdbc -> jdbc.sql("select count(*) from eval_run where status = 'RUNNING'").query(Integer.class).single());
-    }
-
-
-    /** 이 서버가 돌린 첫 실행이 시작한 시각이다. 아직 없으면 비어 있다. 올린 결과의 시각은 다른 컴퓨터의 것이라 보지 않는다. */
-    public Optional<Instant> firstStartedAt() {
-        return database.query(jdbc -> jdbc.sql("select started_at from eval_run where source = 'OPERATIONS' order by started_at limit 1")
-            .query((row, index) -> EvalColumns.instant(row, "started_at")).optional());
     }
 
 

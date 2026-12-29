@@ -12,9 +12,6 @@ import {
   classify,
   closeWindow,
   extractPostingRoleDuties,
-  isContractRole,
-  isNonTargetTitle,
-  isTargetRole,
 } from "../policy.ts";
 
 const UA =
@@ -79,20 +76,10 @@ function closesAtFor(job: StrapiJob): string {
   return end.slice(0, 10);
 }
 
-/** 한국 근무 정규직 Engineering 공고 가운데 기술 직무를 남긴다. 분야(job_fields)는 공통 직무 필터만 본다. */
-export function isKoreaEngineeringJob(job: StrapiJob): boolean {
+/** 공개된 한국 근무 공고만 남긴다. 직무와 고용 형태로는 빼지 않는다. */
+export function isOpenKoreaJob(job: StrapiJob): boolean {
   if (!job.publish || !job.is_public) return false;
-  if (!names(job.employment_type).some((type) => /full-time/i.test(type)))
-    return false;
-  if (!names(job.job_unit).some((unit) => /engineering/i.test(unit)))
-    return false;
-  if (!names(job.cities).some((city) => KOREA_CITIES.has(city))) return false;
-
-  const title = job.title || job.title_en || "";
-  const fullText = `${title} ${names(job.job_fields).join(" ")}`;
-  if (isContractRole(title)) return false;
-  if (isNonTargetTitle(title)) return false;
-  return isTargetRole(fullText);
+  return names(job.cities).some((city) => KOREA_CITIES.has(city));
 }
 
 function detailUrl(id: number): string {
@@ -161,7 +148,7 @@ export function buildLinePosting(job: StrapiJob, detailBody: string): Posting {
     activeEvidence: `LINE Careers Gatsby page-data marks job ${job.strapiId} as publish/is_public${job.until_filled ? " with until-filled hiring" : ""}`,
     openedAt: (job.start_date ?? "").slice(0, 10),
     ...closeWindow(closesAt),
-    category: "Engineering",
+    category: names(job.job_unit).join(", "),
     summary: cities
       ? `근무지: ${cities}. LINE Careers 공식 공고`
       : "LINE Careers 공식 공고",
@@ -225,7 +212,7 @@ export const lineCareersAdapter: SourceAdapter = {
     } catch (error) {
       return failedCareersList("line-careers", error);
     }
-    const candidates = allJobs.filter(isKoreaEngineeringJob);
+    const candidates = allJobs.filter(isOpenKoreaJob);
 
     const postings: Posting[] = [];
     let failedCount = 0;

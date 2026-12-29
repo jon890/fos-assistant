@@ -136,7 +136,7 @@ flowchart LR
 
 ### 모델 설정 JSON
 
-`group_setting` 의 `MODEL` 줄을 버전 2 로 올린다. 새 테이블은 없다.
+`installation_setting` 의 `MODEL` 줄을 버전 2 로 올린다. 새 테이블은 없다.
 
 | 칸 | 뜻 |
 | --- | --- |
@@ -390,7 +390,7 @@ Hermes core 를 고치지 않는다. 넘김을 막는 방법은 지금 정해져
 | 서버 비밀값 스펙의 구독 로그인 규칙 | [`secret-store/spec.md`](../../platform/secret-store/spec.md) 의 그 결정 줄에 개정 줄, [`code-architecture.md`](../../../code-architecture.md) 의 「비밀값을 두는 곳」 에 사용자 구독 토큰 줄 | PR3 |
 | AI 계정을 그룹이 함께 쓰는 규칙 | [ADR-002](../../../../backend/docs/adr/ADR-002-profile은-나누고-ai-계정은-가족이-함께-쓴다.md) 와 [ADR-20261101 / model-setting](../../../adr/ADR-20261101-model-setting.md) 의 "대체된 부분" 줄(이 PR), [`extension-points.md`](../../../../hermes/docs/contract/extension-points.md#우리가-더하는-것) 의 "우리가 더하는 것" | 이 PR, PR4 |
 | Hermes 하위 에이전트와 보조 호출 | [`upgrade.md`](../../../../hermes/docs/contract/upgrade.md) 에 "보조 호출과 하위 에이전트의 provider" 절. 위 표의 사실과 실측 결과 | PR5 |
-| 데이터 스키마 | [`backend/docs/data-schema.md`](../../../../backend/docs/data-schema.md) 의 `app_user`, `conversation`, `group_setting` 의 `MODEL`. PR3 은 「테이블을 추가하는 기준」 의 JSON 칸 예외 문단에 `provider_credentials` 를 더한다 | PR1, PR2, PR3 |
+| 데이터 스키마 | [`backend/docs/data-schema.md`](../../../../backend/docs/data-schema.md) 의 `app_user`, `conversation`, `installation_setting` 의 `MODEL`. PR3 은 「테이블을 추가하는 기준」 의 JSON 칸 예외 문단에 `provider_credentials` 를 더한다 | PR1, PR2, PR3 |
 | 백엔드 층 순서 | `TopLevelPackageOrder` 의 `ORDER` 에 `subscription` 을 `mcp` 와 `connector` 사이에 더한다. 층 문서가 따로 있으면 함께 고친다 | PR3 |
 
 ## PR 나눔
@@ -413,8 +413,7 @@ Hermes core 를 고치지 않는다. 넘김을 막는 방법은 지금 정해져
 
 ## Codex 계정으로 넓힐 때
 
-다음 확장(각자 Codex 계정 연결)은 선언 파일 하나를 더해 같은 범주 장치로 붙는다. 범주 판정, 토큰 항목, 반영 경로가 모두 선언 id 로만 움직이기 때문이다.
-막힐 수 있는 곳은 두 가지다. Codex 로그인이 env 한 줄이 아니라 profile 의 로그인 파일이면 선언의 `credential` 에 파일 모양을 더하고 plugin 경로가 그 파일을 써야 한다. 공용 범주가 이미 그룹의 Codex 구독으로 돌므로 그 확장에서는 공용 provider 와 개인 provider 가 같은 Hermes provider 이름을 쓰지 않게 선언이 따로 이름을 가져야 한다. 둘 다 그 확장의 스펙이 정한다.
+[ChatGPT 와 Grok 구독 연결 설계](../ai-subscription-providers/design.md)가 갖는다.
 
 ## 결정
 
@@ -449,4 +448,4 @@ Hermes core 를 고치지 않는다. 넘김을 막는 방법은 지금 정해져
 | --- | --- | --- | --- |
 | 개인 구독 범주와 사용자 토큰 보관 | architecture | [ADR-20261201 / personal-subscription](../../../adr/ADR-20261201-personal-subscription.md) | 스펙, 이 설계의 「인터페이스와 데이터」 |
 | 보조 호출 넘김을 막는 법 | 필요 없음 | 지금 틀의 값을 지키는 것이고, 계약 문서가 근거를 갖는다 | [`upgrade.md`](../../../../hermes/docs/contract/upgrade.md) |
-| 모델 설정 JSON v2 | 필요 없음 | [ADR-20261101 / model-setting](../../../adr/ADR-20261101-model-setting.md) 이 정한 그룹 설정 줄 하나 안의 모양 변경이다 | [`backend/docs/data-schema.md`](../../../../backend/docs/data-schema.md) 의 `group_setting` |
+| 모델 설정 JSON v2 | 필요 없음 | [ADR-20261101 / model-setting](../../../adr/ADR-20261101-model-setting.md) 이 정한 그룹 설정 줄 하나 안의 모양 변경이다 | [`backend/docs/data-schema.md`](../../../../backend/docs/data-schema.md) 의 `installation_setting` |

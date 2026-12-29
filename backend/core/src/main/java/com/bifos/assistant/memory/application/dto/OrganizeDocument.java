@@ -8,7 +8,8 @@ import java.time.Instant;
  * @param memoryId 그 문서 번호
  * @param collection 그 문서의 영역
  * @param title 그 문서 제목
+ * @param summary 그 문서의 한 줄 요약. 없으면 빈 글이다
  * @param updatedAt 마지막으로 바뀐 시각. 이보다 먼저 읽은 기록은 지금 글을 읽은 것이 아니다
  */
-public record OrganizeDocument(Long memoryId, String collection, String title, Instant updatedAt) {
+public record OrganizeDocument(Long memoryId, String collection, String title, String summary, Instant updatedAt) {
 }

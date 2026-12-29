@@ -4,6 +4,10 @@ import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.mock;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.Optional;
+import com.bifos.assistant.browser.login.application.dto.LoginJudgeRun;
+import com.bifos.assistant.browser.application.dto.PageReadStatus;
 import java.util.Map;
 import java.util.LinkedHashMap;
 import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
@@ -34,6 +38,26 @@ class PaymentScreensTest {
     void unknownScreenIsUnreadable() {
         assertThat(PaymentScreens.parse("{\"screen\": \"DONE\"}").screen()).isEqualTo(Screen.UNREADABLE);
         assertThat(PaymentScreens.parse("완료 화면이에요").screen()).isEqualTo(Screen.UNREADABLE);
+        assertThat(PaymentScreens.parse("{\"screen\": \"ORDERS\"}").screen()).as("넘긴 화면에는 묻지 않은 답이다").isEqualTo(Screen.UNREADABLE);
+    }
+
+
+    @Test
+    @DisplayName("결제를 보낸 탭은 주문 내역이라는 답도 받고, 답을 받지 못했거나 읽지 못한 화면이면 판단하지 못한 것으로 본다")
+    void judgesSentPaymentScreen() {
+        var asked = new AtomicReference<LoginJudgeRun>();
+        var answer = new AtomicReference<>(Optional.of("{\"screen\": \"ORDERS\"}"));
+        var screens = new PaymentScreens(null, run -> {
+            asked.set(run);
+            return answer.get();
+        }, null, null);
+        var read = new PageRead(PageReadStatus.OK, "shop.example", "주문 내역", "3월 1일 주문", false, List.of(), false, "doc");
+
+        assertThat(screens.sentScreen(7L, 31L, Map.of("product", "컵"), read)).isEqualTo(Screen.ORDERS);
+        assertThat(asked.get().instructions()).startsWith(PaymentScreens.INSTRUCTIONS).contains("`ORDERS`", "`ACTIVE`");
+        answer.set(Optional.empty());
+        assertThat(screens.sentScreen(7L, 31L, Map.of(), read)).isEqualTo(Screen.UNREADABLE);
+        assertThat(screens.sentScreen(7L, 31L, Map.of(), PageRead.failed(PageReadStatus.PAGE_CHANGED))).isEqualTo(Screen.UNREADABLE);
     }
 
 

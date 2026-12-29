@@ -1,7 +1,9 @@
 package com.bifos.assistant.mcp.application;
 
 import com.bifos.assistant.shared.domain.type.McpToolName;
+import com.bifos.assistant.mcp.registry.application.dto.McpToolResult;
 import com.bifos.assistant.mcp.registry.application.dto.RetryFailure;
+import com.bifos.assistant.mcp.registry.domain.McpArgumentsRejected;
 import com.bifos.assistant.mcp.domain.McpToolRule;
 import com.bifos.assistant.shared.util.RunRetryBudget;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
@@ -25,6 +27,8 @@ public class McpToolService {
     public static final ToolFailureText INVALID_CONTEXT = ToolFailureText.askUser("호출 맥락을 확인할 수 없습니다. 새 대화에서 다시 시도해 주세요.");
     /** 서버 쪽 실패의 다음 방법이다. 같은 호출을 다시 부르지 않는다(docs/features/agent/tool-fallback/spec.md 의 DECISION10). */
     public static final String SERVER_FAILURE_NEXT = "다른 도구가 있으면 그것으로 해 보고, 없으면 잠시 뒤 다시 해 달라고 알린다";
+    /** 인자 오류 도구 결과의 {@code code} 칸이다. fos-ctx 실행 기록이 이 값을 오류 종류로 보낸다. */
+    private static final String INVALID_PARAMS = "invalid_params";
     private static final ToolFailureText NOT_ALLOWED_IN_CHECK = ToolFailureText.askUser("먼저 살펴보기에서는 쓸 수 없는 도구입니다.");
     /** 비밀값을 담은 기억 쓰기의 결과 글이다. 실패가 아니라 모델이 사용자에게 까닭을 알리게 한다(ADR-20261204 / memory-auto-save). */
     public static final String SECRET_REFUSED = "status=secret_refused. 비밀값(신분번호, 계좌와 카드 번호, 비밀번호와 PIN)은 기억하지 않는다. 저장하지 않았다. "
@@ -94,7 +98,33 @@ public class McpToolService {
     public Map<String, Object> onlyLinkedRecordInResultAnswer() {
         return failure(ToolFailureText.alternative(
             "맡긴 일의 결과를 전하는 답에서는 딸린 기록 묶음만 knowledge_write 로 새로 쓰거나 고칠 수 있다. 보관하거나 옛 문서를 대신하지 못하고, 다른 문서와 기억은 쓰지 못한다.",
-            "묶음이면 replaces 없이 knowledge_write 로 쓴다. 그 밖의 것은 쓰지 않고, 일의 결과에 카드에서 저장했다고 적힌 것 밖에는 저장하거나 고치거나 지우지 않았다고 답에 적는다"));
+            "합치려던 것이면 새 문서를 만들지 않고 옛 문서를 그대로 둔다. 새 예매나 구매의 묶음을 남기거나 있는 묶음을 고치는 것이면 replaces 없이 knowledge_write 로 쓴다. 그 밖의 것은 쓰지 않고, 일의 결과에 카드에서 저장했다고 적힌 것 밖에는 저장하거나 고치거나 지우지 않았다고 답에 적는다"));
+    }
+
+
+    /** 등록부로 부른 도구의 결과를 MCP 의 모양으로 바꾼다. */
+    public static Map<String, Object> result(McpToolResult result) {
+        return toolResult(result.text(), result.error());
+    }
+
+
+    /**
+     * 받지 않은 인자의 도구 결과다. 글은 {@code {"code":"invalid_params","reason":…,"message":…,"next":…}} JSON 이고, {@code next} 가 REQ3 의 끝 줄이다.
+     *
+     * @param extra 그 도구의 결과에 더할 칸. 저장 도구면 저장 여부와 상태이고 아니면 비어 있다
+     */
+    public static Map<String, Object> rejectedArguments(McpArgumentsRejected rejected, Map<String, Object> extra) {
+        String text = rejected.guide().text();
+        int last = text.lastIndexOf('\n');
+        Map<String, Object> fields = new LinkedHashMap<>();
+        fields.put("code", INVALID_PARAMS);
+        fields.put("reason", rejected.reason());
+        fields.put("message", last < 0 ? text : text.substring(0, last));
+        fields.putAll(extra);
+        String next = last < 0 ? "" : text.substring(last + 1);
+        return jsonFailure(fields, next.startsWith(ToolFailureText.NEXT_PREFIX)
+            ? ToolFailureText.alternative("", next.substring(ToolFailureText.NEXT_PREFIX.length()))
+            : ToolFailureText.askUser(""));
     }
 
 

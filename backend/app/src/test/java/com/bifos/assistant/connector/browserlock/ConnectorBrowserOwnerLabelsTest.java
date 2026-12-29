@@ -5,14 +5,20 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.infra.AgentRepository;
+import com.bifos.assistant.browser.lock.application.BrowserTurns;
 import com.bifos.assistant.browser.lock.application.dto.BrowserHandedWork;
+import com.bifos.assistant.browser.lock.application.dto.HumanCard;
 import com.bifos.assistant.browser.lock.application.dto.BrowserWork;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.connector.browserlock.application.ConnectorBrowserOwnerLabels;
 import com.bifos.assistant.mcp.McpCallSigner;
+import com.bifos.assistant.mcp.tool.delegate.application.dto.WaitingCard;
+import com.bifos.assistant.mcp.tool.delegate.application.dto.WaitingCard.Kind;
+import com.bifos.assistant.mcp.tool.delegate.application.port.WaitingCards;
 import com.bifos.assistant.orchestration.subtask.domain.BrowserTurnKeys;
 import com.bifos.assistant.shared.domain.type.UserRole;
+import com.bifos.assistant.shared.util.ExternalData;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.TestClock;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
@@ -25,6 +31,7 @@ import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.UUID;
+import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -46,6 +53,12 @@ class ConnectorBrowserOwnerLabelsTest {
 
     @Autowired
     ConnectorBrowserOwnerLabels labels;
+
+    @Autowired
+    WaitingCards waitingCards;
+
+    @Autowired
+    BrowserTurns turns;
 
     @Autowired
     AppUserRepository users;
@@ -116,16 +129,75 @@ class ConnectorBrowserOwnerLabelsTest {
 
 
     @Test
-    @DisplayName("부탁받은 차례는 가장 최근 부탁 카드의 사이트와 단계, 그 카드 번호와 남은 카드 수이고 남의 카드는 세지 않는다")
+    @DisplayName("부탁받은 차례는 자기 자리의 가장 최근 카드와 남은 카드 수를 보여 준다")
     void handedPicksLatestCardAndCountsRest() {
         card(owner, "LOGIN", NOW.minusSeconds(60));
         UUID latest = card(owner, "PAYMENT", NOW.minusSeconds(30));
         Conversation theirs = conversations.save(Conversation.startedBy(other.id(), OTHER_TITLE, agent.id(), NOW));
         cardIn(other, theirs, run(other, theirs), "CAPTCHA", NOW.minusSeconds(5));
 
-        assertThat(labels.handed(owner.id(), STARTED, null))
+        Conversation elsewhere = conversations.save(Conversation.startedBy(owner.id(), "같은 사용자의 다른 작업", agent.id(), NOW));
+        cardIn(owner, elsewhere, run(owner, elsewhere), "LOGIN", NOW.minusSeconds(3));
+
+        var here = Set.of(new HumanCard(BrowserTurnKeys.of(origin), conversation.id()));
+        assertThat(labels.handed(owner.id(), here, STARTED, null))
             .contains(new BrowserHandedWork(new BrowserWork(CONNECTOR + " 결제", conversation.publicId(), latest), 1));
-        assertThat(labels.handed(owner.id(), NOW, null)).isEmpty();
+        assertThat(labels.handed(owner.id(), here, NOW, null)).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("대화에 남은 카드는 열린 넘기기와 기한 안의 승인이고, 닫힌 카드와 기한이 지난 승인, 다른 대화와 남의 카드는 넣지 않는다")
+    void waitingCardsOfConversation() {
+        card(owner, "LOGIN", NOW.minusSeconds(60));
+        UUID closed = card(owner, "PAYMENT", NOW.minusSeconds(50));
+        jdbc.update("UPDATE connector_action SET handoff_closed_at = ? WHERE public_id = ?", Timestamp.from(NOW), bytes(closed));
+        pending(card(owner, null, NOW.minusSeconds(40)), NOW.plusSeconds(60));
+        pending(card(owner, null, NOW.minusSeconds(30)), NOW.minusSeconds(1));
+        Conversation elsewhere = conversations.save(Conversation.startedBy(owner.id(), TITLE, agent.id(), NOW));
+        cardIn(owner, elsewhere, run(owner, elsewhere), "LOGIN", NOW.minusSeconds(20));
+
+        assertThat(waitingCards.open(owner.id(), conversation.id())).containsExactly(
+            new WaitingCard(Kind.HANDOFF, ExternalData.wrap(CONNECTOR + " 로그인"), NOW.minusSeconds(60), false),
+            new WaitingCard(Kind.APPROVAL, ExternalData.wrap(CONNECTOR), NOW.minusSeconds(40), false));
+        assertThat(waitingCards.open(other.id(), conversation.id())).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("결과를 모르는 승인은 확인할 것으로 남기고, 사용자가 확인했거나 실행 중인 승인과 실행 중인 줄의 열린 넘기기는 넣지 않는다")
+    void waitingCardsFollowNeedsAction() {
+        status(card(owner, null, NOW.minusSeconds(60)), "UNKNOWN");
+        UUID acknowledged = card(owner, null, NOW.minusSeconds(50));
+        status(acknowledged, "UNKNOWN");
+        jdbc.update("UPDATE connector_action SET acknowledged_at = ? WHERE public_id = ?", Timestamp.from(NOW), bytes(acknowledged));
+        status(card(owner, null, NOW.minusSeconds(40)), "EXECUTING");
+        status(card(owner, "LOGIN", NOW.minusSeconds(30)), "EXECUTING");
+        status(card(owner, "LOGIN", NOW.minusSeconds(20)), "WAITING");
+
+        assertThat(waitingCards.open(owner.id(), conversation.id())).containsExactly(
+            new WaitingCard(Kind.RESULT_CHECK, ExternalData.wrap(CONNECTOR), NOW.minusSeconds(60), false),
+            new WaitingCard(Kind.HANDOFF, ExternalData.wrap(CONNECTOR + " 로그인"), NOW.minusSeconds(20), false));
+    }
+
+
+    private void status(UUID card, String status) {
+        jdbc.update("UPDATE connector_action SET status = ? WHERE public_id = ?", status, bytes(card));
+    }
+
+
+    @Test
+    @DisplayName("브라우저를 쓰지 않는 플러그인의 승인은 띄운 일이 차례를 쥐었어도 그 카드가 브라우저를 잡고 있다고 답하지 않는다")
+    void plainApprovalDoesNotHoldBrowser() {
+        pending(card(owner, null, NOW.minusSeconds(40)), NOW.plusSeconds(60));
+        turns.request(owner.id(), BrowserTurnKeys.of(origin), conversation.id(), false);
+
+        assertThat(waitingCards.open(owner.id(), conversation.id())).singleElement().returns(false, WaitingCard::holdsBrowser);
+    }
+
+
+    private void pending(UUID card, Instant expiresAt) {
+        jdbc.update("UPDATE connector_action SET status = 'PENDING', expires_at = ? WHERE public_id = ?", Timestamp.from(expiresAt), bytes(card));
     }
 
 

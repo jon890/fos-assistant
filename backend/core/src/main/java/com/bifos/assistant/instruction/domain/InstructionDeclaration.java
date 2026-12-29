@@ -1,5 +1,6 @@
 package com.bifos.assistant.instruction.domain;
 
+import com.bifos.assistant.shared.contract.admin.InstructionKind;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -14,14 +15,17 @@ import java.util.regex.Pattern;
  * (ADR-20261226 / instructions-in-db).
  *
  * <p>{@code title}, {@code parts}, {@code slots}, {@code names} 가 바뀌면 모양 번호를 1 올리고 변경 파일을 함께 싣는다({@code instructions/README.md}).
- * 넣는 실행과 순서, 짝인 품질 묶음은 그 지시문을 쓰는 기능의 목록이 갖는다. 실행의 종류를 아는 패키지가 이 패키지보다 위에 있기 때문이다.
+ * 공통 지침 절의 넣는 실행과 순서, 짝인 품질 묶음은 그 절 목록이 갖는다. 실행의 종류를 아는 패키지가 이 패키지보다 위에 있기 때문이다.
  *
  * @param title 화면의 이름. 공통 지침이면 실행에 넣는 제목 줄이다
  * @param parts 꼭 있어야 하는 문장의 이름. 글에는 {@code ## 이름} 으로 적는다. 비면 {@code ##} 줄을 그냥 소제목으로 본다
  * @param slots 코드가 값을 채우는 자리. 글에는 {@code {{이름}}} 으로 적는다
  * @param names 글이 꼭 말해야 하는 도구, 칸, 상태의 이름
+ * @param kind 관리자 화면이 묶는 종류
+ * @param usedBy 관리자 화면에 보일, 이 글을 쓰는 실행의 이름. 공통 지침 절이면 절 목록의 범위가 대신한다
  */
-public record InstructionDeclaration(InstructionId id, String title, Set<String> parts, Set<String> slots, Set<String> names) {
+public record InstructionDeclaration(
+    InstructionId id, String title, Set<String> parts, Set<String> slots, Set<String> names, InstructionKind kind, String usedBy) {
 
 
     private static final Pattern PART = Pattern.compile("(?m)^## (.+?)[ \\t]*$");
@@ -32,6 +36,18 @@ public record InstructionDeclaration(InstructionId id, String title, Set<String>
         parts = Set.copyOf(parts);
         slots = Set.copyOf(slots);
         names = Set.copyOf(names);
+    }
+
+
+    /** 대화 실행에 넣는 지침이다. 다른 곳에 쓰는 글이면 {@link #usedIn} 을 잇는다. */
+    public InstructionDeclaration(InstructionId id, String title, Set<String> parts, Set<String> slots, Set<String> names) {
+        this(id, title, parts, slots, names, InstructionKind.RUN, "대화 실행");
+    }
+
+
+    /** 종류와 쓰는 실행의 이름을 정한 선언이다. */
+    InstructionDeclaration usedIn(InstructionKind newKind, String runs) {
+        return new InstructionDeclaration(id, title, parts, slots, names, newKind, runs);
     }
 
 

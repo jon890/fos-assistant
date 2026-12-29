@@ -24,7 +24,6 @@ import com.bifos.assistant.shared.error.ErrorCode;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
-import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -101,16 +100,12 @@ class MemoryServiceGuardTest {
 
 
     @Test
-    @DisplayName("문서의 collection 이 그룹 목록에 없거나 그룹이 없으면 거절하고 저장하지 않는다")
-    void rejectsDocumentOutsideTheGroupCollections() {
-        when(collections.collectionsOf(MEMBER.groupId())).thenReturn(MemoryCollection.DEFAULTS);
+    @DisplayName("문서의 collection 이 목록에 없으면 거절하고 저장하지 않는다")
+    void rejectsDocumentOutsideTheCollections() {
+        when(collections.collections()).thenReturn(MemoryCollection.DEFAULTS);
 
         assertCode(() -> service.createDocument(MEMBER, "no-such-area", "profile", "제목", "본문"), ErrorCode.VALIDATION_FAILED);
-        assertCode(
-            () -> service.createDocument(user(9L, null, UserRole.MEMBER), "identity", "profile", "제목", "본문"),
-            ErrorCode.VALIDATION_FAILED);
 
-        assertThat(service.collectionsFor(user(9L, null, UserRole.MEMBER))).isEqualTo(List.of());
         verifyNoInteractions(texts);
         verify(memories, never()).findByScopeAndOwnerUserIdAndCollectionAndDocumentKey(any(), any(), any(), any());
     }

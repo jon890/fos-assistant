@@ -4,6 +4,7 @@ import com.bifos.assistant.agent.application.AgentService;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.browser.lock.application.dto.BrowserHandedWork;
 import com.bifos.assistant.browser.lock.application.dto.BrowserWork;
+import com.bifos.assistant.browser.lock.application.dto.HumanCard;
 import com.bifos.assistant.browser.lock.application.port.BrowserOwnerLabels;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
@@ -23,6 +24,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -32,8 +34,8 @@ import org.springframework.transaction.annotation.Transactional;
  * 화면 위 띠에 보일 일의 이름을 고른다(docs/features/browser/browser-lock/design.md 의 「띠의 일 이름」, 설계 DECISION22).
  *
  * <p>하위 작업은 하위 작업 이름, 대화의 답과 예약 작업은 대화 제목(없으면 에이전트 이름), 먼저 살펴보기는 「먼저 살펴보기」, 승인한 실행은 승인 카드의 도구
- * 이름, 부탁받은 차례는 가장 최근 카드의 사이트와 단계다. 모두 그 사용자의 행에서만 고른다. 지운 대화와 점검 자리처럼 화면에서 열 수 없는 대화는 대화 번호를 뺀다.
- * 이름은 로그에 남기지 않는다.
+ * 이름이다. 부탁받은 차례는 그 자리의 사람 차지를 만든 카드 중 가장 최근 카드의 사이트와 단계다. 모두 그 사용자의 행에서만 고른다. 지운 대화와 점검 자리처럼
+ * 화면에서 열 수 없는 대화는 대화 번호를 뺀다. 이름은 로그에 남기지 않는다.
  */
 @Component
 @RequiredArgsConstructor
@@ -89,10 +91,11 @@ public class ConnectorBrowserOwnerLabels implements BrowserOwnerLabels {
 
 
     @Override
-    public Optional<BrowserHandedWork> handed(Long userId, Instant since, Instant humanActiveAt) {
+    public Optional<BrowserHandedWork> handed(Long userId, Set<HumanCard> seatCards, Instant since, Instant humanActiveAt) {
         // 사이트 이름이 탭 주소를 읽을 수 있어 트랜잭션 밖에서 부른다(HandoffSiteNames)
         List<ConnectorAction> cards = handoffs.findOpenHandoffsSince(userId, since).stream()
             .filter(card -> humanCards.charges(card, since, humanActiveAt))
+            .filter(card -> seatCards.contains(humanCards.humanCard(card)))
             .toList();
         if (cards.isEmpty()) {
             return Optional.empty();
@@ -116,7 +119,8 @@ public class ConnectorBrowserOwnerLabels implements BrowserOwnerLabels {
     }
 
 
-    private String approvalTitle(ConnectorAction action) {
+    /** 승인 카드로 할 일의 이름이다. */
+    public String approvalTitle(ConnectorAction action) {
         if (ControlPlaneActions.CONNECTOR_ID.equals(action.connectorId())) {
             return ControlPlaneActions.TITLE;
         }

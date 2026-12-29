@@ -14,6 +14,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import org.assertj.core.api.InstanceOfAssertFactories;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -52,6 +53,19 @@ class ChoicePaymentTest {
         assertThat(twice.submitCountFact()).isEqualTo("결제를 2번 제출했다. ");
         assertThat(twice.withPhase(PaymentPhase.UNKNOWN).submitCountFact()).isEqualTo("결제를 2번 제출했다. ");
         assertThat(twice.notSent().submitCountFact()).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("보낸 결제의 탭에서 본 주소는 결제됐는지 모르는 마지막 시도에 적어, 마지막 시도만 결제되지 않은 것을 확인했어도 기억에 남는다")
+    void remembersScreenOnUnsureAttempt() {
+        var once = submitted().seen("B1", "first");
+        var twice = once.withPhase(PaymentPhase.REOPENING).sendingAgain(once.choice().current()).seen("B1", "second");
+        assertThat(twice.choice().unsureAddresses("B1")).get().asInstanceOf(InstanceOfAssertFactories.collection(String.class)).containsExactlyInAnyOrder("first", "second");
+
+        var lastUnpaid = twice.unpaid(true).seen("B1", "third");
+        assertThat(lastUnpaid.choice().unsureAddresses("B1")).get().asInstanceOf(InstanceOfAssertFactories.collection(String.class)).containsExactlyInAnyOrder("first", "third");
+        assertThat(once.unpaid(true).seen("B1", "late").choice().unsureAddresses("B1")).as("모두 결제되지 않은 것을 확인했다").isEmpty();
     }
 
 
@@ -137,12 +151,12 @@ class ChoicePaymentTest {
         var attempt = new ChoicePayment.Attempt(UUID.randomUUID(), flow.choice().current().offerId(), 5, NOW.plusSeconds(50),
             "컵", "가게", List.of("색 흰색"), 1, 2000, "카드 •••• 1234", "집", 19400, 17400);
         var retry = flow.withPhase(PaymentPhase.REOPENING).sendingAgain(attempt);
-        var expected = PaymentOrderMatch.expected(retry, List.of(), PaymentSites.NONE, ZoneOffset.UTC);
+        var expected = PaymentOrderMatch.expected(retry, List.of(), PaymentSites.NONE, List.of(), ZoneOffset.UTC);
         assertThat(expected).containsEntry("kind", "LAST_CHOICE").containsEntry("since", "2026-12-14T04:00Z");
         assertThat(expected.get("orders")).isEqualTo(List.of(
             Map.of("order", 1, "product", "컵", "options", List.of("색 흰색"), "quantity", 1, "orderTotalKrw", 18900L, "chargeKrw", 16900L, "sentAt", "2026-12-14T04:00Z"),
             Map.of("order", 2, "product", "컵", "options", List.of("색 흰색"), "quantity", 1, "orderTotalKrw", 19400L, "chargeKrw", 17400L, "sentAt", "2026-12-14T04:00:50Z")));
-        var withSites = PaymentOrderMatch.expected(retry, List.of(), new PaymentSites(List.of("example.com", ""), Set.of("example.net")), ZoneOffset.UTC);
+        var withSites = PaymentOrderMatch.expected(retry, List.of(), new PaymentSites(List.of("example.com", ""), Set.of("example.net")), List.of(), ZoneOffset.UTC);
         assertThat((List<?>)withSites.get("orders")).as("정한 사이트만 시도에 담는다").extracting(order -> (Object)((Map<?, ?>)order).get("site"))
             .containsExactly("example.com", null);
         assertThat(withSites.keySet()).as("읽은 사이트는 판정에 주지 않는다").isEqualTo(expected.keySet());

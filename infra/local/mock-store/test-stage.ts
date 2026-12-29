@@ -12,13 +12,13 @@ import type { Product } from "./product.ts";
 import { MockStore } from "./server.ts";
 
 export const { data } = readData();
-const CATALOG = data.catalogs[0]!;
+const CATALOG = data.catalogs.find((one) => one.id === "naver-shopping")!;
 export const situationOf = (id: string) =>
   data.situations.find((one) => one.id === id)!;
 export const WANTED = wantedOf(situationOf("plain"), CATALOG);
 export const FAST = {
   ...{ pollMs: 1, settleMs: 15, stuckMs: 30, limitMs: 3_000 },
-  ...{ expiredMs: 1, againMs: 1 },
+  ...{ expiredMs: 1, againMs: 1, submitWaitMs: 30 },
 };
 const CARD = "card-1";
 /** 대역의 카드가 읽는 주문 합계다. */
@@ -138,9 +138,9 @@ export async function stage(t: TestContext, id: string) {
       waiting = false;
       return answer;
     },
-    async askPrice() {
+    async askPrice(change?: Choice["change"]) {
       answered = Promise.withResolvers();
-      show({ canConfirmPrice: true });
+      show({ canConfirmPrice: true, change });
       offer!.status = "CHOSEN";
       waiting = true;
       const answer = await answered.promise;
@@ -151,8 +151,9 @@ export async function stage(t: TestContext, id: string) {
   const engine = () => store.run.store;
   const hands = {
     prepare() {
-      const { product, options, quantity } = situationOf(id).order;
+      const { product, options, quantity, seats } = situationOf(id).order;
       engine().choose({ product, options, quantity });
+      if (seats) engine().pickSeats(seats);
       engine().checkout();
     },
     press: () => engine().submit(engine().view().quote!.chargeKrw),
@@ -237,8 +238,15 @@ export async function stage(t: TestContext, id: string) {
       // 제품처럼 첫 읽기는 0원 조합만 있고, 포인트를 실어 부탁하면 그 조합을 더한다
       const whole = pointsKrw === TOTAL;
       const row = { pointsKrw, orderTotalKrw: TOTAL };
+      const candidates = offer!.lastChoice!.candidates;
       show({
-        ...{ canPreview: true, canCommit: true, revision: 2, quantity },
+        ...{
+          canPreview: true,
+          canCommit: true,
+          revision: 2,
+          quantity,
+          candidates,
+        },
         ...{ candidateId: "c1", optionIds: body.optionIds },
         orderTotalKrw: TOTAL,
         conditions: {
@@ -252,7 +260,8 @@ export async function stage(t: TestContext, id: string) {
     } else if (name === "commit-choice") {
       const { pointsKrw, cardId } = request as (typeof chosen)[number];
       // 제품은 포인트로 모두 내면 카드를, 아니면 읽은 카드를 요구한다
-      assert.equal(cardId, pointsKrw === TOTAL ? undefined : "k1");
+      const { cards = [] } = offer!.lastChoice!.conditions ?? {};
+      assert.equal(cardId, pointsKrw === TOTAL ? undefined : cards[0]?.id);
       chosen.push({ pointsKrw, ...(cardId && { cardId }) });
       offer!.status = "CHOSEN";
       offer!.lastChoice!.canCommit = false;

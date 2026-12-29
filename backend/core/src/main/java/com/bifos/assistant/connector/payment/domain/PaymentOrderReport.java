@@ -15,9 +15,10 @@ import java.util.stream.Collectors;
  *
  * @param readable 읽을 내역을 모두 읽었는가. 하나라도 읽지 못했으면 거짓이다
  * @param emptyHistories 줄이 없는 내역을 비었다고 본 근거
- * @param asked 읽으라고 한 내역
+ * @param asked 읽으라고 한 내역. 사용자가 다른 주문이라고 답해 줄을 모두 뺀 내역은 들지 않는다
+ * @param otherOrders 사용자가 다른 주문이라고 답해 {@code orders} 에서 뺀 줄의 수. 줄이 비었을 때 읽지 못한 것과 구별하게 판정 모델에 준다
  */
-public record PaymentOrderReport(boolean readable, List<Line> orders, Boolean ordersReadable, Boolean paymentsReadable, List<EmptyHistory> emptyHistories, Set<Source> asked) {
+public record PaymentOrderReport(boolean readable, List<Line> orders, Boolean ordersReadable, Boolean paymentsReadable, List<EmptyHistory> emptyHistories, Set<Source> asked, int otherOrders) {
 
 
     /** 내역이 취소가 끝난 주문에 보이는 상태다. 글자와 숫자만 남긴 글과 비교한다. */
@@ -38,6 +39,11 @@ public record PaymentOrderReport(boolean readable, List<Line> orders, Boolean or
     }
 
 
+    public PaymentOrderReport(boolean readable, List<Line> orders, Boolean ordersReadable, Boolean paymentsReadable, List<EmptyHistory> emptyHistories, Set<Source> asked) {
+        this(readable, orders, ordersReadable, paymentsReadable, emptyHistories, asked, 0);
+    }
+
+
     public PaymentOrderReport {
         orders = orders == null ? List.of() : List.copyOf(orders);
         emptyHistories = emptyHistories == null ? List.of() : List.copyOf(emptyHistories);
@@ -47,7 +53,7 @@ public record PaymentOrderReport(boolean readable, List<Line> orders, Boolean or
 
     /** 주문 내역만 읽으라고 한 보고로 바꾼다. 주문 내역의 읽기 표시가 있으면 그 값이 {@code readable} 이고, 없으면 그대로다. */
     public PaymentOrderReport ordersOnly() {
-        return new PaymentOrderReport(ordersReadable == null ? readable : ordersReadable, orders, null, null, emptyHistories, EnumSet.of(Source.ORDERS));
+        return new PaymentOrderReport(ordersReadable == null ? readable : ordersReadable, orders, null, null, emptyHistories, EnumSet.of(Source.ORDERS), otherOrders);
     }
 
 
@@ -56,7 +62,7 @@ public record PaymentOrderReport(boolean readable, List<Line> orders, Boolean or
         var left = orders.stream().filter(told.negate()).toList();
         var unread = asked.stream().filter(source -> !sees(source) || left.stream().anyMatch(line -> line.source() == source))
             .collect(Collectors.toSet());
-        return new PaymentOrderReport(readable, left, ordersReadable, paymentsReadable, emptyHistories, unread);
+        return new PaymentOrderReport(readable, left, ordersReadable, paymentsReadable, emptyHistories, unread, otherOrders + orders.size() - left.size());
     }
 
 
@@ -73,6 +79,16 @@ public record PaymentOrderReport(boolean readable, List<Line> orders, Boolean or
     public boolean emptyGrounded() {
         return asked.stream().filter(source -> !sees(source))
             .allMatch(source -> emptyHistories.stream().anyMatch(empty -> empty.source() == source && empty.grounded()));
+    }
+
+
+    /**
+     * 사이트마다 주문 내역의 줄이나 비었다고 본 근거가 있는가. 여러 사이트의 내역을 한 번에 보고할 때 한 사이트의 줄로 다른 사이트까지 읽었다고 보지 않게 한다. 사이트를 적지 않은 줄과
+     * 근거는 어느 사이트의 것으로도 세지 않는다.
+     */
+    public boolean ordersGrounded(List<String> sites) {
+        return sites.stream().allMatch(site -> orders.stream().anyMatch(line -> line.source() == Source.ORDERS && site.equals(line.site()))
+            || emptyHistories.stream().anyMatch(empty -> empty.source() == Source.ORDERS && empty.grounded() && site.equals(empty.site())));
     }
 
 
@@ -93,8 +109,13 @@ public record PaymentOrderReport(boolean readable, List<Line> orders, Boolean or
      *
      * @param seenText 화면이 내역에 대해 보인 글
      * @param viewedRange 본 기간과 걸러 보는 조건
+     * @param site 그 내역을 읽은 사이트(등록 도메인). 적지 않았거나 정하지 못했으면 null
      */
-    public record EmptyHistory(Source source, String seenText, String viewedRange) {
+    public record EmptyHistory(Source source, String seenText, String viewedRange, String site) {
+        public EmptyHistory(Source source, String seenText, String viewedRange) {
+            this(source, seenText, viewedRange, null);
+        }
+
 
         boolean grounded() {
             return seenText != null && !seenText.isBlank() && viewedRange != null && !viewedRange.isBlank();
@@ -107,8 +128,9 @@ public record PaymentOrderReport(boolean readable, List<Line> orders, Boolean or
      * @param quantity 보이지 않으면 null
      * @param amountKrw 보이지 않으면 null
      * @param timeZoneShown 화면에 {@code orderedAt} 의 시간대가 적혀 있었는가. 거짓이면 화면의 시각을 서비스 시간대로 읽은 값이라 다른 나라 시각일 수 있다
+     * @param site 비서가 그 줄을 읽었다고 적은 사이트(등록 도메인). 적지 않았거나 정하지 못했으면 null
      */
-    public record Line(String product, Long amountKrw, Integer quantity, Instant orderedAt, LocalDate orderedOn, Source source, String status, String orderKey, List<String> options, String amountKind, boolean timeZoneShown) {
+    public record Line(String product, Long amountKrw, Integer quantity, Instant orderedAt, LocalDate orderedOn, Source source, String status, String orderKey, List<String> options, String amountKind, boolean timeZoneShown, String site) {
         public Line(String product, Long amountKrw, Integer quantity, Instant orderedAt, LocalDate orderedOn, Source source, String status) {
             this(product, amountKrw, quantity, orderedAt, orderedOn, source, status, null, null, null);
         }
@@ -116,6 +138,11 @@ public record PaymentOrderReport(boolean readable, List<Line> orders, Boolean or
 
         public Line(String product, Long amountKrw, Integer quantity, Instant orderedAt, LocalDate orderedOn, Source source, String status, String orderKey, List<String> options, String amountKind) {
             this(product, amountKrw, quantity, orderedAt, orderedOn, source, status, orderKey, options, amountKind, false);
+        }
+
+
+        public Line(String product, Long amountKrw, Integer quantity, Instant orderedAt, LocalDate orderedOn, Source source, String status, String orderKey, List<String> options, String amountKind, boolean timeZoneShown) {
+            this(product, amountKrw, quantity, orderedAt, orderedOn, source, status, orderKey, options, amountKind, timeZoneShown, null);
         }
 
 

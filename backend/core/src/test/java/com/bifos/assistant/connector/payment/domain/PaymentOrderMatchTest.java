@@ -127,6 +127,23 @@ class PaymentOrderMatchTest {
 
 
     @Test
+    @DisplayName("다른 주문이라고 답한 줄을 모두 뺀 내역은 줄을 읽은 것이라 비었다고 본 근거를 묻지 않는다. 처음부터 줄이 없던 내역은 답을 받았어도 근거가 있어야 한다")
+    void answeredLinesDoNotMakeEmptyHistory() {
+        var answers = OrderAnswers.NONE.asking(1L, List.of(LINE), List.of(LINE), SINCE, ZONE).differentOrders(2L);
+        var bothAsked = new PaymentOrderReport(true, List.of(LINE), null, null, List.of());
+        var grounded = new PaymentOrderReport(true, List.of(LINE), null, null, PaymentReports.GROUNDS);
+
+        assertThat(judgedNone(sheet(39_000L), answers.without(bothAsked.ordersOnly()))).isEqualTo(Result.NONE);
+        assertThat(answers.without(bothAsked.ordersOnly()).otherOrders()).as("답한 줄을 뺀 수").isEqualTo(1);
+        assertThat(answers.without(new PaymentOrderReport(true, List.of()).ordersOnly()).otherOrders()).as("읽은 줄이 없다").isZero();
+        assertThat(judgedNone(AUTH, answers.without(bothAsked))).as("결제 내역은 줄도 근거도 없다").isEqualTo(Result.UNREADABLE);
+        assertThat(judgedNone(AUTH, answers.without(grounded))).isEqualTo(Result.NONE);
+        assertThat(judgedNone(sheet(39_000L), answers.without(new PaymentOrderReport(true, List.of()).ordersOnly()))).as("답한 줄이 보고에서 빠졌다").isEqualTo(Result.UNREADABLE);
+        assertThat(judgedNone(sheet(39_000L), answers.without(new PaymentOrderReport(true, List.of(LINE, LINE)).ordersOnly()))).as("같은 줄이 하나 더 생겼다").isEqualTo(Result.AMBIGUOUS);
+    }
+
+
+    @Test
     @DisplayName("줄의 가장 늦은 시각은 화면이 보인 단위까지만 넓힌다. 보낸 때와 같은 초나 분의 줄은 앞서지 않고, 앞 초나 앞 분의 줄은 지금처럼 앞선 주문이다")
     void latestTimeStaysWithinShownUnit() {
         Instant sent = SINCE.plusSeconds(15).plusMillis(198);
@@ -231,6 +248,24 @@ class PaymentOrderMatchTest {
 
 
     @Test
+    @DisplayName("같은 때 똑같은 주문이 둘이어도 사용자가 하나를 다른 주문이라고 답했으면 남은 주문으로 확정하고, 답을 받기 전에는 확정하지 않는다")
+    void answeredTwinIsNotCounted() {
+        Instant at = SINCE.plusSeconds(15);
+        var one = twin(at, "one", 16_900L);
+        var report = PaymentReports.read(true, List.of(one, twin(at, "two", 16_900L)), true, true);
+        var answers = OrderAnswers.NONE.asking(1L, List.of(one), List.of(one), SINCE, ZONE).differentOrders(2L);
+
+        assertThat(judgedFound(report)).as("답을 받기 전").isEqualTo(Result.AMBIGUOUS);
+        assertThat(judgedFound(answers.without(report))).as("하나를 다른 주문이라고 답함").isEqualTo(Result.FOUND);
+    }
+
+
+    private static Result judgedFound(PaymentOrderReport report) {
+        return PaymentOrderMatch.accepted(AUTH, List.of(FIRST), report, Result.FOUND, 1, 1, SINCE.plusSeconds(120), ZONE);
+    }
+
+
+    @Test
     @DisplayName("결제 내역만 읽었을 때도 같은 때에 똑같은 결제가 둘이면 결제 확인으로 받지 않는다")
     void twinPaymentsAreNotConfirmed() {
         Instant at = SINCE.plusSeconds(15);
@@ -312,6 +347,20 @@ class PaymentOrderMatchTest {
             assertThat(PaymentOrderMatch.accepted(flow, List.of(), new PaymentOrderReport(false, List.of(invalid), false, true),
                 Result.PAYMENT_FOUND, 1, 1, SINCE.plusSeconds(120), ZONE)).isEqualTo(Result.AMBIGUOUS);
         }
+    }
+
+
+    @Test
+    @DisplayName("주문 합계를 모르고 보낸 시도는 금액이 다르다는 까닭으로 주문이 없다고 보지 않고, 찾은 주문의 금액이 더 커도 받는다")
+    void unknownTotalDoesNotRuleOutOrders() {
+        var attempt = new ChoicePayment.Attempt(UUID.randomUUID(), UUID.randomUUID(), 4, SINCE.plusSeconds(5),
+            "합성 상품", "가게", List.of(), 1, 0, null, null, 19900, 19900, false, null, true, null);
+        var flow = PaymentFlow.submitting(SCOPE, attempt);
+        var report = new PaymentOrderReport(true, List.of(new Line("합성 상품", 22900L, 1, SINCE.plusSeconds(60), null, Source.ORDERS, "CONFIRMED", "one", List.of(), "ORDER_TOTAL")), true, true);
+
+        assertThat(PaymentOrderMatch.accepted(flow, List.of(), report, Result.NONE, null, null, SINCE.plusSeconds(120), ZONE)).isEqualTo(Result.AMBIGUOUS);
+        assertThat(PaymentOrderMatch.accepted(flow, List.of(), report, Result.FOUND, 1, 1, SINCE.plusSeconds(120), ZONE)).isEqualTo(Result.FOUND);
+        assertThat(PaymentOrderMatch.expected(flow, List.of(), PaymentSites.NONE, List.of(), ZONE).toString()).doesNotContain("19900");
     }
 
 
@@ -515,7 +564,7 @@ class PaymentOrderMatchTest {
     @Test
     @DisplayName("인증 넘기기의 기대값은 가격이 바뀐 승인까지 승인값마다 상품, 수량, 청구액, 주문 금액을 담고 첫 제출 시각을 한국 시각으로 적는다")
     void authExpectedListsEveryApproval() {
-        Map<String, Object> expected = PaymentOrderMatch.expected(AUTH, List.of(FIRST, REPRICED), PaymentSites.NONE, ZONE);
+        Map<String, Object> expected = PaymentOrderMatch.expected(AUTH, List.of(FIRST, REPRICED), PaymentSites.NONE, List.of(), ZONE);
 
         assertThat(expected).containsEntry("kind", "AUTH").containsEntry("since", "2026-12-13T14:00+09:00");
         assertThat((List<?>)expected.get("orders")).hasSize(2);
@@ -530,7 +579,7 @@ class PaymentOrderMatchTest {
         var first = new PaymentSheet("가게", "삼다수", List.of(), 1, 39_000L);
         var flow = PaymentFlow.orderSheet(SCOPE, SINCE, first);
 
-        assertThat((List<?>)PaymentOrderMatch.expected(flow, List.of(), PaymentSites.NONE, ZONE).get("orders")).hasSize(1);
+        assertThat((List<?>)PaymentOrderMatch.expected(flow, List.of(), PaymentSites.NONE, List.of(), ZONE).get("orders")).hasSize(1);
         assertThat(PaymentOrderMatch.settled(flow, List.of(), report(LINE))).isEqualTo(Optional.empty());
     }
 

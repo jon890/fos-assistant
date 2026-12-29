@@ -73,6 +73,7 @@ public class MemoryController {
         Map<Long, MemorySource> bySource = sources.of(user, readable);
         Map<Long, List<ProvenanceLink>> byProvenance = provenance.of(user, readable);
         Map<Long, UndoableMerge> byMerge = merges.undoableMergesOf(user, readable);
+        Map<Long, List<String>> byReplacedKeys = merges.replacedKeysOf(user);
         Map<Long, MemoryProfileHold> byHold = executionReads.holdsOf(readable);
         return readable.stream()
             .map(memory -> MemoryViews.memory(
@@ -82,6 +83,7 @@ public class MemoryController {
                 knowledge.proposalOf(memory),
                 byProvenance.get(memory.id()),
                 byMerge.get(memory.id()),
+                byReplacedKeys.getOrDefault(memory.id(), List.of()),
                 byHold.get(memory.id())))
             .toList();
     }

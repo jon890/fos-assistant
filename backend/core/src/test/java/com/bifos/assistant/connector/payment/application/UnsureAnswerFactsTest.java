@@ -21,6 +21,9 @@ import com.bifos.assistant.shared.concurrent.BackgroundTasks;
 import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.usage.execution.infra.repository.SubtaskExecutionRepository;
 import com.bifos.assistant.user.infra.AppUserRepository;
+import com.bifos.assistant.connector.action.application.CardBrowserKeys;
+import com.bifos.assistant.connector.payment.application.support.PaymentLeftScreens;
+import com.bifos.assistant.connector.payment.application.support.OriginStops;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
@@ -64,8 +67,8 @@ class UnsureAnswerFactsTest {
         when(doubts.told(SUBTASK)).thenReturn(Optional.of(TOLD));
         continuations = new PaymentContinuations(actions, codec, choices, doubts, mock(AppUserRepository.class), mock(HandoffLoginContinuation.class),
             mock(SubtaskScheduler.class), new ServiceTimeProperties("Asia/Seoul"), mock(BackgroundTasks.class), mock(SubtaskExecutionRepository.class),
-            mock(ObjectProvider.class), mock(UserBrowserRepository.class), mock(PlatformTransactionManager.class), Clock.systemUTC(),
-            mock(ApplicationEventPublisher.class));
+            mock(ObjectProvider.class), mock(UserBrowserRepository.class), mock(CardBrowserKeys.class), mock(PlatformTransactionManager.class), Clock.systemUTC(),
+            mock(ApplicationEventPublisher.class), new PaymentLeftScreens(), mock(OriginStops.class));
     }
 
 

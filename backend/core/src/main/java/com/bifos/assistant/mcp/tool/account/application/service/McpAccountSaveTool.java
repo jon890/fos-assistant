@@ -56,12 +56,6 @@ public class McpAccountSaveTool implements McpTool<AccountSaveArguments> {
 
 
     @Override
-    public String lead() {
-        return "Save a bank account the user mentioned, or edit its labels or number.";
-    }
-
-
-    @Override
     public Set<McpToolRule> rules() {
         return Set.of(McpToolRule.NOT_IN_CHECK, McpToolRule.ATTENDED_ONLY);
     }

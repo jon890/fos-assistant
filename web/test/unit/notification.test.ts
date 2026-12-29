@@ -239,3 +239,17 @@ test("결과 메시지 알림은 그 결과를 낸 실행 번호를 붙여 기�
   assert.equal(roomEntryQuery({ result: "42" }), "?result=42");
   assert.equal(roomEntryQuery({ result: "4 2" }), "");
 });
+
+test("계좌 카드 알림은 카드 번호를 붙여 기본 대화로 가고, 넘기기 진입 값을 쓰지 않는다", () => {
+  const cardId = "33333333-3333-4333-8333-333333333333";
+  const target = (targetId: string | null) =>
+    notificationHref(
+      view({ kind: "HANDOFF_REQUESTED", targetType: "ACCOUNT_CARD", targetId }),
+    );
+  assert.equal(target(cardId), `/?account=${cardId}`);
+  assert.equal(target("../x"), "/");
+  assert.equal(target(null), "/");
+  assert.equal(roomEntryQuery({ account: cardId }), `?account=${cardId}`);
+  assert.equal(roomEntryQuery({ account: "x" }), "");
+  assert.equal(roomEntryQuery({ account: [cardId] }), "");
+});

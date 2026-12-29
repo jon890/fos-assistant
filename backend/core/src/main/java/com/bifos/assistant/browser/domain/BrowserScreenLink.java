@@ -1,7 +1,9 @@
 package com.bifos.assistant.browser.domain;
 
+import com.bifos.assistant.browser.domain.BrowserFileLink.UploadFile;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Stream;
 import tools.jackson.databind.JsonNode;
@@ -25,6 +27,7 @@ public interface BrowserScreenLink {
     String TYPE = "type";
     String SELECT = "select";
     String GOTO = "goto";
+    String UPLOAD = "upload";
 
     /** 조작이 끝까지 가지 못한 까닭이다. 대상이 없거나 달라졌다, 문단을 나누는 사이 편집기 글이 비었다, 멈춤을 받았다, 동작이 시간 안에 끝나지 않았거나 브라우저 오류가 났다. */
     String CHANGED = "changed";
@@ -34,9 +37,8 @@ public interface BrowserScreenLink {
     /** 창에 답을 보냈지만 전해졌는지 모른다. 다시 보내지 않는다. */
     String UNKNOWN = "unknown";
 
-    /** 여는 항목 누르기만 내는 까닭이다. 다시 읽은 요소나 목적지가 여는 항목의 경계 밖이다, 이동을 끊는 장치나 새 창 감시를 켜지 못했다. */
+    /** 파일 올리기를 거절해 파일을 넣지 않았다. */
     String REFUSED = "refused";
-    String UNGUARDED = "unguarded";
 
 
     /**
@@ -194,17 +196,20 @@ public interface BrowserScreenLink {
      * @param state 켜고 끄는 요소의 켜짐 상태. {@code true}, {@code false}, 모르면 {@code "unknown"}, 켜고 끄는 요소가 아니면 빈 글이다
      * @param rows 종류와 이름이 같은 요소가 화면에 여럿일 때만 넣는 화면 전체의 요소 줄(번호, 종류, 이름, 사람 몫 여부). 아니면 null 이다
      * @param clickMatch 일반 단일 클릭의 대상을 다시 찾을 근거다. 다른 조작에는 null 이다
+     * @param expanded 단추나 링크의 펼침 상태다. 화면에 표시가 없으면 null 이다
      */
-    record ActTarget(String ref, String kind, String label, boolean human, Object state, List<List<Object>> rows, ClickMatch clickMatch) {
+    record ActTarget(String ref, String kind, String label, boolean human, Object state, List<List<Object>> rows, ClickMatch clickMatch,
+        @JsonInclude(JsonInclude.Include.NON_NULL) Boolean expanded) {
 
         public ActTarget(String ref, String kind, String label, boolean human, Object state, List<List<Object>> rows) {
-            this(ref, kind, label, human, state, rows, null);
+            this(ref, kind, label, human, state, rows, null, null);
         }
 
 
-        /** 번호가 밀렸어도 같은 대상인가. 종류, 이름, 사람 몫 여부, 켜짐 상태로 본다. */
+        /** 번호가 밀렸어도 같은 대상인가. 종류, 이름, 사람 몫 여부, 켜짐과 펼침 상태로 본다. */
         public boolean sameAs(ActTarget other) {
-            return kind.equals(other.kind) && label.equals(other.label) && human == other.human && state.equals(other.state);
+            return kind.equals(other.kind) && label.equals(other.label) && human == other.human && state.equals(other.state)
+                && Objects.equals(expanded, other.expanded);
         }
     }
 
@@ -215,14 +220,21 @@ public interface BrowserScreenLink {
     /**
      * 조작 단계 하나다. 무엇을 해도 되는지는 Control Plane 이 이 칸으로 정해 보낸다.
      *
-     * @param action {@link #CLICK}, {@link #TYPE}, {@link #SELECT}, {@link #GOTO} 가운데 하나
+     * @param action {@link #CLICK}, {@link #TYPE}, {@link #SELECT}, {@link #GOTO}, {@link #UPLOAD} 가운데 하나
      * @param text 넣을 글. {@code type} 에만 있다
      * @param option 고를 선택지 이름. {@code select} 에만 있다
      * @param href 링크의 목적지. {@code goto} 에만 있다. 서비스는 그 링크의 지금 목적지가 같을 때만 간다
      * @param free 승인 없는 누르기인가. 서비스는 그 요소가 승인 없이 눌러도 되는 요소일 때만 한다
      * @param allowHuman 구매 허락이 연 마지막 사람 몫 단추인가. 까닭이 결제인 단추의 누르기에만 통한다
+     * @param files 넣을 파일. {@code upload} 에만 있고 서비스에는 번호만 보낸다
      */
-    record ActStep(String action, ActTarget target, String text, String option, String href, boolean free, boolean allowHuman, String effect) {
+    record ActStep(String action, ActTarget target, String text, String option, String href, boolean free, boolean allowHuman, String effect,
+        List<UploadFile> files) {
+
+        public ActStep(String action, ActTarget target, String text, String option, String href, boolean free, boolean allowHuman, String effect) {
+            this(action, target, text, option, href, free, allowHuman, effect, List.of());
+        }
+
 
         public ActStep(String action, ActTarget target, String text, String option, String href, boolean free, boolean allowHuman) {
             this(action, target, text, option, href, free, allowHuman, null);
@@ -259,6 +271,16 @@ public interface BrowserScreenLink {
     record CoverElement(String ref, String kind, String label) {
     }
 
+    /** 화면이 파일을 받지 않은 까닭이다. 서비스는 소문자 이름으로 보낸다. */
+    enum FileRefusal {
+        /** 칸의 {@code accept} 에 맞지 않는 형식이다. */
+        ACCEPT,
+        /** 하나만 받는 칸에 여러 개를 넣으려 했다. */
+        MULTIPLE,
+        /** 눌렀지만 파일을 고르는 창이 열리지 않았거나 폴더를 고르는 칸이다. */
+        NO_CHOOSER
+    }
+
     /** 서비스가 시작한 단계 하나의 직전 주소, 문서가 열린 시각, 그때 본 대상 줄이다. */
     record ActedStep(String beforeUrl, String document, ActTarget target) {
     }
@@ -267,12 +289,27 @@ public interface BrowserScreenLink {
      * 조작의 결과다. 넣은 글과 화면 글은 없다.
      *
      * @param done 실제로 한 단계 수
-     * @param stopped 끝까지 하지 못한 까닭. {@link #CHANGED}, {@link #CLEARED}, {@link #TAKEN}, {@link #FAILED} 가운데 하나이고 다 했으면 null 이다
+     * @param stopped 끝까지 하지 못한 까닭. {@link #CHANGED}, {@link #CLEARED}, {@link #TAKEN}, {@link #FAILED}, {@link #REFUSED} 가운데 하나이고 다 했으면 null 이다
      * @param steps 시작한 단계마다 한 줄
      * @param dialogs 조작이 만난 창. 닫지 않은 창이 있고 멈춘 단계의 줄이 있으면 그 단계는 눌렸을 수 있다
      * @param cover 멈춘 단계의 대상을 덮은 요소. 가려져서 누르지 못했을 때({@link #FAILED})만 있고 아니면 null 이다
+     * @param refused 파일을 넣지 않은 까닭. {@link #REFUSED} 에만 있고 아니면 null 이다
+     * @param moved 파일을 넣은 뒤 화면이 양식을 보냈거나 옮겨 갔는가. 화면의 코드가 따로 보낸 요청은 모르므로 거짓이어도 올라갔을 수 있다
+     * @param loading 이번 조작이 띄운 화면이 답할 때까지 다 뜨지 않았거나 할 일이 남았는가
      */
-    record Acted(String tabId, int done, String stopped, List<ActedStep> steps, String openedTabId, PageDialogs dialogs, Cover cover) {
+    record Acted(String tabId, int done, String stopped, List<ActedStep> steps, String openedTabId, PageDialogs dialogs, Cover cover, FileRefusal refused, boolean moved,
+        boolean loading) {
+
+        public Acted(String tabId, int done, String stopped, List<ActedStep> steps, String openedTabId, PageDialogs dialogs, Cover cover, FileRefusal refused) {
+            this(tabId, done, stopped, steps, openedTabId, dialogs, cover, refused, false, false);
+        }
+
+
+        public Acted(String tabId, int done, String stopped, List<ActedStep> steps, String openedTabId, PageDialogs dialogs, Cover cover) {
+            this(tabId, done, stopped, steps, openedTabId, dialogs, cover, null);
+        }
+
+
         public Acted(String tabId, int done, String stopped, List<ActedStep> steps, String openedTabId) {
             this(tabId, done, stopped, steps, openedTabId, PageDialogs.NONE);
         }
@@ -306,36 +343,6 @@ public interface BrowserScreenLink {
      * @param stopped {@link #TAKEN} 이면 보내지 않았고 {@link #UNKNOWN} 이면 보냈지만 결과를 모른다. 창이 답을 받았으면 null 이다
      */
     record Answered(String tabId, PageDialog dialog, String stopped) {
-    }
-
-    /**
-     * 간편인증 화면을 여는 항목 하나를 누르라는 요청이다(docs/features/connectors/chat-service-connection/design.md 의 「PR8c 여는 항목 대신 누르기」).
-     *
-     * @param actId 이 누르기의 번호. 멈춤({@link #stop})이 이 번호로 간다
-     * @param tabId Control Plane 이 여는 항목을 확인할 때 읽은 창
-     * @param documentUrl 읽은 문서의 주소
-     * @param document 읽은 문서가 열린 시각. 읽기 식이 준 글 그대로다
-     * @param target 확인한 요소의 대상 줄
-     * @param site 지금 화면의 사이트(등록 도메인). 서비스는 이 이름과 그 아래 호스트를 같은 사이트로 본다
-     */
-    record Entry(String actId, String tabId, String documentUrl, String document, ActTarget target, String site) {
-    }
-
-    /**
-     * 여는 항목 누르기의 결과다. 화면 글과 링크의 목적지는 없다.
-     *
-     * @param clicked 눌렀는가
-     * @param stopped 누르지 않았거나 누르다 실패한 까닭. {@link #CHANGED}, {@link #REFUSED}, {@link #UNGUARDED}, {@link #TAKEN}, {@link #FAILED} 가운데
-     * 하나이고 눌렀으면 null 이다. {@link #FAILED} 는 눌렸을 수 있다
-     * @param cut 누른 뒤 끊은 이동의 수
-     * @param closed 누른 뒤 닫은 새 창의 수
-     * @param beforeUrl 누르기 직전에 본 주소
-     * @param document 누르기 직전에 본 문서가 열린 시각
-     * @param target 누르기 직전에 본 대상 줄
-     * @param afterUrl 장치를 끈 뒤 그 창의 최상위 문서 주소
-     */
-    record Entered(String tabId, boolean clicked, String stopped, int cut, int closed, String beforeUrl, String document, ActTarget target,
-        String afterUrl) {
     }
 
     /** 문서 한 건의 첫 응답이다. {@code html} 은 200 HTML 일 때만 있다. */
@@ -415,14 +422,7 @@ public interface BrowserScreenLink {
     int fitting(Act act, Rules rules);
 
 
-    /**
-     * 지금 화면에서 간편인증 화면을 여는 항목 하나를 한 번 누른다. 서비스는 지금 화면이 그 창이고 그 문서이며 대상이 그대로이고 여는 항목의 경계 안일 때만 누르고,
-     * 누르는 동안 승인 주소와 다른 사이트로 가는 이동을 끊고 새 창을 닫는다. 닿지 못해도 다시 보내지 않는다. 눌렸을 수 있다.
-     */
-    Reply<Entered> entry(Target target, Entry entry, Rules rules);
-
-
-    /** 그 번호의 조작이나 여는 항목 누르기가 남은 일을 하지 않게 한다. 아직 오지 않은 요청이면 와도 시작하지 않는다. */
+    /** 그 번호의 조작이 남은 일을 하지 않게 한다. 아직 오지 않은 요청이면 와도 시작하지 않는다. */
     Reply<Void> stop(Target target, String actId);
 
 

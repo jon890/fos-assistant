@@ -2,6 +2,9 @@ package com.bifos.assistant.mcp.tool.delegate.application.support;
 
 import com.bifos.assistant.agent.application.port.AgentConnectorBindings;
 import com.bifos.assistant.agent.infra.AgentRepository;
+import com.bifos.assistant.instruction.application.InstructionSets;
+import com.bifos.assistant.instruction.domain.InstructionCatalog;
+import com.bifos.assistant.instruction.domain.InstructionSet;
 import com.bifos.assistant.mcp.application.McpToolService;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.registry.application.dto.McpToolResult;
@@ -29,8 +32,11 @@ import com.bifos.assistant.usage.execution.domain.DelegationKey;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import java.time.Clock;
 import java.time.Duration;
+import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 
 /** 실행 하나를 맡기고, 실행 번호로 상태를 읽고 멈춘다. 일을 만들지 않는 실행의 맡기기와 {@code execution_id} 를 받는 도구가 쓴다. */
@@ -38,17 +44,10 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 public class SingleDelegations {
     private static final String NOT_FOUND = "실행을 찾을 수 없습니다.";
-    private static final String ASK_OPEN_IN_SUBTASK = "질문 대기. 사람이 카드에서 답하면 그 실행이 이어 가고, 끝난 결과는 이 session 에 다음 입력으로 온다. "
-        + "지금 단계에서 멈추고 짧게 끝낸다.";
-    private static final String ASK_OPEN_IN_ANSWER = "질문 대기. 질문을 되풀이하지 말고 일 카드에서 고르거나 이 대화에 답하면 이어 간다고 알린다.";
-    private static final String SCHEDULED_ASK_NOTE = "일 카드에서 답해 주시면 맡긴 일이 이어 가고 결과는 따로 온다는 한 줄을 남긴다. 질문을 되풀이하지 말고 나머지로 답을 마친다.";
-    private static final String ASK_ANSWERED = "답이 접수됐다. 같은 일의 실행 재개나 결과에서 답의 반영을 확인했을 때만 원래 일에 반영됐다고 알린다. 결과는 끝나면 따로 온다. 결과를 짐작해 쓰지 않는다.";
-    private static final String ASK_CLOSED = "답하지 않은 채 그 일이 끝났다. 물은 실행의 정리 글은 결과가 아니다.";
-
     private static final String PAYMENT_SENT = "결제를 이미 보냈고 결과가 정해지지 않아 멈추지 않았다. 새 구매를 맡기지 않고 이 사실을 사용자에게 먼저 알린다. "
         + "사용자가 그래도 그만두겠다고 하면 일 카드의 그만두기를 누르라고 안내한다.";
     private static final String PAYMENT_DEFERRED = "보낸 결제의 결과를 확인하지 않은 채 할 일로 옮겨 두어 멈추지 않았다. 새 구매를 맡기지 않고 이 사실을 사용자에게 먼저 알린다. "
-        + "사용자가 주문 내역을 직접 본 뒤 할 일에서 결제됐으면 끝냄, 결제되지 않아 그만둘 것이면 그만둠을 누르라고 안내한다. 일 카드의 그만두기는 안내하지 않는다.";
+        + "사용자가 주문 내역을 직접 본 뒤 그 할 일을 닫으라고 안내한다. 일 카드의 그만두기는 안내하지 않는다.";
 
     private final AgentDelegationService delegations;
     private final DelegationWaiter waiter;
@@ -61,6 +60,7 @@ public class SingleDelegations {
     private final DelegatedAsks asks;
     private final WorkMembership membership;
     private final Clock clock;
+    private final InstructionSets instructions;
 
 
     /**
@@ -80,7 +80,7 @@ public class SingleDelegations {
             markDeliveredIfFinished(waited.execution(), origin);
             return McpToolResult.json(stateOf(waited.execution()));
         }
-        return McpToolResult.json(pending(delegated, waited, origin.unattended()));
+        return McpToolResult.json(pending(delegated, waited, origin));
     }
 
 
@@ -102,7 +102,8 @@ public class SingleDelegations {
         Optional<AskState> ask = asks.stateOf(executionId)
             .or(() -> asks.askingUnder(executionId, caller.originExecution().treeRootId()) ? Optional.of(AskState.OPEN) : Optional.empty());
         return McpToolResult.json(ask.map(asked -> ExecutionState.builder().executionId(executionId).status(execution.status())
-            .ask(WorkStates.askLabel(asked)).note(askNote(caller, executionId, asked)).build()).orElse(state));
+            .ask(WorkStates.askLabel(asked))
+            .questions(asked == AskState.OPEN ? questions(executionId, caller.originExecution()) : null).note(askNote(caller, executionId, asked)).build()).orElse(state));
     }
 
 
@@ -147,23 +148,39 @@ public class SingleDelegations {
 
 
     private String askNote(McpCaller caller, Long executionId, AskState state) {
-        return switch (state) {
-            case OPEN -> membership.inWork(caller.executionId()) ? ASK_OPEN_IN_SUBTASK
-                : membership.inPromotedWork(executionId) ? SCHEDULED_ASK_NOTE : ASK_OPEN_IN_ANSWER;
-            case ANSWERED -> ASK_ANSWERED;
-            case CLOSED -> ASK_CLOSED;
+        InstructionSet set = instructions.current();
+        String part = switch (state) {
+            case OPEN -> membership.inWork(caller.executionId()) ? "ask-open-subtask"
+                : membership.inPromotedWork(executionId) ? "ask-open-scheduled" : "ask-open-answer";
+            case ANSWERED -> "ask-answered";
+            case CLOSED -> "ask-closed";
         };
+        return "ask-open-answer".equals(part) ? askOpenAnswer(set) : set.part(InstructionCatalog.DELEGATE_RESULT, part);
+    }
+
+
+    private static String askOpenAnswer(InstructionSet set) {
+        return set.part(InstructionCatalog.DELEGATE_RESULT, "ask-open-answer", Map.of("next", WorkStates.askedNextNote(set)));
+    }
+
+
+    /** 맡은 실행이 기다리는 질문의 글이다. 읽지 못하면 null 이다. */
+    private @Nullable String questions(Long executionId, AgentExecution origin) {
+        List<String> open = asks.questionsUnder(executionId, origin.treeRootId());
+        return open.isEmpty() ? null : ExternalData.wrap(String.join(" / ", open));
     }
 
 
     /** 지금 결과를 전하지 않는 실행의 상태와 다음 행동이다. */
-    private static ExecutionState pending(DelegationResult delegated, DelegationWait waited, boolean unattended) {
+    private ExecutionState pending(DelegationResult delegated, DelegationWait waited, AgentExecution origin) {
         ExecutionStatus status = waited.waited() && waited.execution() != null ? waited.execution().status() : delegated.status();
         var state = ExecutionState.builder().executionId(delegated.executionId()).status(status);
         if (waited.asking()) {
-            state.ask(WorkStates.askLabel(AskState.OPEN)).note(unattended ? SCHEDULED_ASK_NOTE : ASK_OPEN_IN_ANSWER);
+            InstructionSet set = instructions.current();
+            state.ask(WorkStates.askLabel(AskState.OPEN)).questions(questions(delegated.executionId(), origin))
+                .note(origin.unattended() ? set.part(InstructionCatalog.DELEGATE_RESULT, "ask-open-scheduled") : askOpenAnswer(set));
         } else if (waited.waited() && status == ExecutionStatus.RUNNING) {
-            state.note(WorkStates.RUNNING_NOTE);
+            state.note(WorkStates.runningNote(instructions.current()));
         }
         return state.build();
     }
@@ -183,7 +200,7 @@ public class SingleDelegations {
         if (status == ExecutionStatus.FAILED) {
             String partial = outputs.open(execution);
             state.errorCode(execution.errorCode()).error(DelegationFailureText.of(execution.errorCode()))
-                .partialOutput(partial == null || partial.isBlank() ? null : ExternalData.wrap(partial)).next(WorkStates.FAILED_NEXT);
+                .partialOutput(partial == null || partial.isBlank() ? null : ExternalData.wrap(partial)).next(WorkStates.failedNextNote(instructions.current()));
         }
         return state.build();
     }

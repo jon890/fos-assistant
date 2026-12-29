@@ -9,7 +9,7 @@ import com.bifos.assistant.memory.userprofile.application.UserProfileSeeding;
 import com.bifos.assistant.memory.userprofile.application.dto.SeedBatch;
 import com.bifos.assistant.proactive.check.application.ProactiveCheckService;
 import com.bifos.assistant.proactive.check.infra.repository.ProactiveCheckRepository;
-import com.bifos.assistant.proactive.check.memoryjob.application.ProfileSeedTurns;
+import com.bifos.assistant.proactive.check.memoryjob.application.service.ProfileSeedTurns;
 import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
 import com.bifos.assistant.proactive.check.domain.type.CheckOutcome;
 import com.bifos.assistant.proactive.check.domain.type.CheckStatus;

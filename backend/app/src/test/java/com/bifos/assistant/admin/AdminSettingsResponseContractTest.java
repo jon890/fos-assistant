@@ -75,7 +75,7 @@ class AdminSettingsResponseContractTest {
     void readsAndSavesMemorySettings() throws Exception {
         var contextMemory = mock(MemoryContextSettings.class);
         var budget = new MemoryContextBudget(1000, 6000);
-        when(contextMemory.budgetFor(ADMIN.groupId())).thenReturn(budget);
+        when(contextMemory.budget()).thenReturn(budget);
         when(contextMemory.save(ADMIN, 1000L, 6000L)).thenReturn(budget);
         var mvc = mvc(new MemorySettingAdminController(contextMemory, currentUser));
 

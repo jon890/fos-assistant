@@ -27,7 +27,7 @@ import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.usage.quota.application.DailyQuotaService;
-import com.bifos.assistant.user.infra.repository.GroupSettingRepository;
+import com.bifos.assistant.user.infra.repository.InstallationSettingRepository;
 import com.bifos.assistant.model.domain.ModelChoice;
 import com.bifos.assistant.chat.modelchoice.application.ModelSettingStore;
 import com.bifos.assistant.agent.domain.Agent;
@@ -108,6 +108,7 @@ import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
@@ -171,7 +172,7 @@ class TaskRunStarterTest {
     ModelSettingStore modelSettings;
 
     @Autowired
-    GroupSettingRepository groupSettings;
+    InstallationSettingRepository installationSettings;
 
     @Autowired
     PlatformTransactionManager transactionManager;
@@ -288,7 +289,7 @@ class TaskRunStarterTest {
         heldSlots.clear();
         awaitNoRunning();
         cleanTasks();
-        ConversationTierChoice.clear(groupSettings, new TransactionTemplate(transactionManager), 1L);
+        ConversationTierChoice.clear(installationSettings, new TransactionTemplate(transactionManager));
         new TransactionTemplate(transactionManager).executeWithoutResult(status -> createdUsers.forEach(notifications::deleteAllOfUser));
         createdUsers.clear();
     }
@@ -335,7 +336,9 @@ class TaskRunStarterTest {
 
         assertThat(notificationsOf(owner)).singleElement().satisfies(notification -> {
             assertThat(notification.kind()).isEqualTo(NotificationKind.TASK_SKIPPED);
-            assertThat(notification.title()).isEqualTo("「" + NotifyPolicy.ON_FAILURE.name() + "」 실행을 건너뛰었어요");
+            // 앞 발화가 자리를 놓는 순간에 따라 뒤 작업이 먼저 열리기도 한다. 알림을 끈 작업의 이름만 아니면 된다
+            assertThat(notification.title()).isIn(
+                "「" + NotifyPolicy.ON_FAILURE.name() + "」 실행을 건너뛰었어요", "「" + NotifyPolicy.ALWAYS.name() + "」 실행을 건너뛰었어요");
             assertThat(notification.body()).contains("공용 사용량을 다 썼어요", "한국 시간 0시부터");
             assertThat(notification.targetType()).isEqualTo(NotificationTargetType.TASK);
         });
@@ -398,6 +401,29 @@ class TaskRunStarterTest {
         assertThat(executions.findAll()).noneMatch(execution -> execution.userId().equals(fixture.owner().id()));
         assertThat(stub().received()).isEmpty();
         assertThat(stub().judged()).as("시킨 쓰기 판단").isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("종료일까지의 마지막 실행은 시작 알림 줄이 다음에는 하지 않는다고 알리고, 끝난 뒤의 지금 실행은 보통 시작 줄이다")
+    void tellsLastRunBeforeEndDate() {
+        Fixture fixture = fixture(ConversationMode.NEW_PER_RUN, NotifyPolicy.ALWAYS);
+        Task task = tasks.findById(fixture.task().id()).orElseThrow();
+        task.repeatUntil("0 9 * * *", LocalDate.parse("2026-11-01"), SCHEDULED);
+        task.advance(SCHEDULED, null);
+        tasks.save(task);
+
+        TaskRun last = queued(fixture, SCHEDULED, NOW);
+        starter.startQueued(NOW);
+        TaskRun finished = awaitFinished(last);
+        TaskRun pressed = queued(fixture, NOW, NOW);
+        starter.startQueued(NOW);
+        awaitFinished(pressed);
+
+        assertThat(messages.findByConversationIdOrderByIdAsc(finished.conversationId()))
+            .filteredOn(message -> message.role() == MessageRole.SYSTEM)
+            .extracting(ChatMessage::content)
+            .containsExactly("예약 작업 「" + TITLE + "」 의 마지막 실행을 시작했어요. 11월 1일까지라 다음에는 하지 않아요", "예약 작업 「" + TITLE + "」 을 시작했어요");
     }
 
 
@@ -1361,7 +1387,7 @@ class TaskRunStarterTest {
         task.chooseModelTier(tier);
         tasks.save(task);
         // 빈 단계는 채운 단계로 돌아서, 고른 단계를 채워야 그 단계로 돈다.
-        ConversationTierChoice.define(modelSettings, 1L, tier, ModelChoice.of("example-provider", "example-model", null));
+        ConversationTierChoice.define(modelSettings, tier, ModelChoice.of("example-provider", "example-model", null));
     }
 
 

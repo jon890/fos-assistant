@@ -603,7 +603,7 @@ class LoginPagesTest {
     @DisplayName("비서가 로그인을 요청한 화면에 로그인 입구만 있으면 결과에 입구라고 적고, 같은 화면은 모델을 다시 부르지 않으며, 요청이 아닌 화면 판단에는 적지 않는다")
     void remembersEntrance() {
         when(elements.digest(browser(USER), "T1", List.of())).thenReturn(Optional.of(screen("https://www.example.com/", "로그인")));
-        judge.answer.set("{\"login\": true, \"stage\": \"credentials\", \"buttons\": [{\"n\": 1, \"use\": \"continue\"}], \"auto\": 1}");
+        judge.answer.set("{\"login\": true, \"stage\": \"credentials\", \"buttons\": [{\"n\": 1, \"use\": \"continue\"}], \"service\": \"site\", \"auto\": 1}");
 
         LoginScreenCheck first = pages.screenForLoginRequest(browser(USER), ORIGIN, ROOT, "T1", true);
         LoginScreenCheck again = pages.screenForLoginRequest(browser(USER), ORIGIN, ROOT, "T1", true);
@@ -613,5 +613,29 @@ class LoginPagesTest {
         assertThat(again.entrance()).isTrue();
         assertThat(judge.runs).hasSize(1);
         assertThat(pages.screen(browser(USER), ORIGIN, ROOT, "T1", true).entrance()).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("가입 안내창에 간편 로그인 단추와 로그인하기가 함께 있으면 서버가 눌러 로그인 화면으로 들어갈 입구로 보고, 방법을 고르는 로그인 화면이면 입구로 보지 않고 카드로 넘긴다")
+    void entersLoginScreenPastSignupNotice() {
+        when(elements.digest(browser(USER), "T1", List.of())).thenReturn(Optional.of(signup("https://www.example.com/", "로그인하기")));
+        String notice = "\"login\": true, \"stage\": \"credentials\", \"providers\": [{\"n\": 2, \"site\": \"example.net\"}]";
+        judge.answer.set("{" + notice + ", \"buttons\": [{\"n\": 1, \"use\": \"continue\"}], \"service\": \"site\", \"auto\": 1}");
+        LoginScreenCheck signup = pages.screenForLoginRequest(browser(USER), ORIGIN, ROOT, "T1", true);
+        when(elements.digest(browser(USER), "T1", List.of())).thenReturn(Optional.of(signup("https://www.example.com/login", "이메일로 로그인")));
+        judge.answer.set("{" + notice + "}");
+        LoginScreenCheck login = pages.screenForLoginRequest(browser(USER), ORIGIN, ROOT, "T1", true);
+
+        assertThat(signup.entrance()).isTrue();
+        assertThat(login.entrance()).isFalse();
+        assertThat(login.verdict()).isEqualTo(ScreenVerdict.LOGIN);
+    }
+
+
+    /** 로그인으로 가는 단추(1)와 간편 로그인 단추(2)가 함께 있는 화면이다. */
+    private static LoginScreenDigest signup(String url, String login) {
+        return new LoginScreenDigest(url, "제목", 1, List.of(new LoginScreenDigest.Text(0, "3초 만에 시작하기")),
+            List.of(new LoginScreenDigest.Element(1, "button", "", "", login), new LoginScreenDigest.Element(2, "button", "", "", "간편 로그인")), List.of());
     }
 }

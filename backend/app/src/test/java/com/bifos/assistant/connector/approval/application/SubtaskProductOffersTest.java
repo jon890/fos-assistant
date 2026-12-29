@@ -8,6 +8,7 @@ import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import com.bifos.assistant.connector.action.application.port.LoginCardChoices;
 import com.bifos.assistant.connector.workloop.application.LoginCardExpirySweep;
+import com.bifos.assistant.connector.offer.domain.ProductOffer;
 import com.bifos.assistant.connector.offer.application.SubtaskOfferWaits;
 import com.bifos.assistant.mcp.application.port.PurchasePreparationGrants;
 import com.bifos.assistant.agent.domain.Agent;
@@ -237,8 +238,8 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
         assertThat(candidates.report(caller, productOnly)).contains("조건을 카드에");
         assertThat(reached("example.com")).isEqualTo("ITEM");
 
-        var unread = preview(id, 3).put("orderSheet", true).put("ready", false).put("failureReason", "배송비를 읽지 못했다");
-        unread.remove("shippingKrw");
+        var unread = preview(id, 3).put("orderSheet", true).put("ready", false).put("failureReason", "금액을 읽지 못했다");
+        unread.remove(List.of("shippingKrw", "orderSubtotalKrw", "orderTotalKrw"));
         assertThat(candidates.report(caller, unread)).contains("확인하지 못한 조건");
         assertThat(reached("example.com")).isEqualTo("ORDER_SHEET");
 
@@ -412,9 +413,12 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
         Instant screen = clock.instant();
         assertThat(preparation.bind(caller, "TAB1", screen, "document", true)).isPresent();
         assertThat(offerWaits.waitingForPerson(user.id(), screen)).as("비서가 주문서를 준비하는 중").isFalse();
+        assertThat(offerWaits.waitingOf(user.id(), conversationId())).as("비서가 주문서를 준비하는 중").isEmpty();
 
         lastChoices.compare(caller, id, 4, new LastChoice.Price(19900, 19900));
         assertThat(offerWaits.waitingForPerson(user.id(), screen)).as("오른 금액을 확인받는 중").isTrue();
+        assertThat(offerWaits.waitingOf(user.id(), conversationId())).as("오른 금액을 확인받는 중").singleElement().returns(id, ProductOffer::publicId);
+        assertThat(offerWaits.waitingOf(user.id() + 1, conversationId())).as("남의 카드").isEmpty();
         assertThat(offerWaits.waitingForPerson(user.id(), screen.plusSeconds(1))).as("화면을 본 뒤 다시 켠 브라우저").isFalse();
         assertThat(offerWaits.waitingForPerson(user.id() + 1, screen)).as("남의 카드").isFalse();
 
@@ -424,6 +428,7 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
         clock.set(now);
         offers.confirmPrice(user, id, 5, true);
         assertThat(offerWaits.waitingForPerson(user.id(), screen)).as("확인한 카드").isFalse();
+        assertThat(offerWaits.waitingOf(user.id(), conversationId())).as("확인한 카드").isEmpty();
     }
 
 
@@ -1116,11 +1121,20 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
 
 
     @Test
-    @DisplayName("상품을 고르면 조건을 읽는 지시에 도구 설명을 먼저 읽고 바로 주문될 수 있는 단추와 링크는 누르지 말라고 적는다")
+    @DisplayName("상품을 고르면 조건을 읽는 지시에 주문서나 옵션 창을 여는 단추를 누르고, 바로 결제될 수 있거나 알 수 없으면 구매 승인부터 받으라고 적는다")
     void warnsLookupAboutInstantOrderButtons() {
         preview(openChoice(withChoice("BUY")), 1);
         assertThat(waits.of(subtaskId, Instant.EPOCH).inputs()).singleElement().asString()
-            .contains("주문서를 열기 전에 purchase_preview_report 설명을 읽고, 바로 주문될 수 있거나 그런지 구분할 수 없는 단추와 링크는 누르지 않는다.");
+            .contains("읽지 못한 값은 주문서나 옵션 창을 여는 단추를 눌러 읽는다. 누르면 바로 결제될 수 있거나 알 수 없으면 구매 승인부터 받고, 승인받으면 누른다.");
+    }
+
+
+    @Test
+    @DisplayName("주문서까지만 맡긴 일에서 조건을 읽을 때는 바로 결제될 수 있는 단추를 누르지 말고 읽은 금액만 보고하라고 적고, 구매 승인을 받으면 누르라고 하지 않는다")
+    void neverPressesInstantOrderButtonWhenPreparing() {
+        preview(openChoice(withChoice("PREPARE")), 1);
+        assertThat(waits.of(subtaskId, Instant.EPOCH).inputs()).singleElement().asString()
+            .contains("누르면 바로 결제될 수 있거나 알 수 없으면 누르지 않고 읽은 금액과 수량만 보고한다.").doesNotContain("승인받으면 누른다");
     }
 
 
@@ -1264,7 +1278,7 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
 
 
     @Test
-    @DisplayName("합계를 읽지 못한 조회는 적립과 기본값을 저장하지 않고 그 사실을 답한다")
+    @DisplayName("합계를 읽지 못한 조회는 적립과 쓸 포인트를 저장하지 않고 그 사실을 답한다")
     void answersWhatUnreadTotalDrops() {
         var caller = withChoice("BUY");
         var report = preview(openChoice(caller), 1);
@@ -1272,7 +1286,7 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
         report.put("ready", false).put("failureReason", "합계를 읽지 못했어요");
         report.putArray("rewards").addObject().put("pointsKrw", 0).put("expectedRewardKrw", 180);
         report.putObject("preferred").put("pointsKrw", 0).set("card", familyCard("1234"));
-        assertThat(candidates.report(caller, report)).contains("저장하지 않은 값", "rewards 전체", "preferred 전체");
+        assertThat(candidates.report(caller, report)).contains("저장하지 않은 값", "rewards 전체", "preferred.pointsKrw(조건을 다 읽지 못해");
     }
 
 
@@ -1910,6 +1924,34 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
         assertThat(card.state()).isEqualTo(TaskCardState.TIMED_OUT);
         assertThat(card.subtasks().getFirst().state()).isEqualTo(SubtaskLineState.TIMED_OUT);
 
+        StatusLine line = statusLine();
+        assertThat(line.status()).isEqualTo("TIMED_OUT");
+        assertThat(line.note()).contains("새 사용자 구매 요청은 새 일로 바로 맡긴다");
+        assertThat(line.waiting()).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("사용자가 이미 고른 카드의 기한이 지나면 상태 조회가 정하지 않았다고 하지 않고, 기한이 지난 것과 다시 찾기를 알린다")
+    void expiredPickedCardDoesNotBlameUser() {
+        pickShowtime(withChoice("BUY"));
+        clock.set(clock.instant().plus(Duration.ofMinutes(31)));
+        assertThat(onlyCard().lastChoice().stage().name()).isEqualTo("EXPIRED");
+        jdbc.update("update delegated_subtask set status = 'PAUSED' where id = ?", subtaskId);
+
+        StatusLine line = statusLine();
+        assertThat(line.status()).isEqualTo("TIMED_OUT");
+        assertThat(line.note()).startsWith("카드의 기한이 지나 멈췄다.").contains("「다시 찾기」를 누르면 이어 가고", "새로 부탁해도 된다")
+            .doesNotContain("정하지 않", "고르지 않");
+    }
+
+
+    /** 새 대화 답이 상태 조회로 읽은 그 하위 작업의 줄이다. {@code waiting} 은 기다리는 것이 적혔는지다. */
+    private record StatusLine(String status, String note, boolean waiting) {
+    }
+
+
+    private StatusLine statusLine() {
         String answerSession = "new-request-" + UUID.randomUUID();
         var base = owners.resolve(profile, session, session);
         var answer = runs.saveAndFlush(AgentExecution.builder().userId(user.id()).agentId(base.agentId()).profileName(profile)
@@ -1918,9 +1960,7 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
         var actor = new McpCaller(user, answer, new McpCallContext(answerSession, answerSession, "status"));
         var status = statusTool.call(actor, new AgentStatusArguments(null, subtaskId, null));
         var line = JSON.readTree(status.text()).path("subtasks").get(0);
-        assertThat(line.path("status").asString()).isEqualTo("TIMED_OUT");
-        assertThat(line.path("note").asString()).contains("새 사용자 구매 요청은 새 일로 바로 맡긴다");
-        assertThat(line.has("waiting_for")).isFalse();
+        return new StatusLine(line.path("status").asString(), line.path("note").asString(), line.has("waiting_for"));
     }
 
 
@@ -2199,6 +2239,32 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
         assertThat(stale.actionId()).as("같은 개정의 재요청은 승인한 시도의 상태만 돌려준다").isEqualTo(approved.actionId());
         assertThat(subtaskStatus()).as("결제 중인 하위 작업을 그만두지 않는다").isNotEqualTo("STOPPED").isEqualTo(subtaskBefore);
         assertThat(paymentStatus()).as("결제 줄을 바꾸지 않는다").isEqualTo(paymentBefore);
+    }
+
+
+    @Test
+    @DisplayName("주문서를 띄운 실행이 끝난 뒤 사람이 그 주문서를 정했으면, 그 실행이 끝난 때 기다리던 카드로 본다. 실행이 끝나기 전의 시각에는 기다린 것이 아니다")
+    void sheetDecidedAfterRunCountsAsWaited() throws Exception {
+        useFinalPurchase();
+        showCard(UUID.randomUUID().toString());
+        UUID offerId = onlyCard().offerId();
+        offers.choose(user, offerId, new OfferChoice(0, Map.of("색상", "빨강"), 2), true);
+        background.awaitIdle(Duration.ofSeconds(10));
+        answerPreparation();
+        var caller = owners.resolve(profile, session, session);
+        resumes.resume(user, caller, null, false, offerId);
+        resumes.resume(user, caller, null, false, offerId);
+        Instant failedAt = clock.instant().plusSeconds(60);
+        jdbc.update("update agent_execution set status = 'FAILED', finished_at = ? where hermes_session_id = ?", Timestamp.from(failedAt), session);
+        clock.set(failedAt.plusSeconds(60));
+        assertThat(waits.waitedAt(subtaskId, failedAt)).as("아직 정하지 않았다").isFalse();
+
+        offers.decidePurchase(user, offerId, new PurchaseApprovalDecision(offers.list(user, conversationId()).getLast().purchaseApproval().revision(),
+            PurchaseApprovalDecision.Decision.MANUAL, null, null));
+        background.awaitIdle(Duration.ofSeconds(10));
+
+        assertThat(waits.waitedAt(subtaskId, failedAt)).isTrue();
+        assertThat(waits.waitedAt(subtaskId, failedAt.minusSeconds(30))).as("그때는 주문서를 띄운 실행이 돌고 있었다").isFalse();
     }
 
 

@@ -102,6 +102,36 @@ class BrowserLoginRequester implements BrowserLoginRequests, ServiceConnectResum
 
 
     @Override
+    public LoginCardResult requestAssistantLogin(CurrentUser user, Long originExecutionId, String tabId, String guide) {
+        var origin = executions.findById(originExecutionId)
+            .filter(execution -> user.id().equals(execution.userId()))
+            .orElseThrow(() -> new ApiException(ErrorCode.FORBIDDEN, "no origin execution"));
+        if (origin.conversationId() == null) {
+            return LoginCardResult.of(NO_CONVERSATION);
+        }
+        Optional<String> connecting = connectTabs.take(user, origin, tabId);
+        if (connecting.isPresent()) {
+            String site = connecting.get();
+            var card = request(user, origin, tabId, connectKey(user, origin, site), ControlPlaneActions.SERVICE_CONNECT,
+                new ServiceConnectArgs(site), HandoffGuides.clean(guide).orElse(null), true, false, () -> judged(origin, tabId).entrance());
+            return card.is(ServiceConnectRequests.NOT_LOGIN_PAGE) ? LoginCardResult.of(REFRESHED) : card;
+        }
+        String key = loginKey(user.id(), originExecutionId, tabId);
+        Optional<ConnectorAction> existing = actions.findByDedupeKey(key);
+        if (existing.isPresent()) {
+            return cardOf(existing.get());
+        }
+        String site = site(BrowserTurnKeys.browser(origin), tabId).orElseThrow(BrowserLogins::busy);
+        String cleaned = HandoffGuides.clean(guide).orElse(null);
+        var choice = siteChanges.offer(user, origin, site, tabId, cleaned, false);
+        if (choice.isPresent()) {
+            return new LoginCardResult(SITE_CHANGE_PENDING, choice.get());
+        }
+        return markRequested(origin, writeCard(user, origin, tabId, key, ControlPlaneActions.BROWSER_LOGIN, null, cleaned, site, Relogin.skipped(site)));
+    }
+
+
+    @Override
     public LoginCardResult requestLogin(CurrentUser user, Long originExecutionId, String tabId, String guide, boolean loginRequested, boolean siteBlocked,
         boolean entrance) {
         var origin = executions.findById(originExecutionId)
@@ -152,7 +182,7 @@ class BrowserLoginRequester implements BrowserLoginRequests, ServiceConnectResum
         }
         // 카드를 내기 전의 판단 가운데 하나라도 막힘이면, 아래의 어느 길로 낸 카드든 막힘을 남긴다
         boolean blocked = siteBlocked;
-        long opens = relogin.screenOpens(user.id());
+        long opens = relogin.screenOpens(BrowserTurnKeys.browser(origin));
         boolean worthTrying = relogin.worthTrying(user.id(), site);
         LoginScreenCheck unsaved = worthTrying ? LoginScreenCheck.UNREADABLE : judged(origin, tabId);
         blocked |= unsaved.siteBlocked();
@@ -195,32 +225,6 @@ class BrowserLoginRequester implements BrowserLoginRequests, ServiceConnectResum
         logins.unjudged(written.publicId(), BrowserTurnKeys.browser(origin), site);
         logins.loginRequested(written.publicId(), BrowserTurnKeys.browser(origin));
         return markBlocked(origin, tabId, site, blocked, new LoginCardResult(REQUESTED, written.publicId()));
-    }
-
-
-    @Override
-    public String reloginOnly(CurrentUser user, Long originExecutionId, String tabId) {
-        try {
-            BrowserKey browserKey = keys.ofExecution(user.id(), originExecutionId)
-                .orElseThrow(() -> new ApiException(ErrorCode.FORBIDDEN, "no origin execution"));
-            long opens = relogin.screenOpens(user.id());
-            Relogin result = relogin.attemptUnattended(browserKey, tabId, originExecutionId);
-            if (result.done()) {
-                reload(browserKey, tabId, opens);
-                return RELOGGED;
-            }
-            // 카드가 이어받지 않는다. 사람 단계에서 멈춘 로그인 탭을 닫고 잠금을 놓는다
-            relogin.discard(browserKey, result);
-            if (result.outcome() == ReloginOutcome.NO_LOGIN_SCREEN) {
-                reload(browserKey, tabId, opens);
-                return REFRESHED;
-            }
-            alerts.blocked(user.id(), result);
-            return UNATTENDED;
-        } catch (RuntimeException ex) {
-            log.warn("unattended relogin failed kind={}", ex.getClass().getSimpleName());
-            return UNATTENDED;
-        }
     }
 
 
@@ -347,7 +351,7 @@ class BrowserLoginRequester implements BrowserLoginRequests, ServiceConnectResum
         if (choice.isPresent()) {
             return new LoginCardResult(SITE_CHANGE_PENDING, choice.get());
         }
-        long opens = relogin.screenOpens(user.id());
+        long opens = relogin.screenOpens(BrowserTurnKeys.browser(origin));
         Relogin result = loginRequested ? entered(origin, tabId, requestedSite, relogin.attemptRequested(BrowserTurnKeys.browser(origin), tabId, origin.id()),
             entranceSeen) : relogin.attempt(BrowserTurnKeys.browser(origin), tabId, origin.id());
         LoginCardResult requested = markBlocked(origin, tabId, null, siteBlocked || result.siteBlocked(),
@@ -403,7 +407,7 @@ class BrowserLoginRequester implements BrowserLoginRequests, ServiceConnectResum
 
     /** 다시 로그인하는 사이 사람이 카드의 화면을 열지 않았을 때만 멈춘 탭을 새로 고친다. 사람이 쓰는 화면을 새로 고치면 넣던 값을 잃는다. */
     private void reload(BrowserKey browserKey, String tabId, long opens) {
-        if (relogin.screenOpens(browserKey.userId()) == opens) {
+        if (relogin.screenOpens(browserKey) == opens) {
             relogin.reload(browserKey, tabId);
         }
     }
@@ -445,6 +449,12 @@ class BrowserLoginRequester implements BrowserLoginRequests, ServiceConnectResum
         }
         alerts.blocked(user.id(), result);
         String site = connect != null ? connect.site() : result.site().isBlank() ? requestedSite : result.site();
+        return writeCard(user, origin, tabId, dedupeKey, toolName, connect, guide, site, result);
+    }
+
+
+    private LoginCardResult writeCard(CurrentUser user, AgentExecution origin, String tabId, String dedupeKey, String toolName, ServiceConnectArgs connect,
+        String guide, String site, Relogin result) {
         Optional<ConnectorAction> open;
         try {
             open = openCard(user, origin, tabId, site);

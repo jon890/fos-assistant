@@ -367,5 +367,6 @@ export function guardedDriver(
     insert: (...args) => dialogs.race(driver.insert(...args)),
     command: (...args) => dialogs.race(driver.command(...args)),
     goto: (...args) => dialogs.race(driver.goto(...args)),
+    upload: (...args) => dialogs.race(driver.upload(...args)),
   };
 }

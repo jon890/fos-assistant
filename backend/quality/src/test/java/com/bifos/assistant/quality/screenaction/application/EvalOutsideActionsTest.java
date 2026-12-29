@@ -37,7 +37,7 @@ import com.bifos.assistant.quality.domain.EvalAction;
 import com.bifos.assistant.quality.domain.EvalBundle.EvalQuestion;
 import com.bifos.assistant.quality.domain.EvalBundle.EvalSetup;
 import com.bifos.assistant.quality.domain.EvalBundle.EvalTurn;
-import com.bifos.assistant.quality.domain.EvalResult.MadeThing;
+import com.bifos.assistant.chat.conversation.domain.EvaluationSession.MadeThing;
 import com.bifos.assistant.quality.domain.EvalTaskKnowledgeSetup;
 import com.bifos.assistant.quality.domain.type.EvalActionType;
 import com.bifos.assistant.quality.screenaction.application.dto.EvalActionTrail;

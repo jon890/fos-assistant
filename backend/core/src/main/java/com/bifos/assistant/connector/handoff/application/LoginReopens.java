@@ -50,7 +50,8 @@ public class LoginReopens implements LoginCardReopenable {
     public static final String INSTRUCTION = PRESSED
         + "멈춘 일을 이어서 한다. 앞에서 읽은 화면과 요소 번호는 오래됐으니 쓰지 않고, 화면을 새로 열어 지금 로그인됐는지부터 본다. "
         + NOT_AGAIN
-        + "로그인이 필요하면 browser_login_needed 를 로그인 주소(url)와 이 일의 계정 화면 주소(account)로 부른다. "
+        + "로그인이 필요하면 browser_page_read 로 읽은 로그인 화면에서 browser_secret_fill 로 저장한 값을 넣는다. "
+        + "저장한 값이 없거나 사람이 할 단계가 남으면 url 없이 browser_login_needed 로 지금 화면의 로그인 카드를 띄운다. "
         + CONFIRM_AGAIN;
 
     /** 고르는 시간이 지난 구매의 로그인 카드를 다시 열었을 때의 글이다. 로그인해도 앞 선택으로는 주문할 수 없어 상품부터 다시 고르게 한다. */

@@ -253,6 +253,7 @@ function sameKeys(value: object, keys: string[], label: string) {
 
 /**
  * 커넥터 묶음(<out>/bundle)의 커넥터마다 실행 파일 이름과 운영 env 이름을 모은다.
+ * 원격 플러그인은 띄울 실행 파일이 없어 뺀다. 그 주소는 운영 목록이 갖는다.
  * 키는 manifest 의 커넥터 id 이고 묶음의 `hermes/connectors/<id>/` 디렉터리 이름과 같다.
  */
 export function connectorRuntime(bundle: string): ConnectorRuntime {
@@ -270,9 +271,10 @@ export function connectorRuntime(bundle: string): ConnectorRuntime {
     );
     const servers = Object.values(
       JSON.parse(readFileSync(join(dir, ".mcp.json"), "utf8")).mcpServers ?? {},
-    ) as { command?: unknown }[];
+    ) as { type?: unknown; command?: unknown }[];
     if (servers.length !== 1)
       throw new Error(`${id} 의 .mcp.json 에 서버가 하나가 아니다`);
+    if (servers[0].type === "http") continue;
     const command = servers[0].command;
     if (typeof command !== "string" || command === "")
       throw new Error(`${id} 의 MCP 서버 command 가 없다`);

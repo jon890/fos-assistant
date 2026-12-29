@@ -9,14 +9,7 @@ import type {
   Posting,
   SourceAdapter,
 } from "../types.ts";
-import {
-  cleanDetail,
-  classify,
-  closeWindow,
-  isContractRole,
-  isNonTargetTitle,
-  isTargetRole,
-} from "../policy.ts";
+import { cleanDetail, classify, closeWindow } from "../policy.ts";
 
 const UA = "Mozilla/5.0 (fos-assistant position recommender)";
 const HOST = "https://kakaomobility.career.greetinghr.com";
@@ -95,9 +88,6 @@ function postingFromDetail(url: string, html: string): Posting | null {
   const title = htmlTitle(html);
   const fullText = `${title} ${text}`;
   if (!title) return null;
-  if (isContractRole(title)) return null;
-  if (isNonTargetTitle(title)) return null;
-  if (!isTargetRole(fullText)) return null;
 
   const id = url.match(/\/o\/([0-9]+)/)?.[1] ?? url;
   const isAlwaysOpen =
@@ -115,7 +105,8 @@ function postingFromDetail(url: string, html: string): Posting | null {
       "GreetingHR detail page is public and shows apply guidance/open hiring copy",
     openedAt: "",
     ...closeWindow(isAlwaysOpen ? "" : ""),
-    category: "기술",
+    // 읽는 응답에 직무 분류가 없어 비운다. 회사마다 고정한 값은 비개발 공고에도 붙는다.
+    category: "",
     summary: "카카오모빌리티 공식 GreetingHR 공고",
     tags: classify(fullText),
     skills: skillsFromText(fullText),

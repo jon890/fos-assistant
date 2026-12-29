@@ -15,7 +15,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * 그룹이 숨긴 provider 와 모델을 읽고 저장한다.
+ * 관리자가 숨긴 provider 와 모델을 읽고 저장한다.
  *
  * <p>숨김은 고를 수 있는 목록, 저장 검증, 실행 직전 검증에 같은 규칙으로 걸린다. 숨긴 모델을 가리키는
  * 대화와 정의는 다른 모델로 바꾸지 않고 {@code MODEL_HIDDEN} 으로 거절한다.
@@ -29,19 +29,19 @@ public class ModelVisibilityService {
 
     /** 숨긴 항목은 provider 이름, 모델 이름 차례다. 모델이 null 인 항목이 그 provider 의 맨 앞이다. */
     @Transactional(readOnly = true)
-    public HiddenModels hiddenFor(Long groupId) {
-        return store.read(groupId).hidden();
+    public HiddenModels hidden() {
+        return store.read().hidden();
     }
 
 
     /** 명시한 provider 와 모델이 숨겨졌으면 거절한다. 모델을 고르지 않은 선택은 통과한다. */
     @Transactional(readOnly = true)
-    public void requireVisible(Long groupId, ModelChoice choice) {
+    public void requireVisible(ModelChoice choice) {
         if (choice == null || choice.usesDefaultModel()) {
             return;
         }
-        if (hiddenFor(groupId).hides(choice.provider(), choice.model())) {
-            throw new ApiException(ErrorCode.MODEL_HIDDEN, "the selected model is hidden for this group");
+        if (hidden().hides(choice.provider(), choice.model())) {
+            throw new ApiException(ErrorCode.MODEL_HIDDEN, "the selected model is hidden");
         }
     }
 
@@ -63,7 +63,7 @@ public class ModelVisibilityService {
             String key = (clean.provider() + "\n" + (clean.model() == null ? "" : clean.model())).toLowerCase(Locale.ROOT);
             normalized.putIfAbsent(key, clean);
         }
-        store.saveHidden(user.groupId(), new HiddenModels(normalized.values().stream()
+        store.saveHidden(new HiddenModels(normalized.values().stream()
             .sorted(HIDDEN_ORDER)
             .toList()));
     }

@@ -75,6 +75,20 @@ const readScreen = (command, functions, parts) => {
   const list = functions.pageList({
     command,
     limits,
+    customAllowed: (el, names) =>
+      !purchaseAssigned &&
+      !locked &&
+      !hasSecret &&
+      !authentication &&
+      !paymentArea &&
+      !transferArea &&
+      !orderScreen() &&
+      !payment.confirms(el) &&
+      !names.some(
+        (name) =>
+          press.reserved.test(name) ||
+          heading.confirmsTransfer(name.replace(/\s/g, ""), false),
+      ),
     purchaseAssigned,
     reading,
     authentication,
@@ -117,7 +131,8 @@ const readScreen = (command, functions, parts) => {
     press,
     list,
   });
-  const raw = ((document.body && document.body.innerText) || "")
+  const raw = parts
+    .maskedChoices((document.body && document.body.innerText) || "")
     .replace(/\n{3,}/g, "\n\n")
     .trim();
   // SPA 에서 주소가 그대로인 채 로그인 창이 바뀔 수 있다. 값과 같은 실행에서 값 없는 로그인 판단 입력도 얻는다.
@@ -148,7 +163,7 @@ const readScreen = (command, functions, parts) => {
     url: location.href,
     // 이 문서가 열린 시각이다. 새로 고치거나 다른 페이지로 가면 바뀌고, 같은 문서 안에서 글이 바뀌는 것으로는 바뀌지 않는다(「PR3 화면 묶음 조작」)
     document: String(performance.timeOrigin),
-    title: cut(document.title || "", 300),
+    title: cut(parts.maskedChoices(document.title || ""), 300),
     text: cut(raw, maxText),
     text_truncated: raw.length > maxText,
     elements,

@@ -12,6 +12,7 @@ import java.util.Objects;
 import java.util.Optional;
 import org.springframework.transaction.annotation.Transactional;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
+import com.bifos.assistant.chat.conversation.application.service.FirstRequests;
 import com.bifos.assistant.chat.conversation.application.PendingMessageStore;
 import com.bifos.assistant.chat.conversation.application.TypedMessages;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
@@ -24,6 +25,8 @@ import com.bifos.assistant.usage.execution.application.ExecutionQuestions;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import java.util.Set;
+import java.util.function.BiFunction;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -41,6 +44,10 @@ public class ContinuedRuns {
     /** 사용자가 답을 멈춘 글 앞에 붙이는 표시다. 비서가 하지 않은 부탁으로 보고 다시 하지 않게 한다. */
     public static final String STOPPED = "[사용자가 답을 멈춘 글]";
 
+    /** 기다리던 일을 안내받지 않은 답을 멈추려고 쓴 글 앞에 붙이는 표시다. 비서가 그 일을 그만두라는 글로 읽지 않게 한다. */
+    public static final String OTHER_STOP = "[이 일이 아니라 그때 나오던 다른 답을 멈추려고 쓴 글]";
+
+    private final FirstRequests origins;
     private final ExecutionQuestions questions;
     private final ChatMessageRepository messages;
     private final AgentExecutionRepository executions;
@@ -51,8 +58,7 @@ public class ContinuedRuns {
 
     /** 카드 글이 연 실행이면 그 글에 적힌 실행들이고, 질문 없이 이어 갔거나 카드에서 그만둔 뒤의 마무리 답을 쓰는 실행이면 저장해 둔 앞 실행이다. 이어 간 실행이 아니면 비어 있다. */
     public Set<Long> idsOf(AgentExecution run) {
-        return run.questionMessageId() == null ? questions.continuedFrom(run.id()).map(Set::of).orElse(Set.of())
-            : messages.findById(run.questionMessageId()).map(ChatMessage::continuedExecutionIds).orElse(Set.of());
+        return origins.idsOf(run);
     }
 
 
@@ -90,7 +96,30 @@ public class ContinuedRuns {
      */
     @Transactional(readOnly = true)
     public List<String> requests(Long executionId, Long userId, Long conversationId, Instant opened, Instant until) {
-        return requests(executionId, userId, conversationId, opened, until, false);
+        return requests(executionId, userId, conversationId, opened, until, (conversation, said) -> Map.of());
+    }
+
+
+    /**
+     * {@link #requests} 와 같고 지금까지의 글을 모두 주며, {@code waitingSince} 뒤에 시작했고 기다리던 일을 안내받지 않은 답을 멈추려 한 글 앞에 {@link #OTHER_STOP} 을
+     * 붙인다. 그 글로는 이어 가기를 끝내지 않으므로({@link #stoppedLate}) 비서도 그렇게 읽게 한다. 어느 답을 멈추려던 글인지는 저장한 실행 번호로 안다.
+     *
+     * <p>답은 두고 맡긴 일 하나만 그만둔 글에도 그때 돌던 실행 번호가 남는다. 이어 갈 일의 일부를 그만둔 글일 수 있어 붙이지 않는다. 답이 중지와 엇갈려 끝날 수 있으므로 실행의
+     * 상태가 아니라 그만둘 때 적어 둔 기록으로 가린다.
+     *
+     * @param waitingSince 카드를 닫아 연결 준비를 기다리기 시작한 시각
+     */
+    @Transactional(readOnly = true)
+    public List<String> requestsAfterWaiting(Long executionId, Long userId, Long conversationId, Instant opened, Instant waitingSince) {
+        return requests(executionId, userId, conversationId, opened, null, (conversation, said) -> {
+            Map<Long, Long> stops = new HashMap<>();
+            said.stream().filter(ContinuedRuns::unsent).forEach(message -> runToStop(message, waitingSince)
+                .filter(run -> !questions.wasToldWaiting(run.id())).ifPresent(run -> stops.put(message.id(), run.id())));
+            if (!stops.isEmpty()) {
+                questions.workStopsDuring(stops.values().stream().distinct().toList()).forEach(stops::remove);
+            }
+            return stops.keySet().stream().collect(Collectors.toMap(id -> id, id -> OTHER_STOP));
+        });
     }
 
 
@@ -100,31 +129,49 @@ public class ContinuedRuns {
      */
     @Transactional(readOnly = true)
     public List<String> requestsWithStops(Long executionId, Long userId, Long conversationId, Instant opened) {
-        return requests(executionId, userId, conversationId, opened, null, true);
+        // 답을 멈추게 한 글(「그만해」)은 멈춘 답에 이어져 있어도 표시하지 않는다. 표시하면 그만두라는 말이 멈춘 부탁으로 읽힌다
+        return requests(executionId, userId, conversationId, opened, null, (conversation, said) -> {
+            Set<Long> stopped = stopped(conversation, said);
+            return said.stream().filter(message -> !unsent(message) && stopped.contains(message.id()))
+                .collect(Collectors.toMap(ChatMessage::id, message -> STOPPED));
+        });
     }
 
 
-    private List<String> requests(Long executionId, Long userId, Long conversationId, Instant opened, Instant until, boolean stops) {
-        Optional<AgentExecution> first = firstRun(executionId, userId);
+    /** @param marks 대화 번호와 글을 받아 앞에 표시를 붙일 글의 번호와 그 표시를 준다 */
+    private List<String> requests(Long executionId, Long userId, Long conversationId, Instant opened, Instant until,
+        BiFunction<Long, List<ChatMessage>, Map<Long, String>> marks) {
+        Optional<AgentExecution> first = origins.firstRun(executionId, userId, true);
         Optional<ChatMessage> asking = first.flatMap(run -> questions.messageIdOf(run.id())).flatMap(messages::findById);
         Optional<ChatMessage> start = asking.filter(message -> Objects.equals(message.conversationId(), conversationId));
         List<String> requests = new ArrayList<>();
         first.flatMap(run -> asked.saidByUser(run.id(), userId))
-            .map(text -> asking.filter(message -> stops).map(message -> marked(message, text, stopped(message.conversationId(), List.of(message)))).orElse(text)).ifPresent(requests::add);
+            .map(text -> asking.map(message -> marked(message, text, marks.apply(message.conversationId(), List.of(message)))).orElse(text)).ifPresent(requests::add);
         List<ChatMessage> later = typed.since(userId, conversationId, start.map(ChatMessage::createdAt).orElse(opened)).stream()
             .filter(message -> until == null || !message.createdAt().isAfter(until))
             .filter(message -> start.isEmpty() || !Objects.equals(message.id(), start.get().id()))
             .toList();
-        Set<Long> stopped = stops ? stopped(conversationId, later) : Set.of();
-        later.forEach(message -> requests.add(marked(message, String.join("\n", message.typed()), stopped)));
+        Map<Long, String> marked = marks.apply(conversationId, later);
+        later.forEach(message -> requests.add(marked(message, String.join("\n", message.typed()), marked)));
         return requests;
     }
 
 
-    /** 답을 멈추게 한 글(「그만해」)은 멈춘 답에 이어져 있어도 표시하지 않는다. 표시하면 그만두라는 말이 멈춘 부탁으로 읽힌다. */
-    private static String marked(ChatMessage message, String text, Set<Long> stopped) {
-        boolean unsent = message.steerState() != null && message.steerState().unsent();
-        return !unsent && stopped.contains(message.id()) ? STOPPED + " " + text : text;
+    private static String marked(ChatMessage message, String text, Map<Long, String> marks) {
+        String mark = marks.get(message.id());
+        return mark == null ? text : mark + " " + text;
+    }
+
+
+    /** 답을 멈추려 한 글이라 비서에게 보내지 않은 글인가. */
+    private static boolean unsent(ChatMessage message) {
+        return message.steerState() != null && message.steerState().unsent();
+    }
+
+
+    /** 그 글이 멈추려 한 실행이다. {@code since} 앞에 시작한 실행이면 비어 있다. */
+    private Optional<AgentExecution> runToStop(ChatMessage message, Instant since) {
+        return Optional.ofNullable(message.steerExecutionId()).flatMap(executions::findById).filter(run -> !run.startedAt().isBefore(since));
     }
 
 
@@ -177,7 +224,8 @@ public class ContinuedRuns {
 
     /**
      * 사용자가 그 시각 뒤 마지막으로 쓴 글이, 그 시각 뒤에 시작한 답을 멈추려 했지만 답이 먼저 끝난 중지 글인가. 중지인지는 답 중 글을 판단한 모델이 정했다. 비서에게 가지 않은 글이라 비서는
-     * 모른다. 그 시각에 이미 돌던 답이나, 맡긴 결과를 전하는 답처럼 사용자가 직접 쓴 글에 답하지 않은 실행의 중지는 아니다.
+     * 모른다. 그 시각에 이미 돌던 답이나, 맡긴 결과를 전하는 답과 다른 로그인 카드를 이어 간 답처럼 기다리던 일을 안내받지 않은 실행의 중지는 아니다. 무슨 글이 그 답을 열었는지는
+     * 보지 않는다.
      */
     @Transactional(readOnly = true)
     public boolean stoppedLate(Long userId, Long conversationId, Instant since) {
@@ -185,30 +233,6 @@ public class ContinuedRuns {
         if (said.isEmpty() || said.getLast().steerState() != SteerState.ALREADY_DONE) {
             return false;
         }
-        return Optional.ofNullable(said.getLast().steerExecutionId()).flatMap(executions::findById)
-            .filter(run -> !run.startedAt().isBefore(since) && run.questionMessageId() != null)
-            .flatMap(run -> messages.findById(run.questionMessageId())).filter(question -> !question.typed().isEmpty()).isPresent();
-    }
-
-
-    /** 이어 가기를 거슬러 올라간 처음 실행이다. 같은 사용자의 실행만 따라간다. 앞 실행이 여럿이라 하나로 정하지 못하면 비어 있다. */
-    private Optional<AgentExecution> firstRun(Long executionId, Long userId) {
-        Set<Long> seen = new HashSet<>();
-        Long next = executionId;
-        while (next != null) {
-            AgentExecution run = executions.findById(next).filter(found -> Objects.equals(found.userId(), userId)).orElse(null);
-            if (run != null && !run.id().equals(run.treeRootId())) {
-                run = executions.findById(run.treeRootId()).filter(found -> Objects.equals(found.userId(), userId)).orElse(null);
-            }
-            if (run == null || !seen.add(run.id())) {
-                return Optional.empty();
-            }
-            Set<Long> before = idsOf(run);
-            if (before.isEmpty()) {
-                return Optional.of(run);
-            }
-            next = before.size() == 1 ? before.iterator().next() : null;
-        }
-        return Optional.empty();
+        return runToStop(said.getLast(), since).filter(run -> questions.wasToldWaiting(run.id())).isPresent();
     }
 }

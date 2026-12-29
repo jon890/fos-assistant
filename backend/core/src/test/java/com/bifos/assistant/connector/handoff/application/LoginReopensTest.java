@@ -112,10 +112,18 @@ class LoginReopensTest {
     @DisplayName("연결 카드를 다시 열면 같은 플러그인이나 사이트로 연결 도구를 다시 부르게 하고, 로그인 카드에는 지금 글을 준다")
     void connectCardConnectsAgain() {
         assertThat(LoginReopens.instruction(connectCard(ServiceConnectArgs.plugin("sample-shopping"))))
-            .contains("service_connect 를 connector_id=sample-shopping 로 다시", "처음 부탁에 있으면 이어서 한다").doesNotContain("이 일의 계정 화면 주소");
+            .contains("service_connect 를 connector_id=sample-shopping 로 다시", "처음 부탁에 있으면 이어서 한다").doesNotContain("browser_secret_fill");
         assertThat(LoginReopens.instruction(connectCard(new ServiceConnectArgs("example.org"))))
             .contains("url=example.org 의 로그인 주소로 다시");
         assertThat(LoginReopens.instruction(card(2L, "example.org"))).isEqualTo(LoginReopens.INSTRUCTION);
+    }
+
+
+    @Test
+    @DisplayName("다시 연 로그인 카드의 글은 로그인 주소로 부르는 옛 순서가 아니라, 화면을 읽고 저장한 값을 먼저 넣은 뒤 안 되면 카드를 띄우는 순서를 준다")
+    void fillsSavedValuesBeforeAskingAgain() {
+        assertThat(LoginReopens.INSTRUCTION).containsSubsequence("browser_page_read", "browser_secret_fill", "url 없이 browser_login_needed")
+            .doesNotContain("로그인 주소(url)");
     }
 
 

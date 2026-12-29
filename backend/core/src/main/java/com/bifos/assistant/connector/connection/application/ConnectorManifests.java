@@ -36,14 +36,18 @@ public class ConnectorManifests {
      * @throws com.bifos.assistant.shared.error.ApiException {@code CONNECTOR_UNAVAILABLE}. 카탈로그를 읽지 못했을 때
      */
     public List<ConnectorManifest> read() {
-        final List<ConnectorManifest> manifests;
         try {
-            manifests = connector.readCatalog();
+            return readFromDashboard();
         } catch (RuntimeException ex) {
             log.warn("connector catalog read failed: {}", ex.getClass().getSimpleName());
             throw ConnectorErrors.unavailable();
         }
-        return manifests.stream().filter(ConnectorManifests::accepted).toList();
+    }
+
+
+    /** 예약 확인은 대시보드 호출의 실패 종류를 보고 재시도 여부를 정한다. */
+    List<ConnectorManifest> readFromDashboard() {
+        return connector.readCatalog().stream().filter(ConnectorManifests::accepted).toList();
     }
 
 

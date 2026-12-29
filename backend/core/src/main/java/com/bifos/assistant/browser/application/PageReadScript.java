@@ -1,7 +1,10 @@
 package com.bifos.assistant.browser.application;
 
+import com.bifos.assistant.browser.application.dto.PageFileField;
 import com.bifos.assistant.browser.application.dto.PageRead;
 import com.bifos.assistant.browser.application.dto.ScreenRead;
+import com.bifos.assistant.browser.application.dto.UnreadFrames;
+import com.bifos.assistant.browser.domain.BrowserScreenLink;
 import com.bifos.assistant.browser.domain.WebHosts;
 import com.bifos.assistant.browser.application.dto.PageReadStatus;
 import com.bifos.assistant.runtime.domain.PersonalDataPatterns;
@@ -49,6 +52,9 @@ final class PageReadScript {
     /** 한 화면에서 돌려줄 선택지 이름 수 상한이다. */
     static final int MAX_ALL_OPTIONS = 400;
     private static final int MAX_TITLE = 300;
+    /** 파일 칸이 받는 형식의 글자 수와 들어 있는 파일 이름 수의 상한이다. 이미지의 {@code page-list.ts} 와 같다. */
+    private static final int MAX_ACCEPT = 200;
+    private static final int MAX_CHOSEN = 10;
     /** 접속하지 못한 주소 대신 Chrome 이 띄우는 오류 화면의 문서 주소 머리다. 페이지 스크립트가 아니라 브라우저가 정한다. */
     private static final String CHROME_ERROR = "chrome-error://";
     private static final List<String> KINDS = List.of("link", "button", "input", "select", "textarea", "editor");
@@ -61,6 +67,10 @@ final class PageReadScript {
     private static final List<String> REASONS = List.of("secret", "payment", "blocked");
     /** 지금 눌리지 않는 까닭이다. 다른 요소가 덮음, 접힌 상자 안, 꺼짐 차례다. */
     private static final Set<String> BLOCKS = Set.of("covered", "folded", "disabled");
+
+    /** 읽지 못한 끼워진 화면의 호스트 모양과, 한 까닭에서 받는 호스트의 수다. 이미지의 {@code frames.ts} 와 같다. */
+    private static final Pattern FRAME_SITE = Pattern.compile("^[a-z0-9.-]{1,253}$");
+    private static final int MAX_FRAME_SITES = 5;
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
@@ -80,6 +90,26 @@ final class PageReadScript {
         String next = value.path("text_next").asString("");
         return new ScreenRead.TextRest(ScreenRead.TextRest.isPlace(next) ? next : "", value.path("text_restarted").asBoolean(false),
             value.path("text_changed").asBoolean(false), value.path("text_before").asString(""), value.path("text_after").asString(""));
+    }
+
+
+    /** 화면에 보이는데 읽지 못한 끼워진 화면을 읽는다. 모르는 까닭과 모양이 다른 줄은 버린다. */
+    static List<UnreadFrames> unreadFrames(BrowserScreenLink.Screen screen) {
+        List<UnreadFrames> found = new ArrayList<>();
+        for (JsonNode row : screen.page().path("unread_frames")) {
+            int count = row.path("count").asInt(0);
+            if (count < 1) {
+                continue;
+            }
+            List<String> sites = new ArrayList<>();
+            for (JsonNode site : row.path("sites")) {
+                if (site.isString() && FRAME_SITE.matcher(site.asString()).matches() && sites.size() < MAX_FRAME_SITES) {
+                    sites.add(site.asString());
+                }
+            }
+            UnreadFrames.Reason.of(row.path("reason").asString("")).ifPresent(reason -> found.add(new UnreadFrames(reason, count, sites)));
+        }
+        return List.copyOf(found);
     }
 
 
@@ -153,6 +183,11 @@ final class PageReadScript {
             element.put("label", clip(row.path("label").asString(""), MAX_LABEL));
             if ("input".equals(kind)) {
                 element.put("input_type", clip(row.path("input_type").asString("text"), 20));
+            }
+            JsonNode file = row.path("file");
+            if (file.isObject()) {
+                List<String> chosen = file.path("chosen").valueStream().limit(MAX_CHOSEN).map(name -> clip(name.asString(""), MAX_LABEL)).toList();
+                element.put("file", new PageFileField(clip(file.path("accept").asString(""), MAX_ACCEPT), file.path("multiple").asBoolean(false), chosen));
             }
             if (row.path("disabled").asBoolean(false)) {
                 element.put("disabled", true);
@@ -262,8 +297,11 @@ final class PageReadScript {
     }
 
 
-    /** 켜고 끄는 요소의 켜짐 상태와 고르기 칸의 고른 이름, 선택지 이름을 옮긴다(design 의 「두 번째 PR 체크 칸, 스위치, 고르기 칸 읽기」). */
+    /** 켜짐과 펼침 상태, 고르기 칸의 고른 이름과 선택지 이름을 옮긴다. */
     private static void states(JsonNode row, String kind, Map<String, Object> element, int[] options) {
+        if (("button".equals(kind) || "link".equals(kind)) && row.path("expanded").isBoolean()) {
+            element.put("expanded", row.path("expanded").asBoolean());
+        }
         if (row.path("toggle").asBoolean(false) && !"select".equals(kind)) {
             element.put("toggle", true);
             if (row.path("radio").asBoolean(false)) {

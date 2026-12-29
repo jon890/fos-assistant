@@ -144,7 +144,6 @@ async function collect(
     return detailOverride ? detailOverride(url) : site.detail(url);
   }) as typeof fetch;
   const result = await site.adapter.collect({
-    targetRoleOnly: true,
     wantedLimit: 0,
   });
   if (Array.isArray(result)) throw new Error("수집 진단이 없다");
@@ -214,7 +213,7 @@ for (const [description, contents] of [
   ["빈 문자열", ""],
   ["이미지", '<img alt="" src="/poster.png">'],
 ] as const) {
-  test(`우아한형제들의 직무를 알 수 없는 제목에 본문이 ${description}이면 지난 공고를 유지한다`, async () => {
+  test(`우아한형제들의 직무를 알 수 없는 제목은 본문이 ${description}이어도 빼지 않고 넘긴다`, async () => {
     const { db } = createCareerWorkspace();
     const store = new PositionStore(db);
     const listing = () => woowahanListWithTitle(ambiguousTitle);
@@ -231,10 +230,10 @@ for (const [description, contents] of [
       woowahanDetailWithBody(ambiguousTitle, contents),
     );
     expect(result).toMatchObject({
-      postings: [],
-      diagnostics: { status: "partial", listComplete: true, failedCount: 1 },
+      postings: [{ title: ambiguousTitle }],
+      diagnostics: { status: "ok", listComplete: true, failedCount: 0 },
     });
-    expect(result.errors?.[0]).toContain("제목만으로 직무를 판단할 수 없다");
+    expect(result.errors?.[0]).toContain("업무와 자격을 찾지 못했다");
     await save(store, result, "2026-08-02T00:00:00.000Z");
     const rows = await db.queryRaw<Array<{ lifecycle: string }>>`
       SELECT lifecycle FROM positions
@@ -242,28 +241,6 @@ for (const [description, contents] of [
     expect(rows).toEqual([{ lifecycle: "active" }]);
   });
 }
-
-test("우아한형제들은 계약직 제목을 정상적으로 제외하고 상세를 요청하지 않는다", async () => {
-  let detailRequests = 0;
-  const result = await collect(
-    woowahan,
-    () => woowahanListWithTitle("주문 시스템 담당 (계약직)"),
-    () => {
-      detailRequests++;
-      return woowahanDetailWithBody("주문 시스템 담당 (계약직)", null);
-    },
-  );
-  expect(detailRequests).toBe(0);
-  expect(result).toMatchObject({
-    postings: [],
-    diagnostics: {
-      status: "ok",
-      listComplete: true,
-      skippedCount: 1,
-      failedCount: 0,
-    },
-  });
-});
 
 for (const site of sites.filter(
   ({ adapter }) => adapter.id !== "kakaobank-careers",

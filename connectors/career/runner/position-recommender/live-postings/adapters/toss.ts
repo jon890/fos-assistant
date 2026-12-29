@@ -1,4 +1,5 @@
 import {
+  keepUnreadPostings,
   missingCareerEvidence,
   readCareersList,
   stripCareerHtml,
@@ -8,16 +9,7 @@ import type {
   Posting,
   SourceAdapter,
 } from "../types.ts";
-import {
-  cleanDetail,
-  classify,
-  closeWindow,
-  isIneligibleEmployment,
-  isTargetPostingRole,
-  isTargetRole,
-  isTargetRoleTitle,
-  norm,
-} from "../policy.ts";
+import { cleanDetail, classify, closeWindow, norm } from "../policy.ts";
 
 const UA = "Mozilla/5.0 (fos-assistant position recommender)";
 
@@ -431,26 +423,6 @@ function tossHiddenForList(job: TossJob): boolean {
   return /true|yes/i.test(tossMetadata(job, ["미노출", "ShouldHiddenForList"]));
 }
 
-function tossRoleSpecificityReject(
-  company: string,
-  title: string,
-): string | null {
-  const normalizedCompany = norm(company).toLowerCase();
-  const normalizedTitle = norm(title);
-
-  const isTossRootCompany =
-    normalizedCompany === "토스" || normalizedCompany === "toss";
-  const isGenericServerDeveloper =
-    /^server developer(?:\s*\([^)]+\)|\s*\[[^\]]+\].*)?$/i.test(
-      normalizedTitle,
-    );
-  if (isTossRootCompany && isGenericServerDeveloper) {
-    return "generic_toss_server_chapter";
-  }
-
-  return null;
-}
-
 /**
  * Parse Korean/English section headings from a Toss JD content blob.
  * Toss API returns the full JD as one "Job Description" text blob; this splits it into
@@ -494,7 +466,6 @@ function parseTossJDSections(content: string): {
 export function postingFromTossApiJob(
   group: TossJobGroup,
   job: TossJob,
-  targetRoleOnly: boolean,
 ): TossParse {
   const id = job.id ?? group.id;
   const title = norm(job.title ?? group.title);
@@ -507,36 +478,13 @@ export function postingFromTossApiJob(
   const keywords = tossSearchText(job);
   const fullText = `${company} ${title} ${category} ${keywords} ${employment} ${content}`;
 
-  if (isIneligibleEmployment(title, employment))
-    return { reject: "contract_intern_freelance" };
-  const specificityReject = tossRoleSpecificityReject(company, title);
-  if (specificityReject) return { reject: specificityReject };
-  if (!id || !title) {
+  if (missingCareerEvidence(content, title))
     return {
-      reject: missingCareerEvidence(content, title)
-        ? "detail_unverified"
-        : "api_no_content",
+      reject: "detail_unverified",
+      unreadIdentityHash: id ? `toss-careers:${id}` : undefined,
     };
-  }
+  if (!id || !title) return { reject: "api_no_content" };
   const sections = parseTossJDSections(content);
-  if (
-    targetRoleOnly &&
-    !isTargetRoleTitle(title) &&
-    !isTargetPostingRole(title, sections.mainTasks)
-  ) {
-    return {
-      reject: missingCareerEvidence(content, title)
-        ? "detail_unverified"
-        : "not_target_title",
-    };
-  }
-  if (targetRoleOnly && !isTargetRole(fullText)) {
-    return {
-      reject: missingCareerEvidence(content, title)
-        ? "detail_unverified"
-        : "not_target_role",
-    };
-  }
 
   const due =
     job.application_deadline ||
@@ -566,11 +514,13 @@ export function postingFromTossApiJob(
   };
 }
 
-async function collectTossJobGroups(targetRoleOnly: boolean): Promise<{
+async function collectTossJobGroups(): Promise<{
   postings: Posting[];
   totalJobs: number;
   rejected: Record<string, number>;
+  unread: string[];
 }> {
+  const unread: string[] = [];
   const rejected: Record<string, number> = {};
   const reject = (reason: string) => {
     rejected[reason] = (rejected[reason] ?? 0) + 1;
@@ -591,26 +541,29 @@ async function collectTossJobGroups(targetRoleOnly: boolean): Promise<{
           : [];
     for (const job of jobs) {
       totalJobs++;
-      const parsed = postingFromTossApiJob(group, job, targetRoleOnly);
+      const parsed = postingFromTossApiJob(group, job);
       if (parsed.posting) postings.push(parsed.posting);
       else if (parsed.reject) reject(parsed.reject);
+      if (parsed.unreadIdentityHash) unread.push(parsed.unreadIdentityHash);
     }
   }
 
   if (totalJobs === 0) throw new Error("목록에 공고가 없다");
-  return { postings, totalJobs, rejected };
+  return { postings, totalJobs, rejected, unread };
 }
 
 interface TossParse {
   posting?: Posting;
   reject?: string;
+  /** 목록에는 있지만 본문이 비어 넘기지 못한 공고다. */
+  unreadIdentityHash?: string;
 }
 
-function parseTossJobDetail(
-  url: string,
-  res: TossFetchResult,
-  targetRoleOnly: boolean,
-): TossParse {
+function tossIdentityFromUrl(url: string): string {
+  return `toss-careers:${url.match(/job_id=([^&]+)/)?.[1] ?? url}`;
+}
+
+function parseTossJobDetail(url: string, res: TossFetchResult): TossParse {
   if (!res.ok) return { reject: tossDetailRejectReason(res.status) };
   const html = res.text;
   const data = extractNextData(html);
@@ -634,20 +587,14 @@ function parseTossJobDetail(
   const company =
     deepFindStringAny(roots, ["companyName", "company"]) || "Toss";
   const fullText = `${title} ${content} ${employment}`;
-  if (isIneligibleEmployment(title, employment))
-    return { reject: "contract_intern_freelance" };
-  const specificityReject = tossRoleSpecificityReject(company, title);
-  if (specificityReject) return { reject: specificityReject };
 
-  if (!title || !applyEvidence) {
+  if (missingCareerEvidence(content, title))
     return {
-      reject: missingCareerEvidence(content, title)
-        ? "detail_unverified"
-        : !title
-          ? "no_content"
-          : "no_apply_evidence",
+      reject: "detail_unverified",
+      unreadIdentityHash: tossIdentityFromUrl(url),
     };
-  }
+  if (!title) return { reject: "no_content" };
+  if (!applyEvidence) return { reject: "no_apply_evidence" };
   const sections = parseTossJDSections(content);
   const structuredTasks = deepFindStringAny(roots, [
     "responsibilities",
@@ -658,24 +605,6 @@ function parseTossJobDetail(
   const mainTasks = [
     ...new Set([sections.mainTasks, structuredTasks].filter(Boolean)),
   ].join(" ");
-  if (
-    targetRoleOnly &&
-    !isTargetRoleTitle(title) &&
-    !isTargetPostingRole(title, mainTasks)
-  ) {
-    return {
-      reject: missingCareerEvidence(content, title)
-        ? "detail_unverified"
-        : "not_target_title",
-    };
-  }
-  if (targetRoleOnly && !isTargetRole(fullText)) {
-    return {
-      reject: missingCareerEvidence(content, title)
-        ? "detail_unverified"
-        : "not_target_role",
-    };
-  }
 
   const department = deepFindStringAny(roots, TOSS_DEPARTMENT_KEYS);
   const dueRaw = deepFindStringAny(roots, TOSS_DEADLINE_KEYS);
@@ -690,7 +619,7 @@ function parseTossJobDetail(
       title,
       employmentType: employment || undefined,
       url,
-      identityHash: `toss-careers:${url.match(/job_id=([^&]+)/)?.[1] ?? url}`,
+      identityHash: tossIdentityFromUrl(url),
       linkType: "direct_posting",
       postingStatus: "open",
       activeEvidence: "job-detail page + apply evidence",
@@ -718,7 +647,7 @@ function parseTossJobDetail(
 export const tossAdapter: SourceAdapter = {
   id: "toss-careers",
   name: "toss-careers",
-  async collect({ targetRoleOnly }): Promise<AdapterCollectionResult> {
+  async collect(): Promise<AdapterCollectionResult> {
     const rejected: Record<string, number> = {};
     const reject = (r: string) => {
       rejected[r] = (rejected[r] ?? 0) + 1;
@@ -726,6 +655,7 @@ export const tossAdapter: SourceAdapter = {
     const articleUrls = new Set<string>();
     const jobIds = new Set<string>();
     const out: Posting[] = [];
+    const unread: string[] = [];
     let apiAccepted = 0;
     let apiTotalJobs = 0;
     let listingError = "";
@@ -733,10 +663,11 @@ export const tossAdapter: SourceAdapter = {
     // 0. Official listing API. This is the main Toss careers source; it exposes
     // grouped positions and sub-positions such as AI Engineer (Platform/Model/etc).
     try {
-      const api = await collectTossJobGroups(targetRoleOnly);
+      const api = await collectTossJobGroups();
       apiAccepted = api.postings.length;
       apiTotalJobs = api.totalJobs;
       out.push(...api.postings);
+      unread.push(...api.unread);
       for (const [reason, count] of Object.entries(api.rejected)) {
         rejected[reason] = (rejected[reason] ?? 0) + count;
       }
@@ -795,9 +726,10 @@ export const tossAdapter: SourceAdapter = {
         reject("http");
         continue;
       }
-      const parsed = parseTossJobDetail(url, res, targetRoleOnly);
+      const parsed = parseTossJobDetail(url, res);
       if (parsed.posting) out.push(parsed.posting);
       else if (parsed.reject) reject(parsed.reject);
+      if (parsed.unreadIdentityHash) unread.push(parsed.unreadIdentityHash);
     }
 
     const rejectSummary =
@@ -826,15 +758,17 @@ export const tossAdapter: SourceAdapter = {
       `article_candidates=${articleUrls.size}, article_api_complete=${postApi.listComplete}, html_article_candidates=${htmlArticleUrls.length}, ` +
       `discovered_job_ids=${jobIds.size}, job_detail_urls=${detailUrls.length}, accepted=${out.length}, rejected={${rejectSummary}}`;
     tossAdapter.note = message;
+    const listComplete =
+      !listingError &&
+      postApi.listComplete &&
+      htmlArticleUrls.length <= TOSS_MAX_ARTICLES &&
+      detailUrls.length <= TOSS_MAX_JOB_DETAILS;
     return {
       postings: out,
       diagnostics: {
         source: "toss-careers",
-        listComplete:
-          !listingError &&
-          postApi.listComplete &&
-          htmlArticleUrls.length <= TOSS_MAX_ARTICLES &&
-          detailUrls.length <= TOSS_MAX_JOB_DETAILS,
+        listComplete,
+        ...keepUnreadPostings(unread, failedCount, listComplete),
         status:
           listingError && out.length === 0
             ? "failed"

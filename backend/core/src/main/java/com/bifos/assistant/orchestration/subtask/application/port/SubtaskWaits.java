@@ -29,6 +29,13 @@ public interface SubtaskWaits {
 
 
     /**
+     * 그 시각에 열려 있던 넘기기, 승인, 고르기 카드가 그 뒤에 끝났는가. 그 시각에 실패한 실행이 사람을 기다리느라 멈췄는지 본다. 그 뒤에 새로 뜬 카드는 그 실행이 기다린 것이
+     * 아니라 뺀다.
+     */
+    boolean waitedAt(Long subtaskId, Instant at);
+
+
+    /**
      * 그 하위 작업이 지금 사람에게 기다리는 것을 비서가 사용자에게 알릴 수 있게 글로 준다. 카드 제목과 맡은 에이전트가 그 카드에 쓴 글이다. 기다리는 것이 없으면 빈
      * 목록이다.
      */
@@ -85,6 +92,13 @@ public interface SubtaskWaits {
      * 적힐 수 있어 끝난 하위 작업의 결과에 서버가 따로 넣는다.
      */
     Optional<String> paymentFacts(Long subtaskId, Instant since);
+
+
+    /**
+     * {@code since} 뒤의 결제 가운데 됐을 수 있지만 결과를 확인하지 못한 것의 사실이다. 확인하는 중인 것도 든다. 결제되지 않은 것을 확인한 결제는 빠진다. 이어 가는 실행이 같은
+     * 결제를 또 하지 않게 매번 넘긴다.
+     */
+    Optional<String> unconfirmedPayment(Long subtaskId, Instant since);
 
 
     /**

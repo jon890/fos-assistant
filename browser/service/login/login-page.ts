@@ -1,6 +1,6 @@
 import { filledValues } from "../act/filled-values.ts";
 import { setTimeout as pause } from "node:timers/promises";
-import type { CDPSession } from "playwright-core";
+import type { CDPSession, Page } from "playwright-core";
 import { loginForm } from "./login-form.ts";
 import { loginScreenSource } from "./login-screen.ts";
 import {
@@ -9,6 +9,7 @@ import {
   type LoginRequest,
   type Picked,
 } from "./login-request.ts";
+import { originOf, wholeTree } from "../page/frame-tree.ts";
 import { frameNumber, frameRef } from "../page/frames.ts";
 import { sha256Hex } from "../server/protocol.ts";
 import { ScreenFailure, allowSite } from "../server/sites.ts";
@@ -39,10 +40,15 @@ type FrameTree = {
     urlFragment?: string;
   };
   childFrames?: FrameTree[];
+  /** 다른 렌더러의 화면이면 그 화면의 세션이다. */
+  own?: CDPSession;
+  session?: CDPSession;
 };
 type Point = { x: number; y: number };
 type Doc = {
   document: DocumentId;
+  /** 이 문서를 읽은 세션이다. 다른 렌더러의 화면이면 창의 세션과 다르다. */
+  session: CDPSession;
   context: number;
   form: {
     fields: { kind: string; n: number }[];
@@ -53,6 +59,7 @@ type Doc = {
   screen: {
     elements: ElementInfo[];
     authFields?: number[];
+    authControls?: number[];
     refs?: { ref: string; n: number }[];
   };
 };
@@ -205,13 +212,17 @@ export class LoginPage {
   readonly drop: () => Promise<void>;
   docs: Doc[] = [];
   private truncated = false;
+  /** 있으면 다른 렌더러의 끼워진 화면도 읽는다. 비서의 조작을 판정하는 읽기만 준다. 값 넣기와 누르기는 창의 세션으로만 한다. */
+  private readonly whole?: Page;
   constructor(
     session: CDPSession,
     signal: AbortSignal,
     r: LoginRequest,
     keeping: Set<string>,
     drop: () => Promise<void>,
+    whole?: Page,
   ) {
+    this.whole = whole;
     this.session = session;
     this.signal = signal;
     this.request = r;
@@ -240,16 +251,17 @@ export class LoginPage {
     };
   }
   async owner(frameId: string, parent: Doc, point?: Point, focus = false) {
-    const { backendNodeId } = await this.session.send("DOM.getFrameOwner", {
+    const { session } = parent;
+    const { backendNodeId } = await session.send("DOM.getFrameOwner", {
       frameId,
     });
-    const { object } = await this.session.send("DOM.resolveNode", {
+    const { object } = await session.send("DOM.resolveNode", {
       backendNodeId,
       executionContextId: parent.context,
     });
     check(object.objectId);
     try {
-      const reply = await this.session.send("Runtime.callFunctionOn", {
+      const reply = await session.send("Runtime.callFunctionOn", {
         objectId: object.objectId,
         functionDeclaration: owner.toString(),
         arguments: [{ value: point }, { value: focus }],
@@ -258,7 +270,7 @@ export class LoginPage {
       check(!reply.exceptionDetails);
       return reply.result.value;
     } finally {
-      await this.session.send("Runtime.releaseObject", {
+      await session.send("Runtime.releaseObject", {
         objectId: object.objectId,
       });
     }
@@ -311,10 +323,16 @@ export class LoginPage {
         }
       }
       if (parent && !(await this.owner(id, parent))) return;
-      const { executionContextId: context } = await this.session.send(
+      const session = tree.session ?? this.session;
+      const { executionContextId: context } = await session.send(
         "Page.createIsolatedWorld",
         { frameId: id, worldName },
       );
+      // 비서가 읽지 않는 화면은 비서의 조작을 판정하는 읽기도 읽지 않는다
+      if (parent && this.whole) {
+        const origin = await invoke(session, context, () => self.origin);
+        if (originOf(url, origin) === "opaque") return;
+      }
       // 끼워진 화면의 번호(f<화면>e<번호>)는 그 화면에만 그 화면 안의 번호로 넘긴다
       const number = parent && frameNumber(id, loaderId);
       const own = (refs?: string[]) =>
@@ -334,7 +352,7 @@ export class LoginPage {
         appRefs: own(r.appRefs),
         anchorNumbers: id === r.frameId ? anchors : undefined,
       };
-      const reply = await this.session.send("Runtime.callFunctionOn", {
+      const reply = await session.send("Runtime.callFunctionOn", {
         executionContextId: context,
         functionDeclaration: readFunction,
         arguments: [{ value: input }],
@@ -391,13 +409,43 @@ export class LoginPage {
               : [];
           });
       }
-      const doc = { document, context, form, screen };
+      const doc = { document, session, context, form, screen };
       docs.push(doc);
       if (r.site)
-        for (const child of tree.childFrames ?? []) await visit(child, doc);
+        for (const child of tree.childFrames ?? [])
+          if (child.own && !far) later.push([child, doc]);
+          else if (child.own) await visitOwn(child, doc);
+          else await visit(child, doc);
     };
-    const tree = (await this.session.send("Page.getFrameTree")).frameTree;
+    // 다른 렌더러의 화면 하나를 읽지 못해도 나머지로 판정한다. 그 화면의 요소를 노리는 조작은 아래에서 거절한다
+    const visitOwn = (child: FrameTree, parent: Doc) =>
+      visit(child, parent).catch(() => void (lost = true));
+    // 비서의 읽기(frames.ts)와 같이 같은 렌더러의 화면을 먼저 담고 다른 렌더러의 화면을 뒤에 담는다
+    const later: [FrameTree, Doc][] = [];
+    let far = false;
+    const { frameTree } = await this.session.send("Page.getFrameTree");
+    let tree: FrameTree = frameTree;
+    let lost = false;
+    if (this.whole && r.site) {
+      const whole = await wholeTree(this.whole, this.session, frameTree);
+      tree = whole.tree;
+      lost = whole.apart.some(({ why }) => why === "loading");
+    }
     await visit(tree);
+    far = true;
+    for (const [child, parent] of later) await visitOwn(child, parent);
+    // 읽지 못한 화면의 요소를 누르려는 판정이면 로그인 화면이 아니라고 답할 수 없다
+    if (lost) {
+      const numbers = docs.map(({ document: { id, loader } }) =>
+        frameNumber(id, loader),
+      );
+      check(
+        (r.refs ?? []).every((ref) => {
+          const framed = frameRef(ref);
+          return !framed || numbers.includes(framed.number);
+        }),
+      );
+    }
     this.docs = docs;
     return this;
   }

@@ -10,10 +10,11 @@ import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
+import com.bifos.assistant.shared.cache.RefreshableCaches;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
-import com.bifos.assistant.user.domain.GroupSetting;
-import com.bifos.assistant.user.domain.GroupSettingId;
-import com.bifos.assistant.user.infra.repository.GroupSettingRepository;
+import com.bifos.assistant.testsupport.CacheTestSupport;
+import com.bifos.assistant.user.domain.entity.InstallationSetting;
+import com.bifos.assistant.user.infra.repository.InstallationSettingRepository;
 import java.time.Instant;
 import java.util.List;
 import org.junit.jupiter.api.AfterEach;
@@ -31,10 +32,13 @@ class ToolsetVisibilityTest {
     ToolsetVisibilityService visibility;
 
     @Autowired
-    GroupSettingRepository settings;
+    InstallationSettingRepository settings;
 
     @Autowired
     TransactionTemplate transactions;
+
+    @Autowired
+    RefreshableCaches caches;
 
     @Autowired
     HermesToolsetClient toolsets;
@@ -43,23 +47,21 @@ class ToolsetVisibilityTest {
     @AfterEach
     void cleanUp() {
         transactions.executeWithoutResult(status -> {
-            settings.deleteById(new GroupSettingId(GROUP_ID, GroupSetting.TOOLSET));
-            settings.deleteById(new GroupSettingId(GROUP_ID + 1, GroupSetting.TOOLSET));
+            settings.deleteById(InstallationSetting.TOOLSET);
         });
     }
 
 
     @Test
-    @DisplayName("새 그룹은 모두 보이고 숨김 목록은 중복 없이 저장되며 다른 그룹에 번지지 않는다")
-    void savesHiddenNamesForOnlyTheRequestedGroup() {
-        assertThat(visibility.hiddenFor(GROUP_ID)).isEmpty();
+    @DisplayName("줄이 없으면 모두 보이고 숨김 목록은 중복 없이 저장되며 다시 저장하면 통째로 바뀐다")
+    void replacesHiddenNames() {
+        assertThat(visibility.hidden()).isEmpty();
         visibility.save(admin, List.of("spotify", "discord", "spotify"));
-        assertThat(visibility.hiddenFor(GROUP_ID)).containsExactlyInAnyOrder("spotify", "discord");
-        assertThat(visibility.hiddenFor(GROUP_ID + 1)).isEmpty();
+        assertThat(visibility.hidden()).containsExactlyInAnyOrder("spotify", "discord");
         visibility.save(admin, List.of("web"));
-        assertThat(visibility.hiddenFor(GROUP_ID)).containsExactly("web");
+        assertThat(visibility.hidden()).containsExactly("web");
         visibility.save(admin, List.of());
-        assertThat(visibility.hiddenFor(GROUP_ID)).isEmpty();
+        assertThat(visibility.hidden()).isEmpty();
         verifyNoInteractions(toolsets);
     }
 
@@ -75,7 +77,7 @@ class ToolsetVisibilityTest {
         assertThatThrownBy(() -> visibility.save(member, List.of()))
             .isInstanceOfSatisfying(
                 ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.FORBIDDEN));
-        assertThat(visibility.hiddenFor(GROUP_ID)).containsExactly("spotify");
+        assertThat(visibility.hidden()).containsExactly("spotify");
         verifyNoInteractions(toolsets);
     }
 
@@ -84,27 +86,24 @@ class ToolsetVisibilityTest {
     @DisplayName("저장은 이름 순에 중복 없는 버전 1 JSON 한 줄로 남고 TOOLSET 줄만 쓴다")
     void storesSortedDistinctNamesAsOneToolsetRow() {
         visibility.save(admin, List.of("spotify", "discord", "spotify"));
-        GroupSetting row = settings.findById(new GroupSettingId(GROUP_ID, GroupSetting.TOOLSET)).orElseThrow();
+        InstallationSetting row = settings.findById(InstallationSetting.TOOLSET).orElseThrow();
         assertThat(row.settingValue()).isEqualTo("{\"version\":1,\"hidden\":[\"discord\",\"spotify\"]}");
-        assertThat(settings.findById(new GroupSettingId(GROUP_ID, GroupSetting.MODEL))).isEmpty();
+        assertThat(settings.findById(InstallationSetting.MODEL)).isEmpty();
     }
 
 
     @Test
     @DisplayName("기존 숨김 설정에 내장 위임이 남아 있어도 숨김 목록을 읽고 다른 도구를 저장할 수 있다")
     void dropsRetiredDelegationFromHiddenToolsets() {
-        GroupSettingId id = new GroupSettingId(GROUP_ID, GroupSetting.TOOLSET);
-        transactions.executeWithoutResult(status -> settings.save(GroupSetting.of(
-            GROUP_ID,
-            GroupSetting.TOOLSET,
+        transactions.executeWithoutResult(status -> settings.save(InstallationSetting.of(InstallationSetting.TOOLSET,
             "{\"version\":1,\"hidden\":[\"delegation\",\"web\"]}",
             Instant.parse("2026-12-16T00:00:00Z"))));
 
-        assertThat(visibility.hiddenFor(GROUP_ID)).containsExactly("web");
+        assertThat(visibility.hidden()).containsExactly("web");
 
         visibility.save(admin, List.of("delegation", "web", "spotify"));
 
-        assertThat(settings.findById(id).orElseThrow().settingValue())
+        assertThat(settings.findById(InstallationSetting.TOOLSET).orElseThrow().settingValue())
             .isEqualTo("{\"version\":1,\"hidden\":[\"spotify\",\"web\"]}");
         verifyNoInteractions(toolsets);
     }
@@ -113,20 +112,22 @@ class ToolsetVisibilityTest {
     @Test
     @DisplayName("모르는 버전이거나 형식이 깨진 값은 숨김이 없는 것으로 보지 않고 오류로 올린다")
     void failsLoudlyOnUnreadableStoredValue() {
-        transactions.executeWithoutResult(status -> settings.save(GroupSetting.of(
-            GROUP_ID, GroupSetting.TOOLSET, "{\"version\":99,\"hidden\":[]}", Instant.parse("2026-11-02T00:00:00Z"))));
-        assertThatThrownBy(() -> visibility.hiddenFor(GROUP_ID)).isInstanceOf(IllegalStateException.class);
-        transactions.executeWithoutResult(status -> settings.findById(new GroupSettingId(GROUP_ID, GroupSetting.TOOLSET))
+        transactions.executeWithoutResult(status -> settings.save(InstallationSetting.of(InstallationSetting.TOOLSET, "{\"version\":99,\"hidden\":[]}", Instant.parse("2026-11-02T00:00:00Z"))));
+        assertThatThrownBy(() -> visibility.hidden()).isInstanceOf(IllegalStateException.class);
+        transactions.executeWithoutResult(status -> settings.findById(InstallationSetting.TOOLSET)
             .orElseThrow()
             .change("not json", Instant.parse("2026-11-02T00:00:00Z")));
-        assertThatThrownBy(() -> visibility.hiddenFor(GROUP_ID)).isInstanceOf(IllegalStateException.class);
-        transactions.executeWithoutResult(status -> settings.findById(new GroupSettingId(GROUP_ID, GroupSetting.TOOLSET))
+        CacheTestSupport.clear(caches);
+        assertThatThrownBy(() -> visibility.hidden()).isInstanceOf(IllegalStateException.class);
+        transactions.executeWithoutResult(status -> settings.findById(InstallationSetting.TOOLSET)
             .orElseThrow()
             .change("{\"version\":1}", Instant.parse("2026-11-02T00:00:00Z")));
-        assertThatThrownBy(() -> visibility.hiddenFor(GROUP_ID)).isInstanceOf(IllegalStateException.class);
-        transactions.executeWithoutResult(status -> settings.findById(new GroupSettingId(GROUP_ID, GroupSetting.TOOLSET))
+        CacheTestSupport.clear(caches);
+        assertThatThrownBy(() -> visibility.hidden()).isInstanceOf(IllegalStateException.class);
+        transactions.executeWithoutResult(status -> settings.findById(InstallationSetting.TOOLSET)
             .orElseThrow()
             .change("null", Instant.parse("2026-11-02T00:00:00Z")));
-        assertThatThrownBy(() -> visibility.hiddenFor(GROUP_ID)).isInstanceOf(IllegalStateException.class);
+        CacheTestSupport.clear(caches);
+        assertThatThrownBy(() -> visibility.hidden()).isInstanceOf(IllegalStateException.class);
     }
 }

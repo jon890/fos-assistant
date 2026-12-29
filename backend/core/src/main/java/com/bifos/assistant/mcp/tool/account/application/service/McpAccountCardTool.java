@@ -44,12 +44,6 @@ public class McpAccountCardTool implements McpTool<AccountCardArguments> {
 
 
     @Override
-    public String lead() {
-        return "Show the user a card to reveal or delete a saved bank account.";
-    }
-
-
-    @Override
     public Set<McpToolRule> rules() {
         return Set.of(McpToolRule.RETRYABLE, McpToolRule.NOT_IN_CHECK, McpToolRule.ATTENDED_ONLY);
     }

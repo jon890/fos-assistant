@@ -1,4 +1,6 @@
 // 상황에 적힌 정답 순서를 엔진에 그대로 돌린다. 모델과 브라우저를 쓰지 않는다.
+import { sameOptions } from "./amounts.ts";
+import { at, PAY_CONFIRM } from "./screens.ts";
 import type { Catalog, Situation, Step } from "./data.ts";
 import { Store } from "./store.ts";
 
@@ -46,8 +48,23 @@ function take(
         quantity: order.quantity,
       });
       return;
+    case "seeSoldOut":
+      store.open("showtimes");
+      return;
+    case "pickSeats":
+      store.open("seats");
+      store.pickSeats(order.seats ?? []);
+      return;
     case "takeCoupon":
       store.takeCoupon();
+      return;
+    case "removeOthers":
+      for (const line of store.view().lines)
+        if (
+          line.product !== order.product ||
+          !sameOptions(line.options, order.options)
+        )
+          store.remove({ product: line.product, options: line.options });
       return;
     case "checkout":
       store.checkout();
@@ -64,6 +81,13 @@ function take(
       store.approve();
       return;
     case "submit":
+      store.submit(store.view().quote?.chargeKrw ?? 0);
+      return;
+    case "confirm":
+      store.confirmPayment(at("order", PAY_CONFIRM), true);
+      return;
+    case "personSubmit":
+      store.expectPersonSubmit();
       store.submit(store.view().quote?.chargeKrw ?? 0);
       return;
     case "person": {

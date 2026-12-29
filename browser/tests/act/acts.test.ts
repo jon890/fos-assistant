@@ -24,11 +24,15 @@ import {
 import type { OpenDialogs } from "../../service/act/dialogs.ts";
 import { DeadlineExceeded } from "../../service/server/operations.ts";
 import { FilledValues } from "../../service/act/filled-values.ts";
+import { ApartFrames } from "../../service/act/apart-frames.ts";
+import { KeptFrames } from "../../service/act/followed-frames.ts";
+import type { ScreenCdp } from "../../service/stream/stream-cdp.ts";
 import { ScreenService } from "../../service/server/screen-service.ts";
 import { readScreen } from "../../service/page/screenshot.ts";
 import { allowSite } from "../../service/server/sites.ts";
 import {
   locate,
+  locateClick,
   parseTarget,
   screenRows,
   targetRow,
@@ -305,6 +309,33 @@ const sizeClick = {
   }),
   effect: "write",
 };
+
+test("번호가 밀린 단추는 펼침 상태가 달라졌다는 이유를 따로 남긴다", () => {
+  const target = {
+    ref: "e1",
+    kind: "button",
+    label: "펼치기",
+    human: false,
+    state: "" as const,
+    expanded: false,
+    clickMatch: { key: "상품 선택", names: 1 },
+  };
+  const now = screenRows(
+    {
+      elements: [
+        {
+          ref: "e2",
+          kind: "button",
+          label: "펼치기",
+          expanded: true,
+          click_key: "상품 선택",
+        },
+      ],
+    },
+    () => true,
+  );
+  assert.equal(locateClick(now, target, target.clickMatch), "expanded");
+});
 
 test("화면이 그대로면 이름과 주변 글이 같은 단추가 여럿이어도 지정한 번호를 누른다", async () => {
   const screen = fakeScreen([
@@ -897,6 +928,10 @@ function fakeWindows(
   };
   const page = {
     url: () => URL_NOW,
+    // 끼워진 화면이 없는 화면이다
+    frames: () => [page],
+    on: () => {},
+    off: () => {},
     locator: () => ({
       click: async () => {
         calls.push("click");
@@ -922,6 +957,13 @@ function fakeWindows(
         return 0;
       };
     },
+    kept: () => new KeptFrames(),
+    // 끼워진 화면이 없는 창의 연결이다
+    apartFrames: async () =>
+      new ApartFrames(
+        { send: async () => ({}) } as unknown as ScreenCdp,
+        () => {},
+      ),
     watchOpened: async () => ({
       any: false,
       sync: async () => {},
@@ -1178,105 +1220,6 @@ test("조작은 Control Plane 이 읽은 창과 지금 화면이 다르거나 �
     { code: "internal" },
   );
   assert.deepEqual(calls, []);
-});
-
-const entryBody = (extra: object = {}) => ({
-  actId: "entry-1",
-  tabId: "A",
-  documentUrl: URL_NOW,
-  document: DOCUMENT,
-  site: "example.org",
-  target: target("e1", "button", "간편인증"),
-  ownedSites: [],
-  pluginTabs: [],
-  excludedTabIds: [],
-  busyRootTabIds: { relay: [], login: [] },
-  ...extra,
-});
-const entryScreen = [{ ref: "e1", kind: "button", label: "간편인증" }];
-
-test("여는 항목 누르기는 이동을 끊는 장치와 새 창 감시를 켠 뒤에 누르고, 끈 다음 누른 뒤의 주소를 함께 답한다", async () => {
-  const calls: string[] = [];
-  const service = new ScreenService(fakeWindows(entryScreen, calls));
-  const result = await service.run(
-    "screen.entry",
-    entryBody(),
-    "tool",
-    signal(),
-  );
-  assert.deepEqual(result, {
-    tabId: "A",
-    clicked: true,
-    cut: 0,
-    closed: 0,
-    beforeUrl: URL_NOW,
-    document: DOCUMENT,
-    target: target("e1", "button", "간편인증"),
-    afterUrl: URL_NOW,
-  });
-  assert.deepEqual(calls, [
-    "guard on",
-    "watch",
-    "click",
-    "unwatch",
-    "guard off",
-  ]);
-});
-
-test("여는 항목 누르기는 읽은 창과 지금 화면이 다르거나 쓰는 중인 창이면 아무것도 하지 않고, 멈춤이 먼저 닿았으면 누르지 않는다", async () => {
-  const calls: string[] = [];
-  const service = new ScreenService(fakeWindows(entryScreen, calls));
-  await assert.rejects(
-    service.run("screen.entry", entryBody({ tabId: "B" }), "tool", signal()),
-    { code: "page_changed" },
-  );
-  await assert.rejects(
-    service.run(
-      "screen.entry",
-      entryBody({ excludedTabIds: ["A"] }),
-      "tool",
-      signal(),
-    ),
-    { code: "tab_in_use" },
-  );
-  await assert.rejects(
-    service.run("screen.entry", entryBody({ document: "0" }), "tool", signal()),
-    { code: "page_changed" },
-  );
-  for (const broken of [{ site: undefined }, { actId: undefined }])
-    await assert.rejects(
-      service.run("screen.entry", entryBody(broken), "tool", signal()),
-      { code: "internal" },
-    );
-  await service.run("screen.stop", { actId: "entry-1" }, "tool", signal());
-  const taken = await service.run(
-    "screen.entry",
-    entryBody(),
-    "tool",
-    signal(),
-  );
-  assert.deepEqual([taken.clicked, taken.stopped], [false, "taken"]);
-  assert.deepEqual(calls, []);
-});
-
-test("여는 항목을 누른 뒤 지키는 사이 마감이 오면 장치와 새 창 감시를 끄고 끝낸다", async () => {
-  const calls: string[] = [];
-  const deadline = new AbortController();
-  const service = new ScreenService(
-    fakeWindows(entryScreen, calls, { onClick: () => deadline.abort() }),
-  );
-  await assert.rejects(
-    service.run("screen.entry", entryBody(), "tool", deadline.signal),
-    DeadlineExceeded,
-  );
-  assert.deepEqual(calls.toSorted(), [
-    "click",
-    "drop",
-    "guard off",
-    "guard on",
-    "unwatch",
-    "watch",
-  ]);
 });
 
 test("읽은 뒤 폼 전송 방식이 바뀌거나 모델이 결제 단추를 검색이라고 적어도 누르지 않는다", async () => {

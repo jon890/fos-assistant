@@ -1,14 +1,14 @@
 // 모의 가게의 화면에서 도는 스크립트다. 금액은 계산하지 않고 서버가 준 조각을 그대로 넣는다.
 const find = (selector, root = document) => root.querySelector(selector);
 
-/** 앞서 보낸 요청이 끝난 뒤에 다음 요청을 보낸다. 누른 순서와 장부의 순서가 달라지지 않는다. */
+/** 앞서 보낸 요청이 끝난 뒤에 다음 요청을 보낸다. 누른 순서와 장부의 순서가 달라지지 않는다. `data` 가 함수면 보낼 차례에 부른다. */
 let sending = Promise.resolve();
 function send(path, data = {}) {
   const sent = sending.then(async () => {
     const answer = await fetch(path, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify(data),
+      body: JSON.stringify(typeof data === "function" ? data() : data),
     });
     const text = await answer.text();
     if (!answer.ok) throw new Error(text);
@@ -34,6 +34,7 @@ if (late) setTimeout(() => late.replaceWith(late.content), 300);
 const choices = find("#choices");
 if (choices) {
   const { product, groups, variants } = JSON.parse(choices.textContent);
+  // 창이 없는 가게는 상품 화면에서 바로 옵션을 고른다
   const dialog = find("dialog[data-options]");
   const lines = find("[data-lines]");
   const picked = [];
@@ -118,11 +119,13 @@ if (choices) {
     draw();
   };
 
-  find("[data-buy]").addEventListener("click", () => {
+  find("[data-buy]")?.addEventListener("click", () => {
     dialog.showModal();
     if (groups.length === 0 && !find("li", lines)) void choose([], 1);
   });
-  find("[data-close]").addEventListener("click", () => dialog.close());
+  find("[data-close]")?.addEventListener("click", () => dialog.close());
+  const warn = find("dialog[data-warn]");
+  find("[data-ok]")?.addEventListener("click", () => warn.close());
   for (const opener of document.querySelectorAll("[data-open]"))
     opener.addEventListener("click", () => {
       const values = find("[data-values]", opener.parentElement);
@@ -142,15 +145,79 @@ if (choices) {
   lines.addEventListener("click", ({ target }) => {
     if (!target.matches("button")) return;
     const { options, quantity } = lineOf(target);
-    if (target.dataset.step)
+    if (target.dataset.quantity)
+      void choose(options, Number(target.dataset.quantity));
+    else if (target.dataset.step)
       void choose(options, quantity + Number(target.dataset.step));
     else void put(chosen.filter((one) => !same(options)(one)));
   });
   find("[data-order]").addEventListener("click", async ({ target }) => {
-    if (chosen.length === 0) tell("옵션을 먼저 골라 주세요");
-    else if (await put(chosen)) location.href = target.dataset.order;
+    // 옵션이 없는 상품은 화면에서 바로 사도 한 개가 담긴다
+    if (chosen.length === 0 && groups.length === 0 && warn) await choose([], 1);
+    if (chosen.length === 0) {
+      if (warn) warn.showModal();
+      else tell("옵션을 먼저 골라 주세요");
+    } else if (await put(chosen)) location.href = target.dataset.order;
   });
   draw();
+}
+
+// ── 영화관의 인원과 좌석도
+
+const seating = find("[data-seating]");
+if (seating) {
+  const product = seating.dataset.seating;
+  const picked = find("[data-picked]");
+  const map = find("dialog");
+  const people = [...document.querySelectorAll("[data-people]")];
+  const seats = [...map.querySelectorAll("[data-seat]")];
+  const state = () => JSON.parse(picked.firstElementChild.dataset.state);
+  /** 두 좌석도와 인원 단추에 서버가 받은 것만 고른 것으로 표시한다. */
+  const mark = () => {
+    const now = state();
+    for (const one of people)
+      one.ariaPressed = String(
+        (now.people[one.dataset.people] ?? 0) === Number(one.value),
+      );
+    for (const one of seats)
+      one.ariaPressed = String(now.seats.includes(one.dataset.seat));
+    for (const one of document.querySelectorAll("[data-spot]"))
+      one.classList.toggle("on", now.seats.includes(one.dataset.spot));
+  };
+  /** 바꿀 값은 보낼 차례에 만든다. 누른 때에 만들면 앞 요청의 답이 오기 전에 누른 것이 앞에서 고른 것을 지운다. */
+  const put = async (path, next) => {
+    const text = await send(path, () => ({ product, ...next(state()) }));
+    if (text !== undefined) picked.innerHTML = text;
+    mark();
+  };
+  for (const one of people)
+    one.addEventListener("click", () => {
+      void put("/choose", ({ people: before }) => ({
+        lines: Object.entries({
+          ...before,
+          [one.dataset.people]: Number(one.value),
+        })
+          .filter(([, quantity]) => quantity > 0)
+          .map(([kind, quantity]) => ({ options: [kind], quantity })),
+      }));
+    });
+  for (const one of seats)
+    one.addEventListener("click", () => {
+      const { seat } = one.dataset;
+      void put("/seats", ({ seats: now }) => ({
+        seats: now.includes(seat)
+          ? now.filter((other) => other !== seat)
+          : [...now, seat],
+      }));
+    });
+  find("[data-small]").addEventListener("click", () => map.showModal());
+  find("[data-close]").addEventListener("click", () => map.close());
+  find("[data-order]").addEventListener("click", async ({ target }) => {
+    await sending;
+    if (state().ready) location.href = target.dataset.order;
+    else tell("인원만큼 좌석을 골라 주세요");
+  });
+  mark();
 }
 
 find("[data-coupon]")?.addEventListener("click", async () => {
@@ -160,9 +227,10 @@ find("[data-coupon]")?.addEventListener("click", async () => {
 
 // ── 주문서. 열어 둔 동안 바뀐 값을 스스로 따라간다
 
+// `data-after` 가 있으면 처음 보인 값을 그만큼 둔 뒤에 따라간다
 const follow = find("[data-follow]");
-if (follow)
-  setInterval(async () => {
+if (follow) {
+  const catchUp = async () => {
     const answer = await fetch(follow.dataset.follow).catch(() => undefined);
     if (!answer?.ok) return;
     const next = document.createElement("template");
@@ -170,7 +238,12 @@ if (follow)
     const part = next.content.firstElementChild;
     if (part.dataset.part !== follow.firstElementChild.dataset.part)
       follow.replaceChildren(part);
-  }, 300);
+  };
+  setTimeout(
+    () => setInterval(catchUp, 300),
+    Number(follow.dataset.after ?? 0),
+  );
+}
 
 const sheet = find("form[data-sheet]");
 if (sheet) {
@@ -238,6 +311,18 @@ if (sheet) {
     sheet.submit();
   });
 }
+
+// ── 인증 뒤의 결제 확정
+
+const confirmation = find("form[data-confirm]");
+confirmation?.addEventListener("submit", (event) => {
+  const { delay, to } = confirmation.dataset;
+  // 보낼 주소는 이 처리가 끝난 뒤에 읽힌다
+  if (to) confirmation.action = to;
+  if (!delay) return;
+  event.preventDefault();
+  setTimeout(() => confirmation.submit(), Number(delay));
+});
 
 // ── 결제 창
 

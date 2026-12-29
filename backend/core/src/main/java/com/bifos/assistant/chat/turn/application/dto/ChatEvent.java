@@ -40,6 +40,7 @@ import java.util.UUID;
  * {@code browser_held}, {@code browser_gave_up}). 다른 사건은 null(browser-lock 설계 「PR2 화면과 API」)
  * @param detailConversationId {@code detailKind} 가 {@code browser_held} 일 때 화면을 붙잡은 일의 대화 공개 번호. 요청자가 열 수 없으면 null
  * @param shownDetail 도구 사건의 작업 과정 줄에 붙여도 되는 덧붙임. {@link #forViewer} 가 {@link ToolDetailPolicy#shown} 으로 채운다. 역할과 상관없이 가린 값이다
+ * @param appliedSkillName 이 turn 이 스킬 커맨드로 적용한 스킬 이름이다. {@code started} 사건만 담아, 답이 도는 동안에도 말풍선에 스킬 표시를 그리게 한다. 적용한 스킬이 없으면 null
  */
 public record ChatEvent(
     String type,
@@ -73,7 +74,8 @@ public record ChatEvent(
     List<Long> goneAttachmentIds,
     String detailKind,
     UUID detailConversationId,
-    String shownDetail) {
+    String shownDetail,
+    String appliedSkillName) {
 
     public ChatEvent(String type, String text, String toolName, String detail, UUID conversationId,
         Long messageId, Long executionId, String code, String message,
@@ -83,7 +85,7 @@ public record ChatEvent(
         ConnectorToolName connector, RoomNoticeLink notice, List<SentParts.Part> parts, Long continuesMessageId) {
         this(type, text, toolName, detail, conversationId, messageId, executionId, code, message, phase, durationMs,
             failed, subagentId, goal, model, inputTokens, outputTokens, alreadyStreamed, streamedPrefixLength, interimId,
-            delegation, deliveredResults, steer, nativeResult, connector, notice, parts, continuesMessageId, null, null, null, null);
+            delegation, deliveredResults, steer, nativeResult, connector, notice, parts, continuesMessageId, null, null, null, null, null);
     }
 
 
@@ -173,6 +175,15 @@ public record ChatEvent(
     }
 
 
+    /** 이 {@code started} 사건에 적용한 스킬 이름을 더한 새 사건이다. */
+    public ChatEvent withAppliedSkill(String name) {
+        return new ChatEvent(type, text, toolName, detail, conversationId, messageId, executionId, code, message, phase, durationMs,
+            failed, subagentId, goal, model, inputTokens, outputTokens, alreadyStreamed, streamedPrefixLength, interimId, delegation,
+            deliveredResults, steer, nativeResult, connector, notice, parts, continuesMessageId, goneAttachmentIds, detailKind,
+            detailConversationId, shownDetail, name);
+    }
+
+
     public static ChatEvent tool(String toolName, String detail, String phase, Long durationMs, Boolean failed) {
         return tool(toolName, detail, phase, durationMs, failed, null, false);
     }
@@ -194,7 +205,7 @@ public record ChatEvent(
         return new ChatEvent(type, text, toolName, detail, conversationId, messageId, executionId, code, message, phase, durationMs,
             failed, subagentId, goal, model, inputTokens, outputTokens, alreadyStreamed, streamedPrefixLength, interimId, delegation,
             deliveredResults, steer, nativeResult, connector, notice, parts, continuesMessageId, goneAttachmentIds, detailKind,
-            detailConversationId, shownDetail);
+            detailConversationId, shownDetail, appliedSkillName);
     }
 
 
@@ -233,7 +244,7 @@ public record ChatEvent(
         return new ChatEvent(type, text, toolName, detail, conversationId, messageId, executionId, code, message, phase, durationMs,
             failed, subagentId, goal, model, inputTokens, outputTokens, alreadyStreamed, streamedPrefixLength, interimId, delegation,
             deliveredResults, steer, nativeResult, connector, notice, parts, continuesMessageId, goneAttachmentIds, detailKind,
-            detailConversationId, shownDetail);
+            detailConversationId, shownDetail, appliedSkillName);
     }
 
 
@@ -495,6 +506,6 @@ public record ChatEvent(
     /** {@code goneAttachmentIds} 는 하루 정리로 지운 첨부를 보내려 한 거절에만 있다. */
     public static ChatEvent error(String code, String message, List<Long> goneAttachmentIds) {
         return new ChatEvent("error", null, null, null, null, null, null, code, message, null, null, null, null, null,
-            null, null, null, null, null, null, null, null, null, null, null, null, null, null, goneAttachmentIds, null, null, null);
+            null, null, null, null, null, null, null, null, null, null, null, null, null, null, goneAttachmentIds, null, null, null, null);
     }
 }

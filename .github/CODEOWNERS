@@ -7,5 +7,7 @@
 /connectors/gmail/tests/ @jon890
 /connectors/google-calendar/ @jon890
 /connectors/google-calendar/tests/ @jon890
+/connectors/google-sheets/ @jon890
+/connectors/google-sheets/tests/ @jon890
 /connectors/tossinvest/ @jon890
 /connectors/tossinvest/tests/ @jon890

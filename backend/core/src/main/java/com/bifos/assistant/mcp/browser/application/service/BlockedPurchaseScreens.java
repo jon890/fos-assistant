@@ -3,20 +3,33 @@ package com.bifos.assistant.mcp.browser.application.service;
 import com.bifos.assistant.browser.application.dto.ScreenRead;
 import com.bifos.assistant.browser.lock.application.dto.BrowserOwnerChanged;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
-import com.bifos.assistant.memory.application.port.LaterUserMessages;
+import com.bifos.assistant.mcp.application.port.PurchasePreparationGrants;
+import com.bifos.assistant.chat.conversation.application.TypedMessages;
+import com.bifos.assistant.chat.conversation.domain.ChatMessage;
+import com.bifos.assistant.chat.conversation.domain.PendingMessages;
+import com.bifos.assistant.chat.conversation.application.service.FirstRequests;
 import com.bifos.assistant.mcp.browser.application.support.TakeoverJudge;
+import com.bifos.assistant.mcp.browser.application.dto.TakeoverVerdict;
+import com.bifos.assistant.mcp.browser.application.dto.TakeoverWords;
 import com.bifos.assistant.orchestration.subtask.application.DelegatedAsks;
 import com.bifos.assistant.orchestration.subtask.application.port.BlockedPurchases;
+import com.bifos.assistant.orchestration.subtask.application.service.DelegatedRequests;
 import com.bifos.assistant.shared.util.Sha256;
 import com.bifos.assistant.usage.execution.application.ExecutionQuestions;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
 
@@ -34,9 +47,14 @@ import org.springframework.stereotype.Component;
 public class BlockedPurchaseScreens implements BlockedPurchases {
     /** 기억하는 화면 수다. 넘으면 오래된 것부터 비운다. */
     private static final int LIMIT = 1024;
+    /** 판단에 넣는 대화의 글 수다. 나중 글이 뜻을 정하므로 최근 것부터 센다. */
+    private static final int WRITTEN_LIMIT = 10;
     private final ExecutionQuestions questions;
-    private final LaterUserMessages messages;
+    private final FirstRequests requests;
+    private final TypedMessages typed;
     private final DelegatedAsks asks;
+    private final DelegatedRequests delegated;
+    private final PurchasePreparationGrants choices;
     private final TakeoverJudge takeovers;
     private final Clock clock;
     private final Map<Tab, Blocked> screens = new LinkedHashMap<>() {
@@ -107,18 +125,71 @@ public class BlockedPurchaseScreens implements BlockedPurchases {
     }
 
 
-    /** 막은 뒤 사용자가 그 대화에 글을 보냈거나, 막힌 일의 질문 카드에서 직접 하겠다고 골랐는가. 글의 뜻은 보지 않고, 고른 답의 뜻은 판단 모델이 정한다. */
-    public boolean userSpokeSince(McpCaller caller, String tabId) {
+    /** 막은 뒤 사용자가 대화의 글이나 막힌 일의 질문 카드에서 직접 하겠다고 했는가. 말의 뜻은 판단 모델이 정한다. */
+    public TakeoverVerdict userSpokeSince(McpCaller caller, String tabId) {
         Blocked blocked;
         synchronized (screens) {
             blocked = screens.get(tab(caller, tabId));
         }
         if (blocked == null || blocked.ask().conversationId() == null) {
-            return false;
+            return TakeoverVerdict.NO;
         }
+        return takesOver(caller, blocked.ask().conversationId(), blocked.subtaskId(), blocked.since());
+    }
+
+
+    /**
+     * 지금 일을 부탁한 글부터, 사용자가 대화의 글이나 이 일의 질문 카드에서 구매 화면을 직접 하겠다고 했는가. 본인 인증 같은 카드를 마친 뒤 이어 간 실행이면 처음 부탁부터 본다.
+     * 스킬로 맡긴 일은 이어 간 실행이 맡긴 글과 이어져 있지 않아 그 일에 적힌 글부터 본다. 사람의 글로 연 부탁이 아니면 아니다.
+     */
+    public TakeoverVerdict askedToTakeOver(McpCaller caller) {
+        AgentExecution origin = caller.originExecution();
+        return requests.askedBy(origin.treeRootId(), caller.user().id(), origin.conversationId()).or(() -> delegatedBy(origin))
+            .map(asked -> takesOver(caller, origin.conversationId(), origin.subtaskId(), asked.createdAt())).orElse(TakeoverVerdict.NO);
+    }
+
+
+    /** 그 실행이 하는 일을 맡긴 글이다. 사용자가 카드에서 그만둔 일이면 맡길 때 한 말도 거둔 것이라 비어 있다. */
+    private Optional<ChatMessage> delegatedBy(AgentExecution origin) {
+        return origin.subtaskId() == null || questions.stopped(origin.treeRootId()) ? Optional.empty()
+            : delegated.messageOf(origin.userId(), origin.subtaskId()).flatMap(message -> requests.sent(message, origin.userId(), origin.conversationId()));
+    }
+
+
+    /**
+     * 그 시각부터 사용자가 대화에 직접 쓴 글과 그 하위 작업의 질문 카드에 한 답을 함께 판단 모델에 묻는다. 단추가 대신 넣은 글은 사용자의 말이 아니라 넣지 않는다. 다른 구매나 스킬을 맡긴 글은 그
+     * 일에 한 말이라 넣지 않는다. 구매 카드에서 오른 금액을 거절했으면 그 앞의 말도 거둔 것이라 거절한 뒤의 말만 본다.
+     *
+     * @param subtaskId 답을 볼 하위 작업. 하위 작업이 아니면 null 이다
+     */
+    private TakeoverVerdict takesOver(McpCaller caller, Long conversationId, Long subtaskId, Instant since) {
         Long userId = caller.user().id();
-        return messages.sentAfter(userId, blocked.ask().conversationId(), blocked.since())
-            || blocked.subtaskId() != null && takeovers.takesOver(caller, asks.answeredSince(userId, blocked.subtaskId(), blocked.since()));
+        Long request = requests.askedBy(caller.originExecution().treeRootId(), userId, conversationId).map(ChatMessage::id).orElse(null);
+        Instant from = declinedAt(userId, conversationId, subtaskId, request).filter(since::isBefore).orElse(since);
+        List<ChatMessage> said = saidHere(userId, conversationId, subtaskId, request, typed.since(userId, conversationId, from));
+        Stream<TakeoverWords> written = said.subList(Math.max(0, said.size() - WRITTEN_LIMIT), said.size()).stream()
+            .map(message -> TakeoverWords.written(message.createdAt(), String.join(PendingMessages.SEPARATOR, message.typed())));
+        Stream<TakeoverWords> answered = subtaskId == null ? Stream.empty()
+            : asks.answeredSince(userId, subtaskId, from).stream().flatMap(ask -> TakeoverWords.answered(ask.answeredAt(), ask.card()));
+        return takeovers.takesOver(caller, Stream.concat(written, answered).toList());
+    }
+
+
+    /** 그 일의 구매 카드에서 오른 금액을 마지막으로 거절한 때다. 하위 작업이 아닌 실행이면 처음 부탁한 글로 맡긴 구매를 모두 본다. */
+    private Optional<Instant> declinedAt(Long userId, Long conversationId, @Nullable Long subtaskId, @Nullable Long request) {
+        List<Long> works = subtaskId != null ? List.of(subtaskId) : request == null ? List.of() : delegated.startedBy(userId, conversationId, request);
+        return works.stream().flatMap(work -> choices.priceDeclinedAt(work).stream()).max(Comparator.naturalOrder());
+    }
+
+
+    /**
+     * 다른 구매나 스킬을 맡긴 글을 뺀다. 지금 하는 일을 처음 부탁한 글은 그 글로 구매를 맡겼어도 남긴다. 한 글로 맡긴 구매 단계가 여럿이면 그 글은 단계마다의 부탁이다.
+     *
+     * @param request 지금 실행이 하는 일을 처음 부탁한 글. 카드를 마치고 이어 간 실행이면 그 실행을 연 글이 아니라 거슬러 찾은 글이다
+     */
+    private List<ChatMessage> saidHere(Long userId, Long conversationId, @Nullable Long subtaskId, @Nullable Long request, List<ChatMessage> said) {
+        Set<Long> others = delegated.startingOtherWork(userId, conversationId, subtaskId, said.stream().map(ChatMessage::id).toList());
+        return said.stream().filter(message -> message.id().equals(request) || !others.contains(message.id())).toList();
     }
 
 

@@ -11,6 +11,7 @@ import { frameRef } from "../page/frames.ts";
 import { FRAME, readScreen } from "../page/screenshot.ts";
 import { MAX_WHOLE_TEXT } from "../page/read-values.ts";
 import { filledValues, sameSite } from "../act/filled-values.ts";
+import { uploadCopies } from "../act/upload-copies.ts";
 import {
   isReadId,
   isTextPlace,
@@ -26,6 +27,7 @@ import {
 } from "../act/navigation.ts";
 import { LOOKS, MAX_DEADLINE_MS, type Operation } from "./protocol.ts";
 import {
+  type ElementCommand,
   STEP_MARGIN_MS,
   STEP_TIMEOUT_MS,
   parseAct,
@@ -35,8 +37,13 @@ import {
   runAct,
   untilExpired,
 } from "../act/acts.ts";
+import type { ApartFrames } from "../act/apart-frames.ts";
+import {
+  ASKED,
+  type FollowedFrames,
+  type Judge,
+} from "../act/followed-frames.ts";
 import { type NavigationGuard, fetchGuard } from "../act/document-guard.ts";
-import { parseEntry, runEntry } from "../login/entry.ts";
 import {
   described,
   DialogGuard,
@@ -62,7 +69,6 @@ const RENDERER: ReadonlySet<Operation> = new Set([
   "screen.read",
   "screen.screenshot",
   "screen.act",
-  "screen.entry",
 ]);
 /** 이동을 만들지 않는 동작이다. 다른 탭에 창이 떠 있으면 고른 탭이 답하는지 먼저 본다. */
 const READING: ReadonlySet<Operation> = new Set([
@@ -80,7 +86,6 @@ const USING: ReadonlySet<Operation> = new Set([
   "screen.read",
   "screen.screenshot",
   "screen.act",
-  "screen.entry",
 ]);
 /** 마감 이만큼 전에 다른 탭의 창에 막혔는지 본다. 창 때문이면 시간 초과 대신 창을 알릴 시간이다. */
 const JUDGE_MARGIN_MS = 500;
@@ -127,48 +132,115 @@ function rules(body: Record<string, unknown>): SiteRules {
   };
 }
 
+/** 누른 뒤 끼워진 화면을 기다리는 상한이다. 아래의 기다림이 모두 이 안에서 끝난다. 끝나지 않은 화면은 답한 뒤에도 이어서 감시한다. */
+const AFTER_MS = 3_000;
+/** 끼워진 화면을 누른 뒤 그 화면이 이동이나 요청을 시작하기를 기다리는 시간이다. */
+const FRAMED_SETTLE_MS = 100;
+/** 끼워진 화면을 누른 뒤 진행 중인 요청이 끝나기를 기다리는 상한이다. */
+const FRAMED_ASK_MS = 2_000;
+/** 응답을 받은 화면의 스크립트가 이어서 돌 시간이다. */
+const FRAMED_NEXT_MS = 50;
+/** 답하던 화면이 스크립트를 마치고 다시 답하기를 기다리는 상한이다. */
+const TOLD_MS = 1_500;
+/** 누르기 전에 화면이 답하는지 보는 시간이다. */
+const ANSWER_MS = 200;
+
 // 선택 칸은 격리된 공간에서 change를 보내므로 클릭과 달리 브라우저의 이동까지 기다리지 않는다.
 // 제출을 시작했다면 그 프레임의 이동이 끝날 때까지 목적지 검사를 유지한다.
+// 끼워진 화면(framed)이면 누르기도 같다. Playwright 는 최상위 화면의 이동만 기다린다. 진행 중인 요청이 끝날 때까지도 상한 안에서 검사를 유지한다.
 async function withSelectionNavigation<T>(
   session: CDPSession,
   signal: AbortSignal,
   select: () => Promise<T>,
+  framed?: {
+    apart: ApartFrames;
+    /** 누른 뒤의 기다림이 끝나야 하는 때다. 마감을 넘기면 누르기가 됐는데도 실패로 답하게 된다. */
+    until: () => number;
+  },
+  /** 거짓을 준 이동은 기다리지 않는다. */
+  heed: (event: { reason: string; frameId: string }) => boolean = () => true,
 ): Promise<T> {
-  await session.send("Page.enable");
-  const loaded = Promise.withResolvers<void>();
-  let frame: string | undefined;
+  const tell = (method: "enable" | "disable") =>
+    Promise.allSettled([
+      session.send(`Page.${method}`),
+      ...(framed ? [session.send(`Network.${method}`)] : []),
+    ]);
+  await tell("enable");
+  // 세션이 따로인 화면은 사건을 늘 켜 둔다
+  const sessions = [session, ...(framed?.apart.sessions ?? [])];
+  const moving = new Set<string>();
+  const asked = new Set<string>();
+  let open = true;
   const requested = (event: {
     disposition: string;
     reason: string;
     frameId: string;
     url: string;
   }) => {
+    if (!/^https?:/i.test(event.url) || !heed(event)) return;
     if (
+      open &&
       event.disposition === "currentTab" &&
-      event.reason.startsWith("formSubmission") &&
-      /^https?:/i.test(event.url)
+      (framed || event.reason.startsWith("formSubmission"))
     )
-      frame = event.frameId;
+      moving.add(event.frameId);
   };
-  const stopped = (event: { frameId: string }) => {
-    if (event.frameId === frame) loaded.resolve();
+  const stopped = (event: { frameId: string }) => moving.delete(event.frameId);
+  const sent = (event: { requestId: string; type?: string }) => {
+    if (ASKED.includes(event.type ?? "")) asked.add(event.requestId);
   };
-  session.on("Page.frameRequestedNavigation", requested);
-  session.on("Page.frameStoppedLoading", stopped);
-  session.on("Page.frameDetached", stopped);
-  const abort = () => loaded.resolve();
-  signal.addEventListener("abort", abort, { once: true });
+  const answered = (event: { requestId: string }) =>
+    asked.delete(event.requestId);
+  for (const session of sessions) {
+    session.on("Page.frameRequestedNavigation", requested);
+    session.on("Page.frameStoppedLoading", stopped);
+    session.on("Page.frameDetached", stopped);
+    session.on("Network.requestWillBeSent", sent);
+    session.on("Network.loadingFinished", answered);
+    session.on("Network.loadingFailed", answered);
+  }
+  const wait = async (until: number, busy: () => boolean) => {
+    while (busy() && !signal.aborted && performance.now() < until)
+      await pause(10);
+  };
   try {
     signal.throwIfAborted();
+    asked.clear();
     const result = await select();
-    if (frame) await loaded.promise;
+    let end = Infinity;
+    if (framed) {
+      const last = framed.until();
+      const upTo = (ms: number) => Math.min(last, performance.now() + ms);
+      const asking = upTo(FRAMED_ASK_MS);
+      await wait(upTo(FRAMED_SETTLE_MS), () => true);
+      do {
+        await wait(asking, () => asked.size > 0);
+        await wait(upTo(FRAMED_NEXT_MS), () => true);
+        // 렌더러는 이동이나 요청을 시작한다는 사건을 이 물음의 답보다 먼저 보낸다
+        let told = false;
+        void Promise.all([
+          session.send("Page.getFrameTree").catch(() => {}),
+          framed.apart.answers(TOLD_MS),
+        ]).then(() => (told = true));
+        await wait(upTo(TOLD_MS), () => !told);
+      } while (asked.size && !signal.aborted && performance.now() < asking);
+      // 여기까지 시작한 이동만 기다린다. 화면이 스스로 계속 띄우는 광고까지 기다리면 늘 상한을 채운다
+      open = false;
+      end = last;
+    }
+    await wait(end, () => moving.size > 0);
     return result;
   } finally {
-    signal.removeEventListener("abort", abort);
-    session.off("Page.frameRequestedNavigation", requested);
-    session.off("Page.frameStoppedLoading", stopped);
-    session.off("Page.frameDetached", stopped);
-    await session.send("Page.disable").catch(() => {});
+    for (const session of sessions) {
+      session.off("Page.frameRequestedNavigation", requested);
+      session.off("Page.frameStoppedLoading", stopped);
+      session.off("Page.frameDetached", stopped);
+      session.off("Network.requestWillBeSent", sent);
+      session.off("Network.loadingFinished", answered);
+      session.off("Network.loadingFailed", answered);
+    }
+    // 이미 누른 뒤다. 끄는 답을 기다리다 실패로 답하지 않는다
+    void tell("disable");
   }
 }
 
@@ -309,7 +381,7 @@ export class ScreenService {
     begin: () => void,
   ): Promise<Record<string, unknown>> {
     const windows = this.windows;
-    if (op === "screen.act" || op === "screen.entry") {
+    if (op === "screen.act") {
       if (
         !isString(body.actId) ||
         !ACT_ID.test(body.actId) ||
@@ -317,7 +389,7 @@ export class ScreenService {
       )
         invalid();
       // 멈춤이 먼저 닿은 조작은 브라우저에 닿기 전에 끝낸다
-      if (this.taken(body.actId) && op === "screen.act")
+      if (this.taken(body.actId))
         return { tabId: body.tabId, done: 0, stopped: "taken", steps: [] };
     }
     let snapshot = await windows.snapshot(signal, caller !== "screen");
@@ -811,12 +883,13 @@ export class ScreenService {
       }
       case "screen.read":
       case "screen.screenshot":
-      case "screen.act":
-      case "screen.entry": {
+      case "screen.act": {
         const act = op === "screen.act" ? (parseAct(body) ?? invalid()) : null;
-        const entry =
-          op === "screen.entry" ? (parseEntry(body) ?? invalid()) : null;
-        const changing = act !== null || entry !== null;
+        const copies = act?.steps.flatMap((step) => step.files ?? []) ?? [];
+        const uploads = uploadCopies.open(body.conversation, copies);
+        // 조작이 어떻게 끝나든 사본을 두 번 쓰지 않는다. 넣은 파일은 화면이 따로 갖는다
+        uploadCopies.drop(copies);
+        if (!uploads) throw new ScreenFailure("page_changed");
         // 읽을 때 찾을 이름이다. 글자 그대로 비교에만 쓴다
         const find = op === "screen.read" ? body.find : undefined;
         if (
@@ -836,7 +909,7 @@ export class ScreenService {
           invalid();
         // 조작은 Control Plane 이 읽은 창이 닫혔으면 다른 창에서 하지 않는다
         if (!page || !id)
-          throw new ScreenFailure(changing ? "page_changed" : "blocked_site");
+          throw new ScreenFailure(act ? "page_changed" : "blocked_site");
         const ancestors = windows.order.ancestors(id);
         const busy = body.busyRootTabIds as Record<string, unknown>;
         if (typeof busy !== "object" || !busy) invalid();
@@ -848,10 +921,10 @@ export class ScreenService {
           throw new ScreenFailure("tab_in_use");
         const siteRules = rules(body);
         // 다른 탭의 창에 막혀 이동을 끝내지 못한 탭과 갓 열린 탭은 주소가 비어 있다. 답하지 않으면 마감에 창을 알린다
-        if (!page.url && !changing) await watchDialogs(id, "answer");
+        if (!page.url && !act) await watchDialogs(id, "answer");
         const pageUrl = await dialogs.race(settledUrl(page));
         allowSite(pageUrl, siteRules);
-        if ((changing || body.purchaseAssigned === true) && id !== body.tabId)
+        if ((act || body.purchaseAssigned === true) && id !== body.tabId)
           throw new ScreenFailure("page_changed");
         await watchDialogs(id);
         const crashed = () => windows.crashed.has(id);
@@ -868,11 +941,11 @@ export class ScreenService {
         const selected = await dialogs.race(windows.session(id, signal));
         if (!selected) throw new ScreenFailure("page_changed");
         const { session } = selected;
-        if (changing) {
+        if (act) {
           // 렌더러가 답하지 않으면 읽기나 명령이 끝나지 않는다. 마감이 오면 세션을 떼고 기다리지 않고 끝내 다음 요청의 줄을 푼다
           const expired = Promise.withResolvers<never>();
           void expired.promise.catch(() => {});
-          // 여는 항목이 켠 장치다. 마감에 끝나도 새 창 감시가 남지 않게 끈다
+          // 조작이 켠 장치다. 마감에 끝나도 새 창 감시가 남지 않게 끈다
           const guards: NavigationGuard[] = [];
           // 일반 쓰기의 누르기가 연 창이다. 첫 요청부터 검사하고 하나만 남긴다.
           // 응답에 번호를 넣지 않으므로 맡긴 구매의 허락이 이 창으로 옮겨 가지 않는다
@@ -903,6 +976,9 @@ export class ScreenService {
             expired.reject(new DeadlineExceeded());
           };
           signal.addEventListener("abort", abort, { once: true });
+          // 듣는 쪽이 있으면 누르기가 연 파일 고르기 창이 화면에 뜨지 않는다. 떠 있으면 그 탭이 닫힐 때까지 조작을 받지 않는다
+          const unopened = () => {};
+          if (act) selected.page.on("filechooser", unopened);
           // 닫지 않는 창이 뜨면 한 데까지를 돌려줘야 해서 던지지 않고 화면을 다루는 손만 끊는다
           const detach = () => void selected.drop();
           dialogs.signal.addEventListener("abort", detach, { once: true });
@@ -911,6 +987,9 @@ export class ScreenService {
             let openedTabId: string | undefined;
             // 마지막으로 한 쓰기 누르기다. 누르지 못했으면 그동안 열린 창은 이 누르기가 연 것이 아니다
             let press: Press | undefined;
+            let apart: ApartFrames | undefined;
+            // 파일을 넣은 뒤 화면이 양식을 보냈거나 옮겨 갔는가. 이미 올라갔을 수 있어 비서에게 알린다
+            let moved = false;
             const delegated = act?.steps.every(
               (step) => step.effect === "delegated",
             );
@@ -940,6 +1019,25 @@ export class ScreenService {
                   if (!/Download is starting/.test(String(error))) throw error;
                 }),
               );
+            // 앞 누르기에 답한 뒤에도 감시를 이어 가는 화면이다
+            const kept = windows.kept(id);
+            // 이번 조작의 판정이다. 답할 때 이번 조작이 남긴 화면을 가려낸다
+            let own: Judge | undefined;
+            if (act?.steps.some((step) => step.effect === "approved")) {
+              // 승인받은 단추가 든 화면의 전송은 막지 않는다. 다른 화면은 이어서 본다
+              const taking = (command: ElementCommand) => {
+                kept.approve(driver.frameId?.(command));
+              };
+              const { click, command } = driver;
+              driver.click = (target, timeout) => {
+                taking(target);
+                return click(target, timeout);
+              };
+              driver.command = (operation) => {
+                if (operation.op === "select") taking(operation);
+                return command(operation);
+              };
+            }
             if (
               act?.steps.some(
                 (step) => step.effect && step.effect !== "approved",
@@ -955,11 +1053,47 @@ export class ScreenService {
                 (step) => step.effect === "payment-dismiss",
               );
               let writing = false;
+              // 파일을 넣으려고 누른 뒤 고르기 창이 열리기를 기다리는 동안이다. 제출 단추를 잘못 눌렀을 수 있어 아무것도 보내지 않는다
+              let choosing = false;
               // 보낸 양식이다. 누르기가 끝난 뒤 본문째 넘어가는 리다이렉트도 누르는 동안과 같게 본다
               const written = new Set<string>();
 
+              const judge: Judge = (
+                { url, body, method, ...request },
+                sending,
+              ) => {
+                allowSite(url, siteRules);
+                if (method === "POST" || body !== undefined) {
+                  if (
+                    !(
+                      sending || written.has(request.redirectedRequestId ?? "")
+                    ) ||
+                    method !== "POST" ||
+                    !submittableAddress(url)
+                  )
+                    return false;
+                  written.add(request.requestId);
+                  return true;
+                }
+                // 결제 팝업을 거절하는 동안 결제 목적지로 이동하지 않는다.
+                return (
+                  method === "GET" &&
+                  (dismissing ? submittableAddress(url) : readableAddress(url))
+                );
+              };
+
+              own = judge;
               const click = driver.click;
               driver.click = async (command, timeout) => {
+                const framed = frameRef(command.ref) !== null;
+                try {
+                  await frames.ready();
+                } catch {
+                  return "changed";
+                }
+                await frames.answers(ANSWER_MS);
+                // 승인받은 결제와 맡긴 구매가 보내는 것은 앞 누르기의 판정으로 막지 않는다
+                if (confirmation || delegated) frames.release();
                 if (confirmation)
                   return confirmation.click(
                     command,
@@ -968,35 +1102,162 @@ export class ScreenService {
                     () => remaining() - STEP_MARGIN_MS,
                   );
                 // 일반 쓰기의 누르기와 고르기에서만 양식 전송을 허용하고 목적지는 계속 검사한다.
+                const before = writing;
                 writing = command.effect === "write";
                 const pressed = { ok: false };
-                press = writing ? pressed : undefined;
+                // 고르기 창을 여는 누르기는 파일을 넣는 쪽이 함께 기다린다
+                const picking = choosing;
+                // 고르기 창을 기다리는 동안 열린 창은 남기지 않는다
+                press = writing
+                  ? picking
+                    ? { ok: false }
+                    : pressed
+                  : undefined;
+                if (writing && framed && !picking)
+                  kept.renew(driver.frameId?.(command));
+                // 맡긴 구매의 주문 화면은 스스로 주문을 보낸다. 누른 뒤에 지켜보지 않는다
+                const followed = delegated
+                  ? undefined
+                  : frames.follow(judge, writing && !picking, framed);
+                const until = waiting();
 
                 try {
-                  const outcome = await click(command, timeout);
+                  const outcome = await (framed && !picking
+                    ? withSelectionNavigation(
+                        session,
+                        signal,
+                        () => click(command, timeout),
+                        { apart: frames, until },
+                      )
+                    : click(command, timeout));
                   pressed.ok = outcome === "ok";
+                  if (pressed.ok && followed && !picking)
+                    await framesSettled(followed, until());
                   // 창이 열렸는지 알고 다음 단계로 간다
                   await opened?.sync();
                   return outcome;
                 } finally {
-                  writing = false;
+                  writing = before;
                 }
+              };
+              const upload = driver.upload;
+              driver.upload = async (command, files, choose, timeout) => {
+                const framed = frameRef(command.ref) !== null;
+                try {
+                  await frames.ready();
+                } catch {
+                  return "changed";
+                }
+                await frames.answers(ANSWER_MS);
+                const { frameTree } = await session.send("Page.getFrameTree");
+                // 파일을 넣자마자 양식을 보내는 화면이 있다. 넣은 뒤의 전송은 고르기와 같게 본다
+                const inserted: Press = { ok: false };
+                press = inserted;
+                writing = true;
+                if (framed) kept.renew(driver.frameId?.(command));
+                let followed = frames.follow(judge, true, framed);
+                const until = waiting();
+                let release = async () => {};
+                const chosen = () => {
+                  choosing = false;
+                  followed = frames.follow(judge, true, framed);
+                  press = inserted;
+                  void release();
+                };
+                try {
+                  const outcome = await withSelectionNavigation(
+                    session,
+                    signal,
+                    () =>
+                      upload(
+                        command,
+                        files,
+                        async () => {
+                          choosing = true;
+                          release = await guard.hold(() => choosing);
+                          selected.page.once("filechooser", chosen);
+                          return choose();
+                        },
+                        timeout,
+                      ),
+                    framed ? { apart: frames, until } : undefined,
+                    ({ reason, frameId }) => {
+                      if (choosing) return false;
+                      if (
+                        reason.startsWith("formSubmission") ||
+                        frameId === frameTree.frame.id
+                      )
+                        moved = true;
+                      return true;
+                    },
+                  );
+                  inserted.ok = outcome === "ok";
+                  if (inserted.ok) await framesSettled(followed, until());
+                  await opened?.sync();
+                  return outcome;
+                } finally {
+                  selected.page.off("filechooser", chosen);
+                  await release();
+                  choosing = writing = false;
+                }
+              };
+              // 처음 부른 때부터 센다. 한 누르기의 기다림이 차례로 더해지지 않게 모두 이 때까지만 기다린다
+              const waiting = () => {
+                let until: number | undefined;
+                return () =>
+                  (until ??=
+                    performance.now() +
+                    Math.min(AFTER_MS, remaining() - STEP_MARGIN_MS));
+              };
+              // 누르기가 띄우거나 옮긴 끼워진 화면은 다 뜬 뒤에도 스스로 다시 옮겨 갈 수 있다. 잠잠해질 때까지 상한 안에서 판정을 켜 둔다
+              const framesSettled = async (
+                followed: FollowedFrames,
+                until: number,
+              ) => {
+                await frames.answers(
+                  Math.min(TOLD_MS, until - performance.now()),
+                );
+                followed.close();
+                while (
+                  !signal.aborted &&
+                  !dialogs.left &&
+                  performance.now() < until &&
+                  followed.moving
+                )
+                  await pause(10);
               };
               const command = driver.command;
               driver.command = async (operation) => {
                 press = undefined;
                 if (operation.op !== "select" || operation.effect !== "write")
                   return command(operation);
-                writing = true;
+                const framed = frameRef(operation.ref) !== null;
                 try {
-                  return await withSelectionNavigation(session, signal, () =>
-                    command(operation),
+                  await frames.ready();
+                } catch {
+                  return { ok: false };
+                }
+                await frames.answers(ANSWER_MS);
+                writing = true;
+                if (framed) kept.renew(driver.frameId?.(operation));
+                const followed = frames.follow(judge, true, framed);
+                const until = waiting();
+                try {
+                  const chosen = await withSelectionNavigation(
+                    session,
+                    signal,
+                    () => command(operation),
+                    framed ? { apart: frames, until } : undefined,
                   );
+                  await framesSettled(followed, until());
+                  return chosen;
                 } finally {
                   writing = false;
                 }
               };
               const writes = act.steps.some((step) => step.effect === "write");
+              const frames = (apart = await windows.apartFrames(id));
+              signal.throwIfAborted();
               const guard = await fetchGuard(
                 session,
                 () =>
@@ -1012,32 +1273,24 @@ export class ScreenService {
                     return writes;
                   }),
                 confirmation?.allowed ??
-                  (({ url, body, method, ...request }) => {
-                    allowSite(url, siteRules);
-                    if (delegated) return method === "GET" || method === "POST";
-                    if (method === "POST" || body !== undefined) {
-                      const sending =
-                        writing ||
-                        written.has(request.redirectedRequestId ?? "");
-                      if (
-                        !sending ||
-                        method !== "POST" ||
-                        !submittableAddress(url)
-                      )
-                        return false;
-                      written.add(request.requestId);
-                      return true;
-                    }
-                    // 결제 팝업을 거절하는 동안 결제 목적지로 이동하지 않는다.
-                    return (
-                      method === "GET" &&
-                      (dismissing
-                        ? submittableAddress(url)
-                        : readableAddress(url))
-                    );
+                  ((request) => {
+                    if (choosing && (request.top || request.method !== "GET"))
+                      return false;
+                    if (!delegated) return judge(request, writing);
+                    allowSite(request.url, siteRules);
+                    return ["GET", "POST"].includes(request.method);
                   }),
               );
               guards.push(guard);
+              signal.throwIfAborted();
+              // 세션이 따로인 화면이 보내는 문서 요청은 창의 세션에 오지 않는다. 사이트와 상관없이 모두 같은 판정을 켠다. 누르는 동안 새로
+              // 뜨는 화면도 켠 뒤에 돈다. 켜지 못하면 누르지 않는다
+              try {
+                await guard.cover(frames);
+              } catch {
+                signal.throwIfAborted();
+                throw new ScreenFailure("page_changed");
+              }
               signal.throwIfAborted();
               if (writes)
                 try {
@@ -1050,43 +1303,25 @@ export class ScreenService {
                 }
               signal.throwIfAborted();
             }
-            const running: Promise<object> = act
-              ? runAct(
-                  guardedDriver(driver, dialogs),
-                  act,
-                  siteRules,
-                  () => this.taken(actId),
-                  remaining,
-                  // 새 창이 앞에 왔다. 남은 단계는 가려진 탭에서 하지 않고 화면을 다시 읽게 한다
-                  () => openedTabId !== undefined || opened?.any === true,
-                )
-              : runEntry(
-                  guardedDriver(driver, dialogs),
-                  async (allowed) => {
-                    signal.throwIfAborted();
-                    const guard = await fetchGuard(
-                      session,
-                      () => windows.closeOpened(id),
-                      allowed,
-                    );
-                    guards.push(guard);
-                    if (signal.aborted) await guard.stop();
-                    signal.throwIfAborted();
-                    return guard;
-                  },
-                  entry!,
-                  siteRules,
-                  () => this.taken(actId),
-                  remaining,
-                ).then((result) => ({
-                  ...result,
-                  afterUrl: selected.page.url(),
-                }));
+            const running: Promise<object> = runAct(
+              guardedDriver(driver, dialogs),
+              act,
+              siteRules,
+              () => this.taken(actId),
+              remaining,
+              // 새 창이 앞에 왔다. 남은 단계는 가려진 탭에서 하지 않고 화면을 다시 읽게 한다
+              () => openedTabId !== undefined || opened?.any === true,
+              uploads,
+            );
             void running.catch(() => {});
             const result = await Promise.race([running, expired.promise]);
             // 감시를 끌 때 사건을 놓친 창도 다시 대조한다. 모델이 탭 번호를 고를 수 없다.
             if (delegated || opened)
               await Promise.all(guards.map((guard) => guard.stop()));
+            // 끝나지 않은 화면은 답한 뒤에도 이어서 본다. 사람이 넘겨받았으면 그만둔다
+            if (this.taken(actId)) apart?.release();
+            else apart?.keep();
+            const loading = own !== undefined && kept.left(own);
             // 창이 열렸다는 사건이 감시를 켠 뒤에 늦게 왔을 수 있다
             if (opened) await shutStrays(opened);
             if (openedTabId && !dialogs.left) {
@@ -1121,6 +1356,8 @@ export class ScreenService {
               ...(stopped ? { stopped } : {}),
               ...result,
               ...(openedTabId ? { openedTabId } : {}),
+              ...(loading ? { loading } : {}),
+              ...(moved ? { moved } : {}),
             };
           } catch (error) {
             if (signal.aborted) throw new DeadlineExceeded();
@@ -1128,6 +1365,7 @@ export class ScreenService {
           } finally {
             signal.removeEventListener("abort", abort);
             dialogs.signal.removeEventListener("abort", detach);
+            if (act) selected.page.off("filechooser", unopened);
             if (act) await Promise.all(guards.map((guard) => guard.stop()));
             // 창이 떠 있는 탭을 닫으면 Chromium 이 통째로 죽는 경우가 있다. 그 탭은 일이 끝날 때의 정리가 맡는다
             await opened?.close({

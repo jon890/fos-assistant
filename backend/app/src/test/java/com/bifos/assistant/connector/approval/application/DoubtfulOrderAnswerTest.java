@@ -276,7 +276,7 @@ class DoubtfulOrderAnswerTest extends ChoiceSubmissionTest {
     @ParameterizedTest(name = "질문에 모두 적음={0}")
     @ValueSource(booleans = {true, false})
     @DisplayName("앞 카드에서 넘긴 화면을 새 카드에서 확인하다 애매해 물었으면, 읽은 주문을 질문에 모두 적고 다른 주문이라는 답을 받은 때만 다시 확인하지 않고 결제한다")
-    void answerCoversScreensOfEarlierCard(boolean shown) {
+    void answerCoversScreensOfEarlierCard(boolean shown) throws Exception {
         approvedOnTab();
         plainReturned(HandoffNeed.UNEXPECTED_PAGE);
         approvedAnew("다시 찾기");

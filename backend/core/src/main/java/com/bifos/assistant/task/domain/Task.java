@@ -23,6 +23,8 @@ import jakarta.persistence.Table;
 import jakarta.persistence.Transient;
 import jakarta.persistence.UniqueConstraint;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Objects;
@@ -189,11 +191,15 @@ public class Task extends AuditedEntity {
     @Column(name = "fire_at")
     private Instant fireAt;
 
+    /** {@code CRON} 을 끝내는 날. 서비스 시간대로 그날의 마지막 시각까지 발화한다. 끝이 없으면 비어 있고 {@code ONCE} 는 늘 비운다. */
+    @Column(name = "end_date")
+    private LocalDate endDate;
+
     @Enumerated(EnumType.STRING)
     @Column(name = "missed_policy", nullable = false, length = 20)
     private MissedPolicy missedPolicy;
 
-    /** 다음 예정 시각(UTC). 한 번 발화한 {@code ONCE} 와 다음 시각이 없는 작업은 비어 있다. */
+    /** 다음 예정 시각(UTC). 한 번 발화한 {@code ONCE} 와 종료일까지 다 돈 작업, 다음 시각이 없는 작업은 비어 있다. */
     @Column(name = "next_fire_at")
     private Instant nextFireAt;
 
@@ -213,17 +219,19 @@ public class Task extends AuditedEntity {
     @Column(name = "resumed_at")
     private Instant resumedAt;
 
-    /** 사용자가 지금 지시를 정한 때다. 비어 있으면 누가 정했는지 모르는 지시라 이 작업의 발화는 바깥 서비스를 읽기만 한다. */
+    /** 사용자가 지금 지시를 정한 때다. 비서가 적은 지시면 근거가 되는 사용자의 글과 함께 저장한 때다. 비어 있으면 누가 정했는지 모르는 지시라 이 작업의 발화는 바깥 서비스를 읽기만 한다. */
     @Column(name = "user_instructed_at")
     private Instant userInstructedAt;
 
     /**
-     * 비서가 적은 지시를 사용자가 아직 확인하지 않았는가다. {@link #userInstructedAt} 이 비어 있는 까닭을 나눈다. 거짓이면서 비어 있으면 기록이 없는 옛 작업이다.
+     * 비서가 적은 지시를 사용자가 아직 확인하지 않았는가다. 참이면 {@link #requestMessageIds} 의 글이 시킨 쓰기만 열린다. 거짓이면서 {@link #userInstructedAt} 이 비어 있으면 기록이 없는 옛 작업이다.
      */
     @Column(name = "instruction_unconfirmed", nullable = false)
     private boolean instructionUnconfirmed;
 
-    /** 지켜보기의 처음 부탁과 그 뒤에 바꾼 조건이 담긴 사용자 메시지 번호다. 모르면 null 이고 빈 목록은 저장하지 않는다. */
+    /**
+     * 지켜보기의 처음 부탁과 그 뒤에 바꾼 조건이 담긴 사용자 메시지 번호다. 보통 작업에서는 비서가 적은 지시의 근거가 되는 사용자의 글이고, 사용자가 지시를 정했으면 비운다. 모르면 null 이고 빈 목록은 저장하지 않는다.
+     */
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "request_message_ids", columnDefinition = "TEXT")
     @Getter(AccessLevel.NONE)
@@ -245,7 +253,32 @@ public class Task extends AuditedEntity {
         this.type = Objects.requireNonNull(type, "type");
         this.cronExpr = type == TriggerType.CRON ? cronExpr : null;
         this.fireAt = type == TriggerType.ONCE ? micros(fireAt) : null;
+        this.endDate = null;
         this.nextFireAt = micros(nextFireAt);
+    }
+
+
+    /**
+     * 되풀이하는 시각을 종료일과 함께 바꾼다.
+     *
+     * @param endDate 되풀이를 끝내는 날. 끝이 없으면 null
+     * @param nextFireAt 종료일까지의 다음 예정 시각. 없으면 null
+     */
+    public void repeatUntil(String cronExpr, LocalDate endDate, Instant nextFireAt) {
+        reschedule(TriggerType.CRON, cronExpr, null, nextFireAt);
+        this.endDate = endDate;
+    }
+
+
+    /** 종료일이 지났거나 종료일까지 남은 예정 시각이 없는가. 멈춰 둔 작업은 다음 예정 시각이 남아 있어도 종료일이 지났으면 끝난 것이다. */
+    public boolean ended(Instant now, ZoneId zone) {
+        return endDate != null && (nextFireAt == null || !now.isBefore(TaskSchedule.endOf(endDate, zone)));
+    }
+
+
+    /** 그 예정 시각의 발화가 종료일까지의 마지막인가. 끝난 뒤에 사람이 누른 「지금 실행」 은 예정 시각의 발화가 아니라 거짓이다. */
+    public boolean lastBeforeEnd(Instant scheduledFor) {
+        return endDate != null && nextFireAt == null && scheduledFor.equals(lastFiredAt);
     }
 
 
@@ -265,7 +298,7 @@ public class Task extends AuditedEntity {
      * 예정 시각 하나를 처리했다고 적고 다음 시각으로 옮긴다.
      *
      * @param lastFired 처리한 예정 시각
-     * @param next 그 뒤의 다음 예정 시각. {@code ONCE} 와 다음 시각이 없는 cron 은 null
+     * @param next 그 뒤의 다음 예정 시각. {@code ONCE} 와 다음 시각이 없는 cron, 종료일까지 다 돈 cron 은 null
      */
     public void advance(Instant lastFired, Instant next) {
         this.lastFiredAt = micros(Objects.requireNonNull(lastFired, "lastFired"));
@@ -340,7 +373,7 @@ public class Task extends AuditedEntity {
      */
     public String contentHash() {
         return Sha256.hex16(Stream.of(
-            title(), instruction(), type, cronExpr, fireAt, conversationMode, missedPolicy, notifyPolicy, modelTier, requestMessageIds())
+            title(), instruction(), type, cronExpr, fireAt, endDate, conversationMode, missedPolicy, notifyPolicy, modelTier, requestMessageIds())
             .map(value -> value == null ? "-" : value.toString().length() + ":" + value)
             .collect(Collectors.joining()));
     }
@@ -552,8 +585,9 @@ public class Task extends AuditedEntity {
      * (docs/features/proactive/scheduled-write-permission/design.md 의 「사용자가 정한 지시」).
      *
      * @param changed 이번 저장이 지시를 만들거나 바꿨는가
+     * @param requests 대화에서 적은 지시의 근거가 되는, 사용자가 직접 쓴 메시지 번호. 없으면 빈 목록이고 그 지시는 읽기만 한다. 화면에서 적은 지시는 그 글이 근거라 보지 않는다
      */
-    public void instructedBy(InstructionSource source, boolean changed, Instant now) {
+    public void instructedBy(InstructionSource source, boolean changed, List<Long> requests, Instant now) {
         if (kind != TaskKind.TURN || connectorOrigin != null) {
             userInstructedAt = null;
             return;
@@ -566,14 +600,16 @@ public class Task extends AuditedEntity {
                 }
             }
             case MESSAGE -> {
-                // 비서가 적은 지시의 일부만 고쳐 달라고 했을 수 있어 화면에서 확인할 때까지 닫아 둔다
-                if (changed && !instructionUnconfirmed) {
-                    userInstructedAt = micros(Objects.requireNonNull(now, "now"));
+                // 사용자의 말로 시작했어도 지시 글은 비서가 옮겨 적는다. 확인은 새로 묻지 않되 사용자의 글을 근거로 남겨 그 글과 대조한다.
+                // 비서가 적은 지시의 일부만 고쳐 달라고 했을 수 있어, 확인을 기다리던 표시는 지우지 않는다
+                if (changed) {
+                    basedOn(requests, now);
+                    instructionUnconfirmed |= requests.isEmpty();
                 }
             }
             case ASSISTANT -> {
                 if (changed) {
-                    userInstructedAt = null;
+                    basedOn(requests, now);
                     instructionUnconfirmed = true;
                 }
             }
@@ -581,9 +617,21 @@ public class Task extends AuditedEntity {
     }
 
 
-    /** 사용자가 화면에서 지금 지시를 보고 맞다고 확인했다. 이미 정한 지시면 그대로 둔다. */
+    private void basedOn(List<Long> requests, Instant now) {
+        requestMessageIds = requests.isEmpty() ? null : List.copyOf(requests);
+        userInstructedAt = requests.isEmpty() ? null : micros(Objects.requireNonNull(now, "now"));
+    }
+
+
+    /** 비서가 적은 지시라 사용자가 화면에서 확인하면 지시 자체가 근거가 되는가. 근거로 저장한 사용자의 글이 있어도 그 글에 없는 일은 열리지 않으므로 확인을 받는다. 지켜보기의 부탁은 근거가 아니다. */
+    public boolean instructionConfirmable() {
+        return kind == TaskKind.TURN && connectorOrigin == null && (instructionUnconfirmed || requestMessageIds != null);
+    }
+
+
+    /** 사용자가 화면에서 지금 지시를 보고 맞다고 확인했다. 이미 사용자가 정한 지시면 그대로 둔다. */
     public void instructionConfirmed(Instant now) {
-        if (instructionUnconfirmed) {
+        if (instructionConfirmable()) {
             confirmInstruction(now);
         }
     }
@@ -592,6 +640,7 @@ public class Task extends AuditedEntity {
     private void confirmInstruction(Instant now) {
         userInstructedAt = micros(Objects.requireNonNull(now, "now"));
         instructionUnconfirmed = false;
+        requestMessageIds = null;
     }
 
 

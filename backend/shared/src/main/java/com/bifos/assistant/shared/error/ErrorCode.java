@@ -329,8 +329,6 @@ public enum ErrorCode {
     CONNECTOR_RATE_LIMITED(HttpStatus.TOO_MANY_REQUESTS),
     /** 파일이 그 연결로 보낼 수 있는 크기를 넘는다. 보내기 전에 거절한다. */
     FILE_SEND_TOO_LARGE(HttpStatus.CONTENT_TOO_LARGE),
-    /** 파일 보내기의 확인 표가 만료했거나 이미 썼거나, 확인한 뒤 연결한 계정이 바뀌었다. 보내지 않았다. */
-    FILE_SEND_EXPIRED(HttpStatus.GONE),
     /** 없는 승인 줄과 남의 승인 줄과 남의 상시 허락을 같은 응답으로 숨긴다. 관리자에게도 같다(ADR-050). */
     CONNECTOR_ACTION_NOT_FOUND(HttpStatus.NOT_FOUND),
     /** 그 승인 줄은 이미 승인, 거절, 만료 가운데 하나로 끝났다. 같은 승인을 두 번 눌러도 실행은 한 번이다. */
@@ -405,6 +403,10 @@ public enum ErrorCode {
     TASK_INSTRUCTION_HIDDEN_CHARACTERS(HttpStatus.BAD_REQUEST),
     /** 예약 작업의 시각을 읽지 못했거나, 다음 시각이 없거나, 최소 간격보다 짧거나, 이미 지났다(ADR-079). */
     TASK_SCHEDULE_INVALID(HttpStatus.BAD_REQUEST),
+    /** 되풀이하는 예약 작업의 종료일이 이미 지난 날이다. */
+    TASK_END_DATE_PAST(HttpStatus.BAD_REQUEST),
+    /** 되풀이하는 예약 작업이 종료일까지 한 번도 실행되지 않는다. */
+    TASK_END_DATE_NO_RUN(HttpStatus.BAD_REQUEST),
     /** 아침 브리핑 줄의 서비스 지침 칸을 풀지 못해 고칠 수 없다(briefing-personalization 설계 「저장」). */
     BRIEFING_ITEMS_UNREADABLE(HttpStatus.CONFLICT),
     /** 아침 브리핑에 더하려는 웹 서비스의 「무엇을 읽을지」 가 비었다(briefing-personalization 설계 「웹 서비스 항목」). */
@@ -537,6 +539,8 @@ public enum ErrorCode {
     SHARED_INSTRUCTION_VERSION_NOT_FOUND(HttpStatus.NOT_FOUND),
     /** 그룹의 공통 지침 줄이 모르는 버전이거나 깨졌다. 되돌린 배포의 옛 코드가 이력을 덮지 않게 읽기와 쓰기를 막는다. */
     SHARED_INSTRUCTION_UNREADABLE(HttpStatus.INTERNAL_SERVER_ERROR),
+    /** 지시문의 보호 문장이 바뀌거나 빠졌는데 관리자가 확인하지 않았다(스펙 shared-instructions REQ14). */
+    INSTRUCTION_CONFIRM_REQUIRED(HttpStatus.CONFLICT),
     /** 처음 나누기가 끝나지 않아 이 사용자의 프로필이 아직 켜지지 않았다(사용자 프로필 설계 「켜지는 때」). */
     PROFILE_NOT_READY(HttpStatus.CONFLICT),
     /** 확인하려는 프로필 칸이 비었다. */
@@ -561,6 +565,6 @@ public enum ErrorCode {
 
     /** 선택 칸이 없는 오류 응답을 만든다. */
     public ErrorResponse response(String message) {
-        return new ErrorResponse(name(), message, null, null, null, null);
+        return new ErrorResponse(name(), message, null, null, null, null, null);
     }
 }

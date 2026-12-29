@@ -13,6 +13,7 @@ import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.orchestration.trace.application.SessionOwnerResolver;
 import com.bifos.assistant.mcp.domain.BrowserToolText;
+import com.bifos.assistant.mcp.browser.application.service.McpLoginResults;
 import com.bifos.assistant.mcp.browser.application.service.BlockedPurchaseScreens;
 import com.bifos.assistant.mcp.browser.application.dto.MoneyActionVerdict;
 import com.bifos.assistant.browser.application.BrowserAgentControl;
@@ -153,8 +154,8 @@ class McpBrowserDialogStepTest {
         tools = new McpBrowserTabTools(control, tabs, mock(BrowserTabRequests.class), toolSites, frames, acts, access, purchase, contexts, trail, ownedSites,
             boundary, scope, new McpBrowserClicks(tabs, acts, ownedSites, boundary, purchase, toolSites, frames, trail, scope, RESOURCES, pages), RESOURCES, plan,
             mock(BrowserSiteTerms.class), pages, new BrowserReadNotices(),
-            new MoneyPressGate(judge, purchase, new McpBrowserRetries(), RESOURCES, toolSites, mock(SessionOwnerResolver.class), blockedScreens),
-            new McpBrowserDialogAnswers(tabs, purchase, ownedSites, answers), blockedScreens);
+            new MoneyPressGate(judge, null, purchase, new McpBrowserRetries(), RESOURCES, toolSites, mock(SessionOwnerResolver.class), blockedScreens),
+            new McpBrowserDialogAnswers(tabs, purchase, ownedSites, answers), blockedScreens, mock(McpLoginResults.class));
         shows(OPEN);
         answers(DialogAnswerStatus.ANSWERED);
         List.of("T1", "T2", "T3").forEach(tab -> purchase.knows(caller, tab, URL));
@@ -325,7 +326,7 @@ class McpBrowserDialogStepTest {
         when(acts.click(any(), any(), any(), any(), anyBoolean())).thenReturn(new PageClick(PageClick.Status.PAGE_CHANGED, "shop.example.test", OPEN, true));
         assertNumber(reply(tools.click(caller, "e1")), true);
         when(acts.act(any(), any(), any(), any(), anyBoolean(), any())).thenReturn(new PageActResult(PageActStatus.STOPPED, 0, "T1").with(OPEN));
-        assertNumber(reply(tools.act(caller, List.of(PageStep.click("e1")), false, false, null, SAVES)), true);
+        assertNumber(reply(tools.act(caller, List.of(PageStep.click("e1")), null, null, SAVES)), true);
 
         when(preparation.registered(execution)).thenReturn(true);
         assertNumber(reply(tools.open(caller, URL)), false);
@@ -341,7 +342,7 @@ class McpBrowserDialogStepTest {
         when(tabs.read(any(), any(), any())).thenReturn(page);
         tools.read(caller);
         when(acts.act(any(), any(), any(), any(), anyBoolean(), any())).thenReturn(new PageActResult(PageActStatus.DONE, 1, "T1"));
-        tools.act(caller, List.of(PageStep.type("e1", "연습")), false, false, null, null);
+        tools.act(caller, List.of(PageStep.type("e1", "연습")), null, null, null);
         String next = "https://blog.example.test/";
         when(tabs.current(caller.browserKey())).thenReturn(Optional.of(new BrowserWindow("T1", "", next)));
         when(tabs.list(any(), any())).thenReturn(new BrowserTabs(true, List.of(new BrowserWindow("T1", "", next))));
@@ -361,14 +362,14 @@ class McpBrowserDialogStepTest {
         when(acts.act(any(), any(), any(), any(), anyBoolean(), any())).thenReturn(new PageActResult(PageActStatus.STOPPED, 0, "T1").with(OPEN));
 
         when(judge.judge(any(), any(), any(), any())).thenReturn(new MoneyActionVerdict(MoneyActionVerdict.Result.MAY_CHARGE, "까닭"));
-        assertThat(reply(tools.act(caller, List.of(PageStep.click("e1")), false, false, null, buys)).dialog()).isNull();
+        assertThat(reply(tools.act(caller, List.of(PageStep.click("e1")), null, null, buys)).dialog()).isNull();
         verifyNoInteractions(acts);
 
         when(judge.judge(any(), any(), any(), any())).thenReturn(new MoneyActionVerdict(MoneyActionVerdict.Result.NONE, ""));
         // 막은 단추는 이 실행에서 다시 판단하지 않으므로 다른 단추로 본다
         when(tabs.read(any(), any(), any())).thenReturn(page("T1", false, "구매하기", URL));
         tools.read(caller);
-        assertNumber(reply(tools.act(caller, List.of(PageStep.click("e1")), false, false, null, buys)), false);
+        assertNumber(reply(tools.act(caller, List.of(PageStep.click("e1")), null, null, buys)), false);
         verify(acts).act(any(), any(), any(), any(), anyBoolean(), any());
         shows(OPEN);
         assertHumanOnly("구매 단추를 누르다 뜬 창");

@@ -98,13 +98,17 @@ function locatorFinding(
     : `${claimId}: ${evidence.path} 의 ${resolution.reason}`;
 }
 
+/**
+ * 원장의 형식과 모델이 적은 값끼리의 어긋남만 본다.
+ * 근거가 문장을 뒷받침하는지는 모델이 근거를 다시 읽고 판정하며, 문장의 낱말로 그 판정을 뒤집지 않는다.
+ */
 function contextualFindings(ledger: ClaimLedger): {
   errors: string[];
   warnings: string[];
 } {
   const errors: string[] = [];
   const warnings: string[] = [];
-  const enforcesLocator =
+  const enforcesEvidence =
     ledger.schemaVersion >= CURRENT_CLAIM_LEDGER_SCHEMA_VERSION;
   const ids = new Set<string>();
 
@@ -140,61 +144,22 @@ function contextualFindings(ledger: ClaimLedger): {
       );
     }
 
-    const claimsOperationalDepth =
-      /주력|숙련|전문|노하우|트러블슈팅|운영(?=\s*(?:·|$)|했|하|해|경험|문제|역량)/.test(
-        claim.text,
-      );
-    if (
-      claim.verdict === "safe" &&
-      claimsOperationalDepth &&
-      experience &&
-      !["operations_verified", "user_attested"].includes(experience.status)
-    ) {
-      errors.push(
-        `${claim.id}: 숙련도·운영 깊이 표현에는 운영 근거 또는 사용자 확인이 필요합니다.`,
-      );
-    }
-
-    const combinesTechnologyDuration =
-      /\d+\s*년/.test(claim.text) &&
-      /[A-Za-z0-9.+#-]+(?:와|과|·|,)\s*[A-Za-z0-9.+#-]+/.test(claim.text);
-    if (claim.verdict === "safe" && combinesTechnologyDuration) {
-      errors.push(
-        `${claim.id}: 하나의 기간을 여러 기술에 함께 적용하지 말고 기술별로 분리해야 합니다.`,
-      );
-    }
-
     const allEvidence = [...axes, ...(experience ? [experience] : [])].flatMap(
       (axis) => axis.evidence,
     );
-    if (/\d/.test(claim.text) && allEvidence.length === 0) {
-      errors.push(`${claim.id}: 수치가 있는 주장에는 근거가 필요합니다.`);
-    }
-
-    const strongOwnership = /단독|처음부터 설계|직접 설계|직접 구현|주도/.test(
-      claim.text,
-    );
-    if (
-      strongOwnership &&
-      claim.verdict === "safe" &&
-      !["git_verified", "user_attested"].includes(claim.ownership.status)
-    ) {
-      errors.push(
-        `${claim.id}: 강한 소유권 표현은 git_verified 또는 user_attested가 필요합니다.`,
+    if (allEvidence.length === 0) {
+      (enforcesEvidence ? errors : warnings).push(
+        `${claim.id}: 근거가 비어 있습니다. 문장마다 근거를 하나 이상 적어야 합니다.`,
       );
     }
 
-    const claimsOutcome = claim.type === "outcome" || claim.type === "causal";
-    const strongOutcome = /해결|제거|안정화|개선|감소|증가/.test(claim.text);
     if (
-      (claimsOutcome || strongOutcome) &&
+      (claim.type === "outcome" || claim.type === "causal") &&
       claim.verdict === "safe" &&
-      ["not_claimed", "unsupported", "contradicted"].includes(
-        claim.outcome.status,
-      )
+      claim.outcome.status === "not_claimed"
     ) {
       errors.push(
-        `${claim.id}: 결과 표현에는 측정·테스트·문서 또는 사용자 확인 근거가 필요합니다.`,
+        `${claim.id}: type 이 ${claim.type} 인데 outcome 이 not_claimed 입니다. 둘을 맞춰야 합니다.`,
       );
     }
 
@@ -206,7 +171,7 @@ function contextualFindings(ledger: ClaimLedger): {
         continue;
       }
       const finding = locatorFinding(claim.id, evidence);
-      if (finding) (enforcesLocator ? errors : warnings).push(finding);
+      if (finding) (enforcesEvidence ? errors : warnings).push(finding);
     }
   }
   return { errors, warnings };
@@ -294,7 +259,8 @@ export async function main(): Promise<never> {
   return runCli(
     {
       name: "validate_claim_ledger.ts",
-      summary: "제출 HTML 의 각 주장이 근거와 맞는지 원장으로 검사한다.",
+      summary:
+        "주장 원장의 형식, 근거 자리와 감사한 제출 HTML 이 맞는지 검사한다.",
       positional: [
         { name: "<claim-ledger.json>", description: "검사할 주장 원장" },
       ],

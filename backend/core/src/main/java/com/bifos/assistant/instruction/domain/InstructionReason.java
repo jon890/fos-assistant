@@ -1,5 +1,6 @@
 package com.bifos.assistant.instruction.domain;
 
+import com.bifos.assistant.shared.contract.admin.InstructionSaveReason;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import lombok.AccessLevel;
@@ -30,6 +31,15 @@ public final class InstructionReason {
     /** 그 변경 파일이 새 모양 번호의 글을 만들었다. */
     public static String change(InstructionId id) {
         return CHANGE + ":" + id.key() + "/" + id.contract() + ".md";
+    }
+
+
+    /** 화면에 알릴 까닭의 종류다. 무엇으로 되돌렸는지와 변경 파일의 이름은 뺀다. */
+    public static InstructionSaveReason kind(String reason) {
+        if (restoredFrom(reason) != null) {
+            return InstructionSaveReason.RESTORE;
+        }
+        return reason.startsWith(CHANGE) ? InstructionSaveReason.CHANGE : InstructionSaveReason.valueOf(reason);
     }
 
 

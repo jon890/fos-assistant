@@ -324,7 +324,7 @@ class AiSubscriptionTest {
 
     private MockMvc mvcWith(OwnedTextCipher used) {
         ProviderCredentialReflector reflector = new ProviderCredentialReflector(store, credentialRows, declarations, profileWriter,
-            agents, executions, modelOptions, used, locks, backgroundTasks, new SubscriptionProperties(false), users, modelSettings);
+            agents, executions, modelOptions, used, locks, backgroundTasks, new SubscriptionProperties(false), modelSettings);
         ProviderCredentialService service = new ProviderCredentialService(store, declarations, settings, used, CLOCK, reflector);
         return MockMvcBuilders.standaloneSetup(new AiSubscriptionController(currentUser, service))
             .setControllerAdvice(new GlobalExceptionHandler())
@@ -351,7 +351,7 @@ class AiSubscriptionTest {
         tiers.set(0, new ModelSetting.Stop(ModelTier.values()[0], null, "m1", "low"));
         ModelSetting setting = new ModelSetting(ModelSetting.emptyTiers(), null, ModelSetting.empty().hidden(), null,
             Map.of(PROVIDER, new ModelSetting.PersonalCategory(enabled, tiers)));
-        when(settings.read(1L)).thenReturn(setting);
+        when(settings.read()).thenReturn(setting);
     }
 
 

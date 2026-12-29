@@ -139,6 +139,7 @@ class BrowserLoginsTest {
         ProviderSteps steps = mock(ProviderSteps.class);
         when(steps.settle(any(), any())).thenAnswer(call -> call.getArgument(1));
         when(steps.afterFill(any(), any())).thenAnswer(call -> call.getArgument(1));
+        when(steps.afterAccount(any(), any())).thenAnswer(call -> call.getArgument(1));
         return steps;
     }
 
@@ -1377,7 +1378,7 @@ class BrowserLoginsTest {
     }
 
 
-    private static final String AUTO_ANSWER = "{\"login\": true, \"stage\": \"human\", \"buttons\": [{\"n\": 2, \"use\": \"continue\"}], \"auto\": 2}";
+    private static final String AUTO_ANSWER = "{\"login\": true, \"stage\": \"human\", \"buttons\": [{\"n\": 2, \"use\": \"continue\"}], \"service\": \"site\", \"auto\": 2}";
 
 
     /** "다음에 하기" 단추가 있는 로그인 탭의 화면을 정한 답으로 판단한 카드다. {@code origin} 이 다르면 새 문서다. */
@@ -1457,7 +1458,7 @@ class BrowserLoginsTest {
     }
 
 
-    private static final String REQUEST_ANSWER = "{\"login\": true, \"stage\": \"code\", \"code\": 1, \"codeRequests\": [2], \"buttons\": [{\"n\": 2, \"use\": \"continue\"}], \"auto\": 2}";
+    private static final String REQUEST_ANSWER = "{\"login\": true, \"stage\": \"code\", \"code\": 1, \"codeRequests\": [2], \"buttons\": [{\"n\": 2, \"use\": \"continue\"}], \"service\": \"site\", \"auto\": 2}";
 
 
     /** 인증번호 칸과 요청 단추가 있는 화면을 두 번씩 읽는다. 마지막으로 본 카드를 돌려준다. */

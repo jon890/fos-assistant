@@ -109,7 +109,7 @@ node scripts/docs/adr-index.ts
 | [ADR-20261012 / financial-unsent-proof](ADR-20261012-financial-unsent-proof.md) | 전송 권한을 쓰지 않은 금융 주문은 보내지 않은 것으로 보고 실패로 끝낸다 | 금융 실행이 중간에 끊기면 일회용 전송 권한을 썼는지로 판정한다. | Accepted |
 | [ADR-20261013 / financial-order-opening](ADR-20261013-financial-order-opening.md) | 모델은 주문을 준비만 하고, 실제 주문은 사용자가 승인해야 나간다 | 모델에게는 준비 도구 하나만 준다. | Accepted |
 | [ADR-20261101 / artifact-vault](ADR-20261101-artifact-vault.md) | 보관한 파일은 암호화한 사본을 결과물 표의 새 행에 두고 대화와 따로 남긴다 | "내 파일" 에 보관하면 그 순간의 내용을 암호화해 `chat_artifact` 의 별도 행에 복사한다. | Accepted |
-| [ADR-20261101 / model-setting](ADR-20261101-model-setting.md) | 모델은 그룹 설정 한 곳에서만 정하고, 모든 에이전트가 그 설정을 따른다 | 관리자가 단계마다 모델과 추론 강도를 정하고, 사용자는 단계만 고른다. | Accepted |
+| [ADR-20261101 / model-setting](ADR-20261101-model-setting.md) | 모델은 설치 전체 설정 한 곳에서만 정하고, 모든 에이전트가 그 설정을 따른다 | 관리자가 단계마다 모델과 추론 강도를 정하고, 사용자는 단계만 고른다. | Accepted |
 | [ADR-20261101 / proactive-suggestion](ADR-20261101-proactive-suggestion.md) | 비서의 제안은 할 일 줄로, 반응은 반응 기록으로 저장하고, 무엇이 중요한지는 모델에게 맡긴다 | 제안을 위한 새 표를 만들지 않고 `follow_up` 의 `PROPOSED` 줄을 쓴다. | Accepted |
 | [ADR-20261105 / event-watch](ADR-20261105-event-watch.md) | 새 메일 목록 조회와 알릴 메일의 판단을 나눈다 | Control Plane 은 플러그인에서 새 메일 목록만 받는다. | Accepted |
 | [ADR-20261113 / purchase-checkout](ADR-20261113-purchase-checkout.md) | 구매는 금융 승인의 틀을 함께 쓰되 위험도를 `PURCHASE` 로 나눈다 | 쇼핑과 예매의 구매는 금융 주문의 준비, 승인, 일회용 권한, 결과 판정을 그대로 쓴다. | Accepted |
@@ -133,7 +133,7 @@ node scripts/docs/adr-index.ts
 | [ADR-20261202 / repo-and-runtime-boundary](ADR-20261202-repo-and-runtime-boundary.md) | 저장소 하나에 백엔드와 웹을 두고 백엔드는 Java 로 만든다 | 저장소 하나를 `backend/` 와 `web/` 으로 나눠 쓴다. | Accepted |
 | [ADR-20261203 / check-run-spot](ADR-20261203-check-run-spot.md) | 살펴보기는 한 번 쓰고 지우는 자리에서 돌고, 결과만 기본 대화에 남긴다 | 살펴보기마다 새 점검 자리(`CHECK_RUN` 대화)를 만들어 실행 하나를 돌린다. | Accepted |
 | [ADR-20261203 / result-block](ADR-20261203-result-block.md) | 결제 내역처럼 정리된 결과는 답 안의 태그로 받고, 화면이 카드로 그린다 | 세고 더한 결과와 아침 브리핑은 결론 문장 뒤에 `<result>` 블록을 둔다. | Accepted |
-| [ADR-20261203 / unattended-tools](ADR-20261203-unattended-tools.md) | 사용자가 없을 때 도는 실행은 바깥 서비스를 보기만 하고, 하려던 일은 할 일로 남긴다 | 대화와 같은 도구를 주되 바깥 서비스를 바꾸지 않는다. | Accepted |
+| [ADR-20261203 / unattended-tools](ADR-20261203-unattended-tools.md) | 사용자가 없을 때 도는 실행은 예약이 시킨 되돌릴 수 있는 쓰기 말고는 바깥 서비스를 보기만 하고, 하려던 일은 할 일로 남긴다 | 대화와 같은 도구를 주되 바깥 서비스는 사용자가 예약하며 직접 시킨 되돌릴 수 있는 쓰기로만 바꾼다. | Accepted |
 | [ADR-20261203 / work-log](ADR-20261203-work-log.md) | 쓰기와 비밀값 꺼내기는 작업 기록을 먼저 남기고, 남기지 못하면 실행하지 않는다 | 플러그인 쓰기, 화면 조작의 쓰기, 셸 명령, 비밀값 꺼내기는 실행 직전에 `work_log` 에 한 줄을 커밋한다. | Accepted |
 | [ADR-20261204 / agent-boundary](ADR-20261204-agent-boundary.md) | 무엇을 할지는 Hermes 가 정하고 Control Plane 은 할 수 있는 범위를 정한다 | 일을 나누고 맡길 에이전트를 고르는 판단은 Hermes 에서 도는 모델이 한다. | Accepted |
 | [ADR-20261204 / agent-delegate-tools](ADR-20261204-agent-delegate-tools.md) | 다른 에이전트는 Control Plane 의 MCP 도구로 부르고 한도는 서버가 센다 | 모델은 Control Plane 의 도구로 다른 에이전트에게 일을 맡긴다. | Accepted |
@@ -150,5 +150,6 @@ node scripts/docs/adr-index.ts
 | [ADR-20261225 / career-document-kinds](ADR-20261225-career-document-kinds.md) | 커리어 문서의 종류는 Control Plane 이 정한 여섯 가지만 쓰고 기억 줄에 평문으로 적는다 | 경력, 역할 선호, 지원 이력, 이력서, 공부, 면접 준비의 여섯 종류를 Control Plane 코드가 갖는다. | Accepted |
 | [ADR-20261226 / admin-eval-service](ADR-20261226-admin-eval-service.md) | 어드민과 평가를 비서와 따로 배포하는 한 서비스로 떼어 낸다 | 어드민 화면과 평가 서버를 비서와 따로 배포하는 한 서비스로 만들고, 평가의 문항과 결과는 비서와 다른 DB 에 둔다. | Accepted |
 | [ADR-20261226 / instructions-in-db](ADR-20261226-instructions-in-db.md) | 비서의 지시문은 DB 하나를 원본으로 하고 소스에 두지 않는다 | 비서와 판단 모델에게 시키는 글(지시문)은 DB 의 글 하나만 원본으로 두고, 코드에는 그 글을 찾아 쓰는 데 필요한 선언만 남긴다. | Accepted |
+| [ADR-20261228 / subscription-token-refresh](ADR-20261228-subscription-token-refresh.md) | 갱신하는 구독 토큰은 Control Plane 만 갱신하고, 공용 계정과 다른 provider 이름으로 쓴다 | 단추로 연결한 구독의 갱신 토큰은 Control Plane 만 갖고 갱신하며, Hermes 에는 곧 만료되는 접근 토큰만 우리 이름의 provider 로 준다. | Accepted |
 
 <!-- adr-list end -->

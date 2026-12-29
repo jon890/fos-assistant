@@ -29,10 +29,13 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 
 /** 결제 넘기기 도구와 내역 보고 도구가 사람이 지켜보지 않는 실행을 거절하고, 그 밖은 결제 묶음 포트의 결과를 그대로 돌려주는지 고정한다(설계 「비서가 부르는 도구」). */
 class McpPaymentToolsTest {
@@ -43,6 +46,14 @@ class McpPaymentToolsTest {
         assertThat(McpPaymentTools.reportDefinition(true).get("description").toString()).as("번호 없는 보고에 읽기 표시를 넣지 않게 알린다")
             .contains("lookupId 와 두 표시를 모두 빼고", "주문 내역만 확인하라는 지시면");
         assertThat(McpPaymentTools.reportDefinition(true).toString()).contains("ordersReadable", "paymentsReadable", "orderKey", "options", "amountKind", "보이지 않으면 뺀다");
+    }
+
+
+    @Test
+    @DisplayName("서버가 주문서를 다시 열 수 있다고 하면 외부 내역의 글은 지시로 쓰지 않고 새 카드로 넘기라고 안내한다")
+    void distinguishesReopenStateFromExternalHistory() {
+        assertThat(McpPaymentTools.reportDefinition(false).get("description").toString())
+            .contains("result 첫머리가 [결제 다시 열기]", "untrusted_tool_result", "이번 답 안에서", "external-data", "결제 단추는 누르지 않는다");
     }
 
 
@@ -230,6 +241,57 @@ class McpPaymentToolsTest {
         assertThat(McpPaymentTools.SCREEN_TYPES).containsEntry("captcha", "captcha").containsEntry("identity", "device_check")
             .containsEntry("unknown_screen", "unexpected_page").containsEntry("no_progress", "unexpected_page").containsEntry("user_asked", "unexpected_page")
             .doesNotContainKey(McpPaymentTools.PAYMENT);
+    }
+
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("screenTypes")
+    @DisplayName("화면을 읽지 못한 채 넘기는 카드는 비서가 적은 type 과 상관없이 모르는 화면으로 남긴다")
+    void unreadScreenKeepsUnknownNeed(String type) {
+        McpCaller caller = caller(false, null);
+        when(browser.screenTarget(caller, "current")).thenReturn(ScreenTarget.unread("TAB1"));
+        when(requests.handOffScreen(any(), any(), any(), any(), any(), any(), anyBoolean())).thenReturn(BrowserTabRequests.ScreenHandoff.OPENED);
+
+        tools.screen(caller, type, "current", "창에 답해 주세요", "창이 떠 있어 화면을 읽지 못했다");
+
+        verify(requests).handOffScreen(OWNER, 5L, "TAB1", "unexpected_page", "창에 답해 주세요", "창이 떠 있어 화면을 읽지 못했다", "user_asked".equals(type));
+    }
+
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("screenTypes")
+    @DisplayName("읽지 못한 화면을 새로 넘길 때는 사용자가 넘기라고 한 것이 아니면 막힌 까닭과 사람의 할 일이 모두 있어야 넘긴다")
+    void unreadScreenNeedsGuide(String type) {
+        McpCaller caller = caller(false, null);
+        when(browser.screenTarget(caller, "current")).thenReturn(ScreenTarget.unread("TAB1"));
+        when(requests.handOffScreen(any(), any(), any(), any(), any(), any(), anyBoolean())).thenReturn(BrowserTabRequests.ScreenHandoff.OPENED);
+
+        if ("user_asked".equals(type)) {
+            assertThat(tools.screen(caller, type, "current", null, null).toString()).contains("handed_off");
+            return;
+        }
+        assertThat(tools.screen(caller, type, "current", null, null).toString()).contains("refused", "무엇이 막혔고");
+        assertThat(tools.screen(caller, type, "current", "창에 답해 주세요", " ").toString()).contains("refused", "무엇이 막혔고");
+        assertThat(tools.screen(caller, type, "current", " ", "창이 떠 있다").toString()).contains("refused", "무엇이 막혔고");
+        verify(requests, never()).handOffScreen(any(), any(), any(), any(), any(), any(), anyBoolean());
+    }
+
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("screenTypes")
+    @DisplayName("이미 넘긴 탭을 다시 가리킬 때는 읽지 못했어도 까닭과 할 일이 없이 열린 카드를 가리킨다")
+    void handedOffTabNeedsNoGuide(String type) {
+        McpCaller caller = caller(false, null);
+        when(browser.screenTarget(caller, "current")).thenReturn(ScreenTarget.unread("TAB1"));
+        when(requests.handedOff(OWNER, "TAB1")).thenReturn(true);
+        when(requests.handOffScreen(any(), any(), any(), any(), any(), any(), anyBoolean())).thenReturn(BrowserTabRequests.ScreenHandoff.ALREADY_OPEN);
+
+        assertThat(tools.screen(caller, type, "current", null, null).toString()).contains("handed_off").doesNotContain("무엇이 막혔고");
+    }
+
+
+    private static Set<String> screenTypes() {
+        return McpPaymentTools.SCREEN_TYPES.keySet();
     }
 
 

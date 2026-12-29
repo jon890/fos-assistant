@@ -1,5 +1,6 @@
 package com.bifos.assistant.task.application;
 
+import com.bifos.assistant.context.domain.DirectedWriting;
 import com.bifos.assistant.chat.modelchoice.application.dto.SharedQuotaDecision;
 import com.bifos.assistant.chat.modelchoice.domain.SharedQuotaExhaustedException;
 import com.bifos.assistant.task.directedwrite.application.service.DirectedWriteReader;
@@ -47,9 +48,9 @@ import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
-import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
@@ -264,12 +265,12 @@ public class TaskRunStarter {
         }
         if (briefing) {
             return new Prepared(owner, null, task.kind(), null, task.title(), null, task.modelTier(), null, task.id(), serviceTime.zone(),
-                task.evaluation());
+                task.evaluation(), null);
         }
         Long conversationId = room.map(conversation -> conversationFor(run, conversation)).orElse(null);
         return new Prepared(
             owner, agent.get().code(), task.kind(), conversationId, task.title(), task.instruction(), task.modelTier(),
-            task.connectorOrigin(), task.id(), serviceTime.zone(), task.evaluation());
+            task.connectorOrigin(), task.id(), serviceTime.zone(), task.evaluation(), task.lastBeforeEnd(run.scheduledFor()) ? task.endDate() : null);
     }
 
 
@@ -452,7 +453,9 @@ public class TaskRunStarter {
         Long conversationId = prepared.conversationId();
         // 시작 알림 줄을 남겼는가. 남기기 전에 실패한 발화는 기본 대화에 남긴 것이 없어 실패 알림이 작업으로 데려간다.
         AtomicBoolean noticed = new AtomicBoolean();
-        String notice = "예약 작업 「" + prepared.title() + "」 을 시작했어요";
+        String notice = prepared.lastUntil() == null ? "예약 작업 「" + prepared.title() + "」 을 시작했어요"
+            : "예약 작업 「" + prepared.title() + "」 의 마지막 실행을 시작했어요. " + prepared.lastUntil().getMonthValue() + "월 "
+                + prepared.lastUntil().getDayOfMonth() + "일까지라 다음에는 하지 않아요";
         boolean skill = route == null ? DelegatedSkillCommand.parse(prepared.instruction()).isPresent() : route.kind() == Kind.DELEGATE;
         // 스킬 맡기기는 사건을 받지 않으므로 실패하면 그 사이 저장된 시작 알림 줄을 찾아 본다
         Long systemBefore = skill ? finisher.latestSystemId(conversationId) : null;
@@ -485,9 +488,9 @@ public class TaskRunStarter {
             // 거절될 발화가 쓰기 판단 실행을 만들지 않게 그 앞에서 하루 한도를 본다
             SharedQuotaDecision quota = chat.judgeScheduledQuota(prepared.owner(), conversationId, prepared.tier(), prepared.evaluation());
             // 시킨 쓰기는 바깥 글을 읽기 전에 정한다. 연결이 만든 작업은 사용자가 적은 지시가 아니다
-            List<String> writes = prepared.connector() == null
+            DirectedWriting writes = prepared.connector() == null
                 ? directedWrites.read(prepared.owner(), runId, prepared.instruction(), prepared.evaluation())
-                : List.of();
+                : DirectedWriting.NONE;
             ChatTurn turn = chat.runScheduledTurn(
                 prepared.owner(), conversationId, handle, question,
                 new TurnIntent.Scheduled(notice, prepared.tier(), suffix, prepared.connector() == null, prepared.evaluation(), writes, quota), onEvent);
@@ -540,7 +543,11 @@ public class TaskRunStarter {
     }
 
 
-    /** 열 준비가 끝난 줄이다. turn 스레드가 받는다. */
+    /**
+     * 열 준비가 끝난 줄이다. turn 스레드가 받는다.
+     *
+     * @param lastUntil 종료일까지의 마지막 발화면 그 종료일. 아니면 null
+     */
     private record Prepared(
         CurrentUser owner,
         String agentCode,
@@ -552,6 +559,7 @@ public class TaskRunStarter {
         ConnectorOrigin connector,
         Long taskId,
         ZoneId zone,
-        boolean evaluation) {
+        boolean evaluation,
+        LocalDate lastUntil) {
     }
 }

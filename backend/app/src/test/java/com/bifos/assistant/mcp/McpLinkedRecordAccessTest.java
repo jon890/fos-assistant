@@ -293,9 +293,9 @@ class McpLinkedRecordAccessTest {
         ObjectNode remember = json.createObjectNode().put("title", "딸린 기록: 기억").put("content", "영화 취향");
         for (JsonNode refused : List.of(archive(linked), call("knowledge_write", replacing), call("knowledge_write", both), call("knowledge_write", textId),
             write("train"), write("next-step-train"), rewrite(plain, "바꿔 쓴다"), rewrite(hers, "바꿔 쓴다"),
-            call("memory_remember", remember), call("memory_forget", json.createObjectNode().put("memory_id", linked.id())))) {
+            call("memory_remember", remember), call("memory_forget", json.createObjectNode().put("memory_id", linked.id()).put("user_said", "지워 줘")))) {
             assertThat(isError(refused)).isTrue();
-            assertThat(text(refused)).contains("딸린 기록 묶음만 knowledge_write 로 새로 쓰거나 고칠 수 있다").doesNotContain("예약 작업이나 아침 브리핑");
+            assertThat(text(refused)).contains("딸린 기록 묶음만 knowledge_write 로 새로 쓰거나 고칠 수 있다", "합치려던 것이면 새 문서를 만들지 않고 옛 문서를 그대로 둔다").doesNotContain("예약 작업이나 아침 브리핑");
         }
 
         assertThat(ownedBy(dad)).extracting(Memory::documentKey).containsExactlyInAnyOrder(LINKED_KEY, "linked-record-train", "ledger");
@@ -362,7 +362,7 @@ class McpLinkedRecordAccessTest {
         assertThat(isError(read(target))).isTrue();
         assertThat(isError(rewrite(target, "바꿔 쓴다"))).isTrue();
         assertThat(isError(archive(target))).isTrue();
-        call("memory_forget", json.createObjectNode().put("memory_id", target.id()));
+        call("memory_forget", json.createObjectNode().put("memory_id", target.id()).put("user_said", "지워 줘"));
         ObjectNode merge = json.createObjectNode().put("document_key", "receipt-ledger").put("title", "영수증과 장부").put("content", "영수증은 서랍, 장부는 책상")
             .put("collection", "knowledge");
         merge.putArray("replaces").add(source.id()).add(target.id());

@@ -41,12 +41,15 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Deque;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 /**
  * 저장값을 판단이 고른 칸에만 넣고 마지막 화면의 판단으로 단계를 정하는지, 사람이 다시 요청한 화면에는 상한에 세지 않고 넣는지 본다(docs/features/browser/
@@ -249,8 +252,7 @@ class SavedLoginFillTest {
         JudgeSlot.Result ad = screen(true, JudgeStage.CREDENTIALS, null, null);
         when(ad.judgment().flow()).thenReturn(new LoginJudgment.Flow(false, null, false, 7));
         JudgeSlot.Result entrance = screen(true, JudgeStage.CREDENTIALS, null, null);
-        when(entrance.judgment().flow()).thenReturn(new LoginJudgment.Flow(false, null, false, 9));
-        when(entrance.digest().host()).thenReturn(tab.loginHost());
+        when(entrance.judgment().flow()).thenReturn(new LoginJudgment.Flow(false, LoginJudgment.Service.SITE, false, 9));
         when(judging.autoPress(entry, tab, ad)).thenReturn(AutoPressResult.PRESSED);
         when(judging.autoPress(entry, tab, entrance)).thenReturn(AutoPressResult.PRESSED);
         screens(ad, entrance, screen(true, JudgeStage.CREDENTIALS, 3, 4), screen(false, JudgeStage.DONE, null, null));
@@ -258,6 +260,25 @@ class SavedLoginFillTest {
         assertThat(fill.fillAll(entry, 11L).step()).isEqualTo(LoginStep.DONE);
         assertThat(filled).containsExactly("password=" + SECRET, "username=" + USER, "held=" + USER);
         assertThat(entry.entered).isTrue();
+    }
+
+
+    @Test
+    @DisplayName("이어서 나온 화면을 판단이 원래 사이트로 보지 않으면 주소와 상관없이 더 누르지 않고 저장값도 넣지 않는다")
+    void stopsWhenNextScreenIsNotSite() {
+        entry.savedSiteLogin = true;
+        JudgeSlot.Result start = screen(true, JudgeStage.CREDENTIALS, null, null);
+        when(start.judgment().flow()).thenReturn(new LoginJudgment.Flow(false, LoginJudgment.Service.SITE, false, 7));
+        JudgeSlot.Result unknown = screen(true, JudgeStage.CREDENTIALS, null, null);
+        when(unknown.judgment().flow()).thenReturn(new LoginJudgment.Flow(false, null, false, 9));
+        when(unknown.digest().host()).thenReturn(tab.loginHost());
+        when(judging.autoPress(entry, tab, start)).thenReturn(AutoPressResult.PRESSED);
+        screens(start, unknown);
+
+        fill.fillAll(entry, 11L);
+
+        verify(judging, never()).autoPress(entry, tab, unknown);
+        assertThat(filled).isEmpty();
     }
 
 
@@ -295,6 +316,22 @@ class SavedLoginFillTest {
         assertThat(fill.fillAll(fresh, 11L).step()).isEqualTo(LoginStep.CREDENTIALS);
         assertThat(filled).isEmpty();
         verify(saved, times(2)).open(eq(OWNER), eq("naver.com"), anySet());
+    }
+
+
+    @ParameterizedTest(name = "비밀번호 칸이 {0}")
+    @DisplayName("계정을 보이며 비밀번호만 묻는 칸이 끼워진 화면에 있으면 저장한 값을 풀지 않고 카드로 묻는다")
+    @CsvSource({"바깥 화면에 있음, 5, true", "끼워진 화면에 있음, 1000005, false"})
+    void passwordOnlyInsideFrameIsNotFilled(String where, int password, boolean opens) {
+        JudgeSlot.Result asks = screen(true, JudgeStage.CREDENTIALS, null, password);
+        when(asks.judgment().flow()).thenReturn(new LoginJudgment.Flow(false, null, false, null, false, false, false, 2));
+        when(asks.digest().text(2)).thenReturn(Optional.of(new LoginScreenDigest.Text(2, USER, -1, 0, false)));
+        when(driver.paymentScreen(browser(OWNER), "LOGIN1")).thenReturn(Optional.of(false));
+        screens(asks);
+
+        fill.fillAll(entry, 11L);
+
+        verify(saved, times(opens ? 1 : 0)).open(OWNER, "naver.com", Set.of("password"));
     }
 
 
@@ -465,9 +502,11 @@ class SavedLoginFillTest {
 
 
     @Test
-    @DisplayName("누르지 못한 유지 질문은 로그인을 마친 화면으로 보고 끝이다")
+    @DisplayName("누르지 못한 원래 사이트의 유지 질문은 로그인을 마친 화면으로 보고 끝이다")
     void unpressedKeepAskIsEnd() {
-        screens(screen(true, JudgeStage.CREDENTIALS, 3, 4), screen(true, JudgeStage.KEEP_ASK, null, null));
+        JudgeSlot.Result ask = screen(true, JudgeStage.KEEP_ASK, null, null);
+        when(ask.judgment().flow()).thenReturn(new LoginJudgment.Flow(false, LoginJudgment.Service.SITE, false, null));
+        screens(screen(true, JudgeStage.CREDENTIALS, 3, 4), ask);
 
         assertThat(fill.fillAll(entry, 11L).step()).isEqualTo(LoginStep.DONE);
 
@@ -699,5 +738,82 @@ class SavedLoginFillTest {
         assertThat(fill.provider(entry, form, LoginStep.CREDENTIALS, false)).isPresent();
 
         assertThat(filled).contains("password=" + SECRET, "username=" + USER);
+    }
+
+
+    /** 비밀번호만 묻고 계정 글을 보인 로그아웃 뒤 화면이다. */
+    private static JudgeSlot.Result passwordOnly(String account, JudgeStage stage) {
+        LoginScreenDigest digest = new LoginScreenDigest(LOGIN, "", 1, List.of(new LoginScreenDigest.Text(2, account)), List.of(), List.of());
+        LoginJudgment judgment = mock(LoginJudgment.class);
+        when(judgment.login()).thenReturn(true);
+        when(judgment.stage()).thenReturn(stage);
+        when(judgment.username()).thenReturn(null);
+        when(judgment.password()).thenReturn(5);
+        when(judgment.flow()).thenReturn(new LoginJudgment.Flow(false, null, false, null, false, false, false, 2));
+        return new JudgeSlot.Result(judgment, digest, Instant.parse("2026-12-06T00:00:00Z"));
+    }
+
+
+    @Test
+    @DisplayName("비밀번호만 묻는 화면이 저장한 아이디와 글자까지 같은 계정을 보이면 저장한 비밀번호를 그 아이디와 함께 넘겨 한 번 넣는다")
+    void fillsPasswordForShownAccount() {
+        when(driver.paymentScreen(browser(OWNER), tab.tab())).thenReturn(Optional.of(false));
+        when(loginFill.fill(any(), any(), any())).thenAnswer(call -> {
+            LoginValues values = call.getArgument(1);
+            filled.add(String.join(",", values.fields()) + "=" + new String(values.get("password").orElseThrow(), StandardCharsets.UTF_8));
+            filled.add("account=" + new String(call.<byte[]>getArgument(2), StandardCharsets.UTF_8));
+            return Optional.of(new Judged(LoginStep.UNKNOWN, null, SUBMITTED, true));
+        });
+        // 넣은 뒤 같은 화면이 다시 보여도 두 번 넣지 않는다
+        screens(passwordOnly(" " + USER + " ", JudgeStage.CREDENTIALS));
+
+        fill.fillAll(entry, 11L);
+
+        assertThat(filled).containsExactly("password=" + SECRET, "account=" + USER);
+    }
+
+
+    @Test
+    @DisplayName("비밀번호만 묻는 화면이 결제 화면이거나 결제 화면인지 읽지 못했으면, 계정이 같아도 저장한 값을 풀지 않고 카드로 묻는다")
+    void keepsPasswordOnPaymentScreen() {
+        for (Optional<Boolean> payment : List.of(Optional.of(true), Optional.<Boolean>empty())) {
+            when(driver.paymentScreen(browser(OWNER), tab.tab())).thenReturn(payment);
+            screens.clear();
+            screens(passwordOnly(USER, JudgeStage.CREDENTIALS));
+
+            assertThat(fill.fillAll(entry, 11L).step()).as("결제 화면 %s", payment).isEqualTo(LoginStep.CREDENTIALS);
+        }
+
+        verify(saved, never()).open(any(), anyString(), anySet());
+        verify(loginFill, never()).fill(any(), any(), any());
+    }
+
+
+    @Test
+    @DisplayName("비밀번호만 묻는 화면의 계정이 저장한 아이디와 다르거나 일부만 같거나 가려져 있으면, 비밀번호를 풀지 않고 카드로 묻는다")
+    void keepsPasswordForOtherAccount() {
+        for (String account : List.of("other-user", USER + "@example.com", "fos***", USER.toUpperCase(Locale.ROOT), "계정: " + USER)) {
+            screens.clear();
+            screens(passwordOnly(account, JudgeStage.CREDENTIALS));
+
+            assertThat(fill.fillAll(entry, 11L).step()).as(account).isEqualTo(LoginStep.CREDENTIALS);
+        }
+
+        verify(saved, never()).open(OWNER, "naver.com", Set.of("password"));
+        verify(loginFill, never()).fill(any(), any(), any());
+        assertThat(filled).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("비밀번호만 묻는 화면이 이미 틀렸다는 안내를 보이면 계정이 같아도 저장한 비밀번호를 넣지 않는다")
+    void doesNotRefillWrongPasswordForShownAccount() {
+        screens(passwordOnly(USER, JudgeStage.WRONG));
+
+        fill.fillAll(entry, 11L);
+
+        verify(saved, never()).open(any(), anyString(), anySet());
+        verify(loginFill, never()).fill(any(), any(), any());
+        assertThat(filled).isEmpty();
     }
 }

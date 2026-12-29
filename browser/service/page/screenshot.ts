@@ -1,6 +1,6 @@
 import type { CDPSession, Page, Protocol } from "playwright-core";
 import { limits } from "./read-values.ts";
-import { mergeFrames, readFrames } from "./frames.ts";
+import { lateFrames, mergeFrames, readFrames } from "./frames.ts";
 import { pageExpression } from "./page-read.ts";
 import { framesSafe, photoExpression, textAbsent } from "./photo-check.ts";
 import { allowSite, ScreenFailure, type SiteRules } from "../server/sites.ts";
@@ -8,7 +8,7 @@ import { filledValues } from "../act/filled-values.ts";
 import { typedCodes } from "./typed-codes.ts";
 
 const maxEncoded = Math.floor((2 * 1024 * 1024 * 4) / 3);
-type PageValue = Parameters<typeof mergeFrames>[2];
+type PageValue = Parameters<typeof mergeFrames>[3];
 
 function framesReadable(
   tree: Protocol.Page.FrameTree,
@@ -63,7 +63,8 @@ export async function readScreen(
   framed = false,
 ) {
   allowSite(beforeUrl, rules);
-  const { frameTree } = await session.send("Page.getFrameTree");
+  let { frameTree } = await session.send("Page.getFrameTree");
+  if (!photo && !framed) frameTree = await lateFrames(session, frameTree);
   const { executionContextId } = await session.send(
     "Page.createIsolatedWorld",
     { frameId: frameTree.frame.id, worldName: "fos-read" },
@@ -104,8 +105,16 @@ export async function readScreen(
       value.frames = (
         await readFrames(session, frameTree, urls, purchaseAssigned)
       ).facts;
-    } else await mergeFrames(session, frameTree, value, rules, maxText);
+    } else
+      await mergeFrames(page, session, frameTree, value, rules, maxText, true);
+    const partial = filledValues.leftPartial(frameTree);
     for (const row of value.elements) {
+      // 넣은 계좌번호나 그 일부가 든 칸은 값 대신 채워졌다는 것만 알린다
+      if (row.value && (partial || filledValues.isNumber(String(row.value)))) {
+        delete row.value;
+        row.value_withheld = true;
+        row.value_present = true;
+      }
       const code = String(row.shown_code ?? "");
       if (!code || !(typedCodes.has(code) || filledValues.shown(code)))
         continue;
@@ -139,6 +148,7 @@ export async function readScreen(
   ) => {
     if (
       top.safe !== true ||
+      filledValues.leftPartial(tree) ||
       top.codes?.some((code) => typedCodes.has(code)) ||
       !actualFramesReadable() ||
       !framesReadable(tree, readable) ||

@@ -25,6 +25,7 @@ import { RequestVerifier } from "./auth.ts";
 import { filledValues } from "../act/filled-values.ts";
 import { LoginService } from "../login/login-service.ts";
 import { ReceivedFiles, SWEEP_MS } from "../act/files.ts";
+import { uploadCopies } from "../act/upload-copies.ts";
 import { installStream } from "../stream/stream.ts";
 import { typedCodes } from "../page/typed-codes.ts";
 import {
@@ -90,11 +91,7 @@ export class RejectLog {
 }
 
 /** 파일을 받게 할 수 있는 조작이다. 받은 파일이 이 조작 뒤의 것인지 가릴 때 쓴다. */
-const OPENS_FILE = new Set<Operation>([
-  "screen.navigate",
-  "screen.act",
-  "screen.entry",
-]);
+const OPENS_FILE = new Set<Operation>(["screen.navigate", "screen.act"]);
 
 export interface ServiceOptions {
   key: Buffer | null;
@@ -160,6 +157,8 @@ async function run(
   const controller = new AbortController();
   let dialogs: DialogGuard | undefined;
   let acted: (() => void) | undefined;
+  /** 신청서를 다시 연 뒤 결과를 주지 못하고 끝나도, 비서가 비워진 칸을 다시 채우게 오류 답에 붙인다. */
+  const progress: { reopened?: true } = {};
   const disconnect = () => controller.abort();
   response.once("close", disconnect);
   const timer = setTimeout(() => controller.abort(), deadlineMs);
@@ -197,12 +196,25 @@ async function run(
           parts,
           controller.signal,
           (conversation) => (acted = options.files?.acted(conversation)),
+          () => (progress.reopened = true),
         ),
         deadline,
       ]);
       // 봉인하기 전에 가렸다
       return { status: 200, body: { ok: true, result } };
     }
+    // 사용자의 파일 이름을 화면에서 가린 글로 보고 되돌리지 않게 받은 그대로 쓴다
+    if (operation === "file.put")
+      return {
+        status: 200,
+        body: {
+          ok: true,
+          result: uploadCopies.run(
+            operation,
+            JSON.parse(body.toString("utf8")),
+          ),
+        },
+      };
     if (operation.startsWith("file.")) {
       const result = await Promise.race([
         options.files!.run(
@@ -260,7 +272,7 @@ async function run(
   } catch (error) {
     if (error instanceof ScreenFailure) {
       const result = failure(error.code);
-      Object.assign(result.body, filledValues.mask(error.detail));
+      Object.assign(result.body, filledValues.mask(error.detail), progress);
       return result;
     }
     if (error instanceof DeadlineExceeded || controller.signal.aborted) {
@@ -271,7 +283,11 @@ async function run(
           : "timeout",
       );
       await dialogs?.settle();
-      Object.assign(result.body, filledValues.mask(dialogs?.detail()));
+      Object.assign(
+        result.body,
+        filledValues.mask(dialogs?.detail()),
+        progress,
+      );
       return result;
     }
     if (error instanceof ChromiumUnreachable)
@@ -475,7 +491,10 @@ async function main(): Promise<void> {
   const screen = new ScreenService(windows, undefined, dialogs);
   const evaluations = new SyntheticSessions();
   const files = new ReceivedFiles(undefined, undefined, values.restarted);
-  setInterval(() => files.sweep(), SWEEP_MS).unref();
+  setInterval(() => {
+    files.sweep();
+    uploadCopies.sweep();
+  }, SWEEP_MS).unref();
   const server = createService({
     evaluations,
     key,

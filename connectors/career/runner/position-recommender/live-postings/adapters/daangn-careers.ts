@@ -1,5 +1,6 @@
 import {
   failedCareersList,
+  keepUnreadPostings,
   missingCareerEvidence,
   readCareersList,
 } from "./careers-list.ts";
@@ -14,9 +15,6 @@ import {
   cleanDetail,
   classify,
   closeWindow,
-  isContractRole,
-  isNonTargetTitle,
-  isTargetRole,
   extractPostingRoleDuties,
 } from "../policy.ts";
 
@@ -127,19 +125,10 @@ function postingFromDaangnBody(
   if (!isKoreaJob(job)) return null;
 
   const fullText = `${title} ${body}`;
-  // 고용 형태는 제목으로만 판정한다.
-  // 당근 JD 하단 공정채용 안내문에 "최대 3개월 계약직으로 근무할 수 있어요" 같은 문구가 있어,
-  // 본문 전체로 판정하면 정규직 공고가 전부 계약직으로 잘못 걸린다.
-  if (isContractRole(title)) return null;
-  if (isNonTargetTitle(title)) return null;
   const mainTasks = extractPostingRoleDuties(
     body,
     /이런\s*일을\s*해요|주요\s*업무|담당\s*업무|What you will do/i,
   );
-  const departments = (job.departments ?? [])
-    .map((department) => department.name ?? "")
-    .join(" ");
-  if (!isTargetRole(`${title} ${departments} ${mainTasks}`)) return null;
 
   const closesAt = (job.application_deadline ?? "").slice(0, 10);
   return {
@@ -154,7 +143,7 @@ function postingFromDaangnBody(
     activeEvidence: `Daangn official Greenhouse board lists job ${job.id} as an open posting`,
     openedAt: (job.first_published ?? "").slice(0, 10),
     ...closeWindow(closesAt),
-    category: (job.departments ?? [])[0]?.name ?? "Engineering",
+    category: (job.departments ?? [])[0]?.name ?? "",
     summary: `근무지: ${job.location?.name ?? "SEOUL"}. 당근 공식 Greenhouse 공고`,
     tags: classify(fullText),
     skills: skillsFromText(fullText),
@@ -192,16 +181,18 @@ export const daangnCareersAdapter: SourceAdapter = {
     const { rows: jobs, listComplete } = listing;
     const postings: Posting[] = [];
     const errors: string[] = [];
+    const unread: string[] = [];
     let skippedCount = 0;
     for (const job of jobs) {
       const body = decodeGreenhouseContent(job.content ?? "");
-      const posting = postingFromDaangnBody(job, body);
-      if (posting) {
-        postings.push(posting);
+      const reason = missingCareerEvidence(body, job.title, !isKoreaJob(job));
+      if (reason) {
+        unread.push(`daangn-careers:${job.id}`);
+        errors.push(`daangn-careers detail ${job.id}: ${reason}`);
         continue;
       }
-      const reason = missingCareerEvidence(body, job.title, !isKoreaJob(job));
-      if (reason) errors.push(`daangn-careers detail ${job.id}: ${reason}`);
+      const posting = postingFromDaangnBody(job, body);
+      if (posting) postings.push(posting);
       else skippedCount++;
     }
 
@@ -211,6 +202,7 @@ export const daangnCareersAdapter: SourceAdapter = {
         source: "daangn-careers",
         status: errors.length > 0 ? "partial" : "ok",
         listComplete,
+        ...keepUnreadPostings(unread, errors.length, listComplete),
         collectedCount: postings.length,
         skippedCount,
         failedCount: errors.length,

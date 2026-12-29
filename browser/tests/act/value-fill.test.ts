@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { EventEmitter } from "node:events";
 import test, { type TestContext } from "node:test";
-import { chromium, type Browser, type Page } from "playwright-core";
+import { chromium, selectors, type Browser, type Page } from "playwright-core";
 import {
   FilledValues,
   filledValues,
@@ -14,7 +14,11 @@ import { openLogin, sealLogin } from "../../service/login/login-codec.ts";
 import { LoginService } from "../../service/login/login-service.ts";
 import { loginWatch } from "../../service/login/login-watch.ts";
 import { StreamCodec } from "../../service/stream/stream-codec.ts";
-import { pageExpression } from "../../service/page/page-read.ts";
+import {
+  pageExpression,
+  selectorEngine,
+} from "../../service/page/page-read.ts";
+import { readScreen } from "../../service/page/screenshot.ts";
 import {
   LOOKS,
   OPERATIONS,
@@ -27,6 +31,7 @@ import type { BrowserWindows } from "../../service/server/windows.ts";
 import fixture from "../fixtures/service/fill.json" with { type: "json" };
 import { desk, RULES } from "./dialog-desk.ts";
 import { everywhere, left, SHAPES } from "./filled-screens.ts";
+import { KeptFrames } from "../../service/act/followed-frames.ts";
 import { idleOpenings } from "../support/idle-openings.ts";
 import { until } from "../support/live-browser.ts";
 
@@ -110,6 +115,7 @@ async function site(t: TestContext, browser: Browser) {
     order: { order: [tabId, "old"] },
     cdp: { close: async (id: string) => void closed.push(id) },
     openings: { ...idleOpenings, clear: async () => false },
+    kept: () => new KeptFrames(),
     exclusive: (_, work) => work(),
     isLogin: () => dedicated,
     snapshot: async () => ({
@@ -211,6 +217,15 @@ async function site(t: TestContext, browser: Browser) {
     requests,
     read,
     fill,
+    photo: () =>
+      readScreen(
+        page,
+        probe,
+        page.url(),
+        { ownedSites: [] },
+        { engine: "fosfillphoto" },
+        AbortSignal.timeout(10_000),
+      ),
     /** 로그인 화면 읽기의 답이다. */
     screen: () =>
       call("login.read", {
@@ -309,6 +324,8 @@ test("넣기 요청은 비서의 로그인 요청만 받고 종류와 값, 요�
     { site: "localhost" },
     { work: "" },
     { account: " " },
+    { accountIsPassword: "yes" },
+    { unattended: "yes" },
     { fields: [] },
     { fields: [{ ...target, secret: "code" }] },
     { fields: [request.fields[0], request.fields[0]] },
@@ -953,6 +970,11 @@ test(
       args: ["--no-sandbox", "--disable-dev-shm-usage"],
     });
     t.after(() => browser.close());
+    await selectors.register(
+      "fosfillphoto",
+      { content: selectorEngine() },
+      { contentScript: true },
+    );
 
     await t.test(
       "로그인 화면의 모든 자리에 넣은 비밀번호가 보여도 로그인 화면 읽기의 답에 조각이 남지 않는다",
@@ -1108,6 +1130,35 @@ test(
     );
 
     await t.test(
+      "사용자가 없는 실행은 비밀번호만 묻는 화면에 저장한 아이디가 보여도 넣지 않고, 같은 일에서 바로 앞에 그 아이디를 냈을 때만 넣는다",
+      async (t) => {
+        const s = await site(t, browser);
+        const unattended = { unattended: true };
+        s.html.set("/", secondStep(`<b>${account}</b>`));
+        await s.page.goto(at("/"));
+        assert.equal(
+          (await s.fill({ password: "비밀번호", submit: "다음" }, unattended))
+            .status,
+          "other_account",
+        );
+        assert.equal(await s.page.inputValue("[name=pw]"), "");
+        s.html.set(
+          "/",
+          '<form method="post" action="/next"><label>아이디<input name="id"></label><button>다음</button></form>',
+        );
+        s.html.set("/next", secondStep(account));
+        await s.page.goto(at("/"));
+        await s.fill({ username: "아이디", submit: "다음" }, unattended);
+        await s.page.waitForURL(at("/next"));
+        assert.equal(
+          (await s.fill({ password: "비밀번호", submit: "다음" }, unattended))
+            .status,
+          "submitted",
+        );
+      },
+    );
+
+    await t.test(
       "아이디를 넣지 않은 비밀번호만 묻는 화면은 화면의 계정이 저장한 아이디와 글자까지 같고 다른 계정이 함께 보이지 않을 때만 넣는다",
       async (t) => {
         for (const [shown, status] of [
@@ -1142,7 +1193,7 @@ test(
     );
 
     await t.test(
-      "바로 앞 화면에 저장한 아이디를 넣어 제출했으면 계정이 안 보이거나 일부만 보이거나 다른 계정과 함께 보여도 비밀번호를 넣고, 다른 계정만 보이면 넣지 않는다",
+      "바로 앞 화면에 저장한 아이디를 냈더라도 다른 계정이 함께 보이면 비밀번호를 넣지 않는다",
       async (t) => {
         for (const [shown, status] of [
           ["", "submitted"],
@@ -1151,7 +1202,7 @@ test(
             '<a href="mailto:help@example.test">help@example.test</a>',
             "submitted",
           ],
-          [`<b>${account}</b><p>other@example.test</p>`, "submitted"],
+          [`<b>${account}</b><p>other@example.test</p>`, "other_account"],
           ["other@example.test", "other_account"],
           ["ot***@example.test", "other_account"],
           ['<input value="other" readonly>', "other_account"],
@@ -1642,13 +1693,13 @@ test(
     );
 
     await t.test(
-      "넣은 비밀번호를 사이트가 화면에 다시 보여도 로그인 화면 읽기의 답에는 담기지 않는다",
+      "사이트가 넣은 비밀번호를 다시 보이면 읽기의 답과 주소에서 가리고 화면 사진도 막지만, 저장한 아이디는 그대로 보인다",
       async (t) => {
         const s = await site(t, browser);
         s.html.set("/", form);
         s.html.set(
           "/done",
-          `<title>${password}</title><p>비밀번호 ${password} 가 틀렸어요</p><button>로그인 ${password}</button>
+          `<title>${password}</title><p>계정 ${account} 의 비밀번호 ${password} 가 틀렸어요</p><button>로그인 ${password}</button>
           <input placeholder="${password}"><select aria-label="${password}"><option>${password}</option></select>`,
         );
         await s.page.goto(at("/"));
@@ -1657,7 +1708,70 @@ test(
         const answer = JSON.stringify(await s.screen());
         assert.ok(answer.includes("가 틀렸어요"));
         assert.ok(answer.includes("[가린 값]"));
-        assert.ok(!answer.includes(password), "값이 답에 담겼다");
+        assert.ok(!answer.includes(password), "비밀번호가 답에 담겼다");
+        assert.ok(answer.includes(account), "아이디까지 가렸다");
+        await assert.rejects(s.photo(), { code: "secret_visible" });
+
+        const home = at(`/${account}/posts`);
+        s.html.set(`/${account}/posts`, `<p>로그인한 계정 ${account}</p>`);
+        await s.page.goto(home);
+        const read = filledValues.mask(await s.read());
+        assert.equal(read.url, home);
+        assert.ok(read.text.includes(`로그인한 계정 ${account}`));
+        await s.photo();
+
+        await s.page.goto(at(`/done?pw=${password}`));
+        const address = filledValues.mask({ url: s.page.url() }).url;
+        assert.equal(address, at("/done?pw=hidden-value"));
+      },
+    );
+
+    await t.test(
+      "아이디가 비밀번호와 같은 값이면 아이디만 넣은 화면부터 비밀번호로 보고 가린다",
+      async (t) => {
+        const s = await site(t, browser);
+        const same = "synthetic-same-7Q";
+        s.html.set("/", firstStep);
+        s.html.set("/next", secondStep(same));
+        await s.page.goto(at("/"));
+        const { status } = await s.fill(
+          { username: "아이디", submit: "다음" },
+          {
+            account: same,
+            values: { username: same },
+            accountIsPassword: true,
+          },
+        );
+        assert.equal(status, "submitted");
+        await s.page.waitForURL(at("/next"));
+        assert.ok(!JSON.stringify(await s.screen()).includes(same));
+        await assert.rejects(s.photo(), { code: "secret_visible" });
+      },
+    );
+
+    await t.test(
+      "짧은 아이디는 그대로 넣고, 가릴 수 없는 짧은 비밀번호는 아이디와 같은 값이어도 넣지 않는다",
+      async (t) => {
+        for (const [username, secret, extra, status] of [
+          ["id", password, {}, "submitted"],
+          ["id", "abc", {}, "not_allowed_page"],
+          ["abc", "abc", { accountIsPassword: true }, "not_allowed_page"],
+        ] as [string, string, object, string][]) {
+          const s = await site(t, browser);
+          s.html.set("/", form);
+          await s.page.goto(at("/"));
+          const answer = await s.fill(whole, {
+            account: username,
+            values: { username, password: secret },
+            ...extra,
+          });
+          assert.equal(answer.status, status);
+          if (status === "submitted") await s.page.waitForURL(at("/done"));
+          else {
+            assert.deepEqual(s.posted(), []);
+            assert.equal(await s.page.inputValue("[name=id]"), "");
+          }
+        }
       },
     );
 

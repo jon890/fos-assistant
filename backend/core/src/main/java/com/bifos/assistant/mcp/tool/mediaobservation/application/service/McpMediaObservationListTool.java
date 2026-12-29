@@ -35,12 +35,6 @@ public class McpMediaObservationListTool implements McpTool<MediaObservationList
 
 
     @Override
-    public String lead() {
-        return "List the photo observations recorded in this conversation.";
-    }
-
-
-    @Override
     public Set<McpToolRule> rules() {
         return Set.of(McpToolRule.RETRYABLE);
     }

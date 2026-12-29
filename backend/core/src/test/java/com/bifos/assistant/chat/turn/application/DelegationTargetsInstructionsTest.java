@@ -327,7 +327,7 @@ class DelegationTargetsInstructionsTest {
         Agent assistant = agent(10L, "a0000000001", "비서", null);
         when(agents.readableBy(DAD)).thenReturn(List.of(assistant, agent(11L, "a0000000002", "도우미", null)));
         when(capabilities.read(anyList())).thenReturn(Map.of());
-        when(delegatedTiers.offeredIn(DAD, conversation, new CategoryChoice("own", ModelTier.MEDIUM)))
+        when(delegatedTiers.offeredIn(conversation, new CategoryChoice("own", ModelTier.MEDIUM)))
             .thenReturn(new OfferedTiers(ModelTier.MEDIUM, List.of(new OfferedTiers.Offer(ModelTier.MEDIUM, "own-model"))));
         SharedQuotaDecision switched = SharedQuotaDecision.switched(
             new ResolvedModelTier(ModelChoice.of("own-provider", "own-model", null), ModelTier.MEDIUM, "own"), Instant.parse("2026-12-27T15:00:00Z"));

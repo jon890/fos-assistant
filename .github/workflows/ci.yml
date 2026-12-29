@@ -214,8 +214,7 @@ jobs:
     name: browser-pure
     needs: changes
     if: needs.changes.outputs.browser-pure == 'true'
-    # 짧은 작업보다 메모리가 더 들어 실행기를 따로 둔다. 저장소 변수 MEDIUM_JOB_RUNNER 를 지우면 GitHub 의 실행기로 돈다.
-    runs-on: ${{ github.event.pull_request.head.repo.full_name == github.repository && vars.MEDIUM_JOB_RUNNER || 'ubuntu-latest' }}
+    runs-on: ubuntu-latest
     timeout-minutes: 10
     defaults:
       run:
@@ -260,6 +259,17 @@ jobs:
         with:
           name: browser-report-pure-attempt-${{ github.run_attempt }}
           path: ${{ runner.temp }}/browser-report-pure.json
+          if-no-files-found: ignore
+          retention-days: 7
+      # 실패한 테스트의 trace 와 화면 사진이다. 통과한 테스트의 것은 Playwright 가 남기지 않는다. 공개 저장소라 누구나 받는다.
+      # 이 job 에 비밀값을 env 로 주지 않고, spec 에는 지어낸 값만 쓴다.
+      - name: 실패한 서버 없는 브라우저 검사 결과
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: browser-results-pure-attempt-${{ github.run_attempt }}
+          # playwright.pure.config.ts 의 outputDir 은 os.tmpdir() 아래에 있다.
+          path: /tmp/fos-assistant-playwright-pure-results-*
           if-no-files-found: ignore
           retention-days: 7
 

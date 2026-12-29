@@ -37,7 +37,7 @@ public class GlobalExceptionHandler {
         return ResponseEntity.status(ex.code().status())
             .contentType(MediaType.APPLICATION_JSON)
             .body(new ErrorResponse(ex.code().name(), ex.getMessage(), ex.missingToolsets(), ex.responseReason(), ex.responseReference(),
-                ex.goneAttachmentIds()));
+                ex.goneAttachmentIds(), ex.instructionConfirm()));
     }
 
 
