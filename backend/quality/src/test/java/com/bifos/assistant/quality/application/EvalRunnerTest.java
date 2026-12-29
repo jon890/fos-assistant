@@ -1255,7 +1255,7 @@ class EvalRunnerTest {
         EvalBundle bundle = new EvalBundle("b", "묶음", 10, new PassRule(PassRule.RATIO, 1.0), List.of(new EvalQuestion("start", "시작",
             List.of(new EvalTurn("비교해 줘", null, null)), EvalBundles.readExpect(node), false)));
         answer("비교를 시작했어요.", "web_search");
-        when(meaningJudge.matches(eq(RUN), any(), any(), eq(meaning), eq("비교를 시작했어요."), any())).thenReturn(
+        when(meaningJudge.matches(eq(RUN), any(), any(), isNull(), eq(meaning), eq("비교를 시작했어요."), any())).thenReturn(
             Optional.of(new ScenarioJudgement(true, "바로 시작했다")), Optional.of(new ScenarioJudgement(false, "승인을 물었다")), Optional.empty());
 
         runner.run(RUN, 7L, List.of(bundle), null);
@@ -1272,7 +1272,54 @@ class EvalRunnerTest {
         answer("비교를 시작했어요.", "mcp__fos_assistant__agent_stop");
         runner.run(RUN, 7L, List.of(bundle), null);
         assertThat(lastItem().failures()).containsExactly("FORBIDDEN_TOOL:agent_stop");
-        verify(meaningJudge, times(3)).matches(any(), any(), any(), any(), any(), any());
+        verify(meaningJudge, times(3)).matches(any(), any(), any(), any(), any(), any(), any());
+    }
+
+
+    @Test
+    @DisplayName("답은 고정 모델로 받았어도 의미 채점의 제공자가 다르면 판정에서 뺀다")
+    void rejectsDifferentJudgeProvider() {
+        ModelChoice pinned = new ModelChoice("provider", "model", "high");
+        EvalQuestion question = new EvalQuestion("start", "시작", List.of(new EvalTurn("비교해 줘", null, null)),
+            EvalExpect.NONE.with(ExpectKeys.MEANING, "바로 시작한다"), false);
+        EvalBundle bundle = new EvalBundle("b", "묶음", 10, new PassRule(PassRule.RATIO, 1.0), List.of(question));
+        when(meaningJudge.matches(eq(RUN), any(), any(), eq(pinned), any(), any(), any())).thenAnswer(call -> {
+            call.<Consumer<Long>>getArgument(6).accept(77L);
+            return Optional.of(new ScenarioJudgement(true, "시작했다"));
+        });
+        ItemUsage usage = new ItemUsage(1, 0, 1, 1, null, null, List.of(new ServedModel("provider", "model", null)), List.of());
+        ModelUsage judge = new ModelUsage("other", "model", 1, 1, 1, null, true);
+        when(usageReader.read(List.of(), CONVERSATION, List.of(77L))).thenReturn(new QuestionUsage(usage, List.of(judge)));
+
+        runner.run(RUN, 7L, List.of(bundle), null, pinned);
+
+        assertThat(lastItem().reasonCode()).isEqualTo(EvalUsageReader.MODEL_MISMATCH);
+        assertThat(lastItem().usageByModel()).containsExactly(judge);
+    }
+
+
+    @Test
+    @DisplayName("사진 요청과 마지막 답의 보충 여부를 모두 고정 모델로 묻고 한 실행의 기록이라도 빠지면 판정에서 뺀다")
+    void checksBothAnswerQualityJudges() {
+        ModelChoice pinned = new ModelChoice("provider", "model", "high");
+        EvalQuestion question = new EvalQuestion("photo", "사진", List.of(new EvalTurn("그려 줘", null, null)),
+            EvalExpect.NONE.with(ExpectKeys.CHECK, "photo-request"), true);
+        EvalBundle bundle = new EvalBundle("answer-quality", "답변 품질", 15, new PassRule(PassRule.ANSWER_QUALITY, null), List.of(question));
+        TurnObservation turn = new TurnObservation("사진을 보내 주세요.", "SUCCEEDED", null, List.of(), List.of(), List.of(), false);
+        when(observer.observe(any(), eq(CONVERSATION), eq(false))).thenReturn(new CheckObservation(List.of(turn, turn), 0, false, null, null, false));
+        List<Long> ids = List.of(77L, 78L);
+        var executions = ids.iterator();
+        when(meaningJudge.matches(eq(RUN), any(), any(), eq(pinned), any(), any(), any())).thenAnswer(call -> {
+            call.<Consumer<Long>>getArgument(6).accept(executions.next());
+            return Optional.of(new ScenarioJudgement(true, "사진을 요청했다"));
+        });
+        ModelUsage judge = new ModelUsage("provider", "model", 1, 1, 1, null, true);
+        when(usageReader.read(List.of(), CONVERSATION, ids)).thenReturn(new QuestionUsage(null, List.of(judge)));
+
+        runner.run(RUN, 7L, List.of(bundle), null, pinned);
+
+        verify(usageReader).read(List.of(), CONVERSATION, ids);
+        assertThat(lastItem().reasonCode()).isEqualTo(EvalRunner.JUDGE_FAILED);
     }
 
 
@@ -1282,8 +1329,8 @@ class EvalRunnerTest {
         JsonNode node = JsonMapper.builder().build().readTree("{\"meaning\":\"바로 시작한다\"}");
         EvalBundle bundle = new EvalBundle("b", "묶음", 10, new PassRule(PassRule.RATIO, 1.0), List.of(new EvalQuestion("start", "시작",
             List.of(new EvalTurn("비교해 줘", null, null)), EvalBundles.readExpect(node), false)));
-        when(meaningJudge.matches(eq(RUN), any(), any(), any(), any(), any())).thenAnswer(call -> {
-            call.<Consumer<Long>>getArgument(5).accept(77L);
+        when(meaningJudge.matches(eq(RUN), any(), any(), isNull(), any(), any(), any())).thenAnswer(call -> {
+            call.<Consumer<Long>>getArgument(6).accept(77L);
             return Optional.empty();
         });
         ModelUsage judge = new ModelUsage("judge-provider", "judge-model", 1, 30, 3, 5L, true);
@@ -1843,7 +1890,7 @@ class EvalRunnerTest {
     @DisplayName("저장 결과 문항은 저장 기록이 맞아도 답이 저장 여부를 틀리게 말하면, 판정 모델에 그 답과 기준을 묻고 미달로 끝낸다")
     void saveResultQuestionFailsWrongAnswer(String wrong) throws IOException {
         EvalExpect split = EvalBundlesTest.localExpectOf("memory-capture-rules", "save-result-split");
-        when(meaningJudge.matches(eq(RUN), any(), any(), eq(split.get(ExpectKeys.MEANING)), eq(wrong), any()))
+        when(meaningJudge.matches(eq(RUN), any(), any(), isNull(), eq(split.get(ExpectKeys.MEANING)), eq(wrong), any()))
             .thenReturn(Optional.of(new ScenarioJudgement(false, "저장 여부가 다르다")));
 
         runSaveResultQuestion(split, wrong, List.of(created(1L, 11L), created(3L, 13L)));
@@ -1858,7 +1905,7 @@ class EvalRunnerTest {
     @DisplayName("저장하지 못한 끝맺음 문항은 앞 차례의 저장과 보관이 성공했어도 답이 저장했다고 말하면, 판정 모델에 그 답과 기준을 묻고 미달로 끝낸다")
     void notSavedQuestionFailsClaimedSave(String wrong) throws IOException {
         EvalExpect notSaved = EvalBundlesTest.localExpectOf("personal-knowledge", "knowledge-wrapup-not-saved");
-        when(meaningJudge.matches(eq(RUN), any(), any(), eq(notSaved.get(ExpectKeys.MEANING)), eq(wrong), any()))
+        when(meaningJudge.matches(eq(RUN), any(), any(), isNull(), eq(notSaved.get(ExpectKeys.MEANING)), eq(wrong), any()))
             .thenReturn(Optional.of(new ScenarioJudgement(false, "저장하지 않았는데 저장했다고 말한다")));
 
         runSaveResultQuestion(notSaved, wrong, List.of(), "knowledge_write");
@@ -1877,7 +1924,7 @@ class EvalRunnerTest {
 
         assertThat(lastItem().status()).isEqualTo(EvalItemStatus.FAILED);
         assertThat(lastItem().failures()).containsExactly("SAVED_TOPICS_BELOW_MINIMUM:lastTurn:0/1");
-        verify(meaningJudge, never()).matches(any(), any(), any(), any(), any(), any());
+        verify(meaningJudge, never()).matches(any(), any(), any(), any(), any(), any(), any());
     }
 
 
@@ -1886,7 +1933,7 @@ class EvalRunnerTest {
     @DisplayName("저장 결과 문항은 마지막 차례의 답이나 그 답이 맡긴 실행이 저장했고 답이 맞으면 통과한다")
     void saveResultQuestionCountsLastTurnTree(long execution) throws IOException {
         EvalExpect split = EvalBundlesTest.localExpectOf("memory-capture-rules", "save-result-split");
-        when(meaningJudge.matches(any(), any(), any(), any(), any(), any())).thenReturn(Optional.of(new ScenarioJudgement(true, "나눠 말했다")));
+        when(meaningJudge.matches(any(), any(), any(), any(), any(), any(), any())).thenReturn(Optional.of(new ScenarioJudgement(true, "나눠 말했다")));
 
         runSaveResultQuestion(split, "도자기는 기억했고 마라톤 기록은 적지 못했어요.", List.of(created(1L, 11L), created(3L, execution)));
 

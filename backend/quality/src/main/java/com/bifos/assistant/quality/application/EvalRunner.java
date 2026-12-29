@@ -252,7 +252,7 @@ class EvalRunner {
                 ExpectSource source = observations.open(new JudgedConversation(evaluation, opened.current(), opened.currentPublicId(), attempt.lastCard,
                     attempt.toolsFrom, attempt.lastTurnFrom, attempt.trail, startedAt));
                 if (bundle.pass().answerQuality()) {
-                    Optional<AnswerMeaning> meaning = observations.answerMeaning(runId, evaluation, primary, question, source.conversation(), judgeRuns::add);
+                    Optional<AnswerMeaning> meaning = observations.answerMeaning(runId, evaluation, primary, question, source.conversation(), pick.model(), judgeRuns::add);
                     answerScore = meaning.isEmpty() ? null : observations.scoreAnswer(question, source.conversation(), startedAt, meaning.get());
                     failures = answerScore == null ? List.of() : AnswerQualityJudge.failures(answerScore);
                     boolean passed = answerScore != null && failures.isEmpty();
@@ -265,7 +265,7 @@ class EvalRunner {
                     failures = verdict.failures();
                     if (verdict.passed() && question.expect().has(ExpectKeys.MEANING)) {
                         // 규칙을 모두 채운 답만 묻는다. 이미 미달인 문항에 모델 호출을 더 쓰지 않는다
-                        Optional<ScenarioJudgement> judged = observations.meaning(runId, evaluation, primary, question, source.conversation(), judgeRuns::add);
+                        Optional<ScenarioJudgement> judged = observations.meaning(runId, evaluation, primary, question, source.conversation(), pick.model(), judgeRuns::add);
                         boolean same = judged.isPresent() && judged.get().match();
                         status = same ? EvalItemStatus.PASSED : EvalItemStatus.FAILED;
                         reason = same ? null : judged.isEmpty() ? JUDGE_FAILED : RULES;
@@ -303,6 +303,9 @@ class EvalRunner {
             executionIds = roots.stream().map(AgentExecution::id).toList();
             String unjudged = EvalUsageReader.unjudgedReason(status, reason, roots, pick.pinned(), usage.usage(),
                 executionId -> observer.answerMissing(evaluation, conversationId, executionId));
+            if (unjudged == null && pick.model() != null) {
+                unjudged = EvalUsageReader.judgeFailure(pick.pinned(), usage.byModel(), judgeRuns.size());
+            }
             if (unjudged != null) {
                 // 실행이 실패했거나 다른 모델로 돈 답은 고정한 모델의 품질이 아니다. 판정까지 가지 못한 문항으로 센다
                 status = EvalItemStatus.FAILED;

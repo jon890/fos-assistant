@@ -171,6 +171,21 @@ class EvalUsageReader {
     }
 
 
+    /** 대화 밖에서 채점한 실행만 고정값과 대조한다. 규칙만으로 끝난 문항은 채점 실행이 없어도 된다. */
+    static String judgeFailure(PinnedModel pinned, List<ModelUsage> byModel, int expectedRuns) {
+        int recorded = 0;
+        for (ModelUsage line : byModel) {
+            if (line.judge()) {
+                if (!pinned.provider().equals(line.provider()) || !pinned.model().equals(line.model())) {
+                    return MODEL_MISMATCH;
+                }
+                recorded += line.executions();
+            }
+        }
+        return recorded == expectedRuns ? null : EvalRunner.JUDGE_FAILED;
+    }
+
+
     /** 고정한 모델과 다른 provider 나 모델로 돈 실행이 있는가. 고정하지 않았거나 센 값이 없으면 거짓이다. */
     static boolean mismatched(PinnedModel pinned, ItemUsage usage) {
         return pinned != null && usage != null && mismatched(pinned, usage.served());
