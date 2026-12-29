@@ -424,17 +424,8 @@ class ConnectionAttachmentsTest {
     @EnumSource(value = ResyncOutcome.class, names = {"READY", "APPLY_SCHEDULED", "PROBE_FAILED"})
     @DisplayName("관리자 설치가 받아들여지면 준비 완료, 반영 대기, 도구 확인 실패 뒤에도 동반 연결을 다시 붙일 수 있다")
     void restoredCompanionCanAttachAgainAfterHostReconnects(ResyncOutcome outcome) {
-        companionCatalog();
         CurrentUser owner = member();
-        primary(owner);
-        Agent specialist = connectSpecialist(owner);
-        when(connector.bindConnector(eq(specialist.hermesProfile()), eq(DEMO), anyString(), anyString()))
-            .thenThrow(new IllegalStateException("응답이 끊겼다"));
-        connectAndAttach(owner, DEMO);
-        attachments.retryMissing();
-        attachments.retryMissing();
-        assertThat(companionView(owner, specialist).installStalled()).isTrue();
-
+        Agent specialist = stopCompanionInstallation(owner);
         boolean reloadPending = outcome == ResyncOutcome.APPLY_SCHEDULED;
         doReturn(new InstallResult(false, false, reloadPending)).when(connector)
             .bindConnector(eq(specialist.hermesProfile()), eq(DEMO), anyString(), anyString());
@@ -451,6 +442,66 @@ class ConnectionAttachmentsTest {
                 .isInstanceOfSatisfying(ApiException.class, error -> assertThat(error.code()).isEqualTo(expected));
             assertThat(companionOf(specialist).status()).isEqualTo(BindingStatus.PENDING);
         }
+        assertCompanionReattaches(owner, specialist);
+    }
+
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    @DisplayName("관리자 설치 뒤 상태나 도구 확인이 끊기면 오류를 알리고 주 연결을 다시 이을 때 동반 연결을 붙인다")
+    void reattachesAfterInterruptedConfirmation(boolean duringProbe) {
+        CurrentUser owner = member();
+        Agent specialist = stopCompanionInstallation(owner);
+        doReturn(new InstallResult(false, false)).when(connector)
+            .bindConnector(eq(specialist.hermesProfile()), eq(DEMO), anyString(), anyString());
+        if (duringProbe) {
+            when(connector.probe(specialist.hermesProfile(), "demo")).thenThrow(new IllegalStateException("도구 확인이 끊겼다"));
+        } else {
+            when(connector.readConnector(specialist.hermesProfile(), DEMO)).thenThrow(new IllegalStateException("상태 확인이 끊겼다"));
+        }
+
+        assertAdminCallFailed(specialist);
+        assertCompanionReattaches(owner, specialist);
+    }
+
+
+    @Test
+    @DisplayName("관리자 설치 요청 자체가 끊기면 동반 연결의 재시도 중단 기록을 유지한다")
+    void keepsCompanionStoppedAfterFailedAdminInstall() {
+        CurrentUser owner = member();
+        Agent specialist = stopCompanionInstallation(owner);
+
+        assertAdminCallFailed(specialist);
+        attachments.retryMissing();
+
+        assertThat(companionView(owner, specialist).installStalled()).isTrue();
+        verify(connector, times(4)).bindConnector(eq(specialist.hermesProfile()), eq(DEMO), anyString(), anyString());
+    }
+
+
+    private Agent stopCompanionInstallation(CurrentUser owner) {
+        companionCatalog();
+        primary(owner);
+        Agent specialist = connectSpecialist(owner);
+        when(connector.bindConnector(eq(specialist.hermesProfile()), eq(DEMO), anyString(), anyString()))
+            .thenThrow(new IllegalStateException("응답이 끊겼다"));
+        connectAndAttach(owner, DEMO);
+        attachments.retryMissing();
+        attachments.retryMissing();
+        assertThat(companionView(owner, specialist).installStalled()).isTrue();
+        return specialist;
+    }
+
+
+    private void assertAdminCallFailed(Agent specialist) {
+        CurrentUser administrator = admin();
+        assertThatThrownBy(() -> bindingService.confirmApplied(administrator, specialist.code(), DEMO, null))
+            .isInstanceOfSatisfying(ApiException.class, error -> assertThat(error.code()).isEqualTo(ErrorCode.CONNECTOR_OPERATION_FAILED));
+        assertThat(companionOf(specialist).status()).isEqualTo(BindingStatus.PENDING);
+    }
+
+
+    private void assertCompanionReattaches(CurrentUser owner, Agent specialist) {
         Long restored = companionOf(specialist).id();
 
         connectionService.disconnect(owner, SHELL);
