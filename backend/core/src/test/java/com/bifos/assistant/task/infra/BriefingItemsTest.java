@@ -5,7 +5,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.crypto.domain.TextCipher;
@@ -18,6 +20,7 @@ import com.bifos.assistant.task.infra.repository.TaskRepository;
 import java.time.Instant;
 import java.util.Map;
 import java.util.Optional;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -26,23 +29,59 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 class BriefingItemsTest {
     private final TaskRepository tasks = mock(TaskRepository.class);
-    private final BriefingItems items = new BriefingItems(tasks, mock(TextCipher.class), new TransactionTemplate(mock(PlatformTransactionManager.class)));
+    private final TextCipher cipher = mock(TextCipher.class);
+    private final BriefingItems items = new BriefingItems(tasks, cipher, new TransactionTemplate(mock(PlatformTransactionManager.class)));
     private final Task task = mock(Task.class);
 
 
+    @BeforeEach
+    void usePlaintextItems() {
+        when(task.briefingItemsKeyId()).thenReturn(null);
+    }
+
+
     @Test
-    @DisplayName("저장한 값이 없으면 빈 목록을 주고 깨진 문서와 객체가 아닌 문서는 읽기와 수정을 거절한다")
-    void distinguishesMissingFromUnreadable() {
+    @DisplayName("저장한 값이 없으면 빈 목록과 빈 지침을 돌려준다")
+    void readsMissingItemsAsEmpty() {
         assertThat(items.webServices(task)).hasValueSatisfying(web -> assertThat(web).isEmpty());
         assertThat(items.connectorGuides(task)).hasValueSatisfying(guides -> assertThat(guides).isEmpty());
-        when(tasks.findByOwnerUserIdAndKindForUpdate(1L, TaskKind.BRIEFING)).thenReturn(Optional.of(task));
+        verifyNoInteractions(cipher);
+    }
+
+
+    @Test
+    @DisplayName("평문이 깨진 JSON이거나 객체가 아니면 복호화를 시도하지 않고 읽기와 수정을 거절한다")
+    void rejectsMalformedPlaintext() {
         for (String invalid : new String[] {"{", "[]", "null"}) {
             when(task.briefingItems()).thenReturn(invalid);
-            assertThat(items.webServices(task)).isEmpty();
-            assertThat(items.connectorGuides(task)).isEmpty();
-            assertThatThrownBy(() -> items.updateConnectorGuide(1L, "a", "지침"))
-                .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.BRIEFING_ITEMS_UNREADABLE));
+            assertUnreadable();
         }
+        verifyNoInteractions(cipher);
+    }
+
+
+    @Test
+    @DisplayName("암호문을 열지 못하면 내용이 유효한 JSON처럼 보여도 읽기와 수정을 거절한다")
+    void rejectsUnopenedCiphertext() {
+        when(task.id()).thenReturn(2L);
+        when(task.ownerUserId()).thenReturn(1L);
+        when(task.briefingItemsKeyId()).thenReturn(3L);
+        when(task.briefingItems()).thenReturn("{}");
+        String aad = "task:2:briefing_items:user:1";
+        when(cipher.open(3L, 1L, aad, "{}")).thenReturn(Optional.empty());
+
+        assertUnreadable();
+
+        verify(cipher, times(3)).open(3L, 1L, aad, "{}");
+    }
+
+
+    private void assertUnreadable() {
+        when(tasks.findByOwnerUserIdAndKindForUpdate(1L, TaskKind.BRIEFING)).thenReturn(Optional.of(task));
+        assertThat(items.webServices(task)).isEmpty();
+        assertThat(items.connectorGuides(task)).isEmpty();
+        assertThatThrownBy(() -> items.updateConnectorGuide(1L, "a", "지침"))
+            .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.BRIEFING_ITEMS_UNREADABLE));
     }
 
 
