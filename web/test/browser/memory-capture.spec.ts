@@ -189,6 +189,70 @@ test("답 아래 기억 기록은 저장과 합침을 한 줄로 보이고 되�
   });
 });
 
+test("기억 버전이 바뀌면 펼친 비교를 닫고 늦게 온 이전 비교도 버린다 @both", async ({
+  page,
+}) => {
+  const { state } = await open(page, "기억 비교 갱신", [
+    capture(0, { kind: "UPDATED", content: "" }),
+    capture(0, { id: 2, kind: "UPDATED", content: "" }),
+    capture(0, { id: 3, memoryId: 103, title: "되돌릴 다른 기억" }),
+  ]);
+  await page.route("**/api/memory-captures/3/undo", (route) =>
+    route.fulfill({ status: 204 }),
+  );
+  const pending = Promise.withResolvers<Route>();
+  const previous = {
+    comparable: true,
+    before: "지운 문장",
+    after: "남은 문장",
+  };
+  await page.route("**/api/memory-captures/*/changes", (route) => {
+    if (route.request().url().endsWith("/2/changes")) {
+      pending.resolve(route);
+      return;
+    }
+    return route.fulfill({
+      json:
+        state.captures.length === 3
+          ? previous
+          : { comparable: false, before: "", after: "" },
+    });
+  });
+  const toggles = page.getByTestId("memory-capture-changes-toggle");
+  const panels = page.getByTestId("memory-capture-changes");
+  await toggles.first().click();
+  await expect(panels).toContainText("지운 문장");
+  await toggles.nth(1).click();
+  const delayed = await pending.promise;
+  await expect(toggles.nth(1)).toBeDisabled();
+
+  // 다른 기록을 되돌려 같은 기억을 가리키는 두 줄의 버전을 함께 갱신한다.
+  state.captures = state.captures.slice(0, 2).map((item) => ({
+    ...item,
+    revision: 2,
+    title: "일부 지운 기억",
+  }));
+  await clickAndWaitForResponse(
+    page,
+    page
+      .getByTestId("memory-capture")
+      .last()
+      .getByTestId("memory-capture-undo"),
+    "GET",
+    /\/memory-captures$/,
+  );
+  await expect(page.getByText(/일부 지운 기억/)).toHaveCount(2);
+  await expect(panels).toHaveCount(0);
+  await expect(toggles.nth(1)).toBeEnabled();
+  const response = page.waitForResponse("**/api/memory-captures/2/changes");
+  await delayed.fulfill({ json: previous });
+  await (await response).finished();
+  await toggles.first().click();
+  await expect(panels).toHaveText("지금은 바뀐 곳을 비교할 수 없어요.");
+  await expect(page.getByText("지운 문장")).toHaveCount(0);
+  await expect(toggles.nth(1)).toHaveAttribute("aria-expanded", "false");
+});
+
 test("고친 기억은 한 줄만 보이고 바뀐 곳을 누를 때만 읽어 문장 단위로 보인다 @both", async ({
   page,
 }) => {

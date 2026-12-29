@@ -380,7 +380,10 @@ function MemoryCaptureRow({
     return <ForgottenLine capture={capture} actions={actions} />;
   }
   if (capture.kind === "UPDATED" && !capture.taskKnowledge) {
-    return <UpdatedLine capture={capture} actions={actions} />;
+    // 버전이 바뀌면 펼친 비교와 이전 요청의 늦은 응답을 함께 버린다.
+    return (
+      <UpdatedLine key={capture.revision} capture={capture} actions={actions} />
+    );
   }
   return <RememberedLine capture={capture} actions={actions} />;
 }
