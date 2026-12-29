@@ -346,6 +346,29 @@ test("보이는데 읽지 못한 끼워진 화면을 알린다", { skip }, async
       [{ reason: "unsupported", count: 1 }],
     ],
     [
+      "상자가 없는 요소에 직접 그린 본문은 읽지 못했다고 알린다",
+      shadowed(
+        `<div style="display:contents">${"지급 명세 본문입니다. ".repeat(8)}</div>`,
+      ),
+      {},
+      ["바깥"],
+      [{ reason: "unsupported", count: 1 }],
+    ],
+    [
+      "slot 에 직접 적은 기본 본문은 읽지 못했다고 알린다",
+      shadowed(`<slot>${"지급 명세 본문입니다. ".repeat(8)}</slot>`),
+      {},
+      ["바깥"],
+      [{ reason: "unsupported", count: 1 }],
+    ],
+    [
+      "숨긴 글과 이미 채운 slot 의 기본 글은 알리지 않는다",
+      `<div style="height:900px"><template shadowrootmode="open"><div style="display:none"><span style="display:contents">${"숨긴 본문입니다. ".repeat(20)}</span></div><slot>${"기본 본문입니다. ".repeat(20)}</slot></template><p>${"바깥에서 받은 본문입니다. ".repeat(2)}</p></div>`,
+      {},
+      ["바깥"],
+      [],
+    ],
+    [
       "끼워진 화면의 자리는 기존 버튼에 먼저 주고, 역할 없는 칸은 남는 자리에 담는다",
       frame(NEAR),
       {
