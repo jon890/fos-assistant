@@ -189,6 +189,7 @@ class ClosedPaymentReaderTest {
         ConnectorAction approval = mock(ConnectorAction.class);
         when(approval.productOfferId()).thenReturn(21L);
         when(approval.originExecutionId()).thenReturn(51L);
+        when(approval.paymentRootId()).thenReturn(null);
         AgentExecution execution = mock(AgentExecution.class);
         when(execution.subtaskId()).thenReturn(32L);
         when(executions.findById(51L)).thenReturn(Optional.of(execution));
