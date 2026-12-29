@@ -554,7 +554,7 @@ describe("Python Gmail 회귀의 MIME 한계 이관", () => {
   test("HTML entity edge case는 Python html.unescape와 같은 결과를 낸다", async () => {
     const { fake, server } = setup();
     const html =
-      "&amp|&notit;|&#0;|&#x110000;|&#xD800;|&#128;|&#1;|&#x0b;|&constructor;|&toString;";
+      "&amp|&notit;|&#0;|&#x110000;|&#xD800;|&#128;|&#1;|&#x0b;|&#x7f;|&#xfdd0;|&#xffff;|&#x81;|&constructor;|&toString;";
     fake.on("GET", "/gmail/messages/entity-edge", {
       id: "entity-edge",
       payload: {
@@ -569,7 +569,7 @@ describe("Python Gmail 회귀의 MIME 한계 이관", () => {
           message_id: "entity-edge",
         });
         expect(result.body.body).toBe(
-          "&|¬it;|�|�|�|€|||&constructor;|&toString;",
+          "&|¬it;|�|�|�|€||||||\x81|&constructor;|&toString;",
         );
       });
     } finally {

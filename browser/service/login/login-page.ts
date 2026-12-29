@@ -59,6 +59,7 @@ type Doc = {
   screen: {
     elements: ElementInfo[];
     authFields?: number[];
+    authControls?: number[];
     refs?: { ref: string; n: number }[];
   };
 };

@@ -11,7 +11,11 @@ export type DocumentId = {
   loader: string;
 };
 export type Picked = { n: number; signature: string; identity: string };
-export type Field = Picked & { kind: string; options?: string[] };
+export type Field = Picked & {
+  kind: string;
+  options?: string[];
+  alternate?: Picked;
+};
 export type LoginRequest = {
   tabId: string;
   // payment 는 승인한 구매가 연 작업 탭의 결제 창에 본인 정보를 넣는 login.auth 에만 쓴다.
@@ -27,6 +31,8 @@ export type LoginRequest = {
   submit: Picked | null;
   // 비서가 작업 탭의 칸과 단추를 골랐다(value-fill.ts). 제출 단추가 없으면 넣기만 하고, 로그인 창 표시를 남기지 않는다.
   assistant?: boolean;
+  /** 끼워진 화면은 최상위와 출처가 같은 것만 본다. */
+  sameHost?: boolean;
   keep?: Picked;
   app?: Picked;
   consent?: Picked;
@@ -50,6 +56,7 @@ const authKinds = [
   "name",
   "birth",
   "gender_digit",
+  "gender",
   "rrn_back",
   "phone",
   "carrier",
@@ -84,6 +91,7 @@ export function allowed(
     parsed.username ||
     parsed.password ||
     !sameSite(host, r.site) ||
+    (r.sameHost && parsed.origin !== new URL(topUrl).origin) ||
     ((["auth", "payment"].includes(r.purpose) || r.authRefs !== undefined) &&
       (host !== r.host || parsed.origin !== new URL(topUrl).origin))
   )
@@ -226,7 +234,7 @@ export function validateLogin(op: Operation, caller: string, r: LoginRequest) {
   );
   requireLogin(
     Array.isArray(r.fields) &&
-      r.fields.length <= (auth ? 7 : 5) &&
+      r.fields.length <= (auth && !payment ? authKinds.length + 1 : 5) &&
       ((auth && !payment) || r.fields.length > 0) &&
       r.values &&
       typeof r.values === "object" &&
@@ -243,6 +251,21 @@ export function validateLogin(op: Operation, caller: string, r: LoginRequest) {
       (prefix || allowedKinds.includes(field.kind)) && !kinds.has(field.kind),
     );
     kinds.add(field.kind);
+    if (field.kind === "gender") {
+      if (field.options !== undefined) {
+        requireLogin(
+          field.options?.length === 2 && field.alternate === undefined,
+        );
+      } else {
+        requireLogin(
+          picked(field.alternate!) &&
+            !targets.has(field.alternate!.n) &&
+            field.signature !== field.alternate!.signature &&
+            ["MALE", "FEMALE"].includes(r.values.gender),
+        );
+        targets.add(field.alternate!.n);
+      }
+    } else requireLogin(field.alternate === undefined);
     if (field.options !== undefined)
       requireLogin(
         auth &&
@@ -302,6 +325,15 @@ export function validateLogin(op: Operation, caller: string, r: LoginRequest) {
   }
   if (auth) {
     requireLogin(!r.keep && !r.dialog && r.app?.n !== r.submit!.n);
+    const gender = r.fields.find((field) => field.kind === "gender");
+    if (gender)
+      for (const choice of [gender, gender.alternate])
+        requireLogin(
+          !choice ||
+            (choice.n !== r.app?.n &&
+              choice.n !== r.submit!.n &&
+              choice.n !== r.consent?.n),
+        );
     for (const field of r.fields) {
       if (!field.options) continue;
       const choice =
@@ -340,6 +372,9 @@ export class LoginBytes {
   same(kind: string) {
     const hash = sha256Hex(this.data.get(kind)!);
     return (text: string) => sha256Hex(text) === hash;
+  }
+  length(kind: string) {
+    return this.data.get(kind)!.length;
   }
   take(kind: string) {
     const value = this.data.get(kind)!;

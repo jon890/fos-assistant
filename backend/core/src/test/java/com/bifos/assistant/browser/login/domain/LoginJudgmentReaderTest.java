@@ -483,6 +483,18 @@ class LoginJudgmentReaderTest {
 
 
     @Test
+    @DisplayName("어느 서비스인지 모른다고 답한 유지 질문은 끝이 아니라 사람이 할 일이고, 로그인을 마쳤다는 답이 함께 있으면 끝이다")
+    void keepAskOnUnknownServiceIsNotEnd() {
+        LoginScreenDigest digest = new LoginScreenDigest(List.of(), List.of(new LoginScreenDigest.Element(1, "button", "", "", "유지")));
+        LoginJudgment unknown = LoginJudgmentReader.read("{\"login\":true,\"stage\":\"keep_ask\",\"service\":null}", digest).orElseThrow();
+        LoginJudgment done = LoginJudgmentReader.read("{\"login\":true,\"stage\":\"keep_ask\",\"service\":null,\"done\":true}", digest).orElseThrow();
+
+        assertThat(LoginJudgment.statusOf(unknown, true)).isEqualTo(JudgeStatus.HUMAN);
+        assertThat(LoginJudgment.statusOf(done, true)).isEqualTo(JudgeStatus.DONE);
+    }
+
+
+    @Test
     @DisplayName("스스로 누를 단추는 쓰임이 이어 가기일 때만 받고, 다시 보내기나 취소 같은 다른 쓰임이면 비운다")
     void autoNeedsContinueUse() {
         LoginScreenDigest digest = new LoginScreenDigest(List.of(), List.of(new LoginScreenDigest.Element(1, "button", "", "", "단추")));

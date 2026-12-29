@@ -178,51 +178,15 @@ class BrowserReloginTest {
 
 
     @Test
-    @DisplayName("사람 없는 실행은 그 사이트의 최근 다시 로그인이 사람 단계에서 멈췄으면 로그인 탭을 열지 않고 시도도 세지 않는다")
-    void unattendedSkipsSiteThatLastNeededHuman() {
-        when(saved.lastNeededHuman(OWNER, "naver.com")).thenReturn(true);
+    @DisplayName("비서가 로그인이 필요하다고 알린 화면의 다시 로그인은 그 맥락으로 판단한다")
+    void requestedKeepsLoginRequest() {
         fillReturns(LoginStep.DONE);
 
-        Relogin skipped = relogin.attemptUnattended(browser(OWNER), STUCK, 11L);
-
-        assertThat(skipped.outcome()).isEqualTo(ReloginOutcome.SKIPPED);
-        assertThat(skipped.tab()).isNull();
-        verify(driver, never()).open(browser(OWNER), STUCK);
-        verify(saved, never()).markAttempt(OWNER, "naver.com");
-        verify(fill, never()).fillAll(any(), any());
-    }
-
-
-    @Test
-    @DisplayName("사람 없는 실행도 사람 단계에서 멈춘 기록이 없으면 저장한 로그인으로 다시 해 본다")
-    void unattendedTriesWithoutHumanStepHistory() {
-        fillReturns(LoginStep.DONE);
-
-        assertThat(relogin.attemptUnattended(browser(OWNER), STUCK, 11L).outcome()).isEqualTo(ReloginOutcome.DONE);
-        verify(saved).markAttempt(OWNER, "naver.com");
-    }
-
-
-    @Test
-    @DisplayName("사람 없는 실행의 다시 로그인도 비서가 로그인이 필요하다고 본 맥락으로 판단한다")
-    void unattendedKeepsLoginRequest() {
-        fillReturns(LoginStep.DONE);
-
-        relogin.attemptUnattended(browser(OWNER), STUCK, 11L);
+        relogin.attemptRequested(browser(OWNER), STUCK, 11L);
 
         assertThat(LoginJudging.ask(judgedEntries.getFirst(), JudgeQuestion.FIRST, "www.naver.com").loginRequested()).isTrue();
         assertThat(LoginJudge.instructions(LoginJudging.ask(judgedEntries.getFirst(), JudgeQuestion.FIRST, "www.naver.com")))
             .as("다시 로그인할 때는 오류 페이지인지 묻지 않고 로그인 링크를 고르게 한다").contains("`loginRequested` 가 true").doesNotContain("`pageError`");
-    }
-
-
-    @Test
-    @DisplayName("사람이 기다리는 실행의 다시 로그인은 사람 단계에서 멈춘 기록이 있어도 해 본다")
-    void attendedIgnoresHumanStepHistory() {
-        when(saved.lastNeededHuman(OWNER, "naver.com")).thenReturn(true);
-        fillReturns(LoginStep.DONE);
-
-        assertThat(relogin.attempt(browser(OWNER), STUCK, 11L).outcome()).isEqualTo(ReloginOutcome.DONE);
     }
 
 

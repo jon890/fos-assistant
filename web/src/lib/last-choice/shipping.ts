@@ -18,7 +18,7 @@ export function candidateTotal(
 export function candidateShipping(candidate: ChoiceCandidate): string | null {
   if (candidate.noShipping) return null;
   if (candidate.shippingKrw === undefined)
-    return "배송비는 주문서에서 확인돼요";
+    return "배송비는 아직 몰라요. 고르면 주문서에서 확인해요.";
   return candidate.shippingKrw === 0
     ? "무료배송"
     : `배송비 ${won(candidate.shippingKrw)} 포함`;

@@ -27,6 +27,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
+import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
@@ -243,7 +244,7 @@ class LoginReads {
                 refs.putIfAbsent(row.path("ref").asString(), base + row.path("n").asInt());
             }
         }
-        screen.path("authFields").forEach(n -> {
+        Stream.concat(screen.path("authFields").valueStream(), screen.path("authControls").valueStream()).forEach(n -> {
             if (n.isInt() && n.asInt() >= 0) {
                 authFields.add(base + n.asInt());
             }
@@ -328,7 +329,8 @@ class LoginReads {
                     cut(row.path("role").asString(""), 20), cut(row.path("label").asString(""), ELEMENT_LABEL), cut(row.path("autocomplete").asString(""), 40),
                     cut(row.path("name").asString(""), 40), cut(row.path("id").asString(""), 40), row.path("form").asInt(-1),
                     cut(row.path("href").asString(""), 253), row.path("disabled").asBoolean(false), 0,
-                    row.path("pressable").asBoolean(true) ? null : false));
+                    row.path("pressable").asBoolean(true) ? null : false,
+                    row.path("checked").isBoolean() ? row.path("checked").asBoolean() : null));
             }
         }
         List<LoginScreenDigest.Frame> frames = new ArrayList<>();

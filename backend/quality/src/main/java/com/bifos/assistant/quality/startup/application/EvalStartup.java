@@ -1,12 +1,9 @@
 package com.bifos.assistant.quality.startup.application;
 
-import com.bifos.assistant.quality.application.DeployCheckCleaner;
-import com.bifos.assistant.quality.application.DeployCheckRuns;
-import com.bifos.assistant.quality.application.EvalCleaner;
-import com.bifos.assistant.quality.application.EvalRuns;
 import com.bifos.assistant.quality.application.QualityModelCalls;
 import com.bifos.assistant.quality.liverun.application.service.LiveQualityRuns;
 import com.bifos.assistant.quality.question.application.service.EvalDefinitionDeploy;
+import com.bifos.assistant.quality.startup.application.service.EvaluationRestart;
 import com.bifos.assistant.quality.store.infra.EvalDatabase;
 import com.bifos.assistant.shared.concurrent.BackgroundTasks;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -32,12 +29,8 @@ public class EvalStartup {
 
     private final EvalDatabase database;
     private final EvalDefinitionDeploy definitions;
-    private final DeployCheckCleaner deployCheckCleaner;
-    private final DeployCheckRuns deployChecks;
-    private final EvalRuns evals;
+    private final EvaluationRestart restart;
     private final QualityModelCalls modelCalls;
-    private final EvalCleaner cleaner;
-    private final LegacyEvalConversations legacy;
     private final LiveQualityRuns live;
     private final BackgroundTasks background;
     private final AtomicBoolean connecting = new AtomicBoolean();
@@ -49,7 +42,7 @@ public class EvalStartup {
     @EventListener(ApplicationReadyEvent.class)
     @Order(0)
     public void archiveLeftTasks() {
-        deployCheckCleaner.archiveLeftTasks();
+        restart.archiveLeftTasks();
     }
 
 
@@ -58,7 +51,6 @@ public class EvalStartup {
         if (!database.configured()) {
             log.warn("평가 DB 주소가 없어 평가를 받지 않는다. 비서의 다른 기능은 그대로 돈다");
         }
-        legacy.serverStarted();
         connectInBackground();
     }
 
@@ -95,20 +87,14 @@ public class EvalStartup {
         }
         reported = false;
         log.info("평가 DB 에 접속해 평가를 받는다");
-        // 남은 것은 대화 번호로 찾으므로 새 평가와 함께 돌아도 된다
-        cleaner.recleanFinished();
-        legacy.drop();
+        restart.cleanLeft();
     }
 
 
     /** 평가를 받기 전에 배포한 문항을 반영하고 끊긴 실행을 모두 닫는다. 도는 평가가 없는 때라 남은 호출 순번도 비운다. */
     private void prepare() {
         definitions.apply();
-        deployCheckCleaner.cleanInterrupted();
-        deployChecks.interruptRunning();
-        evals.interruptRunning();
-        evals.interruptRunningScenarios();
+        restart.closeInterrupted();
         modelCalls.clearAll();
-        legacy.cleanRooms();
     }
 }

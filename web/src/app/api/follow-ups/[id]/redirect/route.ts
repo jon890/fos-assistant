@@ -1,11 +1,12 @@
 import { NextResponse } from "next/server";
 import { callContract } from "@/lib/control-plane";
+import { readJsonBody } from "@/lib/json-body";
 import { errorResponse } from "@/lib/api-response";
 import { isPublicId } from "@/lib/conversation-id";
 
-/** 제안된 할 일을 거절한다. 본문이 없다. */
+/** 할 일 카드에서 적은 방향을 Control Plane 으로 보낸다. */
 export async function POST(
-  _request: Request,
+  request: Request,
   context: { params: Promise<{ id: string }> },
 ) {
   const { id } = await context.params;
@@ -15,9 +16,16 @@ export async function POST(
       "할 일 식별자가 올바르지 않아요.",
       400,
     );
-  const result = await callContract("post", "/api/v1/follow-ups/{id}/reject", {
-    params: { id },
-  });
+  const parsed = await readJsonBody(request);
+  if (!parsed.ok) return parsed.response;
+  const result = await callContract(
+    "post",
+    "/api/v1/follow-ups/{id}/redirect",
+    {
+      params: { id },
+      body: parsed.body,
+    },
+  );
   return result.ok
     ? NextResponse.json(result.data)
     : errorResponse(result.code, result.message, result.status);

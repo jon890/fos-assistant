@@ -12,6 +12,7 @@ import { EMPTY_PAGES, tailTurns, type PageState } from "@/lib/message-pages";
 import type { Turn } from "./message-bubble";
 import type { OutgoingMessage } from "./composer-attachment-utils";
 import { useShellDisplayName } from "@/components/shell/app-shell";
+import { useOpenedQuestion } from "./use-opened-question";
 import { useTurnFailure } from "./use-turn-failure";
 import {
   SidePanelTarget,
@@ -111,6 +112,7 @@ export function useConversationSessionState({
     // 실패로 멈춘 작업 과정도 함께 치운다. 새 turn 의 도는 작업 과정은 끝난 때가 없어 남는다.
     setActivity((previous) => (previous?.endedAt ? null : previous));
   });
+  const opened = useOpenedQuestion();
   /** 연 대화의 이력을 처음 읽은 때다. 그 뒤에 한참 지나 처음 붙은 대화 단위 SSE 는 사이의 사건을 놓쳤을 수 있다 */
   const historyReadAt = useRef<number | null>(null);
   const selectionVersion = useRef(0);
@@ -216,6 +218,7 @@ export function useConversationSessionState({
     selectedVersions,
     setSelectedVersions,
     ...failure,
+    ...opened,
     deliveryRetrying,
     setDeliveryRetrying,
     skillCommands,

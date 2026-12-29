@@ -284,12 +284,12 @@ public class LoginJudge {
     /**
      * 물음과 맥락 칸이다. 칸 이름은 지시문의 구간 이름과 같다. 다른 서비스와 앞 단계는 없어도 null 로 보내고, 나머지는 해당하지 않으면 넣지 않는다.
      *
-     * @param siteDomains 원래 사이트가 함께 쓰는 도메인이다. 로그인 도메인과 서비스 도메인이 다른 사이트로 돌아온 화면을 엉뚱한 주소로 보지 않게 한다
+     * @param siteDomains 원래 사이트가 함께 쓰는 도메인이다. 어느 서비스의 화면인지는 판단이 정하고 이 목록은 그 재료다
      */
     @JsonPropertyOrder({"question", "site", "providerSite", "pressedProvider", "siteDomains", "providerReturned", "loginRequested", "previousStep", "submitted",
         "blockedBefore", "savedSiteLogin", "rememberedProvider", "rememberedAccount"})
     private record Context(String question, String site, String providerSite, @JsonInclude(JsonInclude.Include.NON_NULL) Pressed pressedProvider,
-        @JsonInclude(JsonInclude.Include.NON_NULL) List<String> siteDomains, @JsonInclude(JsonInclude.Include.NON_NULL) Boolean providerReturned,
+        List<String> siteDomains, @JsonInclude(JsonInclude.Include.NON_NULL) Boolean providerReturned,
         @JsonInclude(JsonInclude.Include.NON_NULL) Boolean loginRequested, String previousStep, boolean submitted,
         @JsonInclude(JsonInclude.Include.NON_NULL) Map<String, Object> blockedBefore, @JsonInclude(JsonInclude.Include.NON_NULL) Boolean savedSiteLogin,
         @JsonInclude(JsonInclude.Include.NON_NULL) String rememberedProvider, @JsonInclude(JsonInclude.Include.NON_NULL) Integer rememberedAccount) {
@@ -297,7 +297,7 @@ public class LoginJudge {
         static Context of(LoginJudgeAsk ask) {
             LoginMethod.Option pressed = ask.pressedProvider();
             return new Context(ask.question().name().toLowerCase(Locale.ROOT), ask.site(), ask.providerSite(),
-                pressed == null ? null : new Pressed(pressed.label(), pressed.site()), pressed == null ? null : LoginSites.serviceDomains(ask.site()),
+                pressed == null ? null : new Pressed(pressed.label(), pressed.site()), LoginSites.serviceDomains(ask.site()),
                 given(ask.providerReturned()), given(ask.loginRequested()), ask.previous() == null ? null : ask.previous().name().toLowerCase(Locale.ROOT),
                 ask.submitted(), ask.blocked(), given(ask.savedSiteLogin()), ask.remembered(), ask.rememberedAccount());
         }

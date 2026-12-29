@@ -168,6 +168,21 @@ class MemoryOrganizeResumeTest extends ProactiveTestSupport {
 
 
     @Test
+    @DisplayName("문서 목록은 요약이 있는 문서에 요약을 한 줄로 함께 주어 본문을 읽지 않고도 정리할 문서를 고르게 하고, 요약이 없으면 제목만 준다")
+    void listsSummaries() throws Exception {
+        Long brief = memoryService.create(user, MemoryScope.USER, "합성 산책", "아침마다\n걷는다", false).id();
+        Long lengthy = memoryService.create(user, MemoryScope.USER, "합성 긴 글", "가".repeat(Memory.SUMMARY_MAX + 1), false).id();
+        finishes();
+
+        tick();
+
+        assertThat(section(lastInput(), "아직 보지 않은 문서", "앞 실행이 본 문서").lines())
+            .anyMatch(line -> line.startsWith("- 번호 " + brief + ",") && line.endsWith("제목: 합성 산책, 요약: 아침마다 걷는다"))
+            .anyMatch(line -> line.startsWith("- 번호 " + lengthy + ",") && line.endsWith("제목: 합성 긴 글"));
+    }
+
+
+    @Test
     @DisplayName("상한에 걸렸는데 새로 읽은 문서가 없으면 같은 밤에 다시 열지 않고 다음 날 연다")
     void doesNotRepeatWithoutProgress() throws Exception {
         documents(3);

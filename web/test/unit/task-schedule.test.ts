@@ -3,6 +3,7 @@ import test from "node:test";
 import { serviceLocalDateTime } from "../../packages/shared/src/lib/service-time.ts";
 import {
   choiceOf,
+  describeEndDate,
   describeSchedule,
   describeWatchSchedule,
   hasSeconds,
@@ -207,4 +208,32 @@ test("사이트가 막아 멈춘 실행의 까닭을 적는다", () => {
     runReasonText("SITE_BLOCKED"),
     "사이트가 접근을 막아 지켜보기를 멈췄어요",
   );
+});
+
+test("되풀이에는 종료일을 싣고, 비었으면 싣지 않으며, 한 번 하는 작업에는 싣지 않는다", () => {
+  assert.deepEqual(
+    scheduleRequestOf({ kind: "daily", time: "09:00" }, "2027-01-10"),
+    { type: "CRON", cron: "0 9 * * *", endDate: "2027-01-10" },
+  );
+  assert.deepEqual(
+    scheduleRequestOf({ kind: "cron", cron: "0 9 * * 1" }, "2027-01-10"),
+    { type: "CRON", cron: "0 9 * * 1", endDate: "2027-01-10" },
+  );
+  assert.deepEqual(scheduleRequestOf({ kind: "daily", time: "09:00" }, ""), {
+    type: "CRON",
+    cron: "0 9 * * *",
+  });
+  assert.deepEqual(
+    scheduleRequestOf(
+      { kind: "once", date: "2027-01-02", time: "09:00" },
+      "2027-01-10",
+    ),
+    { type: "ONCE", fireAt: "2027-01-02T09:00" },
+  );
+});
+
+test("종료일은 해가 바뀌어도 가까우면 월과 일만, 반년 넘게 떨어졌으면 해도 적는다", () => {
+  const now = new Date("2026-12-29T00:00:00Z");
+  assert.equal(describeEndDate("2027-01-10", now), "1월 10일까지");
+  assert.equal(describeEndDate("2027-12-31", now), "2027년 12월 31일까지");
 });

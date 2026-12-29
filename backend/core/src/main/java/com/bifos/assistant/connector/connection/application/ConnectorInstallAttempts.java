@@ -48,6 +48,7 @@ public class ConnectorInstallAttempts {
     private final AgentRepository agents;
     private final AppUserRepository users;
     private final ConnectorBindingInstalls installs;
+    private final ConnectorAttachRetries retries;
     private final SignInRevocation access;
     private final TransactionTemplate transactions;
     private final ConnectionExecutionGuards guards;
@@ -102,6 +103,20 @@ public class ConnectorInstallAttempts {
         ConnectorBinding binding, Optional<ConnectorManifest> manifest,
         boolean checkInstallation, boolean afterRestart, boolean replaceValues, Instant now,
         boolean automatic, CycleStep step) {
+        return begin(binding, manifest, checkInstallation, afterRestart, replaceValues, now, automatic, step, false);
+    }
+
+
+    /** 이미 설치를 요청해 둔 바인딩은 예정 확인에서 설치를 다시 보내도 기존 연결 의도를 보존한다. */
+    ConnectorBindingAttempt beginApplyDue(ConnectorBinding binding, Optional<ConnectorManifest> manifest, Instant now) {
+        return begin(binding, manifest, true, false, false, now, true, CycleStep.NONE, true);
+    }
+
+
+    private ConnectorBindingAttempt begin(
+        ConnectorBinding binding, Optional<ConnectorManifest> manifest,
+        boolean checkInstallation, boolean afterRestart, boolean replaceValues, Instant now,
+        boolean automatic, CycleStep step, boolean keepDesiredEnabled) {
         if (!TransactionSynchronizationManager.isActualTransactionActive()) {
             throw new IllegalStateException("installation preparation requires a transaction");
         }
@@ -160,7 +175,7 @@ public class ConnectorInstallAttempts {
             binding.resumeAfterFailure(now);
         }
         UUID attemptId = UUID.randomUUID();
-        if (waiting == null) {
+        if (waiting == null && !keepDesiredEnabled) {
             binding.beginInstall(attemptId, now);
         } else {
             binding.recordInstallAttempt(attemptId, now);
@@ -188,13 +203,25 @@ public class ConnectorInstallAttempts {
 
     /** 현재 시도의 바인딩이 남으면 같은 트랜잭션에서 이어서 처리한다. */
     Optional<ResyncOutcome> execute(ConnectorBindingAttempt attempt, Consumer<ConnectorBinding> afterInstall) {
+        return execute(attempt, null, afterInstall).map(ConnectorInstallResult::outcome);
+    }
+
+
+    /** 반영 예정 확인에서만 통신 실패 시의 다음 예정 시각을 함께 넘긴다. */
+    Optional<ConnectorInstallResult> executeApplyDue(ConnectorBindingAttempt attempt, Instant retryAt) {
+        return execute(attempt, retryAt, null);
+    }
+
+
+    private Optional<ConnectorInstallResult> execute(
+        ConnectorBindingAttempt attempt, Instant retryAt, Consumer<ConnectorBinding> afterInstall) {
         requireOutsideTransaction();
         ConnectorInstallResult result = installs.execute(attempt);
-        Optional<ResyncOutcome> applied = complete(attempt, result, afterInstall);
+        Optional<ResyncOutcome> applied = complete(attempt, result, retryAt, afterInstall);
         applied.filter(outcome -> attempt.checkInstallation()
             && outcome != ResyncOutcome.READY && outcome != ResyncOutcome.CALL_FAILED)
             .ifPresent(outcome -> log.info("connector {} not applied: {}", attempt.connectorId(), outcome));
-        return applied;
+        return applied.map(outcome -> result);
     }
 
 
@@ -206,19 +233,19 @@ public class ConnectorInstallAttempts {
      * <p>거절이 아니어서 바인딩이 남으므로 직접 뗀 기록을 여기서 지운다. 붙이기를 시작할 때 지우면 겹친 붙이기가 모두 거절됐을 때 기록이 사라진다.
      */
     public Optional<ResyncOutcome> complete(ConnectorBindingAttempt attempt, ConnectorInstallResult result) {
-        return complete(attempt, result, null);
+        return complete(attempt, result, null, null);
     }
 
 
     private Optional<ResyncOutcome> complete(
-        ConnectorBindingAttempt attempt, ConnectorInstallResult result, Consumer<ConnectorBinding> afterInstall) {
+        ConnectorBindingAttempt attempt, ConnectorInstallResult result, Instant retryAt, Consumer<ConnectorBinding> afterInstall) {
         requireOutsideTransaction();
         Optional<ResyncOutcome> applied = transactions.execute(status -> {
             ConnectorBinding current = current(attempt);
             if (current == null || !current.consumeInstall(attempt.attemptId())) {
                 return Optional.empty();
             }
-            installs.record(current, attempt, result);
+            installs.record(current, attempt, result, retryAt);
             current.connection().attached();
             if (afterInstall != null) {
                 afterInstall.accept(current);
@@ -226,6 +253,10 @@ public class ConnectorInstallAttempts {
             bindings.save(current);
             return Optional.of(result.outcome());
         });
+        // 관리자 확인 등 다른 경로에서 반영을 마쳤거나 새 설치를 받아들였으면 다음 설치는 처음부터 센다.
+        applied.filter(outcome -> outcome == ResyncOutcome.READY
+            || result.installed() != null && outcome != ResyncOutcome.CALL_FAILED)
+            .ifPresent(outcome -> retries.forgetCompanion(attempt.ownerId(), attempt.connectorId(), attempt.agentId()));
         // 커밋한 뒤에 알려 받는 쪽이 바뀐 상태를 읽게 한다. 이 사이에 서버가 내려가면 예약 확인이 대신 찾는다
         applied.ifPresent(outcome -> events.publishEvent(new ConnectorInstallSettled(attempt.ownerId())));
         return applied;

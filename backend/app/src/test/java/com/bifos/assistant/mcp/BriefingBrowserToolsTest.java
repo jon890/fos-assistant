@@ -1,6 +1,10 @@
 package com.bifos.assistant.mcp;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import com.fasterxml.jackson.annotation.JsonProperty;
+import com.bifos.assistant.browser.lock.application.BrowserTurnSeats;
+import com.bifos.assistant.browser.login.domain.type.SavedLoginStatus;
+import com.bifos.assistant.browser.login.application.dto.LoginCredentials;
 import com.bifos.assistant.browser.domain.BrowserSeat;
 import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
 import com.bifos.assistant.connector.action.domain.ActionHandoff;
@@ -32,7 +36,6 @@ import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.browser.application.BriefingBrowserScope;
 import com.bifos.assistant.mcp.browser.application.dto.BrowserScopeAccess;
 import com.bifos.assistant.browser.login.application.SavedLogins;
-import com.bifos.assistant.browser.login.domain.LoginMethod;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginEvent;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginReason;
 import com.bifos.assistant.shared.error.ApiException;
@@ -70,6 +73,7 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -78,6 +82,8 @@ import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -98,7 +104,11 @@ class BriefingBrowserToolsTest {
     private static final Instant NOW = Instant.parse("2026-09-29T00:01:00Z");
     private static final String MAIL = "https://mail.example.com/inbox";
     private static final String NOT_LOGIN = "{\"login\": false}";
-    private static final String LOGIN = "{\"login\": true, \"stage\": \"credentials\"}";
+    private static final String LOGIN_PAGE = """
+        {"result":{"value":{"url":"https://mail.example.com/login","document":"D1","title":"로그인","text":"로그인","elements":[
+        {"ref":"e1","kind":"input","label":"아이디","input_type":"text"},
+        {"ref":"e2","kind":"input","label":"비밀번호","input_type":"password"},
+        {"ref":"e3","kind":"button","label":"로그인"}]}}}""";
     /** 달력 화면이다. 넘기는 단추와 탭, 지우는 단추와 제출 단추, 글 칸이 함께 있다. */
     private static final String CALENDAR = """
         {"result":{"value":{"url":"https://mail.example.com/inbox","title":"달력","text":"11월 4일 10시 회의","elements":[
@@ -189,6 +199,9 @@ class BriefingBrowserToolsTest {
 
     @Autowired
     SavedLogins savedLogins;
+
+    @Autowired
+    BrowserTurnSeats turnSeats;
 
     @Autowired
     UserBrowserSweeper sweeper;
@@ -382,29 +395,429 @@ class BriefingBrowserToolsTest {
 
 
     @Test
-    @DisplayName("저장한 로그인의 최근 다시 로그인이 사람 단계에서 멈춘 사이트는 브리핑이 다시 해 보지 않고 로그인 필요로 둔다")
-    void siteStoppedAtHumanStepIsNotRetried() throws Exception {
-        savedLogins.rememberProvider(dad.id(), "example.com", "mail.example.com",
-            LoginMethod.provider("예시로 로그인", "예시", List.of(new LoginMethod.Option("예시", "예시로 로그인"))).confirmedByUser());
-        clock.advance(Duration.ofSeconds(1));
-        savedLogins.record(dad.id(), "example.com", SavedLoginEvent.FAILED, SavedLoginReason.NEEDS_HUMAN);
-        assertThat(savedLogins.lastNeededHuman(dad.id(), "example.com")).isTrue();
+    @DisplayName("브리핑이 읽던 사이트가 로그인을 요구하면 비서가 고른 칸에 저장한 값을 서버가 넣고, 로그인만 판단하는 실행과 카드 없이 이어 읽는다")
+    void briefingFillsSavedLoginItself() throws Exception {
+        String username = "synthetic-user-" + UUID.randomUUID();
+        String password = "synthetic-password-" + UUID.randomUUID();
+        saveLogin(username, password);
         briefing(CheckTrigger.BRIEFING);
         assertThat(isError(call("browser_page_open", url(MAIL)))).isFalse();
-        cdp.pageRead = "{\"result\":{\"value\":{\"url\":\"https://mail.example.com/login\",\"title\":\"로그인\",\"text\":\"로그인\",\"elements\":["
-            + "{\"ref\":\"e1\",\"kind\":\"input\",\"label\":\"비밀번호\",\"human_only\":true,\"reason\":\"secret\"}]}}}";
-        cdp.loginForm = "{\"result\":{\"value\":{\"url\":\"https://mail.example.com/login\",\"top\":true,\"timeOrigin\":1.5,\"newPassword\":false,"
-            + "\"fields\":[{\"n\":0,\"kind\":\"username\",\"empty\":true},{\"n\":1,\"kind\":\"password\",\"empty\":true}]}}}";
-        judgeRuns.answer(LOGIN);
-        int tabsBefore = cdp.created.size();
+        List<String> judged = judging();
+        cdp.pageRead = LOGIN_PAGE;
+        cdp.onSavedValueFill = request -> {
+            assertThat(request.path("values").path("username").asString()).isEqualTo(username);
+            assertThat(request.path("values").path("password").asString()).isEqualTo(password);
+            cdp.pageRead = CALENDAR;
+            return "submitted";
+        };
 
-        JsonNode needed = call("browser_login_needed", json.createObjectNode());
+        JsonNode read = call("browser_page_read", json.createObjectNode());
+        JsonNode filled = call("browser_secret_fill", json.valueToTree(loginPicks()));
+        JsonNode after = call("browser_page_read", json.createObjectNode().put("login_result", "signed_in"));
 
-        assertThat(text(needed)).contains("\"status\":\"login_required\"", "\"card\":false");
-        assertThat(cdp.created).as("로그인 탭을 열지 않는다").hasSize(tabsBefore);
-        assertThat(service.acts).isEmpty();
-        assertThat(savedLogins.rows(dad.id(), List.of("example.com")).get("example.com").recentAttempts()).as("시도를 세지 않는다").isZero();
+        assertThat(json.readTree(text(read)).path("login").path("status").asString()).as("저장한 로그인이 있다는 표시").isNotEmpty();
+        assertThat(isError(filled)).as(text(filled)).isFalse();
+        assertThat(text(filled)).contains("submitted", "10시 회의");
+        assertThat(isError(after)).as(text(after)).isFalse();
+        assertThat(savedLogins.valueStatus(dad.id(), "example.com")).contains(SavedLoginStatus.READY);
+        assertThat(judged).as("로그인만 판단하는 실행").isEmpty();
+        assertThat(List.of(read.toString(), filled.toString(), after.toString())).allSatisfy(answer -> assertThat(answer).doesNotContain(username, password));
+        assertThat(actions.findAll()).as("넘기기 줄").isEmpty();
+        assertThat(outcomes.finish(dad.id(), run.id(), List.of(service()))).containsEntry(service().id(), Outcome.READ);
+    }
+
+
+    @Test
+    @DisplayName("지난번 로그인에 휴대폰 승인이나 인증번호가 필요했던 사이트에는 브리핑이 저장한 값을 넣지 않아, 받을 사람이 없는 인증 요청이 가지 않는다")
+    void siteStoppedAtHumanStepIsNotRetried() throws Exception {
+        saveLogin("synthetic-user", "synthetic-password");
+        clock.advance(Duration.ofSeconds(1));
+        savedLogins.record(dad.id(), "example.com", SavedLoginEvent.FAILED, SavedLoginReason.NEEDS_HUMAN);
+        briefing(CheckTrigger.BRIEFING);
+        assertThat(isError(call("browser_page_open", url(MAIL)))).isFalse();
+        cdp.pageRead = LOGIN_PAGE;
+        cdp.onSavedValueFill = request -> {
+            throw new AssertionError("거절한 호출이 브라우저 서비스에 닿았다");
+        };
+
+        JsonNode read = call("browser_page_read", json.createObjectNode());
+        JsonNode filled = call("browser_secret_fill", json.valueToTree(loginPicks()));
+
+        assertThat(json.readTree(text(read)).path("login").path("neededHuman").asBoolean()).as("비서에게 알리는 사실").isTrue();
+        assertThat(text(filled)).contains("needs_person", "browser_login_needed");
+        assertThat(savedLogins.valueStatus(dad.id(), "example.com")).as("저장한 값의 상태는 그대로다").contains(SavedLoginStatus.READY);
+        assertThat(jdbc.queryForList("SELECT id FROM work_log WHERE user_id = ?", dad.id())).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("브리핑이 저장한 비밀번호를 넣은 뒤 사람이 할 단계가 나오면 다음 브리핑이 같은 값을 다시 넣지 않게 기억한다")
+    void remembersPersonStepAfterFill() throws Exception {
+        saveLogin("synthetic-user", "synthetic-password");
+        briefing(CheckTrigger.BRIEFING);
+        assertThat(isError(call("browser_page_open", url(MAIL)))).isFalse();
+        cdp.pageRead = LOGIN_PAGE;
+        cdp.onSavedValueFill = request -> "submitted";
+        assertThat(isError(call("browser_page_read", json.createObjectNode()))).isFalse();
+        assertThat(text(call("browser_secret_fill", json.valueToTree(loginPicks())))).contains("submitted");
+
+        assertThat(text(call("browser_login_needed", json.createObjectNode()))).contains("login_required");
+
+        assertThat(savedLogins.hint(dad.id(), "example.com", null)).hasValueSatisfying(hint -> assertThat(hint.neededHuman()).isTrue());
         assertThat(actions.findAll()).isEmpty();
+    }
+
+
+    /** 브리핑이 저장한 값을 낸 뒤 로그인을 마치지 못하고 끝난 모양이다. */
+    private enum Unfinished {
+        OTHER_DOMAIN("사람이 할 단계가 다른 사이트의 화면에서 나왔다"),
+        USERNAME_ONLY("아이디만 냈는데 사람이 할 단계가 나왔다"),
+        TIME_UP("시간이 다 돼 비서가 알리지 못했다"),
+        NOT_TOLD("비서가 알리지 않고 다음 일로 갔다"),
+        REJECTED("사이트가 비밀번호를 받지 않았는데 비서가 알리지 않았다"),
+        REJECTED_TOLD("사이트가 비밀번호를 받지 않았다고 비서가 알렸다");
+
+
+        private final String title;
+
+
+        Unfinished(String title) {
+            this.title = title;
+        }
+
+
+        @Override
+        public String toString() {
+            return title;
+        }
+    }
+
+
+    @ParameterizedTest(name = "{0}")
+    @EnumSource(Unfinished.class)
+    @DisplayName("브리핑이 저장한 값을 내고 로그인을 마치지 못했으면, 어떻게 끝났든 다음 브리핑은 그 사이트에 값을 내지 않는다")
+    void nextBriefingNeverRepeatsUnfinishedLogin(Unfinished how) throws Exception {
+        saveLogin("synthetic-user", "synthetic-password");
+        openLoginPage();
+        String after = switch (how) {
+            case OTHER_DOMAIN -> screen("https://auth.example.net/verify", "휴대폰에서 승인해 주세요");
+            case REJECTED, REJECTED_TOLD -> screen("https://mail.example.com/login", "비밀번호가 맞지 않아요");
+            default -> screen("https://mail.example.com/verify", "인증번호를 넣어 주세요");
+        };
+        cdp.onSavedValueFill = request -> {
+            cdp.pageRead = after;
+            if (how == Unfinished.OTHER_DOMAIN) {
+                cdp.pages.replaceAll(page -> "TAB1".equals(page.id()) ? new BrowserWindow("TAB1", "확인", "https://auth.example.net/verify") : page);
+            }
+            return "submitted";
+        };
+        LoginPicks picks = how == Unfinished.USERNAME_ONLY ? usernamePicks() : loginPicks();
+        assertThat(text(call("browser_secret_fill", json.valueToTree(picks)))).contains("submitted");
+        switch (how) {
+            case OTHER_DOMAIN, USERNAME_ONLY -> assertThat(text(call("browser_login_needed", json.createObjectNode()))).contains("login_required");
+            case TIME_UP -> {
+                clock.advance(Duration.ofMinutes(5));
+                assertThat(text(call("browser_login_needed", json.createObjectNode()))).contains("service_time_up");
+            }
+            case REJECTED_TOLD -> assertThat(isError(call("browser_page_read", json.createObjectNode().put("login_result", "rejected")))).isFalse();
+            case NOT_TOLD, REJECTED -> {
+            }
+        }
+
+        nextBriefing();
+        List<JsonNode> sentAgain = new ArrayList<>();
+        cdp.onSavedValueFill = request -> {
+            sentAgain.add(request);
+            return "submitted";
+        };
+        JsonNode read = call("browser_page_read", json.createObjectNode());
+        String second = text(call("browser_secret_fill", json.valueToTree(picks)));
+
+        assertThat(json.readTree(text(read)).path("login").path("neededHuman").asBoolean()).as("다음 브리핑의 비서에게 알리는 사실")
+            .isEqualTo(how != Unfinished.REJECTED_TOLD);
+
+        assertThat(sentAgain).as("다음 브리핑이 다시 낸 값").isEmpty();
+        assertThat(second).contains(how == Unfinished.REJECTED_TOLD ? "already_rejected" : "needs_person");
+    }
+
+
+    @Test
+    @DisplayName("브리핑이 로그인을 마쳤다고 알렸으면 다음 브리핑도 저장한 값으로 로그인한다")
+    void nextBriefingFillsAgainAfterSignedIn() throws Exception {
+        saveLogin("synthetic-user", "synthetic-password");
+        openLoginPage();
+        cdp.onSavedValueFill = request -> {
+            cdp.pageRead = CALENDAR;
+            return "submitted";
+        };
+        assertThat(text(call("browser_secret_fill", json.valueToTree(loginPicks())))).contains("submitted");
+        assertThat(isError(call("browser_page_read", json.createObjectNode().put("login_result", "signed_in")))).isFalse();
+
+        nextBriefing();
+
+        assertThat(text(call("browser_secret_fill", json.valueToTree(loginPicks())))).contains("submitted");
+    }
+
+
+    @Test
+    @DisplayName("아이디와 비밀번호를 두 화면에 나눠 받는 사이트는 한 브리핑에서 이어서 넣고, 사용자가 없다는 것을 브라우저 서비스에 알린다")
+    void fillsTwoScreensInOneBriefing() throws Exception {
+        saveLogin("synthetic-user", "synthetic-password");
+        openLoginPage();
+        List<JsonNode> sent = new ArrayList<>();
+        cdp.onSavedValueFill = request -> {
+            sent.add(request);
+            return "submitted";
+        };
+        assertThat(text(call("browser_secret_fill", json.valueToTree(usernamePicks())))).contains("submitted");
+
+        JsonNode between = call("browser_page_read", json.createObjectNode());
+        JsonNode second = call("browser_secret_fill", json.valueToTree(new LoginPicks(List.of(new Pick("e2", "password")), "e3", LOGIN_PRESS)));
+
+        assertThat(json.readTree(text(between)).path("login").path("neededHuman").asBoolean()).as("이 브리핑이 남긴 표시로 스스로 멈추지 않는다").isFalse();
+        assertThat(text(second)).contains("submitted");
+        assertThat(sent).hasSize(2).allSatisfy(request -> assertThat(request.path("unattended").asBoolean()).isTrue());
+    }
+
+
+    @Test
+    @DisplayName("비밀번호를 낸 뒤 같은 브리핑에서 다시 내면 거절한다. 화면 읽기는 방금 스스로 남긴 표시로 사람이 필요하다고 하지 않는다")
+    void submitsPasswordOnceInOneBriefing() throws Exception {
+        saveLogin("synthetic-user", "synthetic-password");
+        openLoginPage();
+        List<JsonNode> sent = new ArrayList<>();
+        cdp.onSavedValueFill = request -> {
+            sent.add(request);
+            return "submitted";
+        };
+        assertThat(text(call("browser_secret_fill", json.valueToTree(loginPicks())))).contains("submitted");
+
+        JsonNode read = call("browser_page_read", json.createObjectNode());
+        JsonNode again = call("browser_secret_fill", json.valueToTree(loginPicks()));
+
+        assertThat(json.readTree(text(read)).path("login").path("neededHuman").asBoolean()).isFalse();
+        assertThat(text(again)).contains("needs_person");
+        assertThat(sent).hasSize(1);
+    }
+
+
+    @Test
+    @DisplayName("브리핑이 값을 넣기만 한 다음 제출 단추를 골라 다시 부르면 내고, 그 뒤에 다시 부르면 거절한다")
+    void submitsAfterFillingOnly() throws Exception {
+        saveLogin("synthetic-user", "synthetic-password");
+        openLoginPage();
+        cdp.onSavedValueFill = request -> request.has("submit") ? "submitted" : "filled";
+        LoginPicks onlyFill = new LoginPicks(loginPicks().fields(), null, null);
+        assertThat(text(call("browser_secret_fill", json.valueToTree(onlyFill)))).contains("filled");
+
+        assertThat(text(call("browser_secret_fill", json.valueToTree(loginPicks())))).contains("submitted");
+        assertThat(text(call("browser_secret_fill", json.valueToTree(loginPicks())))).contains("needs_person");
+    }
+
+
+    @Test
+    @DisplayName("브리핑이 값을 넣기만 하고 로그인 단추를 직접 눌러 들어간 뒤 로그인됐다고 알리면, 다음 브리핑도 저장한 값으로 로그인한다")
+    void signedInAfterPressingLoginItself() throws Exception {
+        saveLogin("synthetic-user", "synthetic-password");
+        openLoginPage();
+        cdp.onSavedValueFill = request -> "filled";
+        assertThat(text(call("browser_secret_fill", json.valueToTree(new LoginPicks(loginPicks().fields(), null, null))))).contains("filled");
+        cdp.pageRead = LOGIN_PAGE.replace("\"label\":\"로그인\"}", "\"label\":\"로그인\",\"effect\":\"blocked\"}");
+        assertThat(isError(call("browser_page_read", json.createObjectNode()))).isFalse();
+        JsonNode pressed = call("browser_page_click", click("e3"));
+        assertThat(isError(pressed)).as(text(pressed)).isFalse();
+        cdp.pageRead = CALENDAR;
+        assertThat(isError(call("browser_page_read", json.createObjectNode()))).isFalse();
+        assertThat(isError(call("browser_page_read", json.createObjectNode().put("login_result", "signed_in")))).isFalse();
+
+        nextBriefing();
+        cdp.onSavedValueFill = request -> "submitted";
+
+        assertThat(text(call("browser_secret_fill", json.valueToTree(loginPicks())))).contains("submitted");
+    }
+
+
+    @Test
+    @DisplayName("브리핑이 값을 넣기만 하고 로그인 단추를 직접 눌러 거절된 뒤, 같은 값은 다음 브리핑이 내지 않고 사용자가 새 값을 저장하면 낸다")
+    void fillsNewPasswordAfterPressedLoginWasRejected() throws Exception {
+        saveLogin("synthetic-user", "synthetic-password");
+        openLoginPage();
+        cdp.onSavedValueFill = request -> "filled";
+        assertThat(text(call("browser_secret_fill", json.valueToTree(new LoginPicks(loginPicks().fields(), null, null))))).contains("filled");
+        cdp.pageRead = LOGIN_PAGE.replace("\"label\":\"로그인\"}", "\"label\":\"로그인\",\"effect\":\"blocked\"}");
+        assertThat(isError(call("browser_page_read", json.createObjectNode()))).isFalse();
+        JsonNode pressed = call("browser_page_click", click("e3"));
+        assertThat(isError(pressed)).as(text(pressed)).isFalse();
+        cdp.pageRead = screen("https://mail.example.com/login", "비밀번호가 맞지 않아요");
+        assertThat(isError(call("browser_page_read", json.createObjectNode()))).isFalse();
+        assertThat(isError(call("browser_page_read", json.createObjectNode().put("login_result", "rejected")))).isFalse();
+        cdp.onSavedValueFill = request -> "submitted";
+
+        nextBriefing();
+        assertThat(text(call("browser_secret_fill", json.valueToTree(loginPicks())))).as("같은 값").contains("already_rejected");
+        clock.advance(Duration.ofSeconds(1));
+        saveLogin("synthetic-user", "synthetic-new-password");
+        nextBriefing();
+
+        assertThat(text(call("browser_secret_fill", json.valueToTree(loginPicks())))).as("새 값").contains("submitted");
+    }
+
+
+    @Test
+    @DisplayName("간편 로그인 새 창에 값을 내자마자 창이 닫혀 앞 탭으로 돌아와도, 로그인됐다고 알리면 제공자에 남긴 표시를 지운다")
+    void signedInAfterLoginWindowClosed() throws Exception {
+        savedLogins.save(dad.id(), "example.org", "login.example.org", new LoginCredentials("synthetic-user".getBytes(StandardCharsets.UTF_8),
+            "synthetic-password".getBytes(StandardCharsets.UTF_8)));
+        openLoginPage();
+        cdp.pages.addFirst(new BrowserWindow("POPUP", "로그인", "https://login.example.org/", "TAB1"));
+        cdp.pageRead = LOGIN_PAGE.replace("https://mail.example.com/login", "https://login.example.org/");
+        assertThat(isError(call("browser_page_read", json.createObjectNode()))).isFalse();
+        cdp.onSavedValueFill = request -> {
+            cdp.close("POPUP");
+            cdp.pageRead = CALENDAR;
+            return "submitted";
+        };
+        JsonNode filled = call("browser_secret_fill", json.valueToTree(loginPicks()));
+        assertThat(text(filled)).contains("submitted", "10시 회의");
+        assertThat(savedLogins.hint(dad.id(), "example.org", null).orElseThrow().neededHuman()).as("값을 내기 전에 남긴 표시").isTrue();
+
+        assertThat(isError(call("browser_page_read", json.createObjectNode().put("login_result", "signed_in")))).isFalse();
+
+        assertThat(savedLogins.hint(dad.id(), "example.org", null).orElseThrow().neededHuman()).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("값을 낸 새 창이 아직 열려 있으면 다른 탭을 읽고 로그인됐다고 알려도 표시를 지우지 않는다")
+    void otherTabDoesNotSettleOpenLoginWindow() throws Exception {
+        savedLogins.save(dad.id(), "example.org", "login.example.org", new LoginCredentials("synthetic-user".getBytes(StandardCharsets.UTF_8),
+            "synthetic-password".getBytes(StandardCharsets.UTF_8)));
+        openLoginPage();
+        cdp.pages.addFirst(new BrowserWindow("POPUP", "로그인", "https://login.example.org/", "TAB1"));
+        cdp.pageRead = LOGIN_PAGE.replace("https://mail.example.com/login", "https://login.example.org/");
+        assertThat(isError(call("browser_page_read", json.createObjectNode()))).isFalse();
+        cdp.onSavedValueFill = request -> {
+            service.current = "TAB1";
+            cdp.pageRead = CALENDAR;
+            return "submitted";
+        };
+        assertThat(text(call("browser_secret_fill", json.valueToTree(loginPicks())))).contains("submitted");
+
+        assertThat(isError(call("browser_page_read", json.createObjectNode().put("login_result", "signed_in")))).isFalse();
+
+        service.current = null;
+        assertThat(savedLogins.hint(dad.id(), "example.org", null).orElseThrow().neededHuman()).isTrue();
+    }
+
+
+    @Test
+    @DisplayName("값을 낸 새 창의 화면을 읽은 뒤에도, 그 창이 열린 채 다른 탭을 읽고 로그인됐다고 알리면 표시를 지우지 않는다")
+    void otherTabDoesNotSettleReadLoginWindow() throws Exception {
+        savedLogins.save(dad.id(), "example.org", "login.example.org", new LoginCredentials("synthetic-user".getBytes(StandardCharsets.UTF_8),
+            "synthetic-password".getBytes(StandardCharsets.UTF_8)));
+        openLoginPage();
+        cdp.pages.addFirst(new BrowserWindow("POPUP", "로그인", "https://login.example.org/", "TAB1"));
+        cdp.pageRead = LOGIN_PAGE.replace("https://mail.example.com/login", "https://login.example.org/");
+        assertThat(isError(call("browser_page_read", json.createObjectNode()))).isFalse();
+        cdp.onSavedValueFill = request -> {
+            cdp.pageRead = screen("https://login.example.org/verify", "인증번호를 넣어 주세요");
+            return "submitted";
+        };
+        assertThat(text(call("browser_secret_fill", json.valueToTree(loginPicks())))).contains("submitted", "인증번호");
+
+        service.current = "TAB1";
+        cdp.pageRead = CALENDAR;
+        assertThat(isError(call("browser_page_read", json.createObjectNode()))).isFalse();
+        assertThat(isError(call("browser_page_read", json.createObjectNode().put("login_result", "signed_in")))).isFalse();
+
+        service.current = null;
+        assertThat(savedLogins.hint(dad.id(), "example.org", null).orElseThrow().neededHuman()).isTrue();
+    }
+
+
+    @Test
+    @DisplayName("한 서비스에 값을 내고 인증 화면에서 알리지 않은 채 다른 서비스로 가서 로그인됐다고 알려도, 앞 서비스의 표시는 남는다")
+    void otherServiceNeverSettlesUnfinishedLogin() throws Exception {
+        saveLogin("synthetic-user", "synthetic-password");
+        openLoginPage();
+        cdp.onSavedValueFill = request -> {
+            cdp.pageRead = screen("https://mail.example.com/verify", "인증번호를 넣어 주세요");
+            return "submitted";
+        };
+        assertThat(text(call("browser_secret_fill", json.valueToTree(loginPicks())))).contains("submitted");
+
+        cdp.pageRead = CALENDAR.replace("mail.example.com", "news.example.net");
+        assertThat(isError(call("browser_page_open", url("https://news.example.net/")))).isFalse();
+        assertThat(isError(call("browser_page_read", json.createObjectNode()))).isFalse();
+        assertThat(isError(call("browser_page_read", json.createObjectNode().put("login_result", "signed_in")))).isFalse();
+
+        assertThat(savedLogins.hint(dad.id(), "example.com", null).orElseThrow().neededHuman()).isTrue();
+    }
+
+
+    @Test
+    @DisplayName("값을 넣기만 하고 화면을 더 읽지 않은 채 로그인됐다고 알리면 표시를 지우지 않는다")
+    void fillingOnlyIsNotSignedIn() throws Exception {
+        saveLogin("synthetic-user", "synthetic-password");
+        openLoginPage();
+        cdp.onSavedValueFill = request -> "filled";
+        assertThat(text(call("browser_secret_fill", json.valueToTree(new LoginPicks(loginPicks().fields(), null, null))))).contains("filled");
+
+        assertThat(isError(call("browser_page_read", json.createObjectNode().put("login_result", "signed_in")))).isFalse();
+
+        assertThat(savedLogins.hint(dad.id(), "example.com", null).orElseThrow().neededHuman()).isTrue();
+    }
+
+
+    @Test
+    @DisplayName("비밀번호가 틀렸다고 알린 뒤 다음 브리핑은 같은 값을 내지 않고, 사용자가 카드에서 새 값을 저장하면 다시 낸다")
+    void fillsAgainAfterUserSavesNewPassword() throws Exception {
+        saveLogin("synthetic-user", "synthetic-password");
+        openLoginPage();
+        cdp.onSavedValueFill = request -> {
+            cdp.pageRead = screen("https://mail.example.com/login", "비밀번호가 맞지 않아요");
+            return "submitted";
+        };
+        assertThat(text(call("browser_secret_fill", json.valueToTree(loginPicks())))).contains("submitted");
+        assertThat(isError(call("browser_page_read", json.createObjectNode().put("login_result", "rejected")))).isFalse();
+        assertThat(text(call("browser_login_needed", json.createObjectNode()))).contains("login_required");
+
+        nextBriefing();
+        assertThat(text(call("browser_secret_fill", json.valueToTree(loginPicks())))).as("같은 값").contains("already_rejected");
+        clock.advance(Duration.ofSeconds(1));
+        saveLogin("synthetic-user", "synthetic-new-password");
+        nextBriefing();
+
+        assertThat(text(call("browser_secret_fill", json.valueToTree(loginPicks())))).as("새 값").contains("submitted");
+    }
+
+
+    @Test
+    @DisplayName("값이 칸에 들어가지 않은 거절 뒤에는 같은 브리핑에서 다시 넣는다")
+    void fillsAgainWhenNothingWasEntered() throws Exception {
+        saveLogin("synthetic-user", "synthetic-password");
+        openLoginPage();
+        cdp.onSavedValueFill = request -> "reopened";
+        assertThat(text(call("browser_secret_fill", json.valueToTree(loginPicks())))).contains("reopened");
+        cdp.onSavedValueFill = request -> "submitted";
+
+        assertThat(text(call("browser_secret_fill", json.valueToTree(loginPicks())))).contains("submitted");
+    }
+
+
+    @Test
+    @DisplayName("브리핑이 아닌 살펴보기는 저장한 로그인 값을 넣지 못한다. 사용자가 부탁하지 않은 실행이 로그인하지 않게 한다")
+    void otherChecksNeverFillSavedLogin() throws Exception {
+        saveLogin("synthetic-user", "synthetic-password");
+        briefing(CheckTrigger.EVENT);
+        assertThat(isError(call("browser_page_open", url(MAIL)))).isFalse();
+        cdp.pageRead = LOGIN_PAGE;
+        cdp.onSavedValueFill = request -> {
+            throw new AssertionError("거절한 호출이 브라우저 서비스에 닿았다");
+        };
+        assertThat(isError(call("browser_page_read", json.createObjectNode()))).isFalse();
+
+        assertThat(isError(call("browser_secret_fill", json.valueToTree(loginPicks())))).isTrue();
     }
 
 
@@ -432,17 +845,15 @@ class BriefingBrowserToolsTest {
     void loginNeededLeavesNoCardInBriefing() throws Exception {
         briefing(CheckTrigger.BRIEFING);
         assertThat(isError(call("browser_page_open", url(MAIL)))).isFalse();
-        cdp.pageRead = "{\"result\":{\"value\":{\"url\":\"https://mail.example.com/login\",\"title\":\"로그인\",\"text\":\"로그인\",\"elements\":["
-            + "{\"ref\":\"e1\",\"kind\":\"input\",\"label\":\"비밀번호\",\"human_only\":true,\"reason\":\"secret\"}]}}}";
-        cdp.loginForm = "{\"result\":{\"value\":{\"url\":\"https://mail.example.com/login\",\"top\":true,\"timeOrigin\":1.5,\"newPassword\":false,"
-            + "\"fields\":[{\"n\":0,\"kind\":\"username\",\"empty\":true},{\"n\":1,\"kind\":\"password\",\"empty\":true}]}}}";
-        judgeRuns.answer(LOGIN);
+        cdp.pageRead = LOGIN_PAGE;
+        List<String> judged = judging();
 
         JsonNode needed = call("browser_login_needed", json.createObjectNode());
 
         assertThat(isError(needed)).as(text(needed)).isFalse();
         assertThat(text(needed)).contains("\"status\":\"login_required\"", "\"card\":false", "login 속성으로 이 서비스의 입력 번호")
             .doesNotContain("로그인 카드를 띄웠다");
+        assertThat(judged).as("로그인만 판단하는 실행").isEmpty();
         assertThat(actions.findAll()).as("넘기기 줄").isEmpty();
         assertThat(messages.findByConversationIdOrderByIdAsc(conversation.id()).stream().filter(message -> message.role() == MessageRole.SYSTEM))
             .as("알림 줄").isEmpty();
@@ -516,6 +927,80 @@ class BriefingBrowserToolsTest {
 
         assertThat(isError(written)).as(text(written)).isFalse();
         assertThat(text(written)).contains("overlay 를 남겼다");
+    }
+
+
+    private void saveLogin(String username, String password) {
+        savedLogins.save(dad.id(), "example.com", "mail.example.com",
+            new LoginCredentials(username.getBytes(StandardCharsets.UTF_8), password.getBytes(StandardCharsets.UTF_8)));
+    }
+
+
+    /** 로그인 판단 실행이 받은 입력을 모은다. */
+    private List<String> judging() {
+        List<String> judged = new ArrayList<>();
+        judgeRuns.answer(request -> {
+            judged.add(request.input());
+            return NOT_LOGIN;
+        });
+        return judged;
+    }
+
+
+    private static final Money LOGIN_PRESS = new Money("none", false, "로그인한다");
+
+
+    private record Pick(String ref, String kind) {
+    }
+
+    private record Money(String kind, @JsonProperty("purchase_button") boolean purchaseButton, String effect) {
+    }
+
+    /** 비서가 로그인 화면에서 고른 칸과 단추다. 칸 이름은 도구의 인자 이름 그대로다. */
+    private record LoginPicks(List<Pick> fields, @JsonProperty("submit_ref") String submitRef, Money money) {
+    }
+
+
+    private static LoginPicks loginPicks() {
+        return new LoginPicks(List.of(new Pick("e1", "username"), new Pick("e2", "password")), "e3", LOGIN_PRESS);
+    }
+
+
+    private static LoginPicks usernamePicks() {
+        return new LoginPicks(List.of(new Pick("e1", "username")), "e3", LOGIN_PRESS);
+    }
+
+
+    /** 칸이 없는 화면이다. */
+    private static String screen(String address, String text) {
+        return "{\"result\":{\"value\":{\"url\":\"%s\",\"document\":\"D2\",\"title\":\"확인\",\"text\":\"%s\",\"elements\":[]}}}".formatted(address, text);
+    }
+
+
+    /** 브리핑이 웹 서비스를 열었더니 로그인 화면이다. */
+    private void openLoginPage() throws Exception {
+        briefing(CheckTrigger.BRIEFING);
+        JsonNode opened = call("browser_page_open", url(MAIL));
+        assertThat(isError(opened)).as(text(opened)).isFalse();
+        cdp.pageRead = LOGIN_PAGE;
+        assertThat(isError(call("browser_page_read", json.createObjectNode()))).isFalse();
+    }
+
+
+    /** 앞 브리핑을 끝내고 같은 사용자의 다음 브리핑으로 같은 로그인 화면을 읽는다. */
+    private void nextBriefing() throws Exception {
+        outcomes.finish(dad.id(), run.id(), List.of(service()));
+        jdbc.update("UPDATE agent_execution SET status = 'SUCCEEDED' WHERE id = ?", run.id());
+        turnSeats.releaseLookup(dad.id(), "turn:" + run.id());
+        root = McpCallSigner.newRoot();
+        run = McpCallSigner.running(executions, agents, dad.id(), conversation.id(), PROFILE, root);
+        openLoginPage();
+    }
+
+
+    private Web service() {
+        String id = briefings.withConnectors(dad.id(), briefings.get(current(dad))).webServices().get(0).id();
+        return new Web(id, "example.com", MAIL, "example.com", "오늘 일정");
     }
 
 

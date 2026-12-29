@@ -152,7 +152,8 @@ public class McpController {
         if (McpSchema.METHOD_INITIALIZE.equals(request.method())) {
             return ResponseEntity.ok().header(SESSION_HEADER, sessions.open()).body(answer);
         }
-        if (sessions.notifyChange(sessionId, McpSchema.METHOD_TOOLS_LIST.equals(request.method()))) {
+        boolean listing = McpSchema.METHOD_TOOLS_LIST.equals(request.method());
+        if ((!listing || answer.error() == null) && sessions.notifyChange(sessionId, listing)) {
             log.info("도구 목록을 다시 읽으라고 알린다 profile={}", principal.profileName());
             return ResponseEntity.ok().contentType(EVENT_STREAM).body(event(LIST_CHANGED) + event(answer));
         }
@@ -162,7 +163,14 @@ public class McpController {
 
     private JSONRPCResponse answer(McpPrincipal principal, JSONRPCRequest request) {
         return switch (request.method()) {
-            case McpSchema.METHOD_TOOLS_LIST -> server.answer(request, tools.tools(), asked -> call(principal, json.valueToTree(asked)));
+            case McpSchema.METHOD_TOOLS_LIST -> {
+                try {
+                    yield server.answer(request, tools.tools(), asked -> call(principal, json.valueToTree(asked)));
+                } catch (RuntimeException ex) {
+                    log.warn("MCP 도구 목록을 읽지 못했다 kind={}", ex.getClass().getSimpleName());
+                    yield JSONRPCResponse.error(request.id(), new JSONRPCError(ErrorCodes.INTERNAL_ERROR, "Internal error"));
+                }
+            }
             case McpSchema.METHOD_TOOLS_CALL -> called(principal, request);
             default -> server.answer(request, List.of(), asked -> call(principal, json.valueToTree(asked)));
         };
@@ -266,7 +274,9 @@ public class McpController {
             }
             boolean askingUser = (run.trigger() == CheckTrigger.TASK_SUGGEST || run.trigger() == CheckTrigger.WATCH)
                 && (rules.contains(McpToolRule.ASKS_USER) || toolName == McpToolName.BROWSER_LOGIN_NEEDED);
-            if (askingUser || rules.contains(McpToolRule.NOT_IN_CHECK) || CHECK_USER_REQUIRED_TOOLS.contains(toolName.wire()) || !artifactAllowedInCheck(toolName, rules, run, caller, arguments)) {
+            boolean briefingRoot = run.trigger() == CheckTrigger.BRIEFING && Objects.equals(caller.originExecution().id(), caller.originExecution().treeRootId());
+            boolean closed = rules.contains(McpToolRule.NOT_IN_CHECK) || rules.contains(McpToolRule.BRIEFING_ROOT_IN_CHECK) && !briefingRoot;
+            if (askingUser || closed || CHECK_USER_REQUIRED_TOOLS.contains(toolName.wire()) || !artifactAllowedInCheck(toolName, rules, run, caller, arguments)) {
                 return refused(toolName, tools.notAllowedInCheck());
             }
         }

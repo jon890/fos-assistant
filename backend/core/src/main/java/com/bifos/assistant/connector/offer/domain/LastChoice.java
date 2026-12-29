@@ -102,22 +102,24 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
      * @param startedAt 확인을 시작한 때. 이 뒤에 다시 돌려받은 화면은 확인하지 않은 것이다
      * @param absent 이 주문이 없음을 확인했는가. 아직 보고를 기다리면 거짓이다
      * @param maybeOrdered 읽은 주문이 이번 주문인지 가릴 수 없었는가. 새 카드를 열기 전에 사람에게 먼저 묻거나, 돌려받은 주문서의 구매면 새 카드를 열지 않는다
+     * @param earlierUnread 앞 선택의 가게까지 모두 열어 본 기록 없이 가리지 못했는가. 사용자에게 물을 때 앞 선택의 가게도 봐 달라고 한다
      * @param price 내역에서 찾은 금액. 제출하려는 금액이 이와 다르면 그 금액으로 다시 확인한다. 이 칸이 없던 카드는 null 이고 다시 확인한다
      */
-    public record OrderCheck(UUID lookupId, Instant startedAt, boolean absent, Boolean maybeOrdered, Price price) {
+    public record OrderCheck(UUID lookupId, Instant startedAt, boolean absent, Boolean maybeOrdered, Boolean earlierUnread, Price price) {
         /** 이 칸이 없던 카드도 읽는다. */
         public OrderCheck {
             maybeOrdered = Boolean.TRUE.equals(maybeOrdered);
+            earlierUnread = Boolean.TRUE.equals(earlierUnread);
         }
 
 
         public static OrderCheck of(UUID lookupId, Instant startedAt, boolean absent, Price price) {
-            return new OrderCheck(lookupId, startedAt, absent, false, price);
+            return new OrderCheck(lookupId, startedAt, absent, false, false, price);
         }
 
 
-        public OrderCheck doubtful() {
-            return new OrderCheck(lookupId, startedAt, false, true, price);
+        public OrderCheck doubtful(boolean unread) {
+            return new OrderCheck(lookupId, startedAt, false, true, unread, price);
         }
 
 
@@ -968,17 +970,14 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
 
 
     /**
-     * 구매를 맡길 수 있는가. 금액을 모르는 후보를 고른 답은 어떤 조건이 붙어도 구매 승인이 되지 못한다. 합계나 결제수단을 다 읽지 못했어도 읽은 금액이 있으면 구매는 그 금액으로
-     * 맡길 수 있다.
+     * 구매나 주문서 준비를 맡길 수 있는가. 금액을 모르는 후보를 고른 답은 어떤 조건이 붙어도 구매 승인이 되지 못한다. 합계나 결제수단을 다 읽지 못했어도 읽은 금액이 있으면 그
+     * 금액으로 맡길 수 있다. 주문서 준비를 맡긴 선택은 결제를 제출할 권한이 되지 않는다.
      */
     public boolean selectable(Listing listing) {
         if (terms == null || price == null || intent != null || !picked(listing).priced() || !priceRead(listing)) {
             return false;
         }
-        if (!terms.ready()) {
-            return "BUY".equals(listing.scope()) && within(listing, price.orderTotalKrw());
-        }
-        return "PREPARE".equals(listing.scope()) ? within(listing, price.orderTotalKrw()) : terms.combinations().stream().anyMatch(row -> payable(listing, row));
+        return !terms.ready() || "PREPARE".equals(listing.scope()) ? within(listing, price.orderTotalKrw()) : terms.combinations().stream().anyMatch(row -> payable(listing, row));
     }
 
 

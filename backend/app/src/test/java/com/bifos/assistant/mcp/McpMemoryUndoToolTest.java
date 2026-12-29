@@ -180,7 +180,7 @@ class McpMemoryUndoToolTest {
 
 
     @Test
-    @DisplayName("합친 뒤 고친 문서는 되돌리지 않고 까닭과 지금 문서를 읽을 번호를 준다. 또 합쳤으면 마지막 문서의 번호를 준다")
+    @DisplayName("합친 뒤 고친 문서는 되돌리지 않고 까닭과 사용자가 앞 버전을 볼 곳, 지금 문서를 읽을 번호를 준다. 또 합쳤으면 마지막 문서의 번호를 준다")
     void refusesChangedMerge() throws Exception {
         Long merged = merge("trip-b", "여행", document("trip-a", "여행 메모", "부산 여행"));
         ToolAnswer edit = send("knowledge_write", new WriteCall(merged, null, null, "여행", "부산 여행 3박", null));
@@ -189,11 +189,58 @@ class McpMemoryUndoToolTest {
         ToolAnswer edited = undo(merged);
 
         assertThat(edited.error()).isTrue();
-        assertThat(edited.text()).contains("그 뒤에 문서가 바뀌었다", "memory_read 에 id " + merged);
+        assertThat(edited.text()).contains("그 뒤에 문서가 바뀌었다", "기억 화면", "이력 보기", "memory_read 에 id " + merged);
         assertThat(memoryRepository.findById(merged).orElseThrow().content()).isEqualTo("부산 여행 3박");
 
         Long last = merge("trip-c", "여행 정리", memoryRepository.findById(merged).orElseThrow());
-        assertThat(undo(merged).text()).contains("memory_read 에 id " + last);
+        assertThat(undo(merged).text()).contains("memory_read 에 id " + last, "마지막 합치기를 되돌려도 이 합치기는 되돌릴 수 없다")
+            .as("고친 문서를 또 합쳤으면 마지막 합치기만 풀리는 길을 권하지 않고, 합친 문서에 없는 이력도 안내하지 않는다")
+            .doesNotContain("memory_undo 에", "이력 보기");
+    }
+
+
+    @Test
+    @DisplayName("고치지 않은 문서를 두 번 더 합쳤으면 마지막 합치기부터 되돌리라고 알리고, 안내대로 차례로 부르면 맨 앞 합치기까지 되돌아간다")
+    void guidesThroughLaterMerges() throws Exception {
+        Memory first = document("trip-a", "여행 메모", "부산 여행");
+        Long second = merge("trip-b", "여행", first);
+        Long third = merge("trip-c", "여행 정리", memoryRepository.findById(second).orElseThrow());
+        Long last = merge("trip-d", "여행 최종", memoryRepository.findById(third).orElseThrow());
+
+        assertThat(undo(second).text()).contains("memory_undo 에 memory_id " + last).doesNotContain("이력 보기");
+        assertThat(undo(last).error()).isFalse();
+        assertThat(undo(second).text()).contains("memory_undo 에 memory_id " + third);
+        assertThat(undo(third).error()).isFalse();
+        assertThat(undo(second).error()).isFalse();
+
+        assertThat(memoryRepository.findById(first.id()).orElseThrow().content()).isEqualTo("부산 여행");
+    }
+
+
+    @Test
+    @DisplayName("두 번 더 합친 사이의 가운데 문서나 마지막 문서를 고쳤으면, 되돌리다 중간에서 막히므로 마지막 합치기부터 되돌리라고 권하지 않는다")
+    void doesNotGuideThroughEditedMerges() throws Exception {
+        Long second = merge("trip-b", "여행", document("trip-a", "여행 메모", "부산 여행"));
+        Long third = merge("trip-c", "여행 정리", memoryRepository.findById(second).orElseThrow());
+        edit(third, "여행 정리", "부산 여행 3박");
+        merge("trip-d", "여행 최종", memoryRepository.findById(third).orElseThrow());
+
+        assertThat(undo(second).text()).as("가운데 문서를 고쳤다")
+            .contains("마지막 합치기를 되돌려도 이 합치기는 되돌릴 수 없다").doesNotContain("memory_undo 에");
+
+        Long walk = merge("walk-b", "산책", document("walk-a", "산책 메모", "아침 산책"));
+        Long lastWalk = merge("walk-c", "산책 정리", memoryRepository.findById(walk).orElseThrow());
+        assertThat(undo(walk).text()).as("고치기 전").contains("memory_undo 에 memory_id " + lastWalk);
+        edit(lastWalk, "산책 정리", "아침과 저녁 산책");
+
+        assertThat(undo(walk).text()).as("마지막 문서를 고쳤다")
+            .contains("마지막 합치기를 되돌려도 이 합치기는 되돌릴 수 없다").doesNotContain("memory_undo 에");
+    }
+
+
+    private void edit(Long memoryId, String title, String content) throws Exception {
+        ToolAnswer result = send("knowledge_write", new WriteCall(memoryId, null, null, title, content, null));
+        assertThat(result.error()).as(result.text()).isFalse();
     }
 
 
