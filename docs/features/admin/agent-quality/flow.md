@@ -91,4 +91,4 @@ flowchart TD
 
 ## 모델을 고정한 평가
 
-`run-eval.ts --provider <provider> --model <모델 id>` 는 단계 대신 모델을 고정해 묶음을 돌린다. 문항 대화의 모든 실행이 그 모델로 돌고, 문항마다 실제로 돈 provider 와 모델, 도구 호출 수, 토큰, 금액, 실패 실행의 오류 코드를 결과에 남긴다. 다른 모델로 돈 실행이 있으면 그 문항은 `MODEL_MISMATCH` 로 판정에서 빠진다. OpenRouter 모델은 id 가 `:free` 로 끝나야 하고, 유료 경로는 `--allow-paid` 를 준 때만 돈다. 구조는 설계의 "모델을 고정한 평가" 가 갖는다.
+`run-eval.ts --provider <provider> --model <모델 id>` 는 단계 대신 모델을 고정해 묶음을 돌린다. 문항 대화와 답의 의미 채점이 그 모델로 돌고, 문항마다 실제로 돈 provider 와 모델, 도구 호출 수, 토큰, 금액, 실패 실행의 오류 코드를 결과에 남긴다. 다른 모델로 돈 실행이 있으면 그 문항은 `MODEL_MISMATCH` 로 판정에서 빠진다. OpenRouter 모델은 id 가 `:free` 로 끝나야 하고, 유료 경로는 `--allow-paid` 를 준 때만 돈다. 구조는 설계의 "모델을 고정한 평가" 가 갖는다.

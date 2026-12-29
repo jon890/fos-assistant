@@ -4,6 +4,7 @@ import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.chat.modelchoice.application.ModelExecutionStart;
 import com.bifos.assistant.chat.modelchoice.application.ModelTierService;
 import com.bifos.assistant.chat.modelchoice.application.PersonalRunFailures;
+import com.bifos.assistant.chat.modelchoice.application.dto.ResolvedModelTier;
 import com.bifos.assistant.chat.modelchoice.application.dto.StartKind;
 import com.bifos.assistant.chat.modelchoice.application.dto.StartedModelExecution;
 import com.bifos.assistant.chat.modelchoice.domain.ModelResolutionFailure;
@@ -62,7 +63,7 @@ class ScenarioMeaningJudge {
      * @return 일치 여부와 짧은 까닭. 판정 모델이 답하지 못했거나 형식이 틀렸으면 비어 있다. 제품 실패가 아니라 실행 오류다
      */
     Optional<ScenarioJudgement> matches(Long qualityRunId, CurrentUser evaluation, Agent agent, String expectedMeaning, String answer) {
-        return matches(qualityRunId, evaluation, agent, expectedMeaning, answer, executionId -> {
+        return matches(qualityRunId, evaluation, agent, null, expectedMeaning, answer, executionId -> {
         });
     }
 
@@ -71,12 +72,13 @@ class ScenarioMeaningJudge {
      * 판정한 실행의 번호도 알리는 {@link #matches(Long, CurrentUser, Agent, String, String)} 이다. 판정 실행은 문항의 대화에 붙지 않아, 부른 쪽이 번호로만 그 비용을
      * 찾는다.
      *
+     * @param pinned 문항에 고정한 모델. 없으면 평가 사용자의 기본 설정을 따른다
      * @param opened 실행 줄을 만든 직후 그 번호를 받는다. 판정이 실패해도 받는다
      */
-    Optional<ScenarioJudgement> matches(Long qualityRunId, CurrentUser evaluation, Agent agent, String expectedMeaning, String answer,
+    Optional<ScenarioJudgement> matches(Long qualityRunId, CurrentUser evaluation, Agent agent, ModelChoice pinned, String expectedMeaning, String answer,
         Consumer<Long> opened) {
         try {
-            return Optional.of(judge(qualityRunId, evaluation, agent, expectedMeaning, answer, opened));
+            return Optional.of(judge(qualityRunId, evaluation, agent, pinned, expectedMeaning, answer, opened));
         } catch (JudgeFailed ex) {
             log.warn("답의 뜻을 판정하지 못했다 runId={}", qualityRunId, ex);
             return Optional.empty();
@@ -84,7 +86,7 @@ class ScenarioMeaningJudge {
     }
 
 
-    private ScenarioJudgement judge(Long qualityRunId, CurrentUser evaluation, Agent agent, String expectedMeaning, String answer,
+    private ScenarioJudgement judge(Long qualityRunId, CurrentUser evaluation, Agent agent, ModelChoice pinned, String expectedMeaning, String answer,
         Consumer<Long> executionOpened) {
         AgentExecution execution = null;
         String session = null;
@@ -95,7 +97,7 @@ class ScenarioMeaningJudge {
             StartedModelExecution<AgentExecution> started;
             try {
                 started = modelExecutionStart.start(evaluation, agent, StartKind.EVALUATION,
-                    current -> modelTiers.ownerDetachedChoice(evaluation, current),
+                    current -> pinned == null ? modelTiers.ownerDetachedChoice(evaluation, current) : new ResolvedModelTier(pinned, null),
                     (current, resolved, scope) -> executions.startDetached(evaluation, current, resolved.choice(), resolved.tier(), opened,
                         ExecutionAdmission.BACKGROUND, scope));
             } catch (ModelResolutionFailure failure) {

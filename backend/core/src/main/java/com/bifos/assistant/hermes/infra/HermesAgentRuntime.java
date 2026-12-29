@@ -118,6 +118,12 @@ public class HermesAgentRuntime implements AgentRuntime {
 
 
     @Override
+    public SessionRuntime readRunRuntime(RuntimeTarget target, String runId) {
+        return client.readRunRuntime(target.location(), target.unit(), runId);
+    }
+
+
+    @Override
     public SessionRuntime readSessionRuntime(RuntimeTarget target, String sessionId) {
         return client.readSessionRuntime(target.location(), target.unit(), sessionId);
     }
