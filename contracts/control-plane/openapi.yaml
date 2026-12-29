@@ -1,13 +1,13 @@
 openapi: 3.0.3
 info:
   title: Control Plane API
-  version: 74.1.1
+  version: 74.2.1
   description: |
+    74.2.1 은 묶음 평가의 고정 모델을 문항 대화와 답의 의미 채점에 함께 쓴다고 명시한다.
+    74.2.0 은 대화에서 고친 기억의 고치기 전과 뒤 본문을 주는 `GET /api/v1/memory-captures/{id}/changes` 를 더하고, 대화 기억 기록의 `UPDATED` 줄은 `content` 를 빈 글로 준다. 같은 기록에 비서가 쓴 바뀐 점 한 줄 `changeNote` 를 더한다
     74.1.1 은 동의 화면에서도 카드로 누를 허용 단추가 없으면 `consent.allow` 가 null 임을 `LoginConsent` 설명에 적는다.
     74.1.0 은 예약 작업의 시각에 되풀이를 끝내는 날 `endDate` 를, 응답에 끝났는지 알리는 `ended` 를 더하고 오류 code `TASK_END_DATE_PAST`, `TASK_END_DATE_NO_RUN` 을 더한다.
     74.0.0 은 기억 목록에서 합친 옛 문서의 key 를 `merge` 밖의 `replacedKeys` 칸으로 옮겨, 합친 문서를 고쳐 되돌릴 수 없는 동안에도 준다
-    73.2.0 은 보내기와 대기 저장이 질문 카드의 답이라는 표시(`cardAnswer`)를 받아 글의 경계(`Part`)로도 주고, 대화 스트림의 `started` 사건이 적용한 스킬 이름(`appliedSkillName`)을 담는다
-    73.1.0 은 간편인증 카드에서 성별을 고르고 저장한 성별을 인증 화면에 넣을 수 있다.
   license:
     name: Apache-2.0
     url: https://www.apache.org/licenses/LICENSE-2.0.html
@@ -327,6 +327,8 @@ paths:
     $ref: './memory/memory.yaml#/paths/~1api~1v1~1memories~1{id}~1restore'
   /api/v1/memory-captures/{id}/undo:
     $ref: './memory/memory.yaml#/paths/~1api~1v1~1memory-captures~1{id}~1undo'
+  /api/v1/memory-captures/{id}/changes:
+    $ref: './memory/memory.yaml#/paths/~1api~1v1~1memory-captures~1{id}~1changes'
   /api/v1/memory-collections:
     $ref: './memory/memory-document.yaml#/paths/~1api~1v1~1memory-collections'
   /api/v1/task-knowledge:

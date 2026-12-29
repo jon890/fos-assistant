@@ -1,5 +1,6 @@
 // 평가 API 로 묶음 하나를 돌리고 끝날 때까지 기다린다.
 import { adminToken, call } from "../../../infra/local/shared/api.ts";
+import { readQualityBundles } from "../../../infra/local/shared/quality-bundles.ts";
 import type { EvalView, PinnedModel } from "../run-eval.ts";
 import { RegressError } from "./error.ts";
 
@@ -52,5 +53,73 @@ export async function runEval(
     ).json()) as EvalView;
     await watch(view);
   }
+  if (pin.model) checkPinnedItems(view, bundleId, pin.model);
   return view;
+}
+
+// 규칙을 통과하면 반드시 뜻을 묻는 문항은 시나리오 원본에서 찾는다.
+// 답변 품질처럼 대화 내용에 따라 달라지는 채점 횟수는 실행 번호를 가진 서버가 확인한다.
+function checkPinnedItems(view: EvalView, bundleId: string, pin: PinnedModel) {
+  const text = readQualityBundles().files.get(`${bundleId}.json`);
+  if (!text) throw new RegressError("모델 사용 기록을 확인할 묶음이 없다");
+  const bundle = JSON.parse(text) as {
+    pass?: { type?: string };
+    questions: { id: string; expect?: { meaning?: string } }[];
+  };
+  const questions = new Map(bundle.questions.map((q) => [q.id, q]));
+  for (const item of view.items) {
+    if (item.status !== "PASSED") continue;
+    const question = questions.get(item.question);
+    const needsJudge =
+      bundle.pass?.type !== "answer-quality" &&
+      question?.expect?.meaning !== undefined;
+    if (
+      item.bundle === bundleId &&
+      question &&
+      matchesPin(item, pin, needsJudge)
+    )
+      continue;
+    view.status = "FAILED";
+    item.status = "FAILED";
+    item.reasonCode = "MODEL_MISMATCH";
+  }
+}
+
+function matchesPin(
+  item: EvalView["items"][number],
+  pin: PinnedModel,
+  needsJudge: boolean,
+): boolean {
+  const matches = (line: { provider: string | null; model: string | null }) =>
+    line?.provider === pin.provider && line.model === pin.model;
+  const { usage, usageByModel } = item;
+  if (
+    !Array.isArray(usage?.served) ||
+    !usage.served.length ||
+    !usage.served.every(matches) ||
+    !Array.isArray(usageByModel)
+  )
+    return false;
+  let executions = 0;
+  let answered = false;
+  let judged = false;
+  for (const line of usageByModel) {
+    if (
+      !line?.provider?.trim() ||
+      !line.model?.trim() ||
+      !Number.isSafeInteger(line.executions) ||
+      line.executions <= 0 ||
+      typeof line.judge !== "boolean"
+    )
+      return false;
+    if (line.judge) {
+      if (!matches(line)) return false;
+      judged = true;
+    } else {
+      // 합계에는 고정 대상 밖인 화면 판단도 있다. 답변 모델 전부는 위에서 served 로 대조한다.
+      executions += line.executions;
+      answered ||= matches(line);
+    }
+  }
+  return answered && executions === usage.executions && (!needsJudge || judged);
 }

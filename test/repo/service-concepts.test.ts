@@ -7,7 +7,8 @@ import test from "node:test";
 
 const REPO_ROOT = join(import.meta.dirname, "../../");
 /** 새 DB 를 처음 채우는 글의 변경 파일이다. 관리자가 화면에서 고친 글은 DB 에만 있어 여기서 보지 못한다. */
-const CONCEPTS = "instructions/changes/service-concepts";
+const CONCEPTS =
+  "backend/core/src/main/resources/db/instructions/changes/service-concepts";
 const APP = "web/src/app";
 const MCP_TOOL_NAMES = "backend/core/src/test/resources/mcp/tool-names.txt";
 
@@ -17,7 +18,7 @@ function read(relative: string): string {
 
 /**
  * 변경 파일을 차례로 적용한 글이다. 첫 파일은 전체 글이고, 다음 파일은 앞 문장과 뒤 문장의 짝이다.
- * 꼴은 `instructions/README.md` 가 갖고, 서버에서는 `InstructionChange` 가 같은 규칙으로 적용한다.
+ * 꼴은 `backend/core/src/main/resources/db/instructions/README.md` 가 갖고, 서버에서는 `InstructionChange` 가 같은 규칙으로 적용한다.
  */
 export function applyChanges(sources: string[]): string {
   const [first, ...later] = sources.map((source) => {

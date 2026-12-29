@@ -774,9 +774,10 @@ project(":user") {
 }
 
 project(":core") {
-    // 빈 DB 의 첫 채우기가 읽는 지시문의 사본과 변경 파일이다(instructions/README.md).
+    // 지시문은 DB 자원 옆에 두되 실행할 때는 instructions/ 한 곳에서만 읽는다.
     tasks.named<org.gradle.language.jvm.tasks.ProcessResources>("processResources") {
-        from(rootProject.file("../instructions")) {
+        exclude("db/instructions/**")
+        from("src/main/resources/db/instructions") {
             exclude("README.md")
             into("instructions")
         }

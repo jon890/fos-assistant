@@ -1,13 +1,20 @@
 package com.bifos.assistant.followup.application.dto;
 
 import java.util.List;
+import org.jspecify.annotations.Nullable;
 
 /**
  * 에이전트가 할 일 하나를 끝내려 한 결과다(서비스 개념 스펙 REQ12).
  *
  * @param matches {@code DONE} 이나 {@code CLOSED} 면 닫은 줄 하나, {@code REQUESTED} 면 답과 함께 닫을 줄 하나, {@code ID_REQUIRED} 면 고를 챙기는 줄과 제안, 그 밖에는 비어 있다
+ * @param payment {@code CLOSED} 일 때 그 구매와 남은 다른 구매의 사실. 읽지 못했으면 null
  */
-public record FollowUpFinish(Status status, List<FollowUpSnapshot> matches) {
+public record FollowUpFinish(Status status, List<FollowUpSnapshot> matches, @Nullable ClosedPayment payment) {
+
+    public FollowUpFinish(Status status, List<FollowUpSnapshot> matches) {
+        this(status, matches, null);
+    }
+
 
     /** 사용자가 직접 끝낸 말인지, 시작한 일만 마칠 수 있는 답인지 구분한다. */
     public enum Source {

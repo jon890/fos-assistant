@@ -301,6 +301,7 @@ paths:
 components:
   schemas:
     EvalModelPin:
+      description: 문항 대화와 답의 의미 채점에 함께 쓸 모델이다. 단계와 함께 지정할 수 없다.
       type: object
       properties:
         provider:

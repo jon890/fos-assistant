@@ -32,8 +32,6 @@ export function captureHeadline(capture: MemoryCapture): string {
       : "받아들이면 지식에 남겨요";
   }
   if (capture.kind === "ARCHIVED") return "지식을 보관했어요";
-  if (documentCapture(capture)) {
-    return capture.kind === "UPDATED" ? "지식을 고쳤어요" : "지식에 남겼어요";
-  }
-  return capture.kind === "UPDATED" ? "기억을 고쳤어요" : "기억했어요";
+  if (capture.kind === "UPDATED") return "기억을 고쳤어요";
+  return documentCapture(capture) ? "지식에 남겼어요" : "기억했어요";
 }

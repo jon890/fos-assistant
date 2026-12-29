@@ -268,7 +268,7 @@ async function main(argv: string[]): Promise<number> {
             }
           },
         );
-        addEval(cells, scenario.name, view, streak);
+        addEval(cells, scenario.name, view, streak, !!pin.model);
         answers.push(...(await watcher.passed(view, scenario.name, round)));
       } catch (error) {
         const key = `${scenario.name}/(실행)`;

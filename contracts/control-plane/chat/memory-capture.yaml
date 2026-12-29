@@ -31,7 +31,7 @@ components:
   schemas:
     MemoryCaptureView:
       type: object
-      required: [id, memoryId, executionId, answerExecutionId, kind, status, title, content, alwaysInject, revision, externalRead, createdAt, replacedTitles, document, taskKnowledge, documentKey, archive, undoable]
+      required: [id, memoryId, executionId, answerExecutionId, kind, status, title, content, alwaysInject, revision, externalRead, createdAt, replacedTitles, document, taskKnowledge, documentKey, archive, undoable, changeNote]
       properties:
         id:
           type: integer
@@ -53,6 +53,7 @@ components:
           type: string
         content:
           type: string
+          description: 항목의 지금 본문이다. 고친 기록(UPDATED), 지우기 기록, 개인 작업 지식과 풀지 못한 항목은 빈 글이다. 고친 기록의 앞뒤 본문은 GET /api/v1/memory-captures/{id}/changes 가 준다
         alwaysInject:
           type: boolean
         revision:
@@ -82,3 +83,7 @@ components:
         undoable:
           type: boolean
           description: 지금 되돌릴 수 있는가. 지우기 기록은 다음 메시지 전이고 24시간 안일 때만 참이다
+        changeNote:
+          type: string
+          nullable: true
+          description: 비서가 고치며 쓴 바뀐 점 한 줄이다. 고친 기록(UPDATED)만 갖고, 설명이 없거나 지운 내용의 설명이면 null 이다

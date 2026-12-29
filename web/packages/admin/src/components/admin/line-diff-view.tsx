@@ -1,5 +1,5 @@
 import { cn } from "cn";
-import { countChanges, diffLines } from "../../lib/line-diff.ts";
+import { countChanges, diffLines } from "@fos/shared/lib/line-diff.ts";
 
 /**
  * 두 글의 줄 단위 비교다. 더한 줄은 `+` 와 초록 바탕, 뺀 줄은 `-` 와 빨강 바탕이다.

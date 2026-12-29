@@ -276,7 +276,7 @@ class MemoryHiddenReadsTest {
     /** 종류와 벡터가 있는 기억을 저장한다. */
     private Long save(CurrentUser user, MemoryAccess access, String collection, String title, String content) {
         Long id = captures.remember(user, access, new MemoryRememberRequest(
-            title, content, null, collection, null, EXECUTIONS.incrementAndGet(), null, false, List.of(), List.of(), STUDY)).memoryId();
+            title, content, null, collection, null, EXECUTIONS.incrementAndGet(), null, false, List.of(), List.of(), STUDY, null)).memoryId();
         embed(user, id, title, content);
         return id;
     }

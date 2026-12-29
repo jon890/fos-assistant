@@ -56,12 +56,14 @@ plugin 을 복사하지 않고, 계산한 API 도구가 비었는지와 기억, 
 
 from __future__ import annotations
 
+import asyncio
 import json
 import os
 import pathlib
 import re
 import shutil
 import time
+from contextlib import suppress
 from typing import Optional
 from .common import (
     MANAGED_MARKER,
@@ -171,7 +173,28 @@ def _write_mcp_token(profile_dir: pathlib.Path, token: str) -> None:
     os.chmod(env_path, 0o600)
 
 
-async def _disable_credential_copy(request) -> None:
+def _diagnose_failed_create(before: frozenset, name: str) -> None:
+    """목록은 생성 주체를 증명하지 못한다. 이름이나 요청값을 기록하지 않고 관찰한 차이만 알린다."""
+    # 진단 중 조회나 로그 기록이 실패해도 원래 예외와 응답을 유지한다.
+    with suppress(Exception, asyncio.CancelledError):
+        after = _profile_names()
+        if after is None:
+            return
+        added = after - before
+        if name == "default" or not PROFILE_NAME_RE.fullmatch(name):
+            logger.debug("dashboard-profile-api: 생성 실패 뒤 요청 이름을 그대로 대조할 수 없다")
+        elif name in before:
+            logger.debug("dashboard-profile-api: 생성 실패 전부터 이미 있던 이름이다")
+        elif name not in added:
+            if added:
+                logger.debug("dashboard-profile-api: 생성 실패 뒤 다른 이름만 새로 보인다")
+        elif len(added) > 1:
+            logger.warning("dashboard-profile-api: 생성 실패 뒤 요청한 이름을 포함해 여러 이름이 새로 보인다. 동시 생성을 확인한다")
+        else:
+            logger.warning("dashboard-profile-api: 생성 실패 뒤 요청한 이름이 새로 보인다. 생성 주체를 알 수 없다")
+
+
+async def _disable_credential_copy(request) -> str:
     """처리기가 읽을 본문에 `mirror_credentials: false` 를 넣는다. 앞 검사가 본문을 이미 읽은 뒤에 부른다.
 
     Starlette 의 미들웨어 요청은 읽어 둔 `_body` 를 처리기에 넘긴다. 이 동작이 바뀌어 값이 전해지지 않으면
@@ -179,6 +202,7 @@ async def _disable_credential_copy(request) -> None:
     """
     body = await _json_object(request)
     request._body = json.dumps({**body, "mirror_credentials": False}).encode("utf-8")
+    return body["name"]
 
 
 class _ProvisionRefused(ValueError):
