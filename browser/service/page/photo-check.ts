@@ -106,14 +106,48 @@ export const photoSafe = (screenParts, codes = []) => {
   // 앞뒤를 다른 요소로 나눠 적어도 찾게 이 글부터 앞으로 이웃한 글을 하나씩 늘려 이어 본다. 한꺼번에 이으면 옆 칸의 날짜나 순번이 붙어
   // 번호로 보이지 않는다. 글자가 섞인 글은 앞에 이름표가 붙은 번호일 수 있어 거기까지만 잇는다. 줄표나 빈칸 없이 이어진 번호는 앞 여섯
   // 자리 바로 뒤에서 글이 갈릴 때만 번호로 본다. 달력의 날짜 칸(9, 10, 11, …)을 이으면 번호 모양이 되기 때문이다
-  // 한 글자씩 나눠 적은 열세 자리는 야구 점수표처럼 한 자리 숫자가 이어진 표일 수 있다. 검증 숫자가 맞거나 이 문서에 주민등록번호라는
-  // 말이 있을 때만 번호로 본다. 끼워진 화면에서는 그 말이 바깥 문서에 있을 수 있어 늘 번호로 본다
-  let labelled;
-  const spelledResident = (digits, root) =>
-    parts.residentChecked(digits) ||
-    (labelled ??=
-      window !== window.top || RESIDENT.test(document.body?.innerText ?? "")) ||
-    RESIDENT.test(root.textContent ?? "");
+  // 한 글자씩 나눠 적은 열세 자리는 기본적으로 번호로 본다. 점수표로 확인한 표만 예외다. 머리글에 한 글자 영문이 있거나 한 줄이
+  // 열세 칸보다 길다. 검증 숫자가 맞거나, 이 문서에 주민등록번호라는 말이 있거나, 끼워진 화면이면 점수표여도 번호로 본다
+  const cellOf = (node) => {
+    let el = dom.parent(node);
+    while (el && !dom.matches(el, "td,th,tr,table,body")) el = dom.parent(el);
+    return el && dom.matches(el, "td,th") ? el : null;
+  };
+  const plain = (cell) => String(dom.content(cell) ?? "").replace(/\s+/g, "");
+  const clearScoreboard = (pieces) => {
+    const rows = [];
+    for (const piece of pieces) {
+      const cell = cellOf(piece.node);
+      if (!cell) continue;
+      const row = dom.parent(cell);
+      if (row && dom.matches(row, "tr") && !rows.includes(row)) rows.push(row);
+    }
+    return rows.some((row) => {
+      const singles = Array.from(dom.all(row, "td,th")).filter(
+        (cell) => plain(cell).length === 1,
+      );
+      if (singles.length > 13) return true;
+      const table = dom.closest(row, "table");
+      if (!table || singles.length < 9) return false;
+      return Array.from(dom.all(table, "td,th")).some((cell) =>
+        /^[A-Za-z]$/.test(plain(cell)),
+      );
+    });
+  };
+  let labelled = null;
+  const documentLabelled = () => {
+    if (labelled === null)
+      labelled =
+        window !== window.top ||
+        RESIDENT.test(document.body?.innerText ?? "");
+    return labelled;
+  };
+  const spelledResident = (digits, root, pieces) => {
+    if (parts.residentChecked(digits)) return true;
+    if (documentLabelled()) return true;
+    if (RESIDENT.test(root.textContent ?? "")) return true;
+    return !clearScoreboard(pieces);
+  };
   const written = (root) => {
     const walker = Document.prototype.createTreeWalker.call(
       document,
@@ -169,15 +203,17 @@ export const photoSafe = (screenParts, codes = []) => {
           let shown = false;
           let split = to - from > 13;
           let spelled = !split;
+          const matched = [];
           for (const piece of pieces) {
             split ||= at === from + 6;
             const within = at < to && at + piece.length > from;
             if (within && piece.length > 1) spelled = false;
+            if (within) matched.push(piece);
             shown ||= within && seen(piece.node);
             at += piece.length;
           }
           if (!split || !shown) continue;
-          if (!spelled || spelledResident(text.slice(from, to), root))
+          if (!spelled || spelledResident(text.slice(from, to), root, matched))
             return true;
         }
         if (/[^\d\s\-\u2010-\u2015\u2212\uff0d*]/.test(near.data)) break;
