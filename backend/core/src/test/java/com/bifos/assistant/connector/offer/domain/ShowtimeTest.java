@@ -35,6 +35,11 @@ class ShowtimeTest {
     @ParameterizedTest(name = "{0} 을 고르고 {1} 이면 거절={2}")
     @CsvSource(delimiter = '|', value = {
         // 상영관 없이 골랐다
+        "14 시 30 분|상영 120 분, 14 시 30 분|true",
+        "14 : 30|14 시 30 분|true",
+        "14 시 5 분|14:05|true",
+        "14 시 30 분|14 시 10 분 ~ 14 시 30 분|false",
+        "14 시 30 분|상영 30 분, 14 시 10 분|false",
         "14:30|14:30|true",
         "14:30|14:30 2관|true",
         "14:30|14:30 2관;14:30 3관|false",
@@ -97,6 +102,11 @@ class ShowtimeTest {
         "11:50|합성 영화|극장 A, 화요일|12:10 (11:50에서 변경)|true",
         "11:50|합성 영화|극장 A, 화요일|11:50 → 12:10|true",
         "11:50|합성 영화|극장 A, 화요일|11:50 (12:10으로 변경)|true",
+        "11:50|합성 영화|극장 A, 화요일|11:50 (12 시로 변경)|true",
+        "11:50|합성 영화|극장 A, 화요일|11:50 (12 : 10으로 변경)|true",
+        "11:50|합성 영화|극장 A, 화요일|11:50 (12 시 10 분으로 변경)|true",
+        "11:50|합성 영화|극장 A, 화요일|11:50 2 시사회|false",
+        "14 : 30|합성 영화|극장 A, 화요일|14 시 30 분|false",
         "11:50|합성 영화|극장 A, 화요일|11:50 매진, 12:10|true",
         "14:30|합성 영화|극장 A, 화요일|14:30 ~ 16:40|true",
         "14:30 2관|합성 영화|극장 A, 화요일|14:30 2관 IMAX|false",
@@ -171,6 +181,7 @@ class ShowtimeTest {
     @DisplayName("다른 일의 회차는 영화 이름이 같을 때만 같은 예매로 보고, 이름을 적지 않은 두 회차는 같은 영화로 보지 않는다")
     void matchesOtherTaskByMovieName() {
         var picked = Showtime.of(row("14:30")).orElseThrow();
+        assertThat(Showtime.of(row("11 시 50 분")).orElseThrow().sameNamedMovie(Showtime.of(row("12 시 10 분")).orElseThrow())).isTrue();
         assertThat(picked.sameNamedMovie(Showtime.of(row("합성 영화", "극장 B, 수요일", "16:00 3관", null, true)).orElseThrow())).isTrue();
         assertThat(picked.sameNamedMovie(Showtime.of(row("다른 영화", GROUP, "14:30", null, true)).orElseThrow())).isFalse();
         var unnamed = Showtime.of(row("14:30", GROUP, "14:30", null, true)).orElseThrow();

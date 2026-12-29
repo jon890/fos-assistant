@@ -1,6 +1,11 @@
 {
   "description": "영화 이름에서 되풀이한 회차 글을 빼는 규칙의 사례 표다. 웹 showtimes.ts 와 backend ShowtimeName 이 같은 표로 맞춘다. shown 은 회차 줄과 함께 보일 이름, handoff 는 결제 넘기기 카드의 회차다. pairs 는 같은 묶음, 같은 단추 글의 두 후보가 단추에서 구별되는지다. buttons 는 그때 단추 글 앞에 붙는 이름이고 없으면 null 이다.",
   "cases": [
+    {"name": "띄어 쓴 시각과 분", "title": "합성 영화 11 시 50 분", "slotGroup": "극장 A, 화요일", "slotLabel": "11 시 50 분", "shown": "합성 영화", "handoff": "합성 영화 · 극장 A, 화요일 11 시 50 분"},
+    {"name": "숫자로 끝난 이름과 다른 표기의 시각", "title": "영화 2 (14 : 30)", "slotGroup": "극장 A, 화요일", "slotLabel": "14 시 30 분", "shown": "영화 2", "handoff": "영화 2 · 극장 A, 화요일 14 시 30 분"},
+    {"name": "시사회 앞의 숫자는 시각이 아니다", "title": "영화 2 시사회", "slotGroup": "극장 A, 화요일", "slotLabel": "2 시사회", "shown": "영화 2 시사회", "handoff": "영화 2 시사회 · 극장 A, 화요일 2 시사회"},
+    {"name": "앞에 띄어 쓴 시각은 제목에 남긴다", "title": "11 시 50 분 파리행", "slotGroup": "극장 A, 화요일", "slotLabel": "11 시 50 분", "shown": "11 시 50 분 파리행", "handoff": "11 시 50 분 파리행 · 극장 A, 화요일 11 시 50 분"},
+    {"name": "분이 다른 이름은 남긴다", "title": "영화 14 시 35 분", "slotGroup": "극장 A, 화요일", "slotLabel": "14 시 30 분", "shown": "영화 14 시 35 분", "handoff": "영화 14 시 35 분 · 극장 A, 화요일 14 시 30 분"},
     {"name": "회차 글이 없는 이름", "title": "달빛 정거장", "slotGroup": "극장 A, 화요일", "slotLabel": "14:30 2관", "shown": "달빛 정거장", "handoff": "달빛 정거장 · 극장 A, 화요일 14:30 2관"},
     {"name": "끝에 되풀이한 극장, 날짜, 시각", "title": "달빛 정거장 (극장 A 화요일 14:30)", "slotGroup": "극장 A, 화요일", "slotLabel": "14:30 2관", "shown": "달빛 정거장", "handoff": "달빛 정거장 · 극장 A, 화요일 14:30 2관"},
     {"name": "앞에 되풀이한 극장과 날짜", "title": "극장 A, 화요일 달빛 정거장 14:30", "slotGroup": "극장 A, 화요일", "slotLabel": "14:30 2관", "shown": "달빛 정거장", "handoff": "달빛 정거장 · 극장 A, 화요일 14:30 2관"},
