@@ -17,6 +17,7 @@ public record GroupModelCatalog(
         this(providers, reasoningEfforts, null);
     }
 
+
     /** 목록에 이름이 있더라도 공용 단계 목록에서 빠지는 이유다. */
     public enum ExclusionReason {
         HIDDEN,
@@ -36,6 +37,7 @@ public record GroupModelCatalog(
         int profileCount, int cacheReadProfiles, int refreshReplyProfiles, int staleProfiles,
         List<ExcludedModel> excludedModels, List<UnauthenticatedProvider> unauthenticatedProviders) {
     }
+
 
     /** 그 provider 의 그 모델이 목록에 있는가. */
     public boolean offers(String provider, String model) {

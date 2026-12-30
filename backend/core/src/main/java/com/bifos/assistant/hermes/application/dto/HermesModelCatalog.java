@@ -20,6 +20,7 @@ public record HermesModelCatalog(
         this(defaultProvider, defaultModel, providers, List.of());
     }
 
+
     /**
      * @param slug Hermes 가 부르는 provider 이름
      * @param name 화면에 보일 이름. Hermes 가 주지 않으면 {@code slug} 다

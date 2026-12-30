@@ -2,9 +2,9 @@ package com.bifos.assistant.chat.modelchoice.application;
 
 import com.bifos.assistant.agent.application.AgentService;
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.chat.modelchoice.application.ModelOptionsService.CatalogSnapshot;
-import com.bifos.assistant.chat.modelchoice.application.ModelOptionsService.ReadState;
 import com.bifos.assistant.chat.modelchoice.application.dto.CatalogRefresh;
+import com.bifos.assistant.chat.modelchoice.application.dto.CatalogSnapshot;
+import com.bifos.assistant.chat.modelchoice.application.dto.CatalogSnapshot.ReadState;
 import com.bifos.assistant.chat.modelchoice.application.dto.GroupModelCatalog.Diagnostics;
 import com.bifos.assistant.chat.modelchoice.application.dto.GroupModelCatalog.ExcludedModel;
 import com.bifos.assistant.chat.modelchoice.application.dto.GroupModelCatalog.ExclusionReason;
@@ -84,7 +84,7 @@ public class GroupModelCatalogService {
 
 
     private static int countReads(List<CatalogSnapshot> snapshots, ReadState state) {
-        return (int) snapshots.stream().filter(snapshot -> snapshot.state() == state).count();
+        return (int)snapshots.stream().filter(snapshot -> snapshot.state() == state).count();
     }
 
 
@@ -102,7 +102,7 @@ public class GroupModelCatalogService {
                 boolean anyVisible = snapshots.stream().anyMatch(snapshot -> snapshot.visible().offers(slug, model));
                 ExclusionReason reason = !anyVisible ? ExclusionReason.HIDDEN
                     : personal.contains(slug) ? ExclusionReason.PERSONAL_CATEGORY : ExclusionReason.NOT_IN_ALL_PROFILES;
-                int offering = (int) snapshots.stream().filter(snapshot -> snapshot.unfiltered().offers(slug, model)).count();
+                int offering = (int)snapshots.stream().filter(snapshot -> snapshot.unfiltered().offers(slug, model)).count();
                 result.add(new ExcludedModel(slug, model, reason, offering));
             }
         }
