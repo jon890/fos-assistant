@@ -3,10 +3,12 @@ package com.bifos.assistant.mcp.tool.followup.application.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.RETURNS_DEEP_STUBS;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.chat.turn.application.TurnQuestions;
 import com.bifos.assistant.followup.application.FollowUpAgentRequests;
 import com.bifos.assistant.followup.application.FollowUpChatStarts;
 import com.bifos.assistant.followup.application.FollowUpConfirmCards;
@@ -156,11 +158,11 @@ class McpFollowUpDoneToolTest {
         var requests = mock(FollowUpAgentRequests.class);
         var closed = new FollowUpSnapshot(UUID.randomUUID(), 1L, null, "물티슈 결제 마치기", null, false, FollowUpStatus.DROPPED, false, null, NOW, NOW, NOW,
             NOW, false, false, false, null, null);
-        when(requests.finish(any(), anyString())).thenReturn(new FollowUpFinish(FollowUpFinish.Status.CLOSED, List.of(closed), payment));
+        when(requests.finish(any(), anyString(), any(), eq(FollowUpFinish.Source.DIRECT))).thenReturn(new FollowUpFinish(FollowUpFinish.Status.CLOSED, List.of(closed), payment));
         var time = mock(ServiceTimeProperties.class);
         when(time.zone()).thenReturn(ZoneId.of("Asia/Seoul"));
-        var tool = new McpFollowUpDoneTool(rights, requests, mock(FollowUpConfirmCards.class), mock(BrowserToolSites.class), mock(FollowUpChatStarts.class),
-            new FollowUpReplies(time), time);
+        var tool = new McpFollowUpDoneTool(rights, mock(TurnQuestions.class), requests, mock(FollowUpConfirmCards.class), mock(BrowserToolSites.class),
+            mock(FollowUpChatStarts.class), new FollowUpReplies(time), time);
         return tool.call(mock(McpCaller.class, RETURNS_DEEP_STUBS), new FollowUpDoneArguments(closed.publicId().toString(), null, null, null, "닫아 줘")).text();
     }
 }

@@ -533,7 +533,7 @@ test("살펴보기의 승인과 넘기기, 로그인은 기본 대화에서 원�
   });
 });
 
-test("대화 끝의 제안이 챙기는 할 일로 바뀌어도 보내지 못한 방향과 대화 링크가 남는다", async ({
+test("대화 끝의 제안이 챙기는 할 일로 바뀌어도 전달 여부를 확인할 방향과 대화 링크가 남는다", async ({
   page,
 }, testInfo) => {
   const roomId = await openRoom(page, testInfo);
@@ -579,7 +579,7 @@ test("대화 끝의 제안이 챙기는 할 일로 바뀌어도 보내지 못한
 
   await expect(card).toHaveAttribute("data-follow-up-status", "OPEN");
   await expect(card.getByRole("alert")).toContainText(
-    "적은 글을 보내지 않았어요",
+    "적은 글이 전해졌는지 대화에서 확인해 주세요",
   );
   await expect(card.getByRole("alert")).toContainText(direction);
   await expect(
