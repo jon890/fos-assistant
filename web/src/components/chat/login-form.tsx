@@ -18,6 +18,7 @@ import {
   FootLink,
   LARGE_OUTLINE,
 } from "./login-card-parts";
+import { optionalPassword } from "@/lib/login-form-state";
 import { FIELD_LABEL, FieldInput } from "./login-fields";
 import { hasProviderPick, ProviderPick } from "./login-consent";
 import {
@@ -127,6 +128,9 @@ export function LoginForm({
               className="text-sm font-semibold text-foreground-soft"
             >
               {FIELD_LABEL[field]}
+              {field === "password" && optionalPassword(login.state)
+                ? " (선택)"
+                : ""}
             </Label>
           )}
           <FieldInput

@@ -1252,7 +1252,11 @@ public class LoginJudging {
                 entry.returnedInPlace();
             }
         }
-        LoginCardState state = step(entry, formState, wrong ? LoginStep.WRONG : LoginStep.CREDENTIALS, fields, wrong ? "wrong" : null, null);
+        // 첫 아이디 화면은 카드에서 다음 비밀번호도 함께 받는다. 돌아왔는지 판정하는 칸은 지금 화면의 것 그대로 둔다.
+        boolean firstUsername = !wrong && judgment.captcha() == null && fields.equals(List.of("username"))
+            && !entry.submittedInFlow() && !entry.secondPasswordSeen && !entry.onlySecondPassword;
+        List<String> cardFields = firstUsername ? List.of("username", "password") : fields;
+        LoginCardState state = step(entry, formState, wrong ? LoginStep.WRONG : firstUsername ? LoginStep.USERNAME : LoginStep.CREDENTIALS, cardFields, wrong ? "wrong" : null, null);
         if (!wrong && entry.retryMessage != null) {
             // 사이트 거부 카드에서 다시 해 볼 값이 없어 칸을 다시 보인다. 거부 문구를 칸 위에 그대로 둔다(스펙 DECISION117)
             state = state.withSite(entry.retryMessage, entry.savedMark());

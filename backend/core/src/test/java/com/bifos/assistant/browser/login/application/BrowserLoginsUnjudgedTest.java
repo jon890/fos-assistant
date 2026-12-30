@@ -167,7 +167,7 @@ class BrowserLoginsUnjudgedTest {
         LoginCardState state = logins.view(browser(OWNER), key, STUCK, ORIGIN);
 
         assertThat(state.site()).isEqualTo("coupang.com");
-        assertThat(state.step()).isEqualTo(LoginStep.CREDENTIALS);
+        assertThat(state.step()).isEqualTo(LoginStep.USERNAME);
         assertThat(state.fields()).containsExactly("username", "password");
         assertThat(state.screen()).isEqualTo(LoginCardState.SECONDARY);
         assertThat(judge.runs).as("판단을 부르지 않는다").isEmpty();
@@ -187,7 +187,7 @@ class BrowserLoginsUnjudgedTest {
         logins.expire();
 
         LoginCardState state = logins.view(browser(OWNER), key, STUCK, ORIGIN);
-        assertThat(state.step()).isEqualTo(LoginStep.CREDENTIALS);
+        assertThat(state.step()).isEqualTo(LoginStep.USERNAME);
         assertThat(state.fields()).containsExactly("username", "password");
         assertThat(judge.runs).isEmpty();
     }
@@ -1145,7 +1145,7 @@ class BrowserLoginsUnjudgedTest {
 
 
     @Test
-    @DisplayName("아이디만 먼저 받는 화면이면 아이디만 넣고, 다음 화면에 비밀번호 칸이 보이면 받은 비밀번호를 넣는다")
+    @DisplayName("아이디 뒤의 비밀번호 화면을 판단하지 못하면 받아 둔 비밀번호를 넣지 않고 지운다")
     void usernameFirstThenPassword() {
         UUID key = UUID.randomUUID();
         logins.unjudged(key, browser(OWNER), "coupang.com");
@@ -1164,10 +1164,10 @@ class BrowserLoginsUnjudgedTest {
 
         LoginCardState state = CardFollows.unfold(logins, OWNER, key, logins.submit(browser(OWNER), key, STUCK, values(), ORIGIN));
 
-        assertThat(filled).containsExactly(Map.of("fields", "username"), Map.of("fields", "password"));
-        assertThat(state.step()).isEqualTo(LoginStep.DONE);
-        assertThat(savedValues).containsExactly(USER + "/" + SECRET);
-        assertThat(judge.runs).as("아이디 뒤 비밀번호 화면은 판정 식 칸으로 넣어 첫 판단 한 번뿐이다").hasSize(1);
+        assertThat(filled).containsExactly(Map.of("fields", "username"));
+        assertThat(state.fields()).containsExactly("password");
+        assertThat(savedValues).isEmpty();
+        assertThat(logins.entry(browser(OWNER), key).orElseThrow().holds("coupang.com", "password")).isFalse();
     }
 
 

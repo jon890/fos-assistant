@@ -190,6 +190,17 @@ final class LoginEntry {
      * 무언가 눌렀거나 사람이 원격 화면을 열면 비운다. 쥔 값의 수명은 이 표시와 상관없다.
      */
     boolean firstWaiting;
+    /** 두 값을 함께 받은 로그인에서 아이디를 실제로 낸 차례다. 그 사이트와 탭의 다음 비밀번호 화면에만 한 번 넣는다. */
+    record StagedPassword(String site, String tab, String host, int submits) {
+    }
+
+
+    StagedPassword stagedPassword;
+    /** 아이디를 먼저 낼 때 받은 비밀번호는 후속 로그인 칸에서 실제 제출할 때만 저장 후보가 된다. */
+    boolean heldOnlyForStagedPassword;
+    /** 이어 넣는 요청 안에서만 쓰는 정확한 호스트 경계다. */
+    String stagedFillHost;
+    boolean stagedAccountRequired;
     /** 진행 기록을 만들거나 카드 조작 요청을 받은 때다. 점검이 잠금 없이 읽는다. */
     volatile Instant retainedAt;
     /** 사람이 마지막으로 카드에서 조작한 때다. 조회나 자동 로그인만 있었으면 null 이다. */
@@ -457,6 +468,7 @@ final class LoginEntry {
         lastFilled = Set.of();
         retryMessage = null;
         firstWaiting = false;
+        cancelStagedPassword();
     }
 
 
@@ -469,6 +481,7 @@ final class LoginEntry {
             provider.screenUsed = true;
         }
         firstWaiting = false;
+        cancelStagedPassword();
         refuseReturned();
         valuesDoubted |= !accepted();
     }
@@ -620,7 +633,7 @@ final class LoginEntry {
 
     /** 판단 전 카드로 받아 쥔 값을 넣을 수 없는 화면을 만났다. 아이디와 비밀번호가 다 있으면 나중에 저장할 값으로 쥔다. */
     void keepHeld() {
-        if (holdsCredentials(site)) {
+        if (!heldOnlyForStagedPassword && holdsCredentials(site)) {
             keepUnfinished(new ReceivedLogin(site, tab.loginHost(), held.username(), held.password(), Set.of(), held.at(), held.state(),
                 held.passwordField()));
         }
@@ -1348,8 +1361,18 @@ final class LoginEntry {
 
     /** 판단 전 카드로 받아 쥔 아이디와 비밀번호를 0 으로 채워 지운다. */
     void dropHeld() {
+        stagedPassword = null;
+        heldOnlyForStagedPassword = false;
         Optional.ofNullable(held).ifPresent(ReceivedLogin::wipe);
         held = null;
+    }
+
+
+    /** 사람이 다른 누르기나 화면 열기를 하면 자동으로 이어 넣을 비밀번호를 지운다. */
+    private void cancelStagedPassword() {
+        if (stagedPassword != null) {
+            dropHeld();
+        }
     }
 
 
@@ -1374,7 +1397,7 @@ final class LoginEntry {
      * @param site 저장 후보를 저장할 줄. 쥔 값을 받은 사이트가 다르면 옮기지 않고 지운다
      */
     void useHeld(String site) {
-        if (!heldFor(site)) {
+        if (heldOnlyForStagedPassword || !heldFor(site)) {
             return;
         }
         ReceivedLogin last = current;

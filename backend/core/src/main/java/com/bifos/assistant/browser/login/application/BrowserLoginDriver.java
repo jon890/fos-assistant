@@ -416,7 +416,7 @@ public class BrowserLoginDriver {
             String host = inSite ? form.host() : tab.loginHost();
             LoginForm.Progress progress = progress(browserKey, host, before.submitted(), before.submittedOrigin(), before.filled());
             LoginStep step = form.step(progress);
-            List<String> fields = form.cardFields(step);
+            List<String> fields = form.screenFields(step);
             Optional<String> refused = fields.isEmpty() ? Optional.of("no_fields_" + step.name().toLowerCase(Locale.ROOT))
                 : !Set.copyOf(fields).equals(values.fields()) ? Optional.of("fields_mismatch")
                     : !form.https() ? Optional.of("not_https")

@@ -22,7 +22,9 @@ import {
 import type { LoginChoice } from "@/lib/handoff-login-steps";
 import {
   EMPTY_LOGIN_FORM,
+  loginValuesReady,
   receiveCard,
+  submittedLoginValues,
   type LoginValues,
 } from "@/lib/login-form-state";
 import { useAutoFinish, type FinishEnd } from "./use-auto-finish";
@@ -191,17 +193,12 @@ export function useLoginCard(
 
   const fields = state?.fields ?? [];
   // 사이트를 모르면 서버가 값을 넣을 사이트와 비교할 수 없다. 카드를 다시 읽어 사이트를 알게 될 때까지 보내지 않는다
-  const ready =
-    valuesSite !== null &&
-    fields.length > 0 &&
-    fields.every((field) => (values[field] ?? "") !== "");
+  const ready = valuesSite !== null && loginValuesReady(state, values);
 
   async function submit() {
-    if (!ready || sending) return;
+    if (!ready || sending || !state) return;
     const body = {
-      ...Object.fromEntries(
-        fields.map((field) => [field, values[field] ?? ""]),
-      ),
+      ...submittedLoginValues(state, values),
       site: valuesSite,
     };
     setSending(true);
