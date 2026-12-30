@@ -18,7 +18,11 @@ import com.bifos.assistant.chat.conversation.domain.RoomLines;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.followup.application.FollowUpService;
+import com.bifos.assistant.followup.application.FollowUpChatStarts;
+import org.junit.jupiter.params.provider.EnumSource;
 import com.bifos.assistant.followup.application.dto.NewFollowUp;
+import com.bifos.assistant.chat.turn.application.dto.AnswerSaved;
+import org.springframework.context.ApplicationEventPublisher;
 import com.bifos.assistant.followup.domain.FollowUp;
 import com.bifos.assistant.followup.domain.ProposalText;
 import com.bifos.assistant.followup.domain.StartDetail;
@@ -124,6 +128,12 @@ class McpFollowUpDirectToolTest {
     FollowUpRepository followUps;
 
     @Autowired
+    ApplicationEventPublisher publisher;
+
+    @Autowired
+    TransactionTemplate answerTransactions;
+
+    @Autowired
     TestPrimaryAgents primaries;
 
     @Autowired
@@ -131,6 +141,9 @@ class McpFollowUpDirectToolTest {
 
     @Autowired
     FollowUpService followUpService;
+
+    @Autowired
+    FollowUpChatStarts chatStarts;
 
     @Autowired
     BrowserToolSites toolDetails;
@@ -155,6 +168,16 @@ class McpFollowUpDirectToolTest {
     private Conversation room;
     private String dayBefore;
     private String yesterday;
+
+
+    private void saveAnswer(AgentExecution answer) {
+        answerTransactions.executeWithoutResult(status -> {
+            answer.markSucceeded("provider", "model", Instant.now(), answer.hermesSessionId());
+            executions.save(answer);
+            messages.save(ChatMessage.fromAssistant(answer.conversationId(), "처리했어요", answer.id(), Instant.now()));
+            publisher.publishEvent(new AnswerSaved(answer.id(), dad.id(), answer.conversationId()));
+        });
+    }
 
 
     @BeforeEach
@@ -213,6 +236,8 @@ class McpFollowUpDirectToolTest {
             String.class, dad.id(), "follow_up:" + id)).containsExactly("ACCEPTED");
 
         assertThat(text(call(DONE, json.createObjectNode().put("follow_up", "follow-up:" + id)))).contains("\"status\":\"done\"");
+        assertThat(rows().getFirst().status()).isEqualTo(FollowUpStatus.OPEN);
+        saveAnswer(run);
         assertThat(rows()).extracting(FollowUp::status).containsExactly(FollowUpStatus.DONE, FollowUpStatus.PROPOSED);
     }
 
@@ -630,6 +655,8 @@ class McpFollowUpDirectToolTest {
         JsonNode result = call(DONE, json.createObjectNode().put("follow_up", key));
 
         assertThat(text(result)).contains("\"status\":\"done\"");
+        assertThat(rows().getFirst().status()).isEqualTo(FollowUpStatus.OPEN);
+        saveAnswer(run);
         assertThat(onlyRow().status()).isEqualTo(FollowUpStatus.DONE);
         assertThat(cardEvents()).isZero();
     }
@@ -651,8 +678,69 @@ class McpFollowUpDirectToolTest {
         assertThat(cardEvents()).isZero();
         assertThat(text(call(DONE, json.createObjectNode().put("follow_up", idOf(OTHER_TITLE))))).contains("\"status\":\"confirm\"");
 
+        assertThat(rows().getFirst().status()).isEqualTo(FollowUpStatus.OPEN);
+        saveAnswer(run);
         assertThat(rows()).extracting(FollowUp::status).containsExactly(FollowUpStatus.DONE, FollowUpStatus.OPEN);
         assertThat(cardEvents()).isEqualTo(1);
+    }
+
+
+    @ParameterizedTest(name = "앞 대화의 실행이 {0}으로 끝나도 다른 대화에서 다시 시작한 일을 보호한다")
+    @EnumSource(value = ExecutionStatus.class, names = {"SUCCEEDED", "FAILED", "CANCELLED"})
+    @DisplayName("제안을 되돌린 뒤 다른 대화에서 시작하면 이전 대화의 늦은 완료 요청은 새 일을 닫지 못한다")
+    void protectsChatRestartInAnotherConversation(ExecutionStatus outcome) throws Exception {
+        askedByHuman();
+        call(PROPOSE, suggested(TITLE));
+        UUID id = onlyRow().publicId();
+        String key = "follow-up:" + id;
+        assertThat(text(call(DONE, startedInChat(key)))).contains("\"status\":\"started\"");
+        assertThat(text(call(DONE, json.createObjectNode().put("follow_up", key)))).contains("\"status\":\"done\"");
+        chatStarts.undo(current(dad), id, run.id());
+        Conversation next = conversations.save(Conversation.startedBy(dad.id(), "다른 대화", agent.id(), Instant.now()));
+        AgentExecution another = McpCallSigner.running(executions, agents, dad.id(), next.id(), PROFILE, McpCallSigner.newRoot());
+        questions.link(another.id(), messages.save(ChatMessage.fromUser(next.id(), dad.id(), "다시 해 줘", Instant.now())).id());
+        assertThat(chatStarts.start(current(dad), next.id(), another.id(), id)).isPresent();
+
+        JsonNode late = call(DONE, json.createObjectNode().put("follow_up", key));
+        if (outcome == ExecutionStatus.SUCCEEDED) {
+            saveAnswer(run);
+        } else {
+            if (outcome == ExecutionStatus.CANCELLED) {
+                run.markCancelled(Instant.now());
+            } else {
+                run.markFailed("HERMES_UNAVAILABLE", Instant.now());
+            }
+            executions.save(run);
+        }
+
+        assertThat(onlyRow().status()).isEqualTo(FollowUpStatus.OPEN);
+        assertThat(text(late)).doesNotContain("\"status\":\"done\"");
+        assertThat(successes(id)).isZero();
+        assertThat(text(call(DONE, json.createObjectNode().put("follow_up", key), another.hermesSessionId()))).contains("\"status\":\"done\"");
+        assertThat(onlyRow().status()).isEqualTo(FollowUpStatus.OPEN);
+        saveAnswer(another);
+        assertThat(onlyRow().status()).isEqualTo(FollowUpStatus.DONE);
+        assertThat(successes(id)).isOne();
+    }
+
+
+    private int successes(UUID id) {
+        return jdbc.queryForObject("SELECT COUNT(*) FROM decision_feedback_event WHERE user_id = ? AND subject_key = ? AND event_type = 'EXECUTION_SUCCEEDED'",
+            Integer.class, dad.id(), "follow_up:" + id);
+    }
+
+
+    @Test
+    @DisplayName("비서가 시작한 일도 사용자가 직접 끝냈다고 한 말을 확인하면 답을 기다리지 않고 닫는다")
+    void immediatelyFinishesStartedWorkOnUserStatement() throws Exception {
+        asked(ChatMessage.fromUser(conversation.id(), dad.id(), "그거 끝냈어", Instant.now()));
+        call(PROPOSE, suggested(TITLE));
+        String key = "follow-up:" + onlyRow().publicId();
+        call(DONE, startedInChat(key));
+        toolStarted(run.id(), "web_search");
+
+        assertThat(text(call(DONE, doneSaying(key, "그거 끝냈어")))).contains("\"status\":\"done\"");
+        assertThat(onlyRow().status()).isEqualTo(FollowUpStatus.DONE);
     }
 
 
@@ -1008,6 +1096,8 @@ class McpFollowUpDirectToolTest {
         assertThat(isError(scheduled)).as(text(scheduled)).isFalse();
         assertThat(text(call(DONE, json.createObjectNode().put("follow_up", "follow-up:" + pressed.publicId())))).contains("\"status\":\"done\"");
 
+        assertThat(rows().getFirst().status()).isEqualTo(FollowUpStatus.OPEN);
+        saveAnswer(run);
         assertThat(followUpService.list(current(dad))).as("목록에서 빠진다").isEmpty();
         assertThat(onlyRow().status()).isEqualTo(FollowUpStatus.DONE);
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM task WHERE owner_user_id = ?", Integer.class, dad.id())).isEqualTo(1);
@@ -1041,7 +1131,9 @@ class McpFollowUpDirectToolTest {
         JsonNode done = call(DONE, doneSaying(idOf(OTHER_TITLE), "닫아 줘"));
 
         assertThat(isError(closed)).as(text(closed)).isFalse();
-        assertThat(text(closed)).contains("\"status\":\"closed\"", "할 일을 닫았고 결제됐는지는 확인하지 못했다").doesNotContain("끝냈다", "마쳤다");
+        assertThat(text(closed)).contains("\"status\":\"closed\"", "할 일을 닫았고 결제됐는지는 확인하지 못했다")
+            .as("결제 묶음을 읽지 못했으면 구매가 끝났다거나 남은 구매가 없다고 하지 않는다")
+            .doesNotContain("끝냈다", "마쳤다", "closed_purchase", "other_open_purchases");
         assertThat(text(done)).contains("\"status\":\"done\"");
         assertThat(rows()).extracting(FollowUp::status).containsExactly(FollowUpStatus.DROPPED, FollowUpStatus.DONE);
     }

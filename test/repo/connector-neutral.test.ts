@@ -32,6 +32,9 @@ const EXCLUDED = new Set([
   "web/src/lib/service-marks.ts",
   "backend/core/src/main/resources/connector/removed.txt",
   "backend/core/src/main/resources/db/migration/V20261215081548__baseline_playbooks.sql",
+  // 이동 전 검사 범위 밖에서 이미 적용한 변경 이력이다. 원문을 고치면 서버 기동 시 이력 대조가 실패한다.
+  "backend/core/src/main/resources/db/instructions/changes/service-concepts/3.md",
+  "backend/core/src/main/resources/db/instructions/changes/service-concepts/5.md",
   "backend/quality/src/main/resources/quality/bundles/tossinvest-conditional-order.json",
   "backend/quality/src/main/resources/quality/bundles/task-knowledge.json",
   "backend/quality/src/main/resources/quality/bundles/purchase-flow.json",
@@ -52,6 +55,9 @@ const FORBIDDEN = [
   "google calendar",
   "google-calendar",
   "google_calendar",
+  "google drive",
+  "google-drive",
+  "google_drive",
   "google sheets",
   "google-sheets",
   "google_sheets",
@@ -83,7 +89,11 @@ export function findForbidden(
       /^backend\/core\/src\/main\/resources\/playbooks\/.+\.md$/.test(file)
     )
       return false;
-    const content = withoutPushHosts(file, read(file));
+    // 원격 플러그인 공통 설계가 드라이브 기능 문서에 있어, 주석이 그 문서를 가리키는 경로는 뺀다.
+    const content = withoutPushHosts(file, read(file)).replaceAll(
+      "docs/features/connectors/google-drive/",
+      "",
+    );
     const text = (
       /^backend\/quality\/src\/main\/resources\/quality\/bundles\/[^/]+\.json$/.test(
         file,
@@ -220,5 +230,18 @@ test("로컬 전용 문항과 실행 설정의 서비스 이름은 허용하고 
   assert.deepEqual(
     findForbidden([file], () => JSON.stringify(bundle)),
     [file],
+  );
+});
+
+test("이동 전 서비스 개념의 변경 이력만 예외로 두고 새 변경과 현재 사본의 서비스 이름은 잡는다", () => {
+  const root = "backend/core/src/main/resources/db/instructions";
+  const changes = `${root}/changes/service-concepts`;
+  const checked = [`${changes}/7.md`, `${root}/service-concepts.md`];
+  assert.deepEqual(
+    findForbidden(
+      [`${changes}/3.md`, `${changes}/5.md`, ...checked],
+      () => "Gmail",
+    ),
+    checked,
   );
 });

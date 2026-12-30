@@ -47,8 +47,11 @@ test("지시문의 사본과 변경 파일은 첫 채우기와 기동 확인, �
 });
 
 test("사본 경로를 쓴 문자열만 찾는다", () => {
-  assert.match('Path.of("../instructions/sample.md")', COPY_PATH);
+  assert.match(
+    'Path.of("src/main/resources/db/instructions/sample.md")',
+    COPY_PATH,
+  );
   assert.match('load("classpath:instructions/*.md")', COPY_PATH);
-  assert.doesNotMatch("/** instructions/README.md 가 갖는다 */", COPY_PATH);
+  assert.doesNotMatch("/** db/instructions/README.md 가 갖는다 */", COPY_PATH);
   assert.doesNotMatch('path("/shared-instructions/preview")', COPY_PATH);
 });

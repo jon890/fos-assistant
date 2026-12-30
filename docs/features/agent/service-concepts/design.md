@@ -19,7 +19,7 @@
 | REQ9 | `task_delete` 는 `TaskService.archive` 로 바로 지운다. 승인 줄을 만들지 않는다. 아래 "PR2 예약 작업 도구" |
 | REQ10 | PR2. 먼저 살펴보기에서 받는 조건은 `McpController` 가 정한다. 맡긴 실행의 대화는 origin 실행에서 정하고, 에이전트는 기본 비서다 |
 | REQ11 | PR3. 아래 「PR3 할 일과 기억 도구」. `follow_up_propose` 가 `requested` 인자와 실행 출처(`FollowUpRights.userDirected`)로 바로 챙기는 줄(`OPEN`)과 제안(`PROPOSED`)을 나눈다. 바로 만드는 일은 `followup` 의 `FollowUpAgentRequests` 가 한다 |
-| REQ12 | PR3. `follow_up_list` 가 챙기는 할 일을 주고 `follow_up_done` 이 `follow_up` 인자 하나(번호. 작업 보드 구역의 key `follow-up:<번호>` 도 번호로 받는다)로 찾아 끝낸다. 어느 할 일인지는 모델이 목록을 보고 고른다(개정 2026-12-28). 바로 끝내는 조건은 REQ11 과 같은 판정이다. 바깥 글을 읽은 대화의 사람 메시지 실행은 사용자가 이번 메시지에서 직접 한 말(`user_said`)이 확인되거나 비서가 시작한 할 일이면 바로 끝내고, 아니면 확인 카드를 만든다([확인 카드 설계](../../proactive/follow-up-confirm-card/design.md), 개정 2026-12-26) |
+| REQ12 | PR3. `follow_up_list` 가 챙기는 할 일을 주고 `follow_up_done` 이 `follow_up` 인자 하나(번호. 작업 보드 구역의 key `follow-up:<번호>` 도 번호로 받는다)로 찾아 끝낸다. 어느 할 일인지는 모델이 목록을 보고 고른다(개정 2026-12-28). 바로 끝내는 조건은 REQ11 과 같은 판정이다. 바깥 글을 읽은 대화의 사람 메시지 실행은 사용자가 이번 메시지에서 직접 한 말(`user_said`)이 확인되면 즉시 끝내고 비서가 맡은 일반 할 일이면 답과 함께 끝내며, 아니면 확인 카드를 만든다([확인 카드 설계](../../proactive/follow-up-confirm-card/design.md), 개정 2026-12-26) |
 | REQ13 | PR3(2026-12-06 대체: 아래 "기억 지우기 승인 카드" 의 대체 줄). `memory_forget` 은 지우지 않고 PR2 의 Control Plane 승인 줄을 만든다. `mcp` 의 port `MemoryForgetRequests` 를 `connector.action` 이 구현하고, 승인하면 `MemoryForgetRunner` 가 `memory` 의 `MemoryForgetting` 으로 지운다 |
 | REQ14 | PR3. 개념 목록의 기억 줄과 할 일 줄이 화면을 설명하고 새 도구를 가리킨다. 평가 세트에 직접 처리 문항을 더한다 |
 | REQ15 | 2026-12-24 에 붙이기 도구를 없앴다. [연결한 서비스를 기본 비서가 직접 쓰기](../../connectors/primary-connections/design.md) |
@@ -175,7 +175,7 @@ PR2 부터 기대에 `instructionIncludes` 가 있다. 답이 링크한 예약 �
 | --- | --- | --- |
 | `follow_up_propose` | `title`, `due_at`(선택), `waiting`(선택), `requested`(선택), 스스로 낸 제안이면 `reason`, `source`, `offer`, `start_text` | 할 일을 남긴다. `requested` 가 참이고 아래 "바로 바꾸는 실행" 이면 바로 챙기는 줄(`OPEN`)이고, 아니면 지금처럼 제안(`PROPOSED`)이다. 결과 글이 어느 쪽인지 알린다 |
 | `follow_up_list` | 없음 | 요청자가 챙기는 할 일(`OPEN`)마다 `id`, `title`, `due_at`, `waiting` 을 준다. 받아들이지 않은 제안은 주지 않는다 |
-| `follow_up_done` | `follow_up`, `started`(선택), `title`(선택), `due_at`(선택), `user_said`(선택) | 챙기는 할 일 하나를 끝낸다. `title` 이나 `due_at` 을 주면 끝내지 않고 고친다([할 일 흐름](../../proactive/attention/flow.md#제안-도구)). 결과에 끝낸 줄의 `title` 과 `due_at` 을 준다. 화면에는 끝낸 할 일을 되돌리는 동작이 없어, 잘못 끝냈다고 하면 에이전트가 그 값으로 다시 적는다(스펙 DECISION34). 바깥 글을 읽은 대화의 사람 메시지 실행에서는 `user_said` 가 이번 메시지에 그대로 있거나 비서가 시작한 할 일일 때만 바로 끝내고, 아니면 답 아래 확인 카드를 만든다(`confirm`, `confirm_exists`, `too_many`). 결과 글과 상한은 [확인 카드 설계](../../proactive/follow-up-confirm-card/design.md) 의 "도구 결과" 가 갖는다. `started` 가 참이면 끝내지 않고 열린 제안을 대화에서 시작한 것으로 내린다(`started`). 규칙은 [할 일 흐름](../../proactive/attention/flow.md#대화에서-시작한-제안) 이 갖는다 |
+| `follow_up_done` | `follow_up`, `started`(선택), `title`(선택), `due_at`(선택), `user_said`(선택) | 챙기는 할 일 하나를 끝낸다. `title` 이나 `due_at` 을 주면 끝내지 않고 고친다([할 일 흐름](../../proactive/attention/flow.md#제안-도구)). 결과에 해당 줄의 `title` 과 `due_at` 을 준다. 비서가 맡은 일반 할 일의 `done` 은 완료 요청을 받았다는 뜻이다. 그 답을 저장할 때만 확정한다. 화면에는 끝낸 할 일을 되돌리는 동작이 없어, 잘못 끝냈다고 하면 에이전트가 그 값으로 다시 적는다(스펙 DECISION34). 바깥 글을 읽은 대화의 사람 메시지 실행에서는 `user_said` 가 이번 메시지에 그대로 있거나 비서가 시작한 할 일일 때만 확인 카드를 생략하고, 아니면 답 아래 확인 카드를 만든다(`confirm`, `confirm_exists`, `too_many`). 결과 글과 상한은 [확인 카드 설계](../../proactive/follow-up-confirm-card/design.md) 의 "도구 결과" 가 갖는다. `started` 가 참이면 끝내지 않고 열린 제안을 대화에서 시작한 것으로 내린다(`started`). 규칙은 [할 일 흐름](../../proactive/attention/flow.md#대화에서-시작한-제안) 이 갖는다 |
 
 `requested` 는 모델이 「사용자가 이번 메시지에서, 또는 예약 작업의 지시문이 적어 두라고 시켰다」 고 알리는 값이다. 모델의 말만으로 바로 만들지 않고 실행의 출처가 함께 맞아야 한다. 스스로 판단한 후속 작업은 `requested` 없이 불러 제안으로 남긴다(스펙 DECISION5). 시킨 할 일이 제안으로 남을 때 쓰는 억제 규칙은 [할 일 흐름](../../proactive/attention/flow.md#제안-억제) 의 "제안 억제" 가 갖는다.
 
@@ -184,7 +184,7 @@ PR2 부터 기대에 `instructionIncludes` 가 있다. 답이 링크한 예약 �
 | origin 실행 | 판정 |
 | --- | --- |
 | 사람이 보낸 메시지의 루트 실행이고 그 대화가 바깥 글을 읽지 않았다 | 바로 바꾼다 |
-| 사람이 보낸 메시지의 루트 실행이지만 그 대화가 바깥 글을 읽었다 | 제안. 끝내기는 사용자가 이번 메시지에서 직접 한 말이 확인되거나 비서가 시작한 할 일이면 바로 끝내고, 아니면 할 일을 바꾸지 않고 확인 카드를 만든다(점검 대화는 바꾸지 않는다) |
+| 사람이 보낸 메시지의 루트 실행이지만 그 대화가 바깥 글을 읽었다 | 제안. 끝내기는 사용자가 이번 메시지에서 직접 한 말이 확인되면 즉시 끝내고 비서가 맡은 일반 할 일이면 답과 함께 끝내며, 아니면 할 일을 바꾸지 않고 확인 카드를 만든다(점검 대화는 바꾸지 않는다) |
 | 예약 작업의 발화로 도는 루트 실행(사람의 질문이 없고 사람이 없는 실행으로 적힌 루트, 점검 대화가 아님) | 바로 바꾼다. 바깥 글을 읽었어도 같다(스펙 DECISION31) |
 | 할 일의 "지금 하기" 로 시작한 일의 성공한 결과를 전하거나 그 일의 로그인, 결제 카드를 마치고 이어 간 루트 실행(점검 대화가 아님) | 할 일 적기는 제안. 끝내기는 그 할 일만 바로 한다. 바깥 글을 읽었는지 보지 않는다([할 일 흐름](../../proactive/attention/flow.md)의 "제안 도구") |
 | 맡긴 실행, 먼저 살펴보기 트리, 점검 대화의 실행, 대화가 없는 실행, 그 밖의 실행 | 제안. 끝내기는 바꾸지 않는다 |
@@ -249,7 +249,7 @@ PR2 부터 기대에 `instructionIncludes` 가 있다. 답이 링크한 예약 �
 | REQ7-REQ10(PR2) | `TaskAgentRequestsTest` 가 기본값, 하루 발화 수 거절, 이름이 겹칠 때의 후보, 남의 작업, 매일 깨우기 제외, 승인 카드 없는 지우기를 본다. `McpTaskToolsTest` 가 HTTP 경계에서 인자 오류와 살펴보기의 쓰기 조건(지우기 포함)을 본다 |
 | REQ11-REQ14(PR3) | `McpFollowUpDirectToolTest` 가 HTTP 경계에서 실행 출처마다의 상태(사람이 보낸 메시지, 바깥 글을 읽은 대화, 예약 작업의 실행, 맡긴 실행, 살펴보기 트리), 제안 받아들이기, 끝내기와 후보, 남의 할 일을 본다. `McpMemoryForgetToolTest` 가 카드 줄과 내용, 승인 뒤 지움과 알림 줄, 거절, 남의 기억과 문서, 살펴보기에서 받는 것을 본다. 모델이 따르는지는 평가 세트의 할 일과 기억 문항이 본다 |
 | REQ15-REQ16(PR4) | 2026-12-24 에 붙이기 도구를 없앴다. [연결한 서비스를 기본 비서가 직접 쓰기](../../connectors/primary-connections/design.md) |
-| DECISION18 | 저장소 테스트가 `instructions/changes/service-concepts/` 의 변경 파일을 번호 순서로 적용한 글의 주소마다 `web/src/app` 아래 경로가, 도구 이름마다 `mcp/application` 의 Java 파일이 선언한 도구 이름(목록 정의의 이름과 도구 클래스의 이름 상수)에 있는지 본다. 질의 문자열(`?agent=`)은 떼고, `{id}` 나 `<code>` 같은 틀 자리는 동적 경로 폴더(`[id]`)와 맞춘다 |
+| DECISION18 | 저장소 테스트가 `backend/core/src/main/resources/db/instructions/changes/service-concepts/` 의 변경 파일을 번호 순서로 적용한 글의 주소마다 `web/src/app` 아래 경로가, 도구 이름마다 `mcp/application` 의 Java 파일이 선언한 도구 이름(목록 정의의 이름과 도구 클래스의 이름 상수)에 있는지 본다. 질의 문자열(`?agent=`)은 떼고, `{id}` 나 `<code>` 같은 틀 자리는 동적 경로 폴더(`[id]`)와 맞춘다 |
 
 **평가를 돌리는 때.** 평가는 운영 Control Plane 과 실제 모델을 거친다. 바뀐 지침은 배포한 뒤에야 운영에 있으므로 PR 이 머지되기 전에는 바뀐 지침으로 돌릴 수 없다. 구현자는 실제 provider 와 운영에 닿지 않는다. 그래서 PR 에는 평가 틀과 문항을 넣는다. 머지 전에 코디네이터가 이 브랜치의 문항과 실행기로 지금 운영(바뀌기 전 지침)을 돌려 기준선을 PR 본문에 남기고, 머지·배포 뒤 다시 돌려 기능 완료 증거와 PR 댓글에 남긴다(스펙 DECISION33).
 

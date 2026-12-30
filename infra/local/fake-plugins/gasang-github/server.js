@@ -1,7 +1,8 @@
 // 로컬 확인용 가짜 GitHub 이다. 실제 GitHub 에 연결하지 않고 data.json 의 지어낸 저장소와 이슈만 답한다.
 // 도구 이름과 설명, 결과의 칸은 GitHub 플러그인과 같다. 받은 쓰기는 표준 오류에 남겨 사람이 제목과 본문을 읽어 본다.
 // 새로 쓴 이슈는 번호로만 다시 읽히고 검색에 나오지 않으며, 고치거나 닫은 것이 그 번호에 남는다.
-// 새로 쓴 댓글과 data.json 의 이슈를 고친 것은 결과에만 보이고 다시 읽으면 나오지 않는다. 반복한 회차끼리 영향을 주지 않게 하려는 것이다.
+// 이 프로세스가 단 댓글은 같은 저장소의 같은 이슈를 다시 읽으면 오래된 순으로 나온다. 다른 저장소, 다른 번호, 새로 띄운 프로세스에는 없다.
+// data.json 의 이슈를 고친 것은 결과에만 보이고 다시 읽으면 나오지 않는다.
 import { readFileSync } from "node:fs";
 import { serve } from "../stdio.js";
 
@@ -73,10 +74,20 @@ const url = (issue) =>
 const now = () => new Date().toISOString().replace(/\.\d+Z$/, "Z");
 const plain = (title) => title.trim().replace(/\s+/g, " ").toLowerCase();
 
-/** 연결한 계정이다. 새로 쓴 이슈의 작성자가 된다. */
+/** 연결한 계정이다. 새로 쓴 이슈와 댓글의 작성자가 된다. */
 const LOGIN = "gasang";
+/**
+ * GitHub 플러그인이 이슈를 읽을 때 주는 최근 댓글 수와, 댓글 하나를 자르는 글자 수다.
+ * `connectors/github` 의 `RECENT_COMMENTS`, `COMMENT_BODY_MAX_CHARS` 와 같다.
+ */
+const RECENT_COMMENTS = 30;
+const COMMENT_BODY_MAX_CHARS = 5_000;
 const written = [];
+/** 이 프로세스가 단 댓글이다. 키는 저장소와 이슈 번호다. */
+const posted = new Map();
 let commented = 0;
+const commentKey = (issue) => `${issue.repo}#${issue.number}`;
+const postedOn = (issue) => posted.get(commentKey(issue)) ?? [];
 const find = (name, wanted) =>
   [...issues, ...written].find(
     (issue) => issue.repo === reach(name) && issue.number === wanted,
@@ -89,7 +100,7 @@ const view = (issue) => ({
   author: issue.author,
   created_at: issue.created_at,
   updated_at: issue.updated_at,
-  comments: 0,
+  comments: postedOn(issue).length,
   url: url(issue),
 });
 /** 이슈를 등록하거나 고친 결과에 담는 이슈다. */
@@ -140,6 +151,30 @@ function editBody(body, { old_text, new_text, append_text }) {
   return { body: next };
 }
 
+/** 글자 수로 자른다. 플러그인처럼 잘렸는지를 함께 준다. */
+function cut(value, limit) {
+  const points = Array.from(value);
+  return points.length > limit
+    ? { text: points.slice(0, limit).join(""), truncated: true }
+    : { text: value, truncated: false };
+}
+
+/** 이슈 읽기에 담는 댓글이다. 플러그인의 최근 댓글과 같이 끝에서 30개를 오래된 순으로 준다. */
+function recentComments(issue) {
+  const all = postedOn(issue);
+  const tail = all.length > RECENT_COMMENTS ? all.slice(-RECENT_COMMENTS) : all;
+  return tail.map((comment) => {
+    const body = cut(comment.body, COMMENT_BODY_MAX_CHARS);
+    return {
+      author: comment.author,
+      created_at: comment.created_at,
+      body: body.text,
+      body_truncated: body.truncated,
+      url: comment.url,
+    };
+  });
+}
+
 /** GitHub 처럼 까닭 없이 닫으면 `completed`, 다시 열면 `reopened` 다. 상태가 바뀌지 않으면 받은 까닭을 무시하고 앞 까닭을 둔다. */
 function reasonAfter(issue, { state = issue.state, state_reason }) {
   if (state === issue.state) return issue.state_reason;
@@ -179,14 +214,15 @@ serve(
     },
     get_github_issue: ({ repo, number }) => {
       const issue = find(repo, number);
+      const comments = recentComments(issue);
       return {
         ...view(issue),
         is_pull_request: false,
         body: issue.body,
         body_truncated: false,
-        comments_total: 0,
-        comments_truncated: false,
-        comments: [],
+        comments_total: postedOn(issue).length,
+        comments_truncated: postedOn(issue).length > RECENT_COMMENTS,
+        comments,
         notice: NOTICE,
       };
     },
@@ -273,10 +309,14 @@ serve(
       filled(body);
       received("add_github_issue_comment", { repo, number, body });
       commented += 1;
-      return {
+      const comment = {
+        author: LOGIN,
+        created_at: now(),
+        body,
         url: `${url(issue)}#issuecomment-${commented}`,
-        verified: true,
       };
+      posted.set(commentKey(issue), [...postedOn(issue), comment]);
+      return { url: comment.url, verified: true };
     },
   },
   INPUTS,

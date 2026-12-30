@@ -1,5 +1,11 @@
 package com.bifos.assistant.memory.application;
 
+import java.util.stream.Collectors;
+import java.util.Set;
+import java.util.Map;
+import java.util.HashMap;
+import com.bifos.assistant.memory.domain.entity.MemoryRevisionId;
+import com.bifos.assistant.memory.domain.entity.MemoryCapture;
 import com.bifos.assistant.memory.domain.MemoryProvenance;
 import com.bifos.assistant.memory.domain.entity.Memory;
 import com.bifos.assistant.memory.domain.entity.MemoryRevision;
@@ -7,6 +13,7 @@ import com.bifos.assistant.memory.domain.SealedMemoryText;
 import com.bifos.assistant.memory.domain.type.MemoryChangeType;
 import com.bifos.assistant.memory.domain.type.MemoryRetrieval;
 import com.bifos.assistant.memory.domain.type.MemoryStatus;
+import com.bifos.assistant.memory.infra.repository.MemoryCaptureRepository;
 import com.bifos.assistant.memory.infra.repository.MemoryRepository;
 import com.bifos.assistant.memory.infra.repository.MemoryRevisionRepository;
 import com.bifos.assistant.shared.auth.CurrentUser;
@@ -34,6 +41,7 @@ public class MemoryRevisionWriter {
 
     private final MemoryRepository memories;
     private final MemoryRevisionRepository revisions;
+    private final MemoryCaptureRepository captures;
     private final MemoryVectorCache vectorCache;
     private final MemoryTexts texts;
     private final Clock clock;
@@ -165,10 +173,24 @@ public class MemoryRevisionWriter {
         Long id = memory.id();
         saveRevision(memory, MemoryChangeType.DELETED, null, reason, at);
         revisions.markErased(id, at);
-        revisions.blankErased(id);
+        blankErased(id);
         revisions.clearDocumentKeys(id);
         vectorCache.evict(id);
         memories.deleteAllByIds(List.of(id));
+    }
+
+
+    /** 지운 때가 적힌 버전의 값과, 그 버전을 고친 기록의 "바뀐 점 한 줄" 을 함께 지운다. */
+    void blankErased(Long memoryId) {
+        revisions.blankErased(memoryId);
+        captures.clearBlankedChangeNotes(memoryId);
+    }
+
+
+    /** {@link #blankErased} 와 같고, 지운 때가 {@code until} 이전인 버전만 지운다. */
+    void blankErasedUntil(Long memoryId, Instant until) {
+        revisions.blankErasedUntil(memoryId, until);
+        captures.clearBlankedChangeNotes(memoryId);
     }
 
 
@@ -205,6 +227,46 @@ public class MemoryRevisionWriter {
                 .ifPresent(revision::seal);
         }
         return revisions.save(revision);
+    }
+
+
+    /**
+     * 고친 기억의 기록에 설명을 적는다. 기억을 고친 뒤에 부른다.
+     *
+     * @param note 바뀐 점 한 줄. null 이거나 빈 글이면 적지 않는다
+     */
+    MemoryCapture noting(MemoryCapture capture, Memory revised, String note) {
+        return note == null || note.isBlank() ? capture : capture.noting(texts.sealNote(revised, capture.baseRevision(), note));
+    }
+
+
+    /**
+     * 기록마다의 설명이다. 설명이 없거나 풀지 못한 기록은 들지 않는다. 고치기 전 버전에 지운 때가 적혔으면 되돌릴 수 있는 동안에도 내지 않는다.
+     *
+     * @param byId 기록이 가리키는 기억. 지워져 없는 기억의 기록은 건너뛴다
+     */
+    Map<Long, String> changeNotesOf(List<MemoryCapture> captures, Map<Long, Memory> byId) {
+        List<MemoryCapture> noted = captures.stream()
+            .filter(row -> row.storedChangeNote() != null && byId.containsKey(row.memoryId()))
+            .toList();
+        if (noted.isEmpty()) {
+            return Map.of();
+        }
+        Set<MemoryRevisionId> erased = revisions.findAllById(noted.stream().map(MemoryRevisionWriter::before).distinct().toList()).stream()
+            .filter(row -> row.erasedAt() != null)
+            .map(MemoryRevision::id)
+            .collect(Collectors.toSet());
+        Map<Long, String> notes = new HashMap<>();
+        noted.stream()
+            .filter(row -> !erased.contains(before(row)))
+            .forEach(row -> texts.openNote(byId.get(row.memoryId()), row.baseRevision(), row.storedChangeNote())
+                .ifPresent(note -> notes.put(row.id(), note)));
+        return notes;
+    }
+
+
+    private static MemoryRevisionId before(MemoryCapture capture) {
+        return new MemoryRevisionId(capture.memoryId(), capture.baseRevision());
     }
 
 

@@ -70,61 +70,61 @@ Java 파일 73개, 85,535자다.
 | --- | --- | --- | --- | --- |
 | `chat/artifact/application/ArtifactService.java` | 4,544 | 대화 답 | `vision_analyze`, `image_url`, `read_file` 외 13 | 아니오 |
 | `chat/artifact/application/WorkFolderNotice.java` | 518 | 대화 답 | `file_space_put`, `file_space_search`, `file_space_read` | 아니오 |
-| `instructions/changes/document-input/1.md`(옮김) | 100 | 대화 답, 맡긴 실행 | 없음 | 아니오 |
-| `instructions/changes/photo-input/1.md`(옮김) | 1,359 | 대화 답 | `attachment_id`, `attachment_inspect`, `read_file` 외 2 | 아니오 |
+| `db/instructions/changes/document-input/1.md`(옮김) | 100 | 대화 답, 맡긴 실행 | 없음 | 아니오 |
+| `db/instructions/changes/photo-input/1.md`(옮김) | 1,359 | 대화 답 | `attachment_id`, `attachment_inspect`, `read_file` 외 2 | 아니오 |
 | `chat/attachment/application/SentTextAttachments.java` | 189 | 대화 답 | `with_user_message` | 아니오 |
 | `chat/attachment/application/dto/SentTextHandover.java` | 74 | 대화 답 | 없음 | 아니오 |
 | `chat/contentdraft/domain/ContentDraftBindingChoiceException.java` | 117 | 대화 답 | `bindingId` | 아니오 |
 | `chat/reply/application/ReplyInput.java` | 572 | 대화 답 | 없음 | 아니오 |
 | `chat/room/application/RoomContext.java` | 267 | 대화 요약 | 없음 | 일부 문장: 바깥 글 |
-| `instructions/changes/starter-suggestions/1.md`(옮김) | 178 | 추천 질문 | 없음 | 일부 문장: 승인 |
+| `db/instructions/changes/starter-suggestions/1.md`(옮김) | 178 | 추천 질문 | 없음 | 일부 문장: 승인 |
 | `chat/turn/application/ChatDeliveryInput.java` | 184 | 대화 답 | 없음 | 일부 문장: 바깥 글 |
 | `chat/turn/application/ChatRunEvents.java` | 109 | 대화 답 | 없음 | 아니오 |
 | `chat/turn/application/ChatService.java` | 174 | 대화 답 | 없음 | 아니오 |
-| `instructions/changes/delegation-targets/1.md`(옮김) | 2,697 | 대화 답, 아침 브리핑 | `agent_delegate`, `agent_code`, `agent_delegate_steps` 외 6 | 일부 문장: 승인, 개인 정보, 바깥 글 |
+| `db/instructions/changes/delegation-targets/1.md`(옮김) | 2,697 | 대화 답, 아침 브리핑 | `agent_delegate`, `agent_code`, `agent_delegate_steps` 외 6 | 일부 문장: 승인, 개인 정보, 바깥 글 |
 | `chat/turn/application/DelegationTargetsInstructions.java` 의 로그인과 구매 문장 | 340 | 대화 답, 아침 브리핑 | `agent_delegate_steps`, `purchase_scope` | 일부 문장: 결제 |
 | `chat/turn/application/DeliveredStarts.java` | 384 | 대화 답 | `follow_up_done`, `follow_up` | 일부 문장: 승인 |
 | `chat/turn/application/MentionInputs.java` | 134 | 대화 답 | 없음 | 아니오 |
-| `instructions/changes/open-works/1.md`(옮김) | 496 | 대화 답 | `agent_stop`, `agent_status`, `agent_delegate_steps` 외 2 | 일부 문장: 승인, 바깥 글 |
-| `instructions/changes/waiting-asks/1.md`(옮김) | 499 | 대화 답 | `agent_ask_answer`, `agent_status`, `agent_delegate_steps` 외 1 | 일부 문장: 승인, 바깥 글 |
+| `db/instructions/changes/open-works/1.md`(옮김) | 496 | 대화 답 | `agent_stop`, `agent_status`, `agent_delegate_steps` 외 2 | 일부 문장: 승인, 바깥 글 |
+| `db/instructions/changes/waiting-asks/1.md`(옮김) | 499 | 대화 답 | `agent_ask_answer`, `agent_status`, `agent_delegate_steps` 외 1 | 일부 문장: 승인, 바깥 글 |
 | `chat/turn/application/WaitingAsksInstructions.java` 의 구매 문장(`open-works` 도 쓴다) | 245 | 대화 답 | `purchase_not_granted`, `replaces`, `agent_stop` 외 5 | 일부 문장: 결제 |
 | `chat/turn/application/dto/SkillCommand.java` | 83 | 대화 답 | `skill_view` | 아니오 |
-| `instructions/changes/task-steps/1.md`(옮김) | 357 | 대화 답 | 없음 | 아니오 |
+| `db/instructions/changes/task-steps/1.md`(옮김) | 357 | 대화 답 | 없음 | 아니오 |
 | `chat/turn/application/dto/TurnIntent.java` | 1,887 | 대화 답 | `SILENT` | 일부 문장: 승인, 결제, 비밀값, 바깥 글 |
-| `instructions/changes/ask-format/1.md`(옮김) | 959 | 대화 답 | `ask` 블록과 속성 이름 | 아니오 |
-| `instructions/changes/answer-format/1.md`(옮김) | 1,216 | 대화, 예약, 살펴보기 | `follow_up_list`, `GFM` | 일부 문장: 승인, 결제 |
-| `instructions/changes/approval-card/1.md`, `relogin/1.md`, `relogin/2.md`(간편인증을 직접 누른다), `connection-card/1.md`(옮김) | 3,238 | 대화, 예약, 살펴보기 | `browser_login_needed`, `not_login`, `browser_handoff` 외 9 | 예: 승인, 결제, 비밀값, 바깥 글 |
+| `db/instructions/changes/ask-format/1.md`(옮김) | 959 | 대화 답 | `ask` 블록과 속성 이름 | 아니오 |
+| `db/instructions/changes/answer-format/1.md`(옮김) | 1,216 | 대화, 예약, 살펴보기 | `follow_up_list`, `GFM` | 일부 문장: 승인, 결제 |
+| `db/instructions/changes/approval-card/1.md`, `relogin/1.md`, `relogin/2.md`(간편인증을 직접 누른다), `connection-card/1.md`(옮김) | 3,238 | 대화, 예약, 살펴보기 | `browser_login_needed`, `not_login`, `browser_handoff` 외 9 | 예: 승인, 결제, 비밀값, 바깥 글 |
 | `context/application/AssistantNameInstructions.java` | 117 | 대화, 예약, 살펴보기 | 없음 | 예: 바깥 글(이름 속 지시) |
-| `instructions/changes/calendar/1.md`(옮김) | 1,772 | 대화, 예약, 살펴보기 | `calendar_id`, `memory_remember` | 일부 문장: 승인 |
-| `instructions/connected-facts.md`(옮김) | 1,481 | 대화, 예약, 살펴보기 | `agent_report`, `connection_not_needed` | 아니오 |
-| `context/application/ContextAssembler.java`("도구 호출" 은 `instructions/changes/tool-call/1.md`, "최신 정보와 출처" 는 `instructions/changes/search/1.md` 로 옮김) | 2,276 | 대화, 예약, 살펴보기 | `tool_call`, `web_search`, `web_extract` 외 2 | 아니오 |
-| `instructions/changes/memory/1.md`(`3.md` 가 계좌번호를 저장한 계좌로 보내는 부분을 더하고, `4.md` 가 지우라는 말을 `user_said` 로 옮기게 함), `personal-knowledge/1.md`, `linked-records/1.md`, `next-step-habit/1.md`, `work-wrapup/1.md`(옮김) | 9,300 | 대화, 예약, 살펴보기 | `memory_remember`, `memory_id`, `memory_forget` 외 6 | 일부 문장: 승인, 결제, 비밀값 |
+| `db/instructions/changes/calendar/1.md`(옮김) | 1,772 | 대화, 예약, 살펴보기 | `calendar_id`, `memory_remember` | 일부 문장: 승인 |
+| `db/instructions/connected-facts.md`(옮김) | 1,481 | 대화, 예약, 살펴보기 | `agent_report`, `connection_not_needed` | 아니오 |
+| `context/application/ContextAssembler.java`("도구 호출" 은 `db/instructions/changes/tool-call/1.md`, "최신 정보와 출처" 는 `db/instructions/changes/search/1.md` 로 옮김) | 2,276 | 대화, 예약, 살펴보기 | `tool_call`, `web_search`, `web_extract` 외 2 | 아니오 |
+| `db/instructions/changes/memory/1.md`(`3.md` 가 계좌번호를 저장한 계좌로 보내는 부분을 더하고, `4.md` 가 지우라는 말을 `user_said` 로 옮기게 함), `personal-knowledge/1.md`, `linked-records/1.md`, `next-step-habit/1.md`, `work-wrapup/1.md`(옮김) | 9,300 | 대화, 예약, 살펴보기 | `memory_remember`, `memory_id`, `memory_forget` 외 6 | 일부 문장: 승인, 결제, 비밀값 |
 | `context/application/MemorySearchSection.java` | 174 | 대화 | `memory_read` | 일부 문장: 바깥 글 |
-| `instructions/changes/plan-preview/1.md`(옮김) | 1,136 | 대화 답 | `agent_delegate_steps`, `plan_only`, `agent_stop` 외 8 | 일부 문장: 승인 |
+| `db/instructions/changes/plan-preview/1.md`(옮김) | 1,136 | 대화 답 | `agent_delegate_steps`, `plan_only`, `agent_stop` 외 8 | 일부 문장: 승인 |
 | `context/application/PlanPreviewInstructions.java` 의 구매 문장 | 1,338 | 대화 답 | `purchase_scope`, `purchase_sites`, `purchase_reach` 외 4 | 일부 문장: 승인, 결제 |
-| `instructions/changes/reported-problem/1.md`(옮김) | 988 | 대화, 예약, 살펴보기 | `task_delete`, `task_set_state`, `agent_delegate` | 일부 문장: 승인, 결제 |
-| `instructions/changes/result-block/1.md`(옮김) | 2,778 | 대화, 예약, 살펴보기 | `product_page_read` | 일부 문장: 결제 |
-| `instructions/changes/service-concepts/`(옮김) | 4,145 | 대화, 예약, 살펴보기 | `task_create`, `task_delete`, `memory_forget` 외 11 | 일부 문장: 승인 |
-| `instructions/changes/browser-guide/1.md`(옮김) | 560 | 대화, 예약, 살펴보기 | `task_knowledge_read`, `overlay_unavailable` | 예: 승인, 결제, 비밀값 |
-| `instructions/changes/task-knowledge/1.md`(옮김) | 1,522 | 대화, 예약, 살펴보기 | `task_knowledge_read`, `task_knowledge_write`, `includes_unverified` 외 1 | 일부 문장: 승인, 결제, 비밀값 |
-| `instructions/changes/tool-failure/1.md`(옮김) | 1,746 | 대화, 예약, 살펴보기 | 없음 | 예: 승인, 결제, 바깥 글 |
+| `db/instructions/changes/reported-problem/1.md`(옮김) | 988 | 대화, 예약, 살펴보기 | `task_delete`, `task_set_state`, `agent_delegate` | 일부 문장: 승인, 결제 |
+| `db/instructions/changes/result-block/1.md`(옮김) | 2,778 | 대화, 예약, 살펴보기 | `product_page_read` | 일부 문장: 결제 |
+| `db/instructions/changes/service-concepts/`(옮김) | 4,145 | 대화, 예약, 살펴보기 | `task_create`, `task_delete`, `memory_forget` 외 11 | 일부 문장: 승인 |
+| `db/instructions/changes/browser-guide/1.md`(옮김) | 560 | 대화, 예약, 살펴보기 | `task_knowledge_read`, `overlay_unavailable` | 예: 승인, 결제, 비밀값 |
+| `db/instructions/changes/task-knowledge/1.md`(옮김) | 1,522 | 대화, 예약, 살펴보기 | `task_knowledge_read`, `task_knowledge_write`, `includes_unverified` 외 1 | 일부 문장: 승인, 결제, 비밀값 |
+| `db/instructions/changes/tool-failure/1.md`(옮김) | 1,746 | 대화, 예약, 살펴보기 | 없음 | 예: 승인, 결제, 바깥 글 |
 | `context/application/TurnDate.java` | 87 | 대화, 예약, 살펴보기 | `EEEE` | 아니오 |
 | `context/application/UserProfileInstructions.java` | 705 | 대화, 예약, 살펴보기 | `memory_remember`, `knowledge_write`, `user_profile_update` 외 1 | 아니오 |
-| `instructions/changes/verify-before-answer/1.md`(옮김) | 1,077 | 대화, 예약, 살펴보기 | `web_search` | 아니오 |
+| `db/instructions/changes/verify-before-answer/1.md`(옮김) | 1,077 | 대화, 예약, 살펴보기 | `web_search` | 아니오 |
 | `context/domain/ResultHeader.java` | 64 | 대화, 예약, 살펴보기 | 없음 | 아니오 |
 | `context/domain/UnattendedInstructions.java` | 1,371 | 사람 없는 실행 | `follow_up_propose`, `follow_up_list`, `work_tree_list` | 예: 승인(사람 없는 실행) |
 | `followup/domain/ProposalText.java` | 383 | 도구 설명과 결과 | 없음 | 아니오 |
 | `memory/taskknowledge/application/TaskOverlayRules.java` | 191 | 도구 결과 | 없음 | 일부 문장: 비밀값 |
 | `proactive/check/application/ProactiveCheckInput.java` | 435 | 먼저 살펴보기 | 없음 | 아니오 |
-| `instructions/changes/proactive-check/1.md`(옮김) | 5,119 | 먼저 살펴보기 | `fos-check-result` 블록과 칸 이름, `agent_delegate`, `memory_read` | 일부 문장: 승인, 바깥 글, 개인 정보 |
+| `db/instructions/changes/proactive-check/1.md`(옮김) | 5,119 | 먼저 살펴보기 | `fos-check-result` 블록과 칸 이름, `agent_delegate`, `memory_read` | 일부 문장: 승인, 바깥 글, 개인 정보 |
 | `proactive/check/briefing/application/BriefingInput.java` | 180 | 아침 브리핑 | 없음 | 아니오 |
-| `instructions/changes/briefing/`(옮김) | 3,645 | 아침 브리핑 | `agent_delegate`, `agent_status`, `wait_seconds` 외 11 | 일부 문장: 승인, 결제, 비밀값, 바깥 글 |
-| `instructions/changes/check-safety/1.md`(옮김) | 219 | 먼저 살펴보기, 아침 브리핑 | `clarify` | 일부 문장: 승인, 결제, 비밀값 |
-| `instructions/changes/knowledge-seed/1.md`(옮김) | 731 | 기억 정리 | `knowledge_write`, `memory_search`, `memory_forget` 외 1 | 일부 문장: 승인, 바깥 글 |
-| `instructions/changes/memory-organize/1.md`(옮김) | 1,818 | 기억 정리 | `knowledge_archive`, `memory_remember`, `replaces` 외 15 | 일부 문장: 승인, 비밀값, 바깥 글, 개인 정보, 삭제 |
-| `instructions/changes/profile-seed/1.md`(옮김) | 1,637 | 기억 정리 | `profile-seed` 블록과 칸 이름 | 일부 문장: 바깥 글 |
-| `instructions/changes/task-suggestions/1.md`(옮김) | 6,819 | 맡길 일 제안 | `memory_search`, `memory_read`, `browser_page_open` 외 21 | 일부 문장: 승인, 결제, 비밀값, 바깥 글 |
-| `instructions/changes/watch/1.md`(옮김) | 1,757 | 지켜보기 | `browser_login_needed`, `clarify`, `watch-result` 외 6 | 일부 문장: 승인, 결제, 비밀값, 바깥 글 |
+| `db/instructions/changes/briefing/`(옮김) | 3,645 | 아침 브리핑 | `agent_delegate`, `agent_status`, `wait_seconds` 외 11 | 일부 문장: 승인, 결제, 비밀값, 바깥 글 |
+| `db/instructions/changes/check-safety/1.md`(옮김) | 219 | 먼저 살펴보기, 아침 브리핑 | `clarify` | 일부 문장: 승인, 결제, 비밀값 |
+| `db/instructions/changes/knowledge-seed/1.md`(옮김) | 731 | 기억 정리 | `knowledge_write`, `memory_search`, `memory_forget` 외 1 | 일부 문장: 승인, 바깥 글 |
+| `db/instructions/changes/memory-organize/1.md`(옮김) | 1,818 | 기억 정리 | `knowledge_archive`, `memory_remember`, `replaces` 외 15 | 일부 문장: 승인, 비밀값, 바깥 글, 개인 정보, 삭제 |
+| `db/instructions/changes/profile-seed/1.md`(옮김) | 1,637 | 기억 정리 | `profile-seed` 블록과 칸 이름 | 일부 문장: 바깥 글 |
+| `db/instructions/changes/task-suggestions/1.md`(옮김) | 6,819 | 맡길 일 제안 | `memory_search`, `memory_read`, `browser_page_open` 외 21 | 일부 문장: 승인, 결제, 비밀값, 바깥 글 |
+| `db/instructions/changes/watch/1.md`(옮김) | 1,757 | 지켜보기 | `browser_login_needed`, `clarify`, `watch-result` 외 6 | 일부 문장: 승인, 결제, 비밀값, 바깥 글 |
 | `quality/application/ScenarioMeaningJudge.java` | 569 | 품질 평가의 뜻 판단 | 없음 | 아니오 |
 | `quality/application/ScenarioUnattended.java` | 303 | 품질 평가의 뜻 판단 | 없음 | 아니오 |
 | `shared/util/ExternalData.java` | 66 | 바깥 글을 싣는 모든 곳 | 없음 | 예: 바깥 글 |
@@ -133,7 +133,7 @@ Java 파일 73개, 85,535자다.
 | `task/application/BriefingResumeRecords.java` | 916 | 예약 작업 | `browser_login_needed`, `follow_up_done`, `follow_up` | 일부 문장: 승인 |
 | `task/application/TaskAgentRequests.java` | 1,692 | 예약 작업 | `start_text`, `task_update`, `drop_request_ids` 외 5 | 아니오 |
 | `task/application/WatchResume.java` | 671 | 예약 작업 | `agent_delegate_steps`, `purchase_scope`, `PREPARE` 외 1 | 일부 문장: 승인, 결제 |
-| `instructions/changes/work-board/1.md`(옮김) | 738 | 대화, 예약 | `follow_up_done`, `work_tree_list`, `work_tree_read` 외 4 | 일부 문장: 승인, 바깥 글 |
+| `db/instructions/changes/work-board/1.md`(옮김) | 738 | 대화, 예약 | `follow_up_done`, `work_tree_list`, `work_tree_read` 외 4 | 일부 문장: 승인, 바깥 글 |
 | `worktree/application/WorkTreeToolReads.java` | 143 | 대화, 도구 결과 | `work_tree_list` | 아니오 |
 
 #### 도구의 설명과 결과
@@ -176,7 +176,7 @@ Java 파일 51개, 51,732자다.
 | `mcp/tool/delegate/application/support/WorkLookupFailure.java` | 117 | 도구 설명과 결과 | `work_id`, `subtask_id`, `execution_id` 외 1 | 아니오 |
 | `mcp/tool/delegate/application/support/DelegationCalls.java` | 137 | 도구 설명과 결과, 일을 만드는 맡기기가 거절된 뒤의 다음 행동 안내 | `agent_status`, `agent_stop`, `subtask_id` 외 8 | 일부 문장: 승인 |
 | `mcp/tool/delegate/application/support/PlannedWorks.java` | 392 | 도구 설명과 결과, 계획을 만드는 맡기기가 거절된 뒤의 다음 행동 안내 | `work_id`, `execution_id`, `agent_status` 외 5 | 아니오 |
-| `instructions/changes/delegate-result/1.md`(옮김) | — | 맡기기와 상태 도구의 결과 | `waiting_for`, `questions` | 일부 문장: 사실 |
+| `db/instructions/changes/delegate-result/1.md`(옮김) | — | 맡기기와 상태 도구의 결과 | `waiting_for`, `questions` | 일부 문장: 사실 |
 | `mcp/tool/delegate/application/support/SingleDelegations.java` | — | 이미 보낸 결제와 할 일로 옮긴 결제의 결과 안내, 실행 하나를 맡기기가 거절된 뒤의 다음 행동 안내 | 없음 | 일부 문장: 결제 |
 | `mcp/tool/delegate/application/support/WorkStates.java` | — | 결과를 모르는 결제의 재시도 금지와 다음 행동 안내 | `agent_status`, `browser_holder`, `waiting_for` 외 1 | 일부 문장: 결제 |
 | `mcp/tool/file/application/McpFileSpacePut.java` | 479 | 도구 설명과 결과 | 없음 | 아니오 |
@@ -201,10 +201,10 @@ Java 파일 21개, 9,922자다.
 | 지금 자리 | 글자 수 | 쓰는 실행 | 안에 든 이름 | 안전 규칙 |
 | --- | --- | --- | --- | --- |
 | `orchestration/delegation/application/AgentDelegationService.java` | 539 | 맡긴 실행, 결과 답 | `agent_report`, `connection_not_needed`, `executionId` | 아니오 |
-| `instructions/changes/child-ask/1.md`(옮김) | — | 맡은 에이전트의 질문 | `ask_user` | 일부 문장: 승인, 바깥 글 |
+| `db/instructions/changes/child-ask/1.md`(옮김) | — | 맡은 에이전트의 질문 | `ask_user` | 일부 문장: 승인, 바깥 글 |
 | `orchestration/delegation/application/DelegationOutput.java` | 53 | 맡긴 실행, 결과 답 | 없음 | 아니오 |
 | `orchestration/subtask/application/DelegatedAskResumes.java` | 1,460 | 맡긴 실행, 결과 답 | `ask_user` | 일부 문장: 승인, 결제 |
-| `instructions/changes/subtask-input/1.md`(옮김) | — | 하위 작업에 보내는 글 | `achieved`, `site_blocked`, `sensitive` | 일부 문장: 승인, 이중 제출, 비밀값, 개인 정보 |
+| `db/instructions/changes/subtask-input/1.md`(옮김) | — | 하위 작업에 보내는 글 | `achieved`, `site_blocked`, `sensitive` | 일부 문장: 승인, 이중 제출, 비밀값, 개인 정보 |
 | `orchestration/subtask/application/SubtaskRunner.java` | — | 승인 뒤 재개, 결제와 구매 제한, 로그인 중단 안내 | `agent_report`, `purchase_candidates` | 일부 문장: 승인, 결제 |
 | `orchestration/subtask/application/WorkViews.java` | 403 | 맡긴 실행, 결과 답 | `agent_delegate` | 일부 문장: 결제 |
 | `orchestration/subtask/application/dto/ReportOutcome.java` | 40 | 맡긴 실행, 결과 답 | 없음 | 아니오 |
@@ -221,7 +221,7 @@ Java 파일 21개, 9,922자다.
 | `orchestration/work/application/WorkDelegations.java` | 294 | 맡긴 실행, 결과 답 | `work_id`, `agent_status` | 일부 문장: 승인 |
 | `orchestration/work/application/WorkPlanDrafts.java` | 269 | 맡긴 실행, 결과 답 | `work_id`, `agent_status`, `agent_code` 외 1 | 아니오 |
 | `orchestration/work/application/WorkPlans.java` | 171 | 맡긴 실행, 결과 답 | `work_id` | 아니오 |
-| `instructions/changes/work-result/1.md`(옮김) | — | 맡긴 일의 결과를 받는 대화 실행, 맡기기와 상태 도구의 결과 | `task`, `external-data` | 일부 문장: 승인, 바깥 글 |
+| `db/instructions/changes/work-result/1.md`(옮김) | — | 맡긴 일의 결과를 받는 대화 실행, 맡기기와 상태 도구의 결과 | `task`, `external-data` | 일부 문장: 승인, 바깥 글 |
 | `orchestration/work/application/WorkResultSource.java` | — | 구매와 결제 결과 안내, 승인 거절 뒤 재시도 제한 | `purchase_not_granted`, `agent_delegate_steps` | 일부 문장: 승인, 결제 |
 
 #### 플러그인, 승인, 결제, 로그인
@@ -269,50 +269,50 @@ Java 파일 32개, 30,105자다.
 
 | 지금 자리 | 글자 수 | 쓰는 실행 | 안에 든 이름 | 안전 규칙 |
 | --- | --- | --- | --- | --- |
-| `instructions/changes/tool-account-card/1.md`(옮김. `2.md` 가 계좌가 둘 이상이면 먼저 묻는 문장을 보호함) | 273 | 도구 설명 | `action`, `SHOW`, `DELETE`, `account_id` | 일부 문장: 승인, 개인 정보, 삭제, 바깥 글 |
-| `instructions/changes/tool-account-list/1.md`(옮김) | 160 | 도구 설명 | 없음 | 일부 문장: 개인 정보 |
-| `instructions/changes/tool-account-save/1.md`(옮김) | 1,333 | 도구 설명 | `asked`, `true`, `false`, `number_tail` | 일부 문장: 승인, 비밀값, 개인 정보, 삭제, 바깥 글 |
-| `instructions/changes/tool-agent-ask-answer/1.md`(옮김) | 359 | 도구 설명 | `work_id`, `ask_id` | 아니오 |
-| `instructions/changes/tool-agent-delegate/1.md`(옮김. `2.md` 가 되풀이하지 않을 것을 질문에서 선택지로 좁힘) | 2,051 | 도구 설명 | `agent_code`, `agent_list`, `agent_delegate_steps` 외 9 | 일부 문장: 승인, 결제 |
-| `instructions/changes/delegation-tier-rules/1.md`(옮김) | 294 | 도구 설명 | `model_tier` | 일부 문장: 결제 |
-| `instructions/changes/tool-agent-delegate-steps/1.md`(옮김) | 3,626 | 도구 설명 | `agent_delegate`, `agent_code`, `agent_status` 외 29 | 일부 문장: 승인, 결제 |
-| `instructions/changes/tool-agent-list/1.md`(옮김) | 268 | 도구 설명 | `detached_connectors` 외 4 | 일부 문장: 승인 |
-| `instructions/changes/tool-agent-report/1.md`(옮김) | 2,049 | 도구 설명 | `ask_user`, `site_blocked`, `site_refused` 외 6 | 일부 문장: 승인, 결제, 비밀값 |
-| `instructions/changes/tool-agent-status/1.md`(옮김) | 561 | 도구 설명 | `work_id`, `subtask_id`, `execution_id` 외 4 | 아니오 |
-| `instructions/changes/tool-agent-stop/1.md`(옮김) | 392 | 도구 설명 | `agent_delegate`, `agent_delegate_steps`, `subtask_id` 외 11 | 일부 문장: 승인, 결제 |
-| `instructions/changes/tool-artifact-write/1.md`(옮김) | 375 | 도구 설명 | 없음 | 아니오 |
-| `instructions/changes/tool-browser-file-save/1.md`(옮김) | 781 | 도구 설명 | `EARLIER_FILE`, `file`, `NOT_THIS_CONVERSATION`, `link` | 일부 문장: 승인, 개인 정보, 바깥 글 |
-| `instructions/changes/tool-connector-list/1.md`(옮김) | 936 | 도구 설명 | `service_connect`, `connector_id`, `thisAgent` 외 1 | 아니오 |
-| `instructions/changes/tool-content-draft-image/1.md`(옮김) | 211 | 도구 설명 | `photo_dir`, `assetId`, `fileName` 외 2 | 아니오 |
-| `instructions/changes/tool-content-draft-preview/1.md`(옮김) | 212 | 도구 설명 | `assetIds`, `omittedAssetIds`, `bindingId` | 아니오 |
-| `instructions/changes/tool-content-draft-read/1.md`(옮김) | 49 | 도구 설명 | 없음 | 아니오 |
-| `instructions/changes/tool-content-draft-save/1.md`(옮김) | 313 | 도구 설명 | `content_draft_preview`, `snapshotId`, `SUCCEEDED` 외 1 | 일부 문장: 승인 |
-| `instructions/changes/tool-content-draft-write/1.md`(옮김) | 313 | 도구 설명 | `requestId`, `assetId` | 아니오 |
-| `instructions/changes/tool-conversation-read/1.md`(옮김) | 326 | 도구 설명 | `conversation_search`, `isError` | 일부 문장: 승인, 바깥 글 |
-| `instructions/changes/tool-conversation-search/1.md`(옮김) | 1,026 | 도구 설명 | `memory_search`, `nextCursor`, `searchedFrom` 외 1 | 일부 문장: 승인, 바깥 글 |
-| `instructions/changes/tool-file-space-put/1.md`(옮김) | 425 | 도구 설명 | `image_generate` | 아니오 |
-| `instructions/changes/tool-file-space-read/1.md`(옮김) | 719 | 도구 설명 | `file_space_search`, `next_offset`, `isError` | 일부 문장: 바깥 글 |
-| `instructions/changes/tool-file-space-search/1.md`(옮김) | 503 | 도구 설명 | `file_space_read`, `savedOn`, `isError` | 아니오 |
-| `instructions/changes/tool-follow-up-done/1.md`(옮김) | 934 | 도구 설명 | `follow_up_list`, `start_text`, `already_closed` 외 4 | 아니오 |
-| `instructions/changes/tool-follow-up-list/1.md`(옮김) | 309 | 도구 설명 | `due_at`, `start_text`, `follow_up_propose` | 아니오 |
-| `instructions/changes/tool-follow-up-propose/1.md`(옮김) | 691 | 도구 설명 | `start_text`, `due_at`, `isError` | 아니오 |
-| `instructions/changes/tool-knowledge-archive/1.md`(옮김) | 143 | 도구 설명 | `memory_id` | 아니오 |
-| `instructions/changes/tool-knowledge-write/1.md`(옮김) | 2,101 | 도구 설명 | `memory_remember`, `document_key`, `memory_id` 외 8 | 일부 문장: 승인, 비밀값 |
-| `instructions/changes/tool-list-media-observations/1.md`(옮김) | 136 | 도구 설명 | 없음 | 아니오 |
-| `instructions/changes/tool-memory-forget/1.md`(옮김. `2.md` 가 지우라는 말을 `user_said` 로 옮기게 함) | 470 | 도구 설명 | `memory_id`, `memory_search`, `remaining_content` 외 3 | 일부 문장: 승인 |
-| `instructions/changes/tool-memory-read/1.md`(옮김) | 111 | 도구 설명 | `memory_search` | 아니오 |
-| `instructions/changes/tool-memory-remember/1.md`(옮김. `2.md` 가 계좌를 `account_save` 로 보내는 문장을 더함) | 1,713 | 도구 설명 | `knowledge_write`, `task_knowledge_write`, `memory_id` 외 8 | 일부 문장: 승인, 비밀값 |
-| `instructions/changes/tool-memory-search/1.md`(옮김) | 301 | 도구 설명 | 없음 | 아니오 |
-| `instructions/changes/tool-memory-set-kinds/1.md`(옮김) | 401 | 도구 설명 | `memory_id`, `memory_search` | 일부 문장: 승인 |
-| `instructions/changes/tool-memory-undo/1.md` | 291 | 도구 설명 | `memory_id`, `memory_remember`, `knowledge_write` 외 5 | 아니오 |
-| `instructions/changes/tool-record-media-observation/1.md`(옮김) | 175 | 도구 설명 | 없음 | 아니오 |
-| `instructions/changes/tool-task-knowledge-read/1.md`(옮김) | 288 | 도구 설명 | 없음 | 아니오 |
-| `instructions/changes/tool-task-knowledge-result/1.md`(옮김) | 391 | 도구 설명 | 없음 | 아니오 |
-| `instructions/changes/tool-task-knowledge-write/1.md`(옮김) | 1,485 | 도구 설명 | `task_knowledge_read`, `includes_unverified`, `expected_revision` 외 4 | 일부 문장: 결제 |
-| `instructions/changes/tool-user-profile-read/1.md`(옮김) | 111 | 도구 설명 | 없음 | 아니오 |
-| `instructions/changes/tool-user-profile-update/1.md`(옮김. `2.md` 가 바꾸라는 말을 `user_said` 로 옮기게 함) | 492 | 도구 설명 | `anniversaries_set`, `anniversaries_remove`, `isError` 외 5 | 일부 문장: 승인 |
-| `instructions/changes/tool-work-tree-list/1.md`(옮김) | 482 | 도구 설명 | `work_tree_read`, `follow_up_list`, `isError` | 일부 문장: 승인 |
-| `instructions/changes/tool-work-tree-read/1.md`(옮김) | 345 | 도구 설명 | `work_tree_list`, `work_id`, `subtask_id` 외 3 | 아니오 |
+| `db/instructions/changes/tool-account-card/1.md`(옮김. `2.md` 가 계좌가 둘 이상이면 먼저 묻는 문장을 보호함) | 273 | 도구 설명 | `action`, `SHOW`, `DELETE`, `account_id` | 일부 문장: 승인, 개인 정보, 삭제, 바깥 글 |
+| `db/instructions/changes/tool-account-list/1.md`(옮김) | 160 | 도구 설명 | 없음 | 일부 문장: 개인 정보 |
+| `db/instructions/changes/tool-account-save/1.md`(옮김) | 1,333 | 도구 설명 | `asked`, `true`, `false`, `number_tail` | 일부 문장: 승인, 비밀값, 개인 정보, 삭제, 바깥 글 |
+| `db/instructions/changes/tool-agent-ask-answer/1.md`(옮김) | 359 | 도구 설명 | `work_id`, `ask_id` | 아니오 |
+| `db/instructions/changes/tool-agent-delegate/1.md`(옮김. `2.md` 가 되풀이하지 않을 것을 질문에서 선택지로 좁힘) | 2,051 | 도구 설명 | `agent_code`, `agent_list`, `agent_delegate_steps` 외 9 | 일부 문장: 승인, 결제 |
+| `db/instructions/changes/delegation-tier-rules/1.md`(옮김) | 294 | 도구 설명 | `model_tier` | 일부 문장: 결제 |
+| `db/instructions/changes/tool-agent-delegate-steps/1.md`(옮김) | 3,626 | 도구 설명 | `agent_delegate`, `agent_code`, `agent_status` 외 29 | 일부 문장: 승인, 결제 |
+| `db/instructions/changes/tool-agent-list/1.md`(옮김) | 268 | 도구 설명 | `detached_connectors` 외 4 | 일부 문장: 승인 |
+| `db/instructions/changes/tool-agent-report/1.md`(옮김) | 2,049 | 도구 설명 | `ask_user`, `site_blocked`, `site_refused` 외 6 | 일부 문장: 승인, 결제, 비밀값 |
+| `db/instructions/changes/tool-agent-status/1.md`(옮김) | 561 | 도구 설명 | `work_id`, `subtask_id`, `execution_id` 외 4 | 아니오 |
+| `db/instructions/changes/tool-agent-stop/1.md`(옮김) | 392 | 도구 설명 | `agent_delegate`, `agent_delegate_steps`, `subtask_id` 외 11 | 일부 문장: 승인, 결제 |
+| `db/instructions/changes/tool-artifact-write/1.md`(옮김) | 375 | 도구 설명 | 없음 | 아니오 |
+| `db/instructions/changes/tool-browser-file-save/1.md`(옮김) | 781 | 도구 설명 | `EARLIER_FILE`, `file`, `NOT_THIS_CONVERSATION`, `link` | 일부 문장: 승인, 개인 정보, 바깥 글 |
+| `db/instructions/changes/tool-connector-list/1.md`(옮김) | 936 | 도구 설명 | `service_connect`, `connector_id`, `thisAgent` 외 1 | 아니오 |
+| `db/instructions/changes/tool-content-draft-image/1.md`(옮김) | 211 | 도구 설명 | `photo_dir`, `assetId`, `fileName` 외 2 | 아니오 |
+| `db/instructions/changes/tool-content-draft-preview/1.md`(옮김) | 212 | 도구 설명 | `assetIds`, `omittedAssetIds`, `bindingId` | 아니오 |
+| `db/instructions/changes/tool-content-draft-read/1.md`(옮김) | 49 | 도구 설명 | 없음 | 아니오 |
+| `db/instructions/changes/tool-content-draft-save/1.md`(옮김) | 313 | 도구 설명 | `content_draft_preview`, `snapshotId`, `SUCCEEDED` 외 1 | 일부 문장: 승인 |
+| `db/instructions/changes/tool-content-draft-write/1.md`(옮김) | 313 | 도구 설명 | `requestId`, `assetId` | 아니오 |
+| `db/instructions/changes/tool-conversation-read/1.md`(옮김) | 326 | 도구 설명 | `conversation_search`, `isError` | 일부 문장: 승인, 바깥 글 |
+| `db/instructions/changes/tool-conversation-search/1.md`(옮김) | 1,026 | 도구 설명 | `memory_search`, `nextCursor`, `searchedFrom` 외 1 | 일부 문장: 승인, 바깥 글 |
+| `db/instructions/changes/tool-file-space-put/1.md`(옮김) | 425 | 도구 설명 | `image_generate` | 아니오 |
+| `db/instructions/changes/tool-file-space-read/1.md`(옮김) | 719 | 도구 설명 | `file_space_search`, `next_offset`, `isError` | 일부 문장: 바깥 글 |
+| `db/instructions/changes/tool-file-space-search/1.md`(옮김) | 503 | 도구 설명 | `file_space_read`, `savedOn`, `isError` | 아니오 |
+| `db/instructions/changes/tool-follow-up-done/1.md`(옮김) | 934 | 도구 설명 | `follow_up_list`, `start_text`, `already_closed` 외 4 | 아니오 |
+| `db/instructions/changes/tool-follow-up-list/1.md`(옮김) | 309 | 도구 설명 | `due_at`, `start_text`, `follow_up_propose` | 아니오 |
+| `db/instructions/changes/tool-follow-up-propose/1.md`(옮김) | 691 | 도구 설명 | `start_text`, `due_at`, `isError` | 아니오 |
+| `db/instructions/changes/tool-knowledge-archive/1.md`(옮김) | 143 | 도구 설명 | `memory_id` | 아니오 |
+| `db/instructions/changes/tool-knowledge-write/1.md`(옮김) | 2,101 | 도구 설명 | `memory_remember`, `document_key`, `memory_id` 외 8 | 일부 문장: 승인, 비밀값 |
+| `db/instructions/changes/tool-list-media-observations/1.md`(옮김) | 136 | 도구 설명 | 없음 | 아니오 |
+| `db/instructions/changes/tool-memory-forget/1.md`(옮김. `2.md` 가 지우라는 말을 `user_said` 로 옮기게 함) | 470 | 도구 설명 | `memory_id`, `memory_search`, `remaining_content` 외 3 | 일부 문장: 승인 |
+| `db/instructions/changes/tool-memory-read/1.md`(옮김) | 111 | 도구 설명 | `memory_search` | 아니오 |
+| `db/instructions/changes/tool-memory-remember/1.md`(옮김. `2.md` 가 계좌를 `account_save` 로 보내는 문장을 더함) | 1,713 | 도구 설명 | `knowledge_write`, `task_knowledge_write`, `memory_id` 외 8 | 일부 문장: 승인, 비밀값 |
+| `db/instructions/changes/tool-memory-search/1.md`(옮김) | 301 | 도구 설명 | 없음 | 아니오 |
+| `db/instructions/changes/tool-memory-set-kinds/1.md`(옮김) | 401 | 도구 설명 | `memory_id`, `memory_search` | 일부 문장: 승인 |
+| `db/instructions/changes/tool-memory-undo/1.md` | 291 | 도구 설명 | `memory_id`, `memory_remember`, `knowledge_write` 외 5 | 아니오 |
+| `db/instructions/changes/tool-record-media-observation/1.md`(옮김) | 175 | 도구 설명 | 없음 | 아니오 |
+| `db/instructions/changes/tool-task-knowledge-read/1.md`(옮김) | 288 | 도구 설명 | 없음 | 아니오 |
+| `db/instructions/changes/tool-task-knowledge-result/1.md`(옮김) | 391 | 도구 설명 | 없음 | 아니오 |
+| `db/instructions/changes/tool-task-knowledge-write/1.md`(옮김) | 1,485 | 도구 설명 | `task_knowledge_read`, `includes_unverified`, `expected_revision` 외 4 | 일부 문장: 결제 |
+| `db/instructions/changes/tool-user-profile-read/1.md`(옮김) | 111 | 도구 설명 | 없음 | 아니오 |
+| `db/instructions/changes/tool-user-profile-update/1.md`(옮김. `2.md` 가 바꾸라는 말을 `user_said` 로 옮기게 함) | 492 | 도구 설명 | `anniversaries_set`, `anniversaries_remove`, `isError` 외 5 | 일부 문장: 승인 |
+| `db/instructions/changes/tool-work-tree-list/1.md`(옮김) | 482 | 도구 설명 | `work_tree_read`, `follow_up_list`, `isError` | 일부 문장: 승인 |
+| `db/instructions/changes/tool-work-tree-read/1.md`(옮김) | 345 | 도구 설명 | `work_tree_list`, `work_id`, `subtask_id` 외 3 | 아니오 |
 
 #### 그 밖의 자원 파일과 영어 요지
 
@@ -507,7 +507,7 @@ accepted-names: [calendar_sync]
 
 ## 새 설치와 테스트, CI
 
-저장소의 `instructions/<key>.md` 에 DB 의 글을 머리까지 그대로 내보내 둔다. **사본이고 원본이 아니다.**
+저장소의 `backend/core/src/main/resources/db/instructions/<key>.md` 에 DB 의 글을 머리까지 그대로 내보내 둔다. **사본이고 원본이 아니다.**
 
 | 때 | 하는 일 |
 | --- | --- |
@@ -521,7 +521,7 @@ accepted-names: [calendar_sync]
 
 1. 사본을 읽는 운영 코드는 첫 채우기와 배포 전 확인이 함께 쓰는 클래스 하나뿐이다. 구조 검사가 다른 클래스의 참조를 거절한다.
 2. 사본은 손으로 고치지 않는다. 관리자가 저장한 글을 내보내기 스크립트가 쓴다. 공용 playbook 의 `scripts/dev/save-playbook.ts` 처럼 `--export` 와 `--check` 를 두고, 쓰기 전에 공개 정보 검사를 한다.
-3. 사본만 고친 커밋은 이미 도는 설치에 아무 영향이 없다. 파일 첫머리의 안내와 `instructions/README.md` 가 그렇게 적는다. CI 는 DB 를 볼 수 없어 손으로 고친 사본을 가려내지 못한다. 배포 전 확인이 DB 와 사본이 다르면 알린다. 다르다고 배포를 막지는 않는다.
+3. 사본만 고친 커밋은 이미 도는 설치에 아무 영향이 없다. 파일 첫머리의 안내와 `backend/core/src/main/resources/db/instructions/README.md` 가 그렇게 적는다. CI 는 DB 를 볼 수 없어 손으로 고친 사본을 가려내지 못한다. 배포 전 확인이 DB 와 사본이 다르면 알린다. 다르다고 배포를 막지는 않는다.
 4. 지시문을 고치는 PR 이라는 것은 없다. 사본을 내보내는 PR 과, 코드와 함께 바뀌는 변경 파일이 있을 뿐이다.
 
 공용 playbook 의 사본은 서버가 아예 읽지 않는다([ADR-20261214 / playbook-admin-managed](../../../adr/ADR-20261214-playbook-admin-managed.md)). 지시문은 다르게 한다. playbook 이 없어도 비서는 돌지만 지시문이 없으면 도구가 뜨지 않고 안전 글이 빠진다.
@@ -535,7 +535,7 @@ accepted-names: [calendar_sync]
 도구 이름을 `browser_page_act` 에서 `browser_act` 로 바꾸는 PR 을 예로 든다.
 
 1. 그 PR 이 이 이름을 말하는 지시문의 선언에서 `contract` 를 1 에서 2 로 올린다. 이름이 지시문 열둘에 있으면 열둘 다 올린다. CI 가 사본에서 옛 이름이 남은 지시문을 찾아 알려 준다.
-2. 같은 PR 이 `instructions/changes/<key>/2.md` 를 싣는다. 바꿀 문장과 새 문장의 짝이다. 그 문장이 보호 문장이면 `guard` 짝으로 적고 그 문장이 지키는 것(`keeps`)도 적는다. 새 지시문이면 전체 글과 보호 문장을 넣는다(`create`).
+2. 같은 PR 이 `backend/core/src/main/resources/db/instructions/changes/<key>/2.md` 를 싣는다. 바꿀 문장과 새 문장의 짝이다. 그 문장이 보호 문장이면 `guard` 짝으로 적고 그 문장이 지키는 것(`keeps`)도 적는다. 새 지시문이면 전체 글과 보호 문장을 넣는다(`create`).
 3. 새 서버는 요청을 받기 전에 DB 에 `<key>@2` 가 있는지 본다. 없으면 **DB 에 있는 `<key>@1` 의 지금 글**에 바꿀 짝을 적용해 `<key>@2` 를 만든다. 관리자가 고친 다른 문장은 그대로 옮겨진다. 저장할 때와 같은 확인을 거치고, 모두 되거나 아무것도 안 된다.
 4. 배포가 끝나면 사본을 내보낸다. 사본의 모양 번호가 2 가 되면 변경 파일을 지운다. 사본이 따라잡았는데 남은 변경 파일은 CI 가 거절한다.
 

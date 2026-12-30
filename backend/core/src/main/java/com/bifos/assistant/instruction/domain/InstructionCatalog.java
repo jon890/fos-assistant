@@ -209,7 +209,7 @@ public record InstructionCatalog(List<InstructionDeclaration> declarations) {
      * {@code docs/features/proactive/next-step-habit/design.md} 가 갖는다.
      */
     public static final InstructionDeclaration NEXT_STEP_HABIT = new InstructionDeclaration(
-        new InstructionId("next-step-habit", 2),
+        new InstructionId("next-step-habit", 3),
         "이어서 할 일",
         Set.of(),
         Set.of(),
@@ -423,11 +423,11 @@ public record InstructionCatalog(List<InstructionDeclaration> declarations) {
      * 예약 작업을 만드는 도구와 고치는 도구의 설명이 {@code write-rules} 자리에 함께 싣는, 작업의 지시문을 쓰는 법이다. 도구 설명이 아니라 영어 요지가 없다.
      */
     public static final InstructionDeclaration TASK_WRITE_RULES = new InstructionDeclaration(
-        new InstructionId("task-write-rules", 1),
+        new InstructionId("task-write-rules", 2),
         "예약 작업의 지시문 쓰는 법",
         Set.of(),
         Set.of("start-text-max"),
-        Set.of("outside_access", "read_only", "directed_writes", "scheduled_writes", "instruction", "start_text")).usedIn(InstructionKind.TOOL, "예약 작업을 만들고 고치는 도구를 받은 실행");
+        Set.of("outside_access", "read_only", "directed_writes", "scheduled_writes", "instruction", "start_text", "write_target", "id", "tab", "title")).usedIn(InstructionKind.TOOL, "예약 작업을 만들고 고치는 도구를 받은 실행");
 
     /** 일을 맡기는 도구 둘의 설명에 함께 넣는, 모델 단계를 고르는 기준이다. */
     public static final InstructionDeclaration DELEGATION_TIER_RULES = new InstructionDeclaration(

@@ -22,9 +22,9 @@
         "backend/core/src/main/java/com/bifos/assistant/mcp/tool/worktree/",
         "backend/core/src/main/java/com/bifos/assistant/worktree/application/WorkTreeSection.java",
         "backend/core/src/main/java/com/bifos/assistant/worktree/application/WorkTreeToolReads.java",
-        "instructions/changes/tool-follow-up-list/",
-        "instructions/changes/tool-follow-up-propose/",
-        "instructions/changes/work-board/"
+        "backend/core/src/main/resources/db/instructions/changes/tool-follow-up-list/",
+        "backend/core/src/main/resources/db/instructions/changes/tool-follow-up-propose/",
+        "backend/core/src/main/resources/db/instructions/changes/work-board/"
       ]
     },
     "unattended-known-work": {
@@ -47,9 +47,9 @@
         "backend/core/src/main/java/com/bifos/assistant/mcp/tool/worktree/",
         "backend/core/src/main/java/com/bifos/assistant/worktree/application/WorkTreeSection.java",
         "backend/core/src/main/java/com/bifos/assistant/worktree/application/WorkTreeToolReads.java",
-        "instructions/changes/tool-follow-up-list/",
-        "instructions/changes/tool-follow-up-propose/",
-        "instructions/changes/work-board/"
+        "backend/core/src/main/resources/db/instructions/changes/tool-follow-up-list/",
+        "backend/core/src/main/resources/db/instructions/changes/tool-follow-up-propose/",
+        "backend/core/src/main/resources/db/instructions/changes/work-board/"
       ]
     }
   },

@@ -38,12 +38,14 @@ const INSTRUCTION_CATALOG = new URL(
   import.meta.url,
 );
 
+const CHANGES = new URL(
+  "../../../backend/core/src/main/resources/db/instructions/changes/",
+  import.meta.url,
+);
+
 /** DB 로 옮긴 절을 처음 채우는 글에서 `---` 로 감싼 머리를 뺀 본문이다. */
 function changeBody(key: string): string {
-  const source = readFileSync(
-    new URL(`../../../instructions/changes/${key}/1.md`, import.meta.url),
-    "utf8",
-  );
+  const source = readFileSync(new URL(`${key}/1.md`, CHANGES), "utf8");
   const body = /^---\n[\s\S]*?\n---\n([\s\S]+)$/.exec(source);
   assert.ok(body, `${key} 의 본문을 찾지 못했다`);
   return body[1]!.trim();
@@ -115,10 +117,7 @@ function instructionBody(name: string): string {
     "1",
     `${name} 의 모양 번호가 올랐다. 이 검사와 가짜 Hermes 의 줄을 새 글과 맞춘다`,
   );
-  const text = readFileSync(
-    new URL(`../../../instructions/changes/${id[1]!}/1.md`, import.meta.url),
-    "utf8",
-  );
+  const text = readFileSync(new URL(`${id[1]!}/1.md`, CHANGES), "utf8");
   return text.slice(text.indexOf("\n---\n") + 5).trim();
 }
 

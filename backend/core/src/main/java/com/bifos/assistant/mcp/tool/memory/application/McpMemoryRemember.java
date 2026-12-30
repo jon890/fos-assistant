@@ -21,6 +21,7 @@ import com.bifos.assistant.memory.application.dto.MemoryRememberOutcome;
 import com.bifos.assistant.memory.application.dto.MemoryRememberRequest;
 import com.bifos.assistant.memory.application.dto.MemoryRememberResult;
 import com.bifos.assistant.memory.domain.MemoryCollection;
+import com.bifos.assistant.memory.domain.MemoryChangeNote;
 import com.bifos.assistant.memory.domain.MemoryPlacement;
 import com.bifos.assistant.memory.profilehold.application.MemoryHeldRevisions;
 import com.bifos.assistant.memory.profilehold.domain.MemoryHeldEditRefused;
@@ -127,6 +128,10 @@ public class McpMemoryRemember implements McpTool<MemoryRememberArguments> {
         if (summary != null && !within(summary, 0, Memory.SUMMARY_MAX)) {
             return invalid(ToolFailureText.alternative("summary 는 200자까지다.", "길이에 맞게 고쳐 다시 부른다"));
         }
+        String changeNote = MemoryChangeNote.oneLine(arguments.changeNote());
+        if (MemoryChangeNote.tooLong(changeNote)) {
+            return invalid(ToolFailureText.alternative("change_note 는 " + MemoryChangeNote.MAX + "자까지다.", "길이에 맞게 고쳐 다시 부른다"));
+        }
         if (collection != null && !MemoryPlacement.isCollectionKey(collection)) {
             return invalid(ToolFailureText.alternative("collection 은 소문자로 시작하는 key 다.", "collection 없이 다시 부른다"));
         }
@@ -161,14 +166,14 @@ public class McpMemoryRemember implements McpTool<MemoryRememberArguments> {
                     source.externalRead(),
                     replaces,
                     source.marks(),
-                    arguments.memoryKinds()),
+                    arguments.memoryKinds(), changeNote),
                 judge.organizeScopeOf(caller));
         } catch (MemoryHeldEditRefused refused) {
             return McpToolResult.failed(heldFailure(refused)).after(MemorySaveStatus.HELD.line());
         }
         log.info("memory remember userId={} executionId={} outcome={}", caller.user().id(), origin.id(), remembered.outcome());
         McpToolResult result = remembered.outcome() == MemoryRememberOutcome.SECRET_REFUSED
-            ? done(refusals.textFor(caller, title, summary, content))
+            ? done(refusals.textFor(caller, title, summary, content, changeNote))
             : resultOf(remembered, caller.organizing());
         return result.after(statusOf(remembered.outcome()).line(remembered.memoryId(), remembered.kinds().keys(), remembered.notReplaced()));
     }
@@ -211,8 +216,8 @@ public class McpMemoryRemember implements McpTool<MemoryRememberArguments> {
         return switch (remembered.outcome()) {
             case REMEMBERED -> done(
                 "기억했다. 사용자 화면에 「기억했어요」 와 되돌리기가 보인다. 답에서 무엇을 기억했는지 짧게 알린다." + replacedText(remembered));
-            case UPDATED -> done("기존 기억을 고쳤다. 이전 값은 이력에 남았다. 답에서 무엇을 바꿨는지 짧게 알린다.");
-            case UPDATED_HELD -> done("기존 기억을 고쳤다. 이전 값은 이력에 남았다. 답에서 무엇을 바꿨는지 짧게 알린다." + HELD_NOTICE);
+            case UPDATED -> done("기존 기억을 고쳤다. 이전 값은 이력에 남았다. 사용자 화면에 「기억을 고쳤어요」 와 바뀐 곳이 보인다. 답에서 고쳤다고 짧게 알리고 바뀐 본문을 길게 옮기지 않는다. 다른 지침이 알리라고 한 것은 그대로 알린다.");
+            case UPDATED_HELD -> done("기존 기억을 고쳤다. 이전 값은 이력에 남았다. 사용자 화면에 「기억을 고쳤어요」 와 바뀐 곳이 보인다. 답에서 고쳤다고 짧게 알리고 바뀐 본문을 길게 옮기지 않는다. 다른 지침이 알리라고 한 것은 그대로 알린다." + HELD_NOTICE);
             case KINDS_UPDATED -> done(KINDS_UPDATED);
             case ALREADY_KNOWN -> done("이미 같은 내용이 저장돼 있다. 새로 남기지 않았다." + replacedText(remembered));
             case ARCHIVED_COPY -> done(ARCHIVED_COPY);

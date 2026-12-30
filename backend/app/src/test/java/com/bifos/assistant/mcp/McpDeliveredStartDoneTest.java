@@ -20,8 +20,14 @@ import com.bifos.assistant.chat.turn.application.DeliveredStarts;
 import com.bifos.assistant.followup.application.FollowUpChatStarts;
 import com.bifos.assistant.followup.application.FollowUpService;
 import com.bifos.assistant.followup.application.dto.NewFollowUp;
+import com.bifos.assistant.chat.turn.application.dto.AnswerSaved;
+import org.springframework.context.ApplicationEventPublisher;
 import com.bifos.assistant.followup.domain.type.FollowUpStatus;
 import com.bifos.assistant.followup.infra.repository.FollowUpRepository;
+import com.bifos.assistant.followup.infra.FollowUpStartDetails;
+import com.bifos.assistant.followup.domain.FollowUp;
+import com.bifos.assistant.followup.domain.StartDetail;
+import org.springframework.transaction.support.TransactionTemplate;
 import com.bifos.assistant.mcp.application.AgentTokenService;
 import com.bifos.assistant.orchestration.work.application.WorkResultSource;
 import com.bifos.assistant.orchestration.subtask.domain.DelegatedSubtask;
@@ -115,7 +121,16 @@ class McpDeliveredStartDoneTest {
     FollowUpRepository followUps;
 
     @Autowired
+    ApplicationEventPublisher publisher;
+
+    @Autowired
+    TransactionTemplate answerTransactions;
+
+    @Autowired
     FollowUpChatStarts chatStarts;
+
+    @Autowired
+    FollowUpStartDetails startDetails;
 
     @Autowired
     JdbcTemplate jdbc;
@@ -131,6 +146,16 @@ class McpDeliveredStartDoneTest {
     private UUID other;
 
 
+    private void saveAnswer(AgentExecution answer) {
+        answerTransactions.executeWithoutResult(status -> {
+            answer.markSucceeded("provider", "model", Instant.now(), answer.hermesSessionId());
+            executions.save(answer);
+            messages.save(ChatMessage.fromAssistant(conversation.id(), "처리했어요", answer.id(), Instant.now()));
+            publisher.publishEvent(new AnswerSaved(answer.id(), dad.id(), conversation.id()));
+        });
+    }
+
+
     @BeforeEach
     void setUp() {
         dad = user("아빠");
@@ -140,6 +165,30 @@ class McpDeliveredStartDoneTest {
         bill = followUp(BILL);
         book = followUp(BOOK);
         other = followUp(OTHER);
+    }
+
+
+    @Test
+    @DisplayName("답 저장을 되돌리면 할 일도 열려 있고, 다시 시작한 뒤에는 앞선 답이나 뒤늦은 완료 요청이 닫지 못한다")
+    void rollsBackAndIgnoresEarlierStart() throws Exception {
+        AgentExecution start = startedBy(bill);
+        String root = delivering(delegated(start, ExecutionStatus.SUCCEEDED));
+        assertThat(text(done(root, bill.toString()))).contains("\"status\":\"done\"");
+        AgentExecution answer = runOf(root);
+        answerTransactions.executeWithoutResult(status -> {
+            saveAnswer(answer);
+            assertStatuses(FollowUpStatus.DONE, FollowUpStatus.OPEN, FollowUpStatus.OPEN);
+            status.setRollbackOnly();
+        });
+        assertStatuses(FollowUpStatus.OPEN, FollowUpStatus.OPEN, FollowUpStatus.OPEN);
+        assertThat(messages.existsByExecutionId(answer.id())).isFalse();
+
+        startedBy(bill);
+        saveAnswer(runOf(root));
+        String late = delivering(delegated(start, ExecutionStatus.SUCCEEDED));
+        assertThat(text(done(late, bill.toString()))).doesNotContain("\"status\":\"done\"");
+        saveAnswer(runOf(late));
+        assertStatuses(FollowUpStatus.OPEN, FollowUpStatus.OPEN, FollowUpStatus.OPEN);
     }
 
 
@@ -154,6 +203,7 @@ class McpDeliveredStartDoneTest {
             .contains("id_required", bill.toString()).doesNotContain(book.toString(), other.toString());
         assertThat(text(done(root, "follow-up:" + bill))).contains("\"status\":\"done\"");
 
+        saveAnswer(runOf(root));
         assertStatuses(FollowUpStatus.DONE, FollowUpStatus.OPEN, FollowUpStatus.OPEN);
     }
 
@@ -174,6 +224,7 @@ class McpDeliveredStartDoneTest {
         String root = delivering(result);
         assertThat(text(done(root, "follow-up:" + book))).contains("not_directed");
         assertThat(text(done(root, "follow-up:" + bill))).contains("\"status\":\"done\"");
+        saveAnswer(runOf(root));
         assertStatuses(FollowUpStatus.DONE, FollowUpStatus.PROPOSED, FollowUpStatus.PROPOSED);
     }
 
@@ -238,6 +289,7 @@ class McpDeliveredStartDoneTest {
         assertThat(text(done(root, other.toString()))).contains("not_directed");
         assertThat(text(done(root, bill.toString()))).contains("\"status\":\"done\"");
 
+        saveAnswer(runOf(root));
         assertStatuses(FollowUpStatus.DONE, FollowUpStatus.OPEN, FollowUpStatus.OPEN);
         assertThat(jdbc.queryForObject(
             "SELECT COUNT(*) FROM decision_feedback_event WHERE user_id = ? AND subject_type = 'FOLLOW_UP_CONFIRM' AND event_type = 'SURFACED'",
@@ -257,6 +309,7 @@ class McpDeliveredStartDoneTest {
         assertThat(text(done(root, other.toString()))).contains("not_directed");
         assertThat(text(done(root, "follow-up:" + bill))).contains("\"status\":\"done\"");
 
+        saveAnswer(runOf(root));
         assertStatuses(FollowUpStatus.DONE, FollowUpStatus.OPEN, FollowUpStatus.OPEN);
     }
 
@@ -276,6 +329,7 @@ class McpDeliveredStartDoneTest {
         assertThat(text(done(root, other.toString()))).contains("not_directed");
         assertThat(text(done(root, "follow-up:" + bill))).contains("\"status\":\"done\"");
 
+        saveAnswer(runOf(root));
         assertStatuses(FollowUpStatus.DONE, FollowUpStatus.OPEN, FollowUpStatus.OPEN);
     }
 
@@ -291,6 +345,7 @@ class McpDeliveredStartDoneTest {
         assertThat(text(done(root, other.toString()))).contains("not_directed");
         assertThat(text(done(root, "follow-up:" + book))).contains("\"status\":\"done\"");
 
+        saveAnswer(runOf(root));
         assertStatuses(FollowUpStatus.OPEN, FollowUpStatus.DONE, FollowUpStatus.OPEN);
     }
 
@@ -348,6 +403,7 @@ class McpDeliveredStartDoneTest {
         String root = delivering(again);
         assertThat(text(done(root, "follow-up:" + bill))).contains("\"status\":\"done\"");
         assertThat(text(done(root, "follow-up:" + book))).contains("\"status\":\"done\"");
+        saveAnswer(runOf(root));
         assertStatuses(FollowUpStatus.DONE, FollowUpStatus.DONE, FollowUpStatus.OPEN);
     }
 
@@ -368,7 +424,9 @@ class McpDeliveredStartDoneTest {
     @DisplayName("맡긴 일이 둘이라 결과가 따로 오면 첫 결과에서 끝낸 할 일은 둘째 결과의 구역에 없고, 불러도 이미 끝났다고 답한다")
     void tellsAlreadyClosedOnSecondResult() throws Exception {
         AgentExecution started = startedBy(bill);
-        assertThat(text(done(delivering(delegated(started, ExecutionStatus.SUCCEEDED)), bill.toString()))).contains("\"status\":\"done\"");
+        String first = delivering(delegated(started, ExecutionStatus.SUCCEEDED));
+        assertThat(text(done(first, bill.toString()))).contains("\"status\":\"done\"");
+        saveAnswer(runOf(first));
         AgentExecution second = delegated(started, ExecutionStatus.SUCCEEDED);
 
         assertThat(sectionOf(second)).isEmpty();
@@ -414,6 +472,7 @@ class McpDeliveredStartDoneTest {
         String root = delivering(delegated(runOf(continued), ExecutionStatus.SUCCEEDED));
         assertThat(text(done(root, other.toString()))).contains("not_directed");
         assertThat(text(done(root, bill.toString()))).contains("\"status\":\"done\"");
+        saveAnswer(runOf(root));
         assertThat(text(done(continued, bill.toString()))).contains("already_closed");
         assertThat(text(done(continuing(answer), other.toString()))).contains("not_directed");
     }
@@ -477,6 +536,7 @@ class McpDeliveredStartDoneTest {
         assertThat(sectionOf(result)).contains("follow-up:" + bill);
         assertThat(sectionOf(fromFirst)).contains("follow-up:" + bill);
         assertThat(text(done(retried, bill.toString()))).contains("\"status\":\"done\"");
+        saveAnswer(retriedRun);
         assertThat(text(done(delivering(fromFirst), bill.toString()))).contains("already_closed");
     }
 
@@ -562,6 +622,15 @@ class McpDeliveredStartDoneTest {
 
 
     private AgentExecution asked(ChatMessage question) {
+        if (question.sentParts() != null) {
+            for (ResumeRef ref : question.sentParts().resumes()) {
+                if (ref.followUp() != null) {
+                    FollowUp row = followUps.findByPublicIdAndUserId(UUID.fromString(ref.followUp()), dad.id()).orElseThrow();
+                    startDetails.write(row, StartDetail.markOnly().startedAt(new StartDetail.Started(conversation.id(), question.id() - 1)));
+                    followUps.saveAndFlush(row);
+                }
+            }
+        }
         AgentExecution root = executions.save(run(null, ExecutionStatus.SUCCEEDED).build());
         questions.link(root.id(), question.id());
         return root;

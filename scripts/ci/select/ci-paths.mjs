@@ -53,12 +53,6 @@ export const RULES = [
   [/^connectors\/[^/]+\/README\.md$/, ["hermes"]],
   [/^\.github\/CODEOWNERS$/, ["hermes"]],
 
-  // 지시문의 사본과 변경 파일은 서버 이미지에 들어가 빈 DB 를 채운다. README 는 빼므로 아래의 README 규칙보다 위에 두되 이름으로 가른다.
-  [
-    /^instructions\/(?!README\.md$).+\.md$/,
-    ["backend", "browser", "e2e", "quality"],
-  ],
-
   // 커리어 플러그인의 테스트가 오류 코드 표를 이 흐름 문서에서 읽는다. 아래 문서 규칙보다 위에 둔다.
   [/^docs\/features\/connectors\/connector\/flow\.md$/, ["hermes"]],
   // 어느 job 의 입력도 아닌 문서다. 문서를 읽는 테스트는 언제나 도는 저장소 단위 검사에 있다.

@@ -82,6 +82,7 @@ from .inline_response import _collected_response
 from .skill_list import _with_skill_owners
 from .profiles import (
     _check_profile_create,
+    _diagnose_failed_create,
     _disable_credential_copy,
     _check_skill_toggle,
     _check_skills_list,
@@ -259,7 +260,7 @@ def _install_gate() -> bool:
             before = _profile_names()
             if before is None:
                 return _rejected("profile 목록을 읽지 못해 만들지 않았다", 500)
-            await _disable_credential_copy(request)
+            requested_name = await _disable_credential_copy(request)
 
         api_toolsets = getattr(request.state, "fos_api_toolsets", None)
         lists_skills = request.url.path == "/api/skills"
@@ -270,9 +271,13 @@ def _install_gate() -> bool:
         try:
             response = await _collected_response(request, call_next)
         except BaseException:
+            if before is not None:
+                _diagnose_failed_create(before, requested_name)
             if written is not None:
                 _restore_config(checked[0], checked[1], written)
             raise
+        if before is not None and response.status_code >= 500:
+            _diagnose_failed_create(before, requested_name)
         if written is not None and response.status_code >= 400:
             _restore_config(checked[0], checked[1], written)
         if response.status_code < 400 and api_toolsets is not None:

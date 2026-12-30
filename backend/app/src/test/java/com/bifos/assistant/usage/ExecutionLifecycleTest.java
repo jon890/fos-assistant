@@ -129,16 +129,16 @@ class ExecutionLifecycleTest {
 
     @ParameterizedTest
     @CsvSource({
-        "run-provider, run-model, session-provider, session-model, run-provider, run-model",
-        "run-provider, , session-provider, session-model, session-provider, session-model",
-        "run-provider, , , session-model, run-provider, session-model",
-        " , run-model, , , anthropic, run-model",
-        " , , , , anthropic, example-model-large"
+        "run-provider, run-model, session-provider, session-model, run-provider, run-model, true",
+        "run-provider, , session-provider, session-model, session-provider, session-model, true",
+        "run-provider, , , session-model, run-provider, session-model, false",
+        " , run-model, , , anthropic, run-model, false",
+        " , , , , anthropic, example-model-large, false"
     })
-    @DisplayName("완전한 실행 runtime 짝을 우선하고 부족한 칸은 세션과 요청 순서로 채운다")
+    @DisplayName("실행이나 세션에서 확인한 짝만 실제 사용으로 표시하고 비용 계산용 값은 기존 순서로 채운다")
     void preservesRuntimePairAndFallbackOrder(
         String runProvider, String runModel, String sessionProvider, String sessionModel,
-        String expectedProvider, String expectedModel) {
+        String expectedProvider, String expectedModel, boolean confirmed) {
         hermes.willReportSessionRuntime(new SessionRuntime(sessionModel, sessionProvider));
         AgentExecution execution = recorder.start(user(), conversation.executionConversation(), agent(), null, null, 0L);
         HermesRunResult result = new HermesRunResult(
@@ -150,6 +150,7 @@ class ExecutionLifecycleTest {
         assertThat(executions.findById(execution.id()).orElseThrow()).satisfies(saved -> {
             assertThat(saved.provider()).isEqualTo(expectedProvider);
             assertThat(saved.model()).isEqualTo(expectedModel);
+            assertThat(saved.modelConfirmed()).isEqualTo(confirmed);
             assertThat(saved.totalTokens()).isEqualTo(160L);
             assertThat(saved.estimatedCostMicros()).isNull();
             assertThat(saved.pricingVersion()).isNull();
