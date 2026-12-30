@@ -83,9 +83,16 @@ public class HermesModelClient {
             throw new ApiException(ErrorCode.HERMES_UNAVAILABLE, "cannot read the model list from Hermes", ex);
         }
         List<HermesModelCatalog.Provider> providers = new ArrayList<>();
+        List<String> unauthenticated = new ArrayList<>();
         JsonNode rows = response == null ? null : response.get("providers");
         if (rows != null && rows.isArray()) {
             for (JsonNode row : rows) {
+                String slug = text(row, "slug");
+                JsonNode authenticated = row.get("authenticated");
+                if (slug != null && !UnselectedProvider.is(slug) && authenticated != null
+                    && authenticated.isBoolean() && !authenticated.asBoolean()) {
+                    unauthenticated.add(slug);
+                }
                 HermesModelCatalog.Provider provider = providerOf(row);
                 if (provider != null) {
                     providers.add(provider);
@@ -94,9 +101,9 @@ public class HermesModelClient {
         }
         String defaultProvider = text(response, "provider");
         if (UnselectedProvider.is(defaultProvider)) {
-            return new HermesModelCatalog(null, null, List.copyOf(providers));
+            return new HermesModelCatalog(null, null, List.copyOf(providers), List.copyOf(unauthenticated));
         }
-        return new HermesModelCatalog(defaultProvider, text(response, "model"), List.copyOf(providers));
+        return new HermesModelCatalog(defaultProvider, text(response, "model"), List.copyOf(providers), List.copyOf(unauthenticated));
     }
 
 

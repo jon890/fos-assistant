@@ -158,6 +158,26 @@ class HermesModelCatalogTest {
 
 
     @Test
+    @DisplayName("인증되지 않았다고 명시한 provider 만 진단에 남기고 빈 목록이나 없는 칸은 추정하지 않는다")
+    void keepsOnlyExplicitlyUnauthenticatedProvidersForDiagnostics() {
+        respondWith(200, """
+                {"providers": [
+                  {"slug": "unconfigured", "authenticated": false, "models": []},
+                  {"slug": "empty", "authenticated": true, "models": []},
+                  {"slug": "unknown", "models": []},
+                  {"slug": "malformed", "authenticated": "false", "models": []},
+                  {"slug": "fos-unselected", "authenticated": false, "models": []}
+                ]}
+                """);
+
+        HermesModelCatalog catalog = client.readCatalog(baseUrl(), "dad");
+
+        assertThat(catalog.providers()).isEmpty();
+        assertThat(catalog.unauthenticatedProviders()).containsExactly("unconfigured");
+    }
+
+
+    @Test
     @DisplayName("capabilities 의 reasoning 을 모델 이름 표로 옮긴다")
     void mapsCapabilitiesReasoningToModelNameTable() {
         HermesModelCatalog catalog = client.readCatalog(baseUrl(), "dad");
