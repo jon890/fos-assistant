@@ -174,8 +174,13 @@ def _write_mcp_token(profile_dir: pathlib.Path, token: str) -> None:
 
 
 def _diagnose_failed_create(before: frozenset, name: str) -> None:
-    """목록은 생성 주체를 증명하지 못한다. 이름이나 요청값을 기록하지 않고 관찰한 차이만 알린다."""
-    # 진단 중 조회나 로그 기록이 실패해도 원래 예외와 응답을 유지한다.
+    """생성 실패 뒤 틀 없는 profile 이 남지 않게 한다. 이름이나 요청값을 기록하지 않는다.
+
+    생성은 profile 쓰기 잠금 안에서 돌아 API 경유 동시 생성이 없다. 요청한 이름 하나만
+    새로 생겼으면 이 요청이 만든 것으로 보고 지운다. 여러 이름이 새로 보이면 경합으로
+    보고 모두 보존한다.
+    """
+    # 정리 중 조회나 로그 기록이 실패해도 원래 예외와 응답을 유지한다.
     with suppress(Exception, asyncio.CancelledError):
         after = _profile_names()
         if after is None:
@@ -191,7 +196,7 @@ def _diagnose_failed_create(before: frozenset, name: str) -> None:
         elif len(added) > 1:
             logger.warning("dashboard-profile-api: 생성 실패 뒤 요청한 이름을 포함해 여러 이름이 새로 보인다. 동시 생성을 확인한다")
         else:
-            logger.warning("dashboard-profile-api: 생성 실패 뒤 요청한 이름이 새로 보인다. 생성 주체를 알 수 없다")
+            _remove_created(added)
 
 
 async def _disable_credential_copy(request) -> str:

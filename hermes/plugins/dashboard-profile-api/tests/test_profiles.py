@@ -571,7 +571,7 @@ class ProfileApiProfilesTest(support.ProfileApiRouteTest):
         self.assertEqual(sorted(p.name for p in self.root.iterdir()), ["owner"])
         self.assertEqual(self.deleted, [])
 
-    def failed_creation(self, failure, publish=(), name="alice"):
+    def failed_creation(self, failure, publish=(), name="alice", removed=()):
         original = (self.root / "owner/config.yaml").read_bytes()
 
         async def fail(*args):
@@ -584,20 +584,22 @@ class ProfileApiProfilesTest(support.ProfileApiRouteTest):
                 self.assertRaises(type(failure)) as caught:
             self.create({"name": name, "mcp_token": TOKEN})
         self.assertIs(caught.exception, failure)
-        self.assertEqual(self.deleted, [])
+        self.assertEqual(self.deleted, list(removed))
         self.assertEqual(self.reloads, [])
         self.assertEqual((self.root / "owner/config.yaml").read_bytes(), original)
         for target in publish:
-            self.assertTrue((self.root / target).is_dir())
+            self.assertEqual((self.root / target).is_dir(), target not in removed)
         logged = str(log.mock_calls)
-        for value in (name, TOKEN, "carol", str(self.root)):
+        for value in (TOKEN, "carol", str(self.root)):
             self.assertNotIn(value, logged)
+        if name not in removed:
+            self.assertNotIn(name, logged)
         return log
 
     def test_create_exception_after_publish(self):
-        """예외 뒤 요청한 이름만 새로 보여도 누가 만들었는지 단정하거나 지우지 않는다."""
-        log = self.failed_creation(RuntimeError(str(self.root)), ["alice"])
-        self.assertIn("생성 주체를 알 수 없다", str(log.warning.call_args))
+        """예외 뒤 요청한 이름 하나만 새로 생겼으면 틀 없는 profile 을 지운다."""
+        log = self.failed_creation(RuntimeError(str(self.root)), ["alice"], removed=["alice"])
+        self.assertIn("틀을 쓰지 못한", str(log.warning.call_args))
 
     def test_create_cancel_with_concurrent_publish(self):
         """취소 때 요청한 이름과 다른 이름이 함께 생기면 경합 가능성을 알리고 모두 보존한다."""
@@ -633,7 +635,7 @@ class ProfileApiProfilesTest(support.ProfileApiRouteTest):
         self.assertIs(caught.exception, failure)
 
     def test_create_http_failure_after_publish(self):
-        """생성기가 게시 뒤 500으로 응답하면 상태를 유지하고 새 이름을 진단한다."""
+        """생성기가 게시 뒤 500으로 응답하면 틀 없는 profile 을 지운다."""
         self.handler_status = 500
         collect = self.plugin.routes._collected_response
 
@@ -644,9 +646,9 @@ class ProfileApiProfilesTest(support.ProfileApiRouteTest):
         with mock.patch.object(self.plugin.routes, "_collected_response", publish_then_fail), \
                 mock.patch.object(self.plugin.profiles.logger, "warning") as warning:
             self.assertEqual(self.create(), 500)
-        self.assertIn("생성 주체를 알 수 없다", str(warning.call_args))
-        self.assertTrue((self.root / "alice").is_dir())
-        self.assertEqual(self.deleted, [])
+        self.assertIn("틀을 쓰지 못한", str(warning.call_args))
+        self.assertFalse((self.root / "alice").is_dir())
+        self.assertEqual(self.deleted, ["alice"])
 
     def test_template_cleanup_failure(self):
         """설정 틀 적용 뒤 정리까지 실패하면 오류를 기록하고 500을 유지한다."""
