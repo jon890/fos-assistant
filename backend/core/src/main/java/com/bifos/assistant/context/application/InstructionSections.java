@@ -98,6 +98,7 @@ final class InstructionSections {
         put(sections, InstructionSectionKey.LINKED_RECORDS, InstructionCatalog.LINKED_RECORDS, conversation, null, List.of("linked-change"));
         put(sections, InstructionSectionKey.NEXT_STEP_HABIT, InstructionCatalog.NEXT_STEP_HABIT, conversation, null, List.of("next-step-habit"));
         put(sections, InstructionSectionKey.WORK_WRAPUP, InstructionCatalog.WORK_WRAPUP, remembering, null, List.of());
+        put(sections, InstructionSectionKey.INTERIM_UTTERANCE, InstructionCatalog.INTERIM_UTTERANCE, conversation, null, List.of());
         put(sections, InstructionSectionKey.TASK_KNOWLEDGE, InstructionCatalog.TASK_KNOWLEDGE, ALL, null, List.of("task-knowledge", "browser-playbook"));
         if (sections.size() != InstructionSectionKey.values().length) {
             throw new IllegalStateException("every instruction section key needs a section");
