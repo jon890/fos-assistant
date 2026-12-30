@@ -258,7 +258,8 @@ public class EvalBundles {
             }
         }
         boolean[] missing = {false};
-        Map<String, String> workspaceNames = workspaceNames(question);
+        UUID execution = UUID.randomUUID();
+        Map<String, String> workspaceNames = workspaceNames(question, execution);
         Pattern workspaceFiles = workspaceNames.isEmpty() ? null : Pattern.compile(String.join("|", workspaceNames.keySet().stream()
             .sorted(Comparator.comparingInt(String::length).reversed()).map(Pattern::quote).toList()));
         UnaryOperator<String> text = value -> {
@@ -268,7 +269,8 @@ public class EvalBundles {
             Matcher matcher = SlotNames.SLOT.matcher(value);
             StringBuilder out = new StringBuilder();
             while (matcher.find()) {
-                String filled = values.get(matcher.group(1));
+                String slot = matcher.group(1);
+                String filled = SlotNames.EXECUTION_ID.equals(slot) ? execution.toString() : values.get(slot);
                 if (filled == null || filled.isBlank()) {
                     missing[0] = true;
                     filled = matcher.group();
@@ -313,15 +315,12 @@ public class EvalBundles {
 
 
     /** 문항을 같은 평가 사용자가 다시 돌려도 작업 폴더 파일 이름이 겹치지 않게 한다. 가져오기가 읽는 확장자는 유지한다. */
-    private static Map<String, String> workspaceNames(EvalQuestion question) {
+    private static Map<String, String> workspaceNames(EvalQuestion question, UUID execution) {
         List<String> names = question.turns().stream().flatMap(turn -> turn.actions().stream())
             .filter(action -> action.type() == EvalActionType.WORKSPACE_IMPORT).map(EvalAction::name).distinct().toList();
         Map<String, String> scoped = new LinkedHashMap<>();
-        if (!names.isEmpty()) {
-            UUID execution = UUID.randomUUID();
-            for (String name : names) {
-                scoped.put(name, "eval-" + execution + "-" + (scoped.size() + 1) + name.substring(name.lastIndexOf('.')));
-            }
+        for (String name : names) {
+            scoped.put(name, "eval-" + execution + "-" + (scoped.size() + 1) + name.substring(name.lastIndexOf('.')));
         }
         return scoped;
     }
