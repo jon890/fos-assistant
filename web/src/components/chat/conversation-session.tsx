@@ -1,5 +1,6 @@
 "use client";
 
+import { FollowUpDropNoticeProvider } from "@/components/chat/follow-up-drop-notice";
 import {
   AnswerAgentProvider,
   type AgentIdentity,
@@ -226,27 +227,29 @@ export function ConversationSession(props: ConversationSessionProps) {
     <PrimaryAgentProvider value={primaryCode}>
       <DelegatedToolsProvider value={state.delegatedTools}>
         <AnswerAgentProvider value={answerAgent}>
-          <ConversationSessionView
-            {...state}
-            {...props}
-            {...conversationHistory}
-            {...conversationQueue}
-            {...conversationSend}
-            {...conversationRetry}
-            {...conversationControls}
-            submit={submit}
-            followServerTurn={serverTurn.followServerTurn}
-            agentLocked={agentLocked}
-            agentMissing={agentMissing}
-            currentAgent={currentAgent}
-            agentPending={agentPending}
-            startScreen={startScreen}
-            skillNames={skillNames}
-            skillDescriptions={skillDescriptions}
-            starters={starters}
-            answerAgent={answerAgent}
-            paging={paging}
-          />
+          <FollowUpDropNoticeProvider>
+            <ConversationSessionView
+              {...state}
+              {...props}
+              {...conversationHistory}
+              {...conversationQueue}
+              {...conversationSend}
+              {...conversationRetry}
+              {...conversationControls}
+              submit={submit}
+              followServerTurn={serverTurn.followServerTurn}
+              agentLocked={agentLocked}
+              agentMissing={agentMissing}
+              currentAgent={currentAgent}
+              agentPending={agentPending}
+              startScreen={startScreen}
+              skillNames={skillNames}
+              skillDescriptions={skillDescriptions}
+              starters={starters}
+              answerAgent={answerAgent}
+              paging={paging}
+            />
+          </FollowUpDropNoticeProvider>
         </AnswerAgentProvider>
       </DelegatedToolsProvider>
     </PrimaryAgentProvider>
