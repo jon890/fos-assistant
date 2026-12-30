@@ -115,6 +115,24 @@ class LoginReadsTest {
 
 
     @Test
+    @DisplayName("로그인 화면 JSON에서 이름표와 무관하게 가림 표시를 읽고 끼워진 화면과 모델 요약에 입력값을 남기지 않는다")
+    void preservesWithheldChoicesWithoutValues() {
+        LoginScreenDigest digest = LoginReads.screenValue(JSON.readTree("""
+            {"top":false,"url":"https://auth.example.com","timeOrigin":1000,"texts":[],"elements":[
+              {"n":0,"tag":"button","label":"비공개","withheld":true,"value":"선택한원문"},
+              {"n":1,"tag":"button","label":"가린 선택지"},
+              {"n":2,"tag":"input","label":"입력한원문","withheld":false}
+            ]}
+            """), false);
+
+        LoginScreenDigest masked = digest.masked(List.of("입력한원문"));
+        assertThat(masked.elements()).extracting(LoginScreenDigest.Element::withheld).containsExactly(true, false, false);
+        assertThat(masked.elements().getFirst().in(1).withheld()).isTrue();
+        assertThat(JSON.writeValueAsString(masked)).contains("\"withheld\":true").doesNotContain("선택한원문", "입력한원문", "\"withheld\":false");
+    }
+
+
+    @Test
     @DisplayName("체크 상자의 지금 켜짐을 요약에 옮기고, 켜짐이 없는 요소는 비워 모델 입력에서 뺀다")
     void keepsCheckedState() {
         List<Map<String, Object>> rows = List.of(input(0), Map.of("n", 1, "tag", "input", "type", "checkbox", "label", "[선택] 소식 받기", "checked", true),

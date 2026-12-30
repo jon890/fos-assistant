@@ -3172,6 +3172,24 @@ test(
             );
           }
           if (select) assert.deepEqual(choices[0].options, ["가온", "누리"]);
+          if (shape === "단추") {
+            const digest = (await read("auth")).frames[0].screen;
+            const buttons = digest.elements.filter((row) =>
+              ["first", "second"].includes(row.id),
+            );
+            assert.equal(buttons.length, 2);
+            for (const button of buttons) {
+              assert.equal(button.withheld, true);
+              assert.equal(button.value, undefined);
+              assert.equal(button.checked, undefined);
+              assert.equal(button.disabled, false);
+            }
+            assert.doesNotMatch(JSON.stringify(buttons), /가온|누리|선택됨/);
+            assert.equal(
+              digest.elements.find((row) => row.id === "app").withheld,
+              undefined,
+            );
+          }
           if (shape === "단추 비활성화") {
             const [first, second] = choices.map(
               ({ ref: _ref, ...state }) => state,
