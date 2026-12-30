@@ -35,7 +35,8 @@ const REFRESH_TEXT: Record<CatalogRefreshStatus, string> = {
   REFRESHED: "모델 목록을 다시 읽었어요.",
   // 앞 시도가 아직 도는 중일 수도 있어 「방금 읽었다」 고 말하지 않는다.
   REUSED: "30초 안에는 새로 묻지 않아요. 잠시 뒤 다시 눌러 주세요.",
-  FAILED: "모델 목록을 다시 읽지 못했어요. 잠시 뒤 다시 눌러 주세요.",
+  FAILED:
+    "모델 목록을 다시 읽지 못했어요. 이전 목록과 진단을 그대로 보여요. 잠시 뒤 다시 눌러 주세요.",
 };
 
 /** 「목록 새로 읽기」 단추와 그 결과 안내다. */
@@ -54,7 +55,8 @@ function CatalogRefreshSection({
       className="grid grid-cols-1 gap-2"
     >
       <p className="text-sm text-muted-foreground">
-        새로 나온 모델이 아래 목록에 없으면 목록을 다시 읽어 보세요.
+        새로 나온 모델이 아래 목록에 없으면 목록을 다시 읽어 보세요. 목록의
+        응답만으로 제공자의 실제 모델과 대체 목록을 구별할 수는 없어요.
       </p>
       <div>
         <Button
