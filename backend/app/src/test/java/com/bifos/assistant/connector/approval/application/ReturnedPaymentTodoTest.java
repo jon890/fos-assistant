@@ -6,6 +6,17 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.hermes.StubHermesRunsClient;
+import com.bifos.assistant.hermes.application.dto.HermesRunCommand;
+import com.bifos.assistant.hermes.application.dto.HermesRunResult;
+import com.bifos.assistant.runtime.domain.TokenUsage;
+import com.bifos.assistant.chat.nextturn.application.dto.SubtaskDelegationSettled;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicReference;
+import org.springframework.context.ApplicationListener;
+import org.springframework.context.ApplicationEvent;
+import org.springframework.context.ConfigurableApplicationContext;
+import org.springframework.context.PayloadApplicationEvent;
 import com.bifos.assistant.orchestration.subtask.application.WorkViews;
 import com.bifos.assistant.mcp.tool.delegate.application.support.WorkStates;
 import com.bifos.assistant.browser.application.BrowserPageActs;
@@ -163,6 +174,10 @@ class ReturnedPaymentTodoTest extends FinancialConnectorTestBase {
     SwitchableLoginJudgeRuns judgeRuns;
     @Autowired
     PlatformTransactionManager transactionManager;
+    @Autowired
+    StubHermesRunsClient transport;
+    @Autowired
+    ConfigurableApplicationContext context;
     private Long conversation;
     private Long subtaskId;
 
@@ -490,6 +505,163 @@ class ReturnedPaymentTodoTest extends FinancialConnectorTestBase {
     }
 
 
+    @Test
+    @DisplayName("이번 주문이라는 답을 전하지 못하면 완료 사건을 거쳐 같은 할 일로 돌아가고 재개 후 주문이 안 보이면 다시 묻는다")
+    void resumesAfterAnswerDeliveryFailure() throws Exception {
+        checkAnswerDelivery(true);
+    }
+
+
+    @Test
+    @DisplayName("이번 주문이라는 답을 정상 전달하면 같은 할 일의 재개를 거절하고 추가 결제를 보내지 않는다")
+    void rejectsResumeAfterAnswerDelivery() throws Exception {
+        checkAnswerDelivery(false);
+    }
+
+
+    private void checkAnswerDelivery(boolean fail) throws Exception {
+        deferred(true);
+        UUID original = todo().publicId();
+        var attempts = flow().choice().attempts();
+        assertThat(attempts).hasSize(1);
+        UUID checkId = askOnResumedPayment();
+        Long run = deliverAnswer(fail);
+        if (fail) {
+            assertThat(flow().phase()).isEqualTo(PaymentPhase.DEFERRED);
+            assertThat(todo().publicId()).isEqualTo(original);
+            assertThat(todo().paymentResumable()).isTrue();
+            assertThat(subtaskStatus()).isEqualTo("PAUSED");
+            verifyRepeatedQuestion(run, checkId);
+        } else {
+            assertThat(subtaskStatus()).isEqualTo("SUCCEEDED");
+            long before = runs();
+            assertThatThrownBy(() -> todos.resume(user.id(), original)).isInstanceOfSatisfying(ApiException.class,
+                ex -> assertThat(ex.code()).isIn(ErrorCode.FOLLOW_UP_STATE_CONFLICT, ErrorCode.PAYMENT_WORK_ENDED));
+            assertThat(runs()).isEqualTo(before);
+            assertThat(flow().phase()).isNotEqualTo(PaymentPhase.DEFERRED);
+        }
+        assertThat(flow().choice().attempts()).extracting(attempt -> attempt.id()).containsExactly(attempts.getFirst().id());
+        assertThat(actions.findPaymentRoots(user.id(), conversation)).hasSize(1);
+    }
+
+
+    private UUID askOnResumedPayment() throws Exception {
+        var checkId = new AtomicReference<UUID>();
+        transport.willAnswer(command -> {
+            allowPurchase();
+            AgentExecution caller = executions.findById(currentRun()).orElseThrow();
+            flows.report(user.id(), conversation, caller.id(), flow().lookup().lookupId(), PaymentReports.read(true, List.of(), true, true));
+            choose(caller);
+            checkReturnedScreen(caller);
+            checkId.set(openDoubt(caller));
+            return completedDelivery(command, "확인 중입니다.");
+        });
+        resume();
+        assertThat(checkId.get()).isNotNull();
+        assertThat(subtaskStatus()).isEqualTo("PAUSED");
+        return checkId.get();
+    }
+
+
+    /** 전송 대역만 실패시키고 실행 저장과 두 완료 사건은 서버에 맡긴다. */
+    private Long deliverAnswer(boolean fail) throws Exception {
+        Long asking = currentRun();
+        var finished = new CopyOnWriteArrayList<Long>();
+        var settled = new CopyOnWriteArrayList<Long>();
+        ApplicationListener<ApplicationEvent> listener = event -> {
+            if (event instanceof PayloadApplicationEvent<?> payload) {
+                if (payload.getPayload() instanceof DelegationFinished done) {
+                    finished.add(done.executionId());
+                }
+                if (payload.getPayload() instanceof SubtaskDelegationSettled done) {
+                    settled.add(done.executionId());
+                }
+            }
+        };
+        var sends = new CopyOnWriteArrayList<Long>();
+        String label = OrderDoubt.Answer.SAME.label();
+        transport.willAnswer(command -> {
+            if (command.input().contains(label)) {
+                sends.add(currentRun());
+                if (fail && sends.size() == 1) {
+                    throw new ApiException(ErrorCode.HERMES_UNAVAILABLE, "답변 전달 전 한 번 끊김");
+                }
+            }
+            return completedDelivery(command, "이미 주문됐어요.");
+        });
+        context.addApplicationListener(listener);
+        try {
+            clock.advance(Duration.ofSeconds(1));
+            askAnswers.answer(user.id(), conversation, subtaskId, asking, List.of(List.of(label)), List.of(List.of(0)));
+            background.awaitIdle(Duration.ofSeconds(20));
+            assertThat(sends).hasSize(1);
+            Long run = sends.getFirst();
+            assertThat(run).isNotEqualTo(asking);
+            var saved = executions.findById(run).orElseThrow();
+            assertThat(saved.status().name()).isEqualTo(fail ? "FAILED" : "SUCCEEDED");
+            if (fail) {
+                assertThat(saved.errorCode()).isEqualTo("HERMES_UNAVAILABLE");
+            }
+            assertThat(finished).containsOnlyOnce(run);
+            assertThat(settled).containsOnlyOnce(run);
+            return run;
+        } finally {
+            context.removeApplicationListener(listener);
+        }
+    }
+
+
+    private void verifyRepeatedQuestion(Long failedRun, UUID checkId) throws Exception {
+        // 실행 키에 시작 시각이 들어가므로 테스트 시계를 다음 실행으로 옮긴다.
+        clock.advance(Duration.ofSeconds(1));
+        var repeated = new AtomicReference<UUID>();
+        judgeRuns.reset();
+        transport.willAnswer(command -> {
+            if (command.input().contains("lookupId")) {
+                assertThat(flow().phase()).isEqualTo(PaymentPhase.LOOKUP);
+                Long next = currentRun();
+                assertThat(next).isNotEqualTo(failedRun);
+                clock.advance(Duration.ofSeconds(1));
+                var resumed = executions.findById(next).orElseThrow();
+                assertThat(reportsAbsent(resumed)).contains("답과 확인 결과가 다르다고 알리고");
+                repeated.set(openDoubt(resumed));
+            }
+            return completedDelivery(command, "확인 중입니다.");
+        });
+        resume();
+        assertThat(repeated.get()).isEqualTo(checkId);
+        assertThat(subtaskStatus()).isEqualTo("PAUSED");
+    }
+
+
+    private static HermesRunResult completedDelivery(HermesRunCommand command, String output) {
+        return HermesRunResult.of(UUID.randomUUID().toString(), command.sessionId(), "completed", output, "model", "provider", TokenUsage.empty());
+    }
+
+
+    private Instant checkReturnedScreen(AgentExecution caller) {
+        clock.advance(Duration.ofMinutes(1));
+        screenApprovals.handOffScreen(user, caller.id(), "tab", HandoffNeed.UNEXPECTED_PAGE, "화면을 확인해 주세요", null, true);
+        clock.advance(Duration.ofMinutes(1));
+        assertThat(handoffCards.close(actions.findAll().stream().filter(row -> row.handoff() != null && "tab".equals(row.handoff().tab()) && row.handoff().closedAt() == null)
+            .findFirst().orElseThrow(), false, HandoffOutcome.DONE)).isTrue();
+        clock.advance(Duration.ofMinutes(1));
+        Instant started = clock.instant();
+        unsureJudged();
+        assertThat(checkedOrders(caller, List.of(seen(started)))).contains("ask_user 로 한 번 묻는다");
+        return started;
+    }
+
+
+    private UUID openDoubt(AgentExecution caller) {
+        var doubt = submissions.doubtfulOrders(caller).orElseThrow();
+        Boolean opened = new TransactionTemplate(transactionManager)
+            .execute(status -> askOpening.open(caller.id(), ORDER_QUESTION.doubting(OrderDoubt.asked(0, doubt.checkId()), doubt.orders())));
+        assertThat(opened).isTrue();
+        return doubt.checkId();
+    }
+
+
     @ParameterizedTest(name = "다시 물었을 때의 답={0}")
     @EnumSource(OrderDoubt.Answer.class)
     @DisplayName("이번 주문이 있다고 답한 구매는 나중 확인에서 주문이 없다고 나와도 새 카드를 열지 않고 다시 묻고, 답이 바뀐 뒤의 새 확인에서도 없을 때만 새 카드를 연다")
@@ -593,15 +765,7 @@ class ReturnedPaymentTodoTest extends FinancialConnectorTestBase {
      */
     private Instant doubted(OrderDoubt.Answer answer) throws Exception {
         AgentExecution caller = chosenAgain();
-        clock.advance(Duration.ofMinutes(1));
-        screenApprovals.handOffScreen(user, caller.id(), "tab", HandoffNeed.UNEXPECTED_PAGE, "화면을 확인해 주세요", null, true);
-        clock.advance(Duration.ofMinutes(1));
-        assertThat(handoffCards.close(actions.findAll().stream().filter(row -> row.handoff() != null && "tab".equals(row.handoff().tab()) && row.handoff().closedAt() == null)
-            .findFirst().orElseThrow(), false, HandoffOutcome.DONE)).isTrue();
-        clock.advance(Duration.ofMinutes(1));
-        Instant started = clock.instant();
-        unsureJudged();
-        assertThat(checkedOrders(caller, List.of(seen(started)))).contains("ask_user 로 한 번 묻는다");
+        Instant started = checkReturnedScreen(caller);
         answersDoubt(caller, answer);
         // 답을 전하고 끝난 일은 이어 가지 않는다. 전하지 못하고 실패한 일만 할 일로 돌아온다
         endRun("FAILED", "HERMES_UNAVAILABLE");
@@ -612,10 +776,7 @@ class ReturnedPaymentTodoTest extends FinancialConnectorTestBase {
 
     /** 비서가 이번 주문인지 묻고 사용자가 카드에서 고른다. 답을 받은 새 실행이 돈다. */
     private void answersDoubt(AgentExecution caller, OrderDoubt.Answer answer) throws Exception {
-        var doubt = submissions.doubtfulOrders(caller).orElseThrow();
-        Boolean opened = new TransactionTemplate(transactionManager)
-            .execute(status -> askOpening.open(caller.id(), ORDER_QUESTION.doubting(OrderDoubt.asked(0, doubt.checkId()), doubt.orders())));
-        assertThat(opened).isTrue();
+        openDoubt(caller);
         endRun("SUCCEEDED", null);
         askAnswers.answer(user.id(), conversation, subtaskId, caller.id(), List.of(List.of(answer.label())), List.of(List.of(answer.ordinal())));
         background.awaitIdle(Duration.ofSeconds(20));
