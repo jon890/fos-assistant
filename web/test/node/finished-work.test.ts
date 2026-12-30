@@ -142,11 +142,7 @@ test("맡긴 일 제목은 목표나 결과이고 개별 동작은 제목에 쓰
     { ...bare, detail: { ...bare.detail, lines: [line] }, files },
     { ...bare, files },
   ];
-  assert.deepEqual(named.map(itemTitle), [
-    result,
-    "가격 비교",
-    "가격 비교",
-  ]);
+  assert.deepEqual(named.map(itemTitle), [result, "가격 비교", "가격 비교"]);
   assert.deepEqual(named.map(rowKindText), ["맡긴 일", "맡긴 일", "맡긴 일"]);
   // 이름이 있으면 결과는 펼친 자리에만 있다.
   const stored = { ...named[0]!, title: "운동화 찾기" };

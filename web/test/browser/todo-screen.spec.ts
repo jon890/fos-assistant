@@ -407,10 +407,9 @@ test("할 일 보드의 세 열은 넓은 화면은 나란히, 휴대폰은 위�
   await expect(task.getByTestId("finished-lines")).toHaveText(
     "example.com · 누르기 · 했어요",
   );
-  await expect(task.getByRole("link", { name: "작업 기록 보기" })).toHaveAttribute(
-    "href",
-    "/settings/work-log",
-  );
+  await expect(
+    task.getByRole("link", { name: "작업 기록 보기" }),
+  ).toHaveAttribute("href", "/settings/work-log");
   await task.getByRole("link", { name: "대화에서 보기" }).click();
   await expect(page).toHaveURL(new RegExp(`/chat/${conversationId}$`));
   await expect(
