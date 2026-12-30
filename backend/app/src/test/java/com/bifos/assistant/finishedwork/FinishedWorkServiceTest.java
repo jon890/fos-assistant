@@ -224,7 +224,7 @@ class FinishedWorkServiceTest {
 
 
     @Test
-    @DisplayName("답이 없거나 실패했거나 풀 수 없으면 쓰기는 묶지 않고 작업 기록 요약이 제목이다. 단추가 넣은 글은 부탁한 말로 보이지 않는다")
+    @DisplayName("답이 없거나 실패해도 같은 부탁을 묶고 개별 동작을 제목에 쓰지 않는다. 단추가 넣은 글은 부탁한 말에 보이지 않는다")
     void writeWithoutSentence() {
         Instant t = FROM.plusSeconds(86400);
         AgentExecution failed = fixture.root(owner, agent, room, t, t.plusSeconds(50), ExecutionStatus.SUCCEEDED);
@@ -246,12 +246,40 @@ class FinishedWorkServiceTest {
         ask(pressed, button);
         fixture.workLog(pressed, room.publicId(), "SEND", "hook:p1", "넷째 메일을 보냈다", "DONE", t.plusSeconds(220));
 
-        assertThat(service.list(owner, null).items()).extracting(FinishedItem::title, FinishedItem::state, item -> item.detail().ask())
+        List<FinishedItem> items = service.list(owner, null).items();
+        assertThat(items).extracting(FinishedItem::title, FinishedItem::state, item -> item.detail().ask())
             .containsExactly(
-                tuple("넷째 메일을 보냈다", FinishedStateView.DONE, null),
-                tuple("셋째 메일을 보냈다", FinishedStateView.DONE, null),
-                tuple("둘째 메일을 보냈다", FinishedStateView.UNKNOWN, "메일 두 통 보내줘"),
-                tuple("첫 메일을 보냈다", FinishedStateView.DONE, "메일 두 통 보내줘"));
+                tuple(null, FinishedStateView.DONE, null),
+                tuple(null, FinishedStateView.DONE, null),
+                tuple("메일 두 통 보내줘", FinishedStateView.UNKNOWN, "메일 두 통 보내줘"));
+        assertThat(items.getLast().detail().lines()).extracting(FinishedLine::title, FinishedLine::state)
+            .containsExactly(tuple("첫 메일을 보냈다", FinishedStateView.DONE), tuple("둘째 메일을 보냈다", FinishedStateView.UNKNOWN));
+    }
+
+
+    @Test
+    @DisplayName("같은 질문 메시지의 재시도는 서로 다른 실행이어도 한 줄이고, 같은 글의 별개 질문은 따로 남는다")
+    void retryOfSameQuestion() {
+        Instant t = FROM.plusSeconds(86400);
+        ChatMessage question = fixture.said(room, owner, "메일 확인해 줘", t);
+        AgentExecution first = fixture.root(owner, agent, room, t, t.plusSeconds(50), ExecutionStatus.SUCCEEDED);
+        ask(first, question);
+        fixture.failWith(first, "HERMES_TIMEOUT");
+        UUID firstWrite = fixture.workLog(first, room.publicId(), "BROWSER", "hook:a1", "화면을 눌렀다", "FAILED", t.plusSeconds(10));
+        AgentExecution retry = fixture.root(owner, agent, room, t.plusSeconds(70), t.plusSeconds(100), ExecutionStatus.SUCCEEDED);
+        ask(retry, question);
+        fixture.answer(room, retry, "메일을 확인했어요.", t.plusSeconds(99));
+        fixture.workLog(retry, room.publicId(), "BROWSER", "hook:a2", "화면을 눌렀다", "DONE", t.plusSeconds(90));
+        AgentExecution another = fixture.root(owner, agent, room, t.plusSeconds(130), t.plusSeconds(150), ExecutionStatus.SUCCEEDED);
+        ask(another, fixture.said(room, owner, "메일 확인해 줘", t.plusSeconds(130)));
+        UUID otherWrite = fixture.workLog(another, room.publicId(), "BROWSER", "hook:b1", "화면을 눌렀다", "DONE", t.plusSeconds(140));
+
+        List<FinishedItem> items = service.list(owner, null).items();
+        assertThat(items).extracting(FinishedItem::key, FinishedItem::title)
+            .containsExactly(tuple("log:" + otherWrite, "메일 확인해 줘"), tuple("logs:" + firstWrite, "메일을 확인했어요."));
+        assertThat(items.getLast().chat().executionId()).isEqualTo(retry.id());
+        assertThat(items.getLast().detail().lines()).extracting(FinishedLine::state)
+            .containsExactly(FinishedStateView.FAILED, FinishedStateView.DONE);
     }
 
 
@@ -400,7 +428,8 @@ class FinishedWorkServiceTest {
         assertThat(view.items()).extracting(FinishedItem::key).containsExactly("log:" + write, "follow-up:" + followUp);
         assertThat(view.items()).allSatisfy(item -> assertThat(item.chat()).isNull());
         // 지운 대화의 답과 부탁은 읽지 않는다(todo-screen 스펙 DECISION25).
-        assertThat(view.items().getFirst().title()).isEqualTo("보냈다");
+        assertThat(view.items().getFirst().title()).isNull();
+        assertThat(view.items().getFirst().detail().lines()).extracting(FinishedLine::title).containsExactly("보냈다");
         assertThat(view.items().getFirst().detail().ask()).isNull();
     }
 

@@ -45,7 +45,7 @@ import java.util.stream.Stream;
  * <li>사람이 없는 카드 안의 승인은 따로 승인한 일 줄이고, 그 안의 쓰기는 보이지 않는다(todo-screen 스펙 DECISION21, DECISION24).
  * <li>승인과 쓰기는 범위 첫 순간보다 앞의 것까지 받는다. 범위 안에 끝난 맡긴 일의 안 줄은 범위 앞의 것도 보이고, 따로 줄은 범위 안에 끝난 것만이다.
  * <li>승인 카드를 거친 쓰기는 승인한 일 쪽만 줄이다. 작업 기록의 승인 카드 줄은 키 앞붙임으로 뺀다.
- * <li>따로 줄이 되는 쓰기의 제목은 그 쓰기를 한 답의 첫 문장이고, 같은 답의 같은 날 쓰기는 한 줄이다(todo-screen 스펙 DECISION25).
+ * <li>따로 줄이 되는 쓰기는 같은 부탁과 날짜마다 한 줄이다. 제목은 답의 첫 문장이나 부탁한 말이고, 동작은 펼친 안 줄에만 있다(todo-screen 스펙 DECISION25).
  * </ul>
  */
 final class FinishedItems {
@@ -215,26 +215,28 @@ final class FinishedItems {
     }
 
 
-    /** 한 답에서 한 쓰기들이다. 결과가 찬 순서로 받는다. 열쇠는 가장 먼저 끝난 줄의 공개 번호다. */
+    /** 같은 부탁에서 한 쓰기들이다. 결과가 찬 순서로 받는다. 열쇠는 가장 먼저 끝난 줄의 공개 번호다. */
     private FinishedItem agent(List<SettledWorkLog> group) {
         SettledWorkLog first = group.getFirst();
-        WriteTurn turn = turnOf(first);
+        SettledWorkLog last = group.getLast();
+        WriteTurn turn = turnOf(last);
         return item((group.size() == 1 ? "log:" : "logs:") + first.publicId(), FinishedKind.AGENT,
-            worst(group.stream().map(FinishedItems::stateOf).toList()), group.getLast().resultAt(),
-            turn.sentence() == null ? first.summary() : turn.sentence(), null,
+            worst(group.stream().map(FinishedItems::stateOf).toList()), last.resultAt(),
+            turn.sentence() == null ? turn.ask() : turn.sentence(), null,
             FinishedDetails.agent(turn.ask(), group.stream().map(FinishedItems::line).toList()),
-            place(conversationsByPublicId.get(first.conversationPublicId()), first.executionId()));
+            place(conversationsByPublicId.get(last.conversationPublicId()), last.executionId()));
     }
 
 
     /**
-     * 제목으로 쓸 문장이 있는 답마다 같은 날의 쓰기를 묶는다. 날을 함께 보아 읽는 범위가 달라져도 같은 줄이 같은 열쇠를 갖는다. 문장이 없으면 한 건씩이다.
+     * 같은 부탁의 재시도는 질문 메시지 번호로, 질문이 없으면 트리 루트 번호로 묶는다. 날을 함께 보아 읽는 범위가 달라져도 같은 줄이 같은 열쇠를 갖는다.
      */
     private List<List<SettledWorkLog>> turnGroups(List<SettledWorkLog> writes) {
         Map<String, List<SettledWorkLog>> grouped = new LinkedHashMap<>();
         writes.stream().sorted(Comparator.comparing(SettledWorkLog::resultAt).thenComparing(SettledWorkLog::publicId)).forEach(write -> {
-            String key = turnOf(write).sentence() == null ? write.publicId().toString()
-                : roots.get(write.executionId()) + ":" + LocalDate.ofInstant(write.resultAt(), zone);
+            Long question = turnOf(write).questionMessageId();
+            String request = question == null ? "root:" + roots.get(write.executionId()) : "question:" + question;
+            String key = request + ":" + LocalDate.ofInstant(write.resultAt(), zone);
             grouped.computeIfAbsent(key, ignored -> new ArrayList<>()).add(write);
         });
         return List.copyOf(grouped.values());

@@ -323,6 +323,17 @@ test("할 일 보드의 세 열은 넓은 화면은 나란히, 휴대폰은 위�
     finished("task:10004", "TASK", "2026-12-04", {
       title: null,
       agent: SHOPPING,
+      detail: detail({
+        lines: [
+          {
+            kind: "AGENT",
+            title: "누르기",
+            target: "example.com",
+            state: "DONE",
+            finishedAt: "2026-12-04T03:00:00Z",
+          },
+        ],
+      }),
       chat: {
         conversationId,
         executionId: 9004,
@@ -391,7 +402,15 @@ test("할 일 보드의 세 열은 넓은 화면은 나란히, 휴대폰은 위�
   }
 
   const task = finishedSection(page).locator('[data-kind="TASK"]');
+  await expect(task).not.toContainText("누르기");
   await task.getByRole("button").click();
+  await expect(task.getByTestId("finished-lines")).toHaveText(
+    "example.com · 누르기 · 했어요",
+  );
+  await expect(task.getByRole("link", { name: "작업 기록 보기" })).toHaveAttribute(
+    "href",
+    "/settings/work-log",
+  );
   await task.getByRole("link", { name: "대화에서 보기" }).click();
   await expect(page).toHaveURL(new RegExp(`/chat/${conversationId}$`));
   await expect(

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useId, useState } from "react";
 import { cn } from "cn";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { WORK_LOG_PATH } from "@/components/shell/place-of";
 import {
   chatHref,
   fileHref,
@@ -86,6 +87,15 @@ function Detail({ item }: { item: FinishedItem }) {
         </p>
       ))}
       {inner.length > 0 ? <InnerLines lines={inner} /> : null}
+      {item.detail.lines.some((line) => line.kind === "AGENT") ? (
+        <Link
+          href={WORK_LOG_PATH}
+          prefetch={false}
+          className="touch-area self-start text-sm underline underline-offset-4"
+        >
+          작업 기록 보기
+        </Link>
+      ) : null}
       {item.files.length > 0 ? (
         <Files
           files={item.files}

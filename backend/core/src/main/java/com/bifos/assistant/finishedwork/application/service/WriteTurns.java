@@ -51,7 +51,8 @@ class WriteTurns {
         String name = callName(userId);
         Map<Long, WriteTurn> found = new HashMap<>();
         roots.forEach((id, root) -> found.put(id, new WriteTurn(FirstSentence.withoutCall(answerOf.get(id), name),
-            root.questionMessageId() == null ? null : AskSummary.of(typedOf.getOrDefault(root.questionMessageId(), List.of())))));
+            root.questionMessageId() == null ? null : AskSummary.of(typedOf.getOrDefault(root.questionMessageId(), List.of())),
+            root.questionMessageId())));
         return found;
     }
 

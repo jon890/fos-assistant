@@ -111,16 +111,14 @@ const OUTCOME_TEXT: Record<FinishedState, string> = {
 };
 
 /**
- * 맡긴 일이 무슨 일이었는지 알리는 글이다. 맡길 때 저장한 이름이고, 이름 없이 맡긴 일은 결과 답의 첫 문장, 그 안에서 한 첫 일, 결과물 파일의 이름
- * 순서로 고른다. 안에서 한 일은 맡긴 일과 결과가 다를 수 있어 그 결과까지 적는다. 모두 없으면 null 이다(todo-screen 스펙 DECISION26).
+ * 맡긴 일이 무슨 일이었는지 알리는 글이다. 맡길 때 저장한 이름이고, 이름이 없으면 결과 답의 첫 문장, 결과물 파일의 이름 순서로 고른다.
+ * 개별 동작은 제목이 되지 않는다. 모두 없으면 null 이다(todo-screen 스펙 DECISION26).
  */
 function taskName(item: FinishedItem): string | null {
-  const [line] = item.detail.lines;
   const [file] = item.files;
   return (
     item.title?.trim() ||
     item.detail.result?.trim() ||
-    (line ? lineText(line) : "") ||
     (file ? fileTitle(file) : null)
   );
 }

@@ -1,14 +1,20 @@
 package com.bifos.assistant.finishedwork.application.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 
 import com.bifos.assistant.chat.conversation.application.dto.ConversationFact;
 import com.bifos.assistant.chat.conversation.domain.type.ConversationPurpose;
 import com.bifos.assistant.connector.action.domain.type.ActionStatus;
 import com.bifos.assistant.connector.approval.application.dto.FinishedApproval;
 import com.bifos.assistant.connector.connection.domain.type.ToolRisk;
+import com.bifos.assistant.finishedwork.application.dto.WriteTurn;
 import com.bifos.assistant.shared.contract.chat.FinishedItem;
+import com.bifos.assistant.shared.contract.chat.FinishedLine;
 import com.bifos.assistant.shared.contract.chat.FinishedStateView;
+import com.bifos.assistant.worklog.application.dto.SettledWorkLog;
+import com.bifos.assistant.worklog.domain.type.WorkLogKind;
+import com.bifos.assistant.worklog.domain.type.WorkLogResult;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.util.List;
@@ -40,6 +46,40 @@ class FinishedItemsTest {
         assertThat(found.getFirst().state()).isEqualTo(FinishedStateView.UNKNOWN);
         assertThat(found.getFirst().detail().acknowledgeNotice()).isEqualTo("CONTENT_DRAFT");
         assertThat(found.getLast().detail().acknowledgeNotice()).isNull();
+    }
+
+
+    @Test
+    @DisplayName("같은 질문 재시도는 한 카드로 모으고 문구가 같은 별개 질문은 나눈다. 개별 화면 조작은 펼친 줄에만 있다")
+    void groupsRetriesOfSameQuestion() {
+        UUID room = UUID.randomUUID();
+        ConversationFact fact = new ConversationFact(ROOM, room, ConversationPurpose.ROOM, false);
+        String ask = "메일 제목 확인해 줘";
+        FinishedItems items = new FinishedItems(ZoneId.of("Asia/Seoul"), FROM, FROM.plusSeconds(7 * 86400),
+            Map.of(10L, 10L, 11L, 11L, 12L, 12L), Set.of(10L, 11L, 12L), Map.of(ROOM, fact), Map.of(room, fact),
+            Map.of(), Map.of(), Map.of(10L, new WriteTurn(null, ask, 1L), 11L, new WriteTurn("메일을 확인했어요.", ask, 1L),
+                12L, new WriteTurn(null, ask, 2L)));
+        SettledWorkLog first = write(room, 10L, 10, WorkLogResult.FAILED);
+        SettledWorkLog retry = write(room, 11L, 20, WorkLogResult.DONE);
+        SettledWorkLog other = write(room, 12L, 30, WorkLogResult.DONE);
+
+        List<FinishedItem> found = items.build(List.of(), List.of(), List.of(), List.of(first, retry, other));
+
+        assertThat(found).extracting(FinishedItem::key, FinishedItem::title)
+            .containsExactly(tuple("log:" + other.publicId(), ask),
+                tuple("logs:" + first.publicId(), "메일을 확인했어요."));
+        FinishedItem grouped = found.getLast();
+        assertThat(grouped.state()).isEqualTo(FinishedStateView.FAILED);
+        assertThat(grouped.chat().executionId()).isEqualTo(11L);
+        assertThat(grouped.detail().ask()).isEqualTo(ask);
+        assertThat(grouped.detail().lines()).extracting(FinishedLine::state)
+            .containsExactly(FinishedStateView.FAILED, FinishedStateView.DONE);
+    }
+
+
+    private static SettledWorkLog write(UUID room, long execution, long second, WorkLogResult result) {
+        return new SettledWorkLog(UUID.randomUUID(), execution, room, WorkLogKind.BROWSER, "example.com", "example.com에서 누르기를 했다",
+            "click:" + second, result, FROM.plusSeconds(second));
     }
 
 
