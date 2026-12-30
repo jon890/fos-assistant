@@ -2,7 +2,13 @@ package com.bifos.assistant.chat.modelchoice.application;
 
 import com.bifos.assistant.agent.application.AgentService;
 import com.bifos.assistant.agent.domain.Agent;
+import com.bifos.assistant.chat.modelchoice.application.ModelOptionsService.CatalogSnapshot;
+import com.bifos.assistant.chat.modelchoice.application.ModelOptionsService.ReadState;
 import com.bifos.assistant.chat.modelchoice.application.dto.CatalogRefresh;
+import com.bifos.assistant.chat.modelchoice.application.dto.GroupModelCatalog.Diagnostics;
+import com.bifos.assistant.chat.modelchoice.application.dto.GroupModelCatalog.ExcludedModel;
+import com.bifos.assistant.chat.modelchoice.application.dto.GroupModelCatalog.ExclusionReason;
+import com.bifos.assistant.chat.modelchoice.application.dto.GroupModelCatalog.UnauthenticatedProvider;
 import com.bifos.assistant.chat.modelchoice.application.dto.GroupModelCatalog;
 import com.bifos.assistant.chat.modelchoice.application.dto.ModelOptions;
 import com.bifos.assistant.hermes.application.dto.HermesModelCatalog;
@@ -57,6 +63,69 @@ public class GroupModelCatalogService {
     }
 
 
+    /** 관리자에게만 합집합과 교집합의 차이, 목록을 가져온 방식을 알린다. 선택지의 조건은 그대로 둔다. */
+    public GroupModelCatalog catalogWithDiagnostics() {
+        List<CatalogSnapshot> snapshots = new ArrayList<>();
+        Set<String> profiles = new LinkedHashSet<>();
+        for (Agent agent : agents.enabledAgents()) {
+            if (profiles.add(agent.hermesProfile())) {
+                snapshots.add(modelOptions.snapshotForAgent(agent));
+            }
+        }
+        Set<String> personal = declarations.personalProviders();
+        List<HermesModelCatalog.Provider> shared = sharedProviders(
+            snapshots.stream().map(snapshot -> snapshot.visible().providers()).toList(), personal);
+        List<ExcludedModel> excluded = excludedModels(snapshots, shared, personal);
+        List<UnauthenticatedProvider> unauthenticated = unauthenticatedProviders(snapshots);
+        Diagnostics diagnostics = new Diagnostics(snapshots.size(), countReads(snapshots, ReadState.CACHE_READ),
+            countReads(snapshots, ReadState.REFRESH_REPLY), countReads(snapshots, ReadState.STALE), excluded, unauthenticated);
+        return new GroupModelCatalog(shared, ModelChoice.REASONING_EFFORTS, diagnostics);
+    }
+
+
+    private static int countReads(List<CatalogSnapshot> snapshots, ReadState state) {
+        return (int) snapshots.stream().filter(snapshot -> snapshot.state() == state).count();
+    }
+
+
+    private static List<ExcludedModel> excludedModels(
+        List<CatalogSnapshot> snapshots, List<HermesModelCatalog.Provider> shared, Set<String> personal) {
+        List<ExcludedModel> result = new ArrayList<>();
+        List<HermesModelCatalog.Provider> candidates = union(
+            snapshots.stream().map(snapshot -> snapshot.unfiltered().providers()).toList());
+        for (HermesModelCatalog.Provider provider : candidates) {
+            for (String model : provider.models()) {
+                if (offers(shared, provider.slug(), model)) {
+                    continue;
+                }
+                String slug = provider.slug();
+                boolean anyVisible = snapshots.stream().anyMatch(snapshot -> snapshot.visible().offers(slug, model));
+                ExclusionReason reason = !anyVisible ? ExclusionReason.HIDDEN
+                    : personal.contains(slug) ? ExclusionReason.PERSONAL_CATEGORY : ExclusionReason.NOT_IN_ALL_PROFILES;
+                int offering = (int) snapshots.stream().filter(snapshot -> snapshot.unfiltered().offers(slug, model)).count();
+                result.add(new ExcludedModel(slug, model, reason, offering));
+            }
+        }
+        return List.copyOf(result);
+    }
+
+
+    private static boolean offers(List<HermesModelCatalog.Provider> providers, String slug, String model) {
+        return providers.stream().anyMatch(provider -> provider.slug().equals(slug) && provider.models().contains(model));
+    }
+
+
+    private static List<UnauthenticatedProvider> unauthenticatedProviders(List<CatalogSnapshot> snapshots) {
+        Map<String, Integer> counts = new LinkedHashMap<>();
+        for (CatalogSnapshot snapshot : snapshots) {
+            for (String slug : new LinkedHashSet<>(snapshot.unauthenticatedProviders())) {
+                counts.merge(slug, 1, Integer::sum);
+            }
+        }
+        return counts.entrySet().stream().map(entry -> new UnauthenticatedProvider(entry.getKey(), entry.getValue())).toList();
+    }
+
+
     /**
      * 들고 있던 목록을 건너뛰고 각 profile 의 목록을 다시 읽어 만든다. 들고 있던 목록에 없는 모델을 저장하려 할 때
      * 쓴다. Hermes 의 대체 목록에는 최근 모델이 빠진다.
@@ -100,10 +169,15 @@ public class GroupModelCatalogService {
             }
         }
         Set<String> personal = declarations.personalProviders();
-        List<HermesModelCatalog.Provider> shared = intersect(lists).stream()
+        return new GroupModelCatalog(sharedProviders(lists, personal), ModelChoice.REASONING_EFFORTS);
+    }
+
+
+    private static List<HermesModelCatalog.Provider> sharedProviders(
+        List<List<HermesModelCatalog.Provider>> lists, Set<String> personal) {
+        return intersect(lists).stream()
             .filter(provider -> !personal.contains(provider.slug()))
             .toList();
-        return new GroupModelCatalog(shared, ModelChoice.REASONING_EFFORTS);
     }
 
 

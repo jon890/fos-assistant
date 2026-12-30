@@ -91,6 +91,10 @@ class ModelAdminResponseContractTest {
             .andExpect(status().isForbidden())
             .andExpect(jsonPath("$.code").value("FORBIDDEN"));
 
+        mvc.perform(get(CATALOG))
+            .andExpect(status().isForbidden())
+            .andExpect(jsonPath("$.code").value("FORBIDDEN"));
+
         verifyNoInteractions(groupCatalog);
     }
 
@@ -128,7 +132,7 @@ class ModelAdminResponseContractTest {
         signIn(ADMIN);
         var priced = new HermesModelCatalog.Provider("example", "Example", List.of("model-a", "model-b"), Map.of());
         var unknown = new HermesModelCatalog.Provider("other", "Other", List.of("model-c"), Map.of());
-        when(groupCatalog.catalog()).thenReturn(new GroupModelCatalog(List.of(priced, unknown), List.of("low")));
+        when(groupCatalog.catalogWithDiagnostics()).thenReturn(new GroupModelCatalog(List.of(priced, unknown), List.of("low")));
         when(costs.unpricedModels("example", List.of("model-a", "model-b"))).thenReturn(Optional.of(List.of("model-b")));
         when(costs.unpricedModels("other", List.of("model-c"))).thenReturn(Optional.empty());
 
@@ -146,7 +150,7 @@ class ModelAdminResponseContractTest {
         signIn(ADMIN);
         var provider = new HermesModelCatalog.Provider("example", "Example", List.of("model-a"), Map.of());
         var catalog = new GroupModelCatalog(List.of(provider), List.of("low"));
-        when(groupCatalog.catalog()).thenReturn(catalog);
+        when(groupCatalog.catalogWithDiagnostics()).thenReturn(catalog);
         when(groupCatalog.hideCandidates()).thenReturn(catalog);
 
         mvc.perform(get(CATALOG))
@@ -160,11 +164,32 @@ class ModelAdminResponseContractTest {
 
 
     @Test
+    @DisplayName("관리자 모델 목록 진단은 제외 사유와 집계만 전달한다")
+    void returnsCatalogDiagnostics() throws Exception {
+        signIn(ADMIN);
+        var diagnostics = new GroupModelCatalog.Diagnostics(2, 1, 0, 1,
+            List.of(new GroupModelCatalog.ExcludedModel("example", "new-model",
+                GroupModelCatalog.ExclusionReason.NOT_IN_ALL_PROFILES, 1)),
+            List.of(new GroupModelCatalog.UnauthenticatedProvider("example", 1)));
+        when(groupCatalog.catalogWithDiagnostics()).thenReturn(new GroupModelCatalog(List.of(), List.of("low"), diagnostics));
+
+        mvc.perform(get(CATALOG))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.catalog.diagnostics.profileCount").value(2))
+            .andExpect(jsonPath("$.catalog.diagnostics.staleProfiles").value(1))
+            .andExpect(jsonPath("$.catalog.diagnostics.excludedModels[0].reason").value("NOT_IN_ALL_PROFILES"))
+            .andExpect(jsonPath("$.catalog.diagnostics.excludedModels[0].offeringProfiles").value(1))
+            .andExpect(jsonPath("$.catalog.diagnostics.unauthenticatedProviders[0].profileCount").value(1))
+            .andExpect(jsonPath("$.catalog.diagnostics.profiles").doesNotExist());
+    }
+
+
+    @Test
     @DisplayName("카탈로그와 숨김 후보를 읽지 못하면 200 응답에 catalog null 을 담는다")
     void returnsNullCatalogWhenUnavailable() throws Exception {
         signIn(ADMIN);
         var unavailable = new ApiException(ErrorCode.HERMES_UNAVAILABLE, "목록을 읽지 못했다");
-        when(groupCatalog.catalog()).thenThrow(unavailable);
+        when(groupCatalog.catalogWithDiagnostics()).thenThrow(unavailable);
         when(groupCatalog.hideCandidates()).thenThrow(unavailable);
 
         mvc.perform(get(CATALOG)).andExpect(status().isOk()).andExpect(jsonPath("$.catalog").value(nullValue()));
