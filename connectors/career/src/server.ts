@@ -19,7 +19,7 @@ export function createServer(
     ? new GithubProfileRepo({ token: githubToken }, fetchImpl)
     : undefined;
   const tools = new CareerTools(github);
-  const server = new McpServer({ name: "fos-career", version: "0.30.3" });
+  const server = new McpServer({ name: "fos-career", version: "0.30.4" });
   for (const [name, definition] of Object.entries(toolDefinitions)) {
     server.registerTool(
       name,
