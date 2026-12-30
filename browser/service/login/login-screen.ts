@@ -610,6 +610,7 @@ export const loginScreen = (command, parts) => {
         ...attrs(el),
         role: dom.attr(el, "role") || "",
         label: withheld ? "가린 선택지" : label,
+        ...(withheld ? { withheld: true } : {}),
         form: form ? forms.indexOf(form) : -1,
         href: el.tagName === "A" ? host(dom.attr(el, "href")) : "",
         disabled:

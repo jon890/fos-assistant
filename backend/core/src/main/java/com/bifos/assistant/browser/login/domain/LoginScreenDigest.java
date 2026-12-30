@@ -100,17 +100,25 @@ public record LoginScreenDigest(String url, String title, double timeOrigin, Lis
      * {@code role} 속성이고 없으면 빈 글이다. {@code form} 은 그 문서 양식의 차례이고 양식 밖이면 -1, {@code href} 는 링크의 호스트이고 갈 곳이 없는 링크면 빈 글이다.
      * {@code frame} 은 요소가 든 같은 등록 도메인 끼워진 화면의 번호이고 최상위면 0 이다. 모델 입력에서 빈 속성과 최상위 화면 번호를 생략해 요약 한도 안에
      * 요소를 더 많이 보낸다. {@code pressable} 은 다른 요소에 덮이거나 접힌 곳 안에 있거나 꺼져 지금 눌리지 않을 때만 거짓이고, 눌리면 null 이다.
-     * {@code checked} 는 체크 상자, 스위치, 라디오가 지금 켜졌는지이고 그 밖의 요소는 null 이다.
+     * {@code checked} 는 체크 상자, 스위치, 라디오가 지금 켜졌는지이고 그 밖의 요소는 null 이다. {@code withheld} 는 이름이 본인 정보라
+     * 브라우저가 가린 칸인지이고, 서버는 이름표 글 대신 이 표시를 본다.
      */
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
     public record Element(int n, String tag, String type, String role, String label, String autocomplete, String name, String id, int form,
         String href, boolean disabled, @JsonInclude(JsonInclude.Include.NON_DEFAULT) int frame, @JsonInclude(JsonInclude.Include.NON_NULL) Boolean pressable,
-        @JsonInclude(JsonInclude.Include.NON_NULL) Boolean checked) {
+        @JsonInclude(JsonInclude.Include.NON_NULL) Boolean checked, @JsonInclude(JsonInclude.Include.NON_DEFAULT) boolean withheld) {
+
+        /** 가리지 않은 요소다. */
+        public Element(int n, String tag, String type, String role, String label, String autocomplete, String name, String id, int form, String href,
+            boolean disabled, int frame, Boolean pressable, Boolean checked) {
+            this(n, tag, type, role, label, autocomplete, name, id, form, href, disabled, frame, pressable, checked, false);
+        }
+
 
         /** 켜고 끄는 칸이 아닌 요소다. */
         public Element(int n, String tag, String type, String role, String label, String autocomplete, String name, String id, int form, String href,
             boolean disabled, int frame, Boolean pressable) {
-            this(n, tag, type, role, label, autocomplete, name, id, form, href, disabled, frame, pressable, null);
+            this(n, tag, type, role, label, autocomplete, name, id, form, href, disabled, frame, pressable, null, false);
         }
 
 
@@ -142,7 +150,7 @@ public record LoginScreenDigest(String url, String title, double timeOrigin, Lis
         /** 끼워진 화면에서 읽은 요소를 그 화면 번호와 요약 번호로 옮긴 요소다. */
         public Element in(int frameIndex) {
             return new Element(frameIndex * FRAME_STEP + n, tag, type, role, label, autocomplete, name, id, form, href, disabled, frameIndex,
-                pressable, checked);
+                pressable, checked, withheld);
         }
 
 
@@ -460,7 +468,7 @@ public record LoginScreenDigest(String url, String title, double timeOrigin, Lis
         List<Element> maskedElements = elements.stream()
             .map(element -> new Element(element.n(), element.tag(), element.type(), element.role(), hide.apply(element.label()), element.autocomplete(),
                 element.name(), element.id(), element.form(), hide.apply(element.href()), element.disabled(), element.frame(), element.pressable(),
-                element.checked()))
+                element.checked(), element.withheld()))
             .toList();
         return new LoginScreenDigest(hide.apply(url), hide.apply(title), timeOrigin, maskedTexts, maskedElements, frames, inner);
     }
