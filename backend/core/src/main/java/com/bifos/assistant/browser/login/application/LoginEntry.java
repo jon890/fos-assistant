@@ -190,6 +190,8 @@ final class LoginEntry {
      * 무언가 눌렀거나 사람이 원격 화면을 열면 비운다. 쥔 값의 수명은 이 표시와 상관없다.
      */
     boolean firstWaiting;
+
+
     /** 두 값을 함께 받은 로그인에서 아이디를 실제로 낸 차례다. 그 사이트와 탭의 다음 비밀번호 화면에만 한 번 넣는다. */
     record StagedPassword(String site, String tab, String host, int submits) {
     }
