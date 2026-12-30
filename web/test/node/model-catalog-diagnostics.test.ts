@@ -161,7 +161,7 @@ test("새로 읽은 진단이 바뀌고 실패하면 이전 진단과 저장된 
   await screen.one("model-catalog-refresh").click();
   assert.match(
     screen.one("model-catalog-refresh-notice").text,
-    /이전 목록과 진단을 그대로 보여요/,
+    /화면의 목록과 진단을 갱신하지 않았어요/,
   );
   assert.match(
     screen.one("model-catalog-diagnostics").text,
@@ -187,4 +187,24 @@ test("진단이 없으면 원인을 추측하지 않고 저장값만 지키며 �
     /실제 목록과 대체 목록을 구별할 수 없고, 계정의 모델별 권한도 확인하지 못했어요/,
   );
   assert.doesNotMatch(screen.text, /제외 이유: 관리자가 숨긴 모델/);
+});
+
+test("처음부터 목록을 읽지 못한 상태에서 다시 읽기에 실패해도 이전 목록이 있었다고 알리지 않는다", async (t) => {
+  const { screen, asked, next } = await open(t, null);
+  assert.equal(screen.all("model-catalog-diagnostics").length, 0);
+  assert.match(screen.text, /모델 목록을 불러오지 못했어요/);
+  next(null, "FAILED");
+  const before = asked.filter(
+    ({ path }) => path === "/api/admin/model-catalog",
+  ).length;
+  await screen.one("model-catalog-refresh").click();
+  const notice = screen.one("model-catalog-refresh-notice").text;
+  assert.match(notice, /화면의 목록과 진단을 갱신하지 않았어요/);
+  assert.doesNotMatch(notice, /이전 목록과 진단을 그대로 보여요/);
+  assert.equal(screen.all("model-catalog-diagnostics").length, 0);
+  assert.match(screen.text, /retired-model \(목록에 없음\)/);
+  assert.equal(
+    asked.filter(({ path }) => path === "/api/admin/model-catalog").length,
+    before,
+  );
 });

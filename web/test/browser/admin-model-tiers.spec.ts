@@ -751,7 +751,7 @@ test("목록 새로 읽기는 성공, 실패, 재사용을 구분해 알리고 �
 
       const notice = page.getByTestId("model-catalog-refresh-notice");
       await expect(notice.getByRole("alert")).toHaveText(
-        "모델 목록을 다시 읽지 못했어요. 이전 목록과 진단을 그대로 보여요. 잠시 뒤 다시 눌러 주세요.",
+        "모델 목록을 다시 읽지 못했어요. 화면의 목록과 진단을 갱신하지 않았어요. 잠시 뒤 다시 눌러 주세요.",
       );
       await expect(page.getByTestId("model-catalog-refreshed-at")).toHaveCount(
         0,
