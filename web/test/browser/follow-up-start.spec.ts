@@ -459,7 +459,7 @@ test("다른 창에서 먼저 시작한 할 일은 다르게 하기에 적은 �
   const running = page
     .getByTestId("todo-running")
     .getByTestId("follow-up-card");
-  await expect(running).toContainText("적은 글을 보내지 않았어요");
+  await expect(running).toContainText("이미 진행 중이에요");
   await expect(running).toContainText(direction);
   await expect(
     running.getByRole("link", { name: "대화에서 보기" }),

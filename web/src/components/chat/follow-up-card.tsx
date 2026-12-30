@@ -138,6 +138,7 @@ function FollowUpChoices({ followUp }: { followUp: FollowUpView }) {
     if (error?.untilRead) setError(null);
   }
   const [directionOpen, setDirectionOpen] = useState(false);
+  const [droppedRunning, setDroppedRunning] = useState(false);
 
   const running = followUp.runningConversationId ?? started;
   const blocked = running ? null : paymentBlock(followUp);
@@ -169,6 +170,7 @@ function FollowUpChoices({ followUp }: { followUp: FollowUpView }) {
           }
         }
         if (action === "redirect") setDirectionOpen(false);
+        if (action === "drop" && running) setDroppedRunning(true);
       } else {
         setError(errorOf(action, result));
       }
@@ -189,6 +191,11 @@ function FollowUpChoices({ followUp }: { followUp: FollowUpView }) {
   return (
     <>
       {running ? <RunningStatus conversation={running} /> : null}
+      {droppedRunning ? (
+        <Notice variant="warning" role="alert" className="mt-2">
+          이미 시작한 일은 계속돼요. 대화에서 진행을 볼 수 있어요.
+        </Notice>
+      ) : null}
       {unsent.text ? (
         <UnsentDirection
           text={unsent.text}
@@ -283,8 +290,7 @@ function UnsentDirection({
   return (
     <Notice variant="warning" role="alert" className="mt-2">
       <p>
-        그때 이미 진행 중이라 적은 글을 보내지 않았어요. 대화에서 이어서 말할 수
-        있어요.
+        이미 진행 중이에요. 적은 글이 전해졌는지 대화에서 확인해 주세요.
       </p>
       <p className="mt-1 break-words whitespace-pre-wrap">{text}</p>
       <Button size="xs" variant="outline" className="mt-2" onClick={onDismiss}>

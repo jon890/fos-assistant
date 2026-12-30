@@ -579,7 +579,7 @@ test("대화 끝의 제안이 챙기는 할 일로 바뀌어도 보내지 못한
 
   await expect(card).toHaveAttribute("data-follow-up-status", "OPEN");
   await expect(card.getByRole("alert")).toContainText(
-    "적은 글을 보내지 않았어요",
+    "이미 진행 중이에요",
   );
   await expect(card.getByRole("alert")).toContainText(direction);
   await expect(
