@@ -77,7 +77,7 @@ class StoredEnumNamesTest {
                 "STOPPED_FROM",
                 "CARRIED_MESSAGE",
                 "WAITING_TOLD",
-                "WORK_STOPPED")),
+                "WORK_STOPPED", "FOLLOW_UP_FINISH")),
         Map.entry(CheckTrigger.class, List.of("MANUAL", "SCHEDULED", "EVENT", "BRIEFING", "KNOWLEDGE_SEED", "MEMORY_ORGANIZE", "TASK_SUGGEST", "PROFILE_SEED", "WATCH")),
         Map.entry(CheckStatus.class, List.of("RUNNING", "SUCCEEDED", "FAILED", "STOPPED")),
         Map.entry(CheckOutcome.class, List.of("FINDINGS", "NOTHING_NEW", "INVALID_RESULT")),

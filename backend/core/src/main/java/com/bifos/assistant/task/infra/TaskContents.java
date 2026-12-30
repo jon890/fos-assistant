@@ -4,10 +4,15 @@ import com.bifos.assistant.crypto.domain.SealedText;
 import com.bifos.assistant.crypto.domain.TextCipher;
 import com.bifos.assistant.task.domain.Task;
 import com.bifos.assistant.task.domain.TaskContentOpener;
+import com.bifos.assistant.task.domain.WriteTarget;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 /**
  * 예약 작업의 제목과 지시문, 시작 글을 저장할 때 암호화하고 읽을 때 푼다(ADR-20261008 / data-encryption).
@@ -15,6 +20,7 @@ import org.springframework.stereotype.Component;
  * <p>AAD 는 {@code task:<작업 번호>:title:user:<작업 주인>} , {@code task:<작업 번호>:instruction:user:<작업 주인>},
  * {@code task:<작업 번호>:start_text:user:<작업 주인>} 이다.
  * 데이터베이스에서 암호문을 다른 줄이나 다른 칸으로 옮기거나 주인을 바꾸면 풀리지 않고 {@link Task#UNREADABLE_CONTENT} 가 보인다. 풀지 못한 시작 글은 없는 것으로 본다.
+ * 보통 작업의 쓸 곳은 {@code briefing_items} 칸에 {@code {"v": 1, "write_target": {"id", "tab", "title"}}} 로 두고 AAD 의 칸 이름은 {@code write_target} 이다.
  * 작업 줄이 주인을 갖고 있어 따로 읽지 않는다. 점검 작업의 지시문은 없으므로(null) 암호화하지 않는다.
  */
 @Component
@@ -23,6 +29,8 @@ import org.springframework.stereotype.Component;
 public class TaskContents implements TaskContentOpener {
 
     private static final String START_TEXT = "start_text";
+    private static final String WRITE_TARGET = "write_target";
+    private static final JsonMapper JSON = JsonMapper.builder().build();
 
     private final TextCipher cipher;
 
@@ -140,6 +148,45 @@ public class TaskContents implements TaskContentOpener {
             log.warn("예약 작업 글을 풀지 못했다 taskId={} field={}", task.id(), START_TEXT);
         }
         return opened.orElse(null);
+    }
+
+
+    @Override
+    public WriteTarget openWriteTarget(Task task) {
+        Optional<String> opened = task.briefingItemsKeyId() == null
+            ? Optional.of(task.briefingItems())
+            : cipher.open(task.briefingItemsKeyId(), task.ownerUserId(), aad(task, WRITE_TARGET), task.briefingItems());
+        Optional<WriteTarget> target = opened.flatMap(TaskContents::targetOf);
+        if (target.isEmpty()) {
+            log.warn("예약 작업 글을 풀지 못했다 taskId={} field={}", task.id(), WRITE_TARGET);
+        }
+        return target.orElse(null);
+    }
+
+
+    /** 줄 번호가 있는 작업의 쓸 곳을 저장할 글로 바꾼다. 암호화가 꺼져 있으면 평문이고 key 가 없다. */
+    public SealedText sealWriteTarget(Task task, WriteTarget target) {
+        ObjectNode content = JSON.createObjectNode().put("v", 1);
+        content.putObject(WRITE_TARGET).put("id", target.id()).put("tab", target.tab()).put("title", target.title()).put("link", target.link());
+        String plain = JSON.writeValueAsString(content);
+        return cipher.enabled()
+            ? cipher.seal(task.ownerUserId(), aad(task, WRITE_TARGET), plain).orElseThrow(() -> new IllegalStateException("task encryption is not enabled"))
+            : new SealedText(plain, null);
+    }
+
+
+    private static Optional<WriteTarget> targetOf(String plain) {
+        try {
+            JsonNode target = JSON.readTree(plain).path(WRITE_TARGET);
+            // 링크를 만들지 못한 곳은 JSON null 로 저장된다. asString 은 그것을 빈 글로 읽어 링크가 있는 것처럼 보인다
+            JsonNode link = target.path("link");
+            return target.path("id").isString() && target.path("tab").isString() && target.path("title").isString()
+                ? Optional.of(new WriteTarget(target.path("id").stringValue(), target.path("tab").stringValue(), target.path("title").stringValue(),
+                    link.isString() ? link.stringValue() : null))
+                : Optional.empty();
+        } catch (JacksonException ex) {
+            return Optional.empty();
+        }
     }
 
 

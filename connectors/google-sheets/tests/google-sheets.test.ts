@@ -29,14 +29,18 @@ test("읽기 둘과 줄 추가만 열고 서버의 나머지 도구는 거절한
   ]);
 });
 
-test("줄 추가는 묻지 않는 쓰기이고 수식을 막으며 예약 작업에 열지 않는다", () => {
+test("줄 추가는 묻지 않는 쓰기이고 수식을 막으며 예약 작업에는 정한 시트에만 연다", () => {
   const { append_values: append, ...reads } = declared.tools;
   expect(append).toMatchObject({
     risk: "WRITE",
     outbound: false,
     formula_free: "values",
   });
-  expect(append).not.toHaveProperty("scheduled_write");
+  expect(append.scheduled_write).toEqual({
+    items: "range",
+    target: "spreadsheetId",
+    target_link: "https://docs.google.com/spreadsheets/d/{target}/edit",
+  });
   for (const tool of Object.values<{ risk: string }>(reads))
     expect(tool.risk).toBe("READ");
 });

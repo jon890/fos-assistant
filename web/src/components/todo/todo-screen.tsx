@@ -1,5 +1,6 @@
 "use client";
 
+import { FollowUpDropNoticeProvider } from "@/components/chat/follow-up-drop-notice";
 import { cn } from "cn";
 import { useRouter } from "next/navigation";
 import { useCallback, useState } from "react";
@@ -77,7 +78,9 @@ export function TodoScreen({
           </TabsTrigger>
         </TabsList>
         <TabsContent value="progress" forceMount>
-          <WorkBoard onWaitingCount={setWaiting} onSettled={onBoardSettled} />
+          <FollowUpDropNoticeProvider>
+            <WorkBoard onWaitingCount={setWaiting} onSettled={onBoardSettled} />
+          </FollowUpDropNoticeProvider>
           <div className="mt-8">
             <TaskList opened={openTasks} ready={boardSettled} />
           </div>

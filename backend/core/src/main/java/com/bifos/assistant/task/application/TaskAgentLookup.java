@@ -9,6 +9,7 @@ import com.bifos.assistant.mcp.tool.task.application.dto.TaskReadReply;
 import com.bifos.assistant.mcp.tool.task.application.dto.TaskRequestText;
 import com.bifos.assistant.mcp.tool.task.application.dto.TaskToolItem;
 import com.bifos.assistant.mcp.tool.task.application.dto.TaskWatchState;
+import com.bifos.assistant.mcp.tool.task.application.dto.TaskWriteTarget;
 import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.util.ExternalData;
@@ -17,6 +18,7 @@ import com.bifos.assistant.task.application.dto.TaskDetail;
 import com.bifos.assistant.task.application.dto.TaskOverview;
 import com.bifos.assistant.task.application.dto.TaskTarget;
 import com.bifos.assistant.task.domain.Task;
+import com.bifos.assistant.task.domain.WriteTarget;
 import com.bifos.assistant.task.domain.type.TaskKind;
 import com.bifos.assistant.task.domain.type.TaskState;
 import com.bifos.assistant.task.domain.type.TriggerType;
@@ -173,7 +175,14 @@ class TaskAgentLookup {
             .watch(task.kind() == TaskKind.WATCH ? watchState(task, detail.lastSeen()) : null)
             .link(link(task.publicId()))
             .startText(task.startText())
+            .writeTarget(shown(task.writeTarget()))
             .build();
+    }
+
+
+    /** 이름과 탭은 남이 공유한 문서에서 온 글일 수 있어 감싼다(rule-55). 번호는 받을 때 정한 글자만 받는다. */
+    private static TaskWriteTarget shown(WriteTarget target) {
+        return target == null ? null : new TaskWriteTarget(target.id(), ExternalData.wrap(target.tab()), ExternalData.wrap(target.title()));
     }
 
 
