@@ -246,7 +246,11 @@ function columnState(
   tree: Loaded<WorkTreeView>,
   followUps: Loaded<FollowUpView[] | null>,
 ): "loading" | "ready" | "failed" {
-  if (tree.status === "failed" || followUps.status === "failed")
+  if (
+    tree.status === "failed" ||
+    followUps.status === "failed" ||
+    (followUps.status === "ready" && followUps.refreshFailure !== undefined)
+  )
     return "failed";
   return tree.status === "ready" && followUps.status === "ready"
     ? "ready"
