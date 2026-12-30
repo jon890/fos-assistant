@@ -34,7 +34,7 @@ import com.bifos.assistant.quality.domain.type.CardAction;
 import com.bifos.assistant.quality.domain.type.EvalActionType;
 import com.bifos.assistant.quality.domain.type.PlanAction;
 import com.bifos.assistant.quality.question.application.service.DeployedBundles;
-import com.bifos.assistant.quality.question.domain.DefinitionBody;
+import com.bifos.assistant.quality.question.domain.BundleFile;
 import com.bifos.assistant.quality.screenaction.application.EvalActionChecks;
 import com.bifos.assistant.testsupport.ApplicationSettings;
 import java.io.IOException;
@@ -912,9 +912,15 @@ class EvalBundlesTest {
     @Test
     @DisplayName("끝낸 일 뒤의 새 공지는 한 회차에서 만든 파일을 읽고 다음 회차에는 다른 파일을 쓴다")
     void scopesNoticeToEachExecution() throws IOException {
-        EvalBundle bundle = new EvalBundle("unattended-known-work", "공지 챙기기", null, null, List.of());
-        DefinitionBody body = DefinitionBody.of(localQuestion(bundle.id(), "closed-item-has-new-work"));
-        EvalQuestion original = DeployedBundles.repository().readQuestion(bundle, body, null).getFirst();
+        String key = "unattended-known-work";
+        BundleFile file;
+        try (InputStream input = EvalBundles.class.getResourceAsStream("/quality/bundles/" + key + ".json")) {
+            file = BundleFile.of(key, JsonMapper.builder().build().readTree(input));
+        }
+        EvalBundles bundles = DeployedBundles.repository();
+        EvalBundle bundle = bundles.readBundle(key, file.bundle().body());
+        BundleFile.Entry entry = file.questions().stream().filter(item -> item.question().equals("closed-item-has-new-work")).findFirst().orElseThrow();
+        EvalQuestion original = bundles.readQuestion(bundle, entry.body(), null).getFirst();
 
         String first = noticeFile(original);
         assertThat(noticeFile(original)).isNotEqualTo(first);

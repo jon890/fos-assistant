@@ -56,6 +56,7 @@
   "questions": [
     {
       "id": "closed-item-has-new-work",
+      "rev": 2,
       "local": true,
       "tag": "닫은 뒤 새로 생긴 일",
       "setup": {
