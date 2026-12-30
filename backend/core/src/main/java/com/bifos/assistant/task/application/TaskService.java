@@ -10,6 +10,7 @@ import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.chat.conversation.application.ConversationPublicIdLookup;
 import com.bifos.assistant.chat.turn.application.dto.DelegatedSkillCommand;
 import com.bifos.assistant.chat.turn.application.dto.SkillCommand;
+import com.bifos.assistant.crypto.domain.SealedText;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
@@ -22,6 +23,7 @@ import com.bifos.assistant.task.application.dto.TaskRunDetail;
 import com.bifos.assistant.task.domain.DailyRuns;
 import com.bifos.assistant.task.domain.Task;
 import com.bifos.assistant.task.domain.TaskRun;
+import com.bifos.assistant.task.domain.WriteTarget;
 import com.bifos.assistant.task.domain.type.ConversationMode;
 import com.bifos.assistant.task.domain.type.InstructionSource;
 import com.bifos.assistant.task.domain.type.MissedPolicy;
@@ -103,36 +105,38 @@ public class TaskService {
      */
     @Transactional
     public TaskDetail create(CurrentUser user, TaskInput input, Long conversationId) {
-        return create(user, input, conversationId, null, List.of(), InstructionSource.ASSISTANT, false);
+        return create(user, input, conversationId, null, null, List.of(), InstructionSource.ASSISTANT, false);
     }
 
 
     /** 사용자가 작업 화면에서 만든다. 지시를 사용자가 정한 것으로 적는다. */
     @Transactional
     public TaskDetail createOnScreen(CurrentUser user, TaskInput input) {
-        return create(user, input, null, null, List.of(), InstructionSource.SCREEN, false);
+        return create(user, input, null, null, null, List.of(), InstructionSource.SCREEN, false);
     }
 
 
     /**
-     * 사람의 말로 만든 작업에 할 일의 시작 글을 함께 저장한다(docs/features/connectors/card-statement/design.md 의 「할 일에서 시작하기」). 저장해도 되는
-     * 실행인지는 부르는 쪽이 판정한다.
+     * 대화에서 작업을 만들며 할 일의 시작 글(docs/features/connectors/card-statement/design.md 의 「할 일에서 시작하기」)과 묻지 않고 써도 되는 곳을 함께
+     * 저장한다. 시작 글을 저장해도 되는 실행인지는 부르는 쪽이 판정한다.
      *
      * @param startText 이 작업의 발화가 처음 만든 할 일에 붙일 글. 없으면 null
+     * @param target 묻지 않고 써도 되는 곳. 없으면 null
      * @param requestMessageIds 대화에서 적은 지시의 근거가 되는 사용자 메시지 번호. 부르는 쪽이 확인했다. 없으면 빈 목록
      * @param source 지시를 저장하는 쪽
      * @param evaluation 만드는 실행이 품질 평가인가. 참이면 이 작업의 발화를 하루 한도에서 뺀다
      */
     @Transactional
-    public TaskDetail createWithStartText(CurrentUser user, TaskInput input, String startText, List<Long> requestMessageIds,
+    public TaskDetail createInConversation(CurrentUser user, TaskInput input, String startText, WriteTarget target, List<Long> requestMessageIds,
         InstructionSource source, boolean evaluation) {
-        return create(user, input, null, startText, requestMessageIds, source, evaluation);
+        return create(user, input, null, startText, target, requestMessageIds, source, evaluation);
     }
 
 
-    private TaskDetail create(CurrentUser user, TaskInput input, Long conversationId, String startText, List<Long> requestMessageIds,
-        InstructionSource source, boolean evaluation) {
+    private TaskDetail create(CurrentUser user, TaskInput input, Long conversationId, String startText, WriteTarget target,
+        List<Long> requestMessageIds, InstructionSource source, boolean evaluation) {
         requireVisible(input.instruction());
+        requireVisible(target);
         Instant now = clock.instant();
         lockForNewTask(user);
         Agent agent = requirePrimary(user);
@@ -149,7 +153,19 @@ public class TaskService {
         MissedPolicy missed = missedOf(input);
         schedule.applyTo(task);
         task.changeMissedPolicy(missed);
-        return detailOf(saved(task, evaluation), agent);
+        Task saved = saved(task, evaluation);
+        if (target != null) {
+            aim(saved, target);
+        }
+        return detailOf(saved, agent);
+    }
+
+
+    /** 쓸 곳을 바꾸고 바로 저장한다. 암호문을 묶는 데 줄 번호가 있어야 하므로 저장한 작업만 받는다. */
+    private void aim(Task task, WriteTarget target) {
+        task.changeWriteTarget(target);
+        SealedText sealed = contents.sealWriteTarget(task, target);
+        tasks.writeBriefingItems(task.id(), sealed.content(), sealed.keyId());
     }
 
 
@@ -230,7 +246,7 @@ public class TaskService {
     /** 품질 평가가 쓸 작업을 만든다. 검사는 {@link #create(CurrentUser, TaskInput)} 와 같고, 발화한 실행을 하루 한도에서 빼도록 표시한다. */
     @Transactional
     public TaskDetail createForEvaluation(CurrentUser user, TaskInput input) {
-        return create(user, input, null, null, List.of(), InstructionSource.ASSISTANT, true);
+        return create(user, input, null, null, null, List.of(), InstructionSource.ASSISTANT, true);
     }
 
 
@@ -257,7 +273,7 @@ public class TaskService {
     @Transactional
     public TaskDetail updateOnScreen(CurrentUser user, UUID taskId, TaskInput input, String baseHash, boolean confirmInstruction) {
         Instant now = clock.instant();
-        return edit(user, taskId, input, baseHash, List.of(), InstructionSource.SCREEN, task -> {
+        return edit(user, taskId, input, baseHash, null, List.of(), InstructionSource.SCREEN, task -> {
             if (confirmInstruction) {
                 requireVisible(input.instruction());
                 task.instructionConfirmed(now);
@@ -277,26 +293,32 @@ public class TaskService {
     @Transactional
     public TaskDetail update(CurrentUser user, UUID taskId, TaskInput input, String baseHash, List<Long> requestMessageIds,
         InstructionSource source) {
-        return edit(user, taskId, input, baseHash, requestMessageIds, source, task -> {
+        return edit(user, taskId, input, baseHash, null, requestMessageIds, source, task -> {
         });
     }
 
 
     /**
-     * {@link #update(CurrentUser, UUID, TaskInput, String)} 와 같고 할 일의 시작 글도 바꾼다. 화면의 고치기는 시작 글을 받지 않아 저장된 글을 그대로 둔다.
+     * {@link #update(CurrentUser, UUID, TaskInput, String)} 와 같고 할 일의 시작 글과 묻지 않고 써도 되는 곳도 바꾼다. 화면의 고치기는 둘을 받지 않아 저장된 값을
+     * 그대로 둔다.
      *
-     * @param startText 새 시작 글. null 이면 지운다
+     * @param startText 새 시작 글. null 이면 그대로 두고 빈 글이면 지운다
+     * @param target 새로 쓸 곳. null 이면 그대로 둔다. 저장한 것과 다르면 지시를 바꾼 것과 같게 근거를 다시 적는다. 같은 곳이면 비어 있던 링크만 채운다
      * @param requestMessageIds 대화에서 적은 지시의 근거가 되는 사용자 메시지 번호. 없으면 빈 목록
      * @param source 지시를 저장하는 쪽
      */
     @Transactional
-    public TaskDetail updateWithStartText(CurrentUser user, UUID taskId, TaskInput input, String baseHash, String startText,
+    public TaskDetail updateInConversation(CurrentUser user, UUID taskId, TaskInput input, String baseHash, String startText, WriteTarget target,
         List<Long> requestMessageIds, InstructionSource source) {
-        return edit(user, taskId, input, baseHash, requestMessageIds, source, task -> task.changeStartText(startText));
+        return edit(user, taskId, input, baseHash, target, requestMessageIds, source, task -> {
+            if (startText != null) {
+                task.changeStartText(startText.isEmpty() ? null : startText);
+            }
+        });
     }
 
 
-    private TaskDetail edit(CurrentUser user, UUID taskId, TaskInput input, String baseHash, List<Long> requestMessageIds,
+    private TaskDetail edit(CurrentUser user, UUID taskId, TaskInput input, String baseHash, WriteTarget target, List<Long> requestMessageIds,
         InstructionSource source, Consumer<Task> more) {
         Instant now = clock.instant();
         lockOwner(user);
@@ -321,7 +343,12 @@ public class TaskService {
         // 지켜보기의 대화 방식, 알림, 놓친 실행은 종류가 정하므로 받은 값을 쓰지 않는다
         task.edit(agent.id(), title(input.title()), input.instruction(), watch ? task.conversationMode() : modeOf(input),
             watch ? task.notifyPolicy() : notifyOf(input));
-        task.instructedBy(source, instructionChanged, requestMessageIds, now);
+        WriteTarget stored = task.writeTarget();
+        boolean targetChanged = target != null && !target.samePlace(stored);
+        if (targetChanged) {
+            requireVisible(target);
+        }
+        task.instructedBy(source, instructionChanged || targetChanged, requestMessageIds, now);
         more.accept(task);
         // 고친 글이 평문으로 flush 되기 전에 바로 암호화한다. 같은 트랜잭션이다.
         contents.seal(task);
@@ -341,6 +368,10 @@ public class TaskService {
         MissedPolicy missed = watch ? task.missedPolicy() : missedOf(input);
         if (task.missedPolicy() != missed) {
             task.changeMissedPolicy(missed);
+        }
+        // 빈 링크를 채우는 것은 쓸 곳을 바꾼 것이 아니라 근거와 확인은 위에서 그대로 두었다
+        if (targetChanged || target != null && target.fillsLinkOf(stored)) {
+            aim(task, target);
         }
         return detailOf(task, agent);
     }
@@ -487,6 +518,15 @@ public class TaskService {
     private static void requireVisible(String instruction) {
         if (HiddenCharacters.in(instruction)) {
             throw new ApiException(ErrorCode.TASK_INSTRUCTION_HIDDEN_CHARACTERS, "the instruction has characters that are not shown");
+        }
+    }
+
+
+    /** 화면이 보이는 이름과 탭에도 보이지 않는 글이 섞이지 않게 한다. */
+    private static void requireVisible(WriteTarget target) {
+        if (target != null) {
+            requireVisible(target.title());
+            requireVisible(target.tab());
         }
     }
 

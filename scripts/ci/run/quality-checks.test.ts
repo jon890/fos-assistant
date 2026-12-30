@@ -1,5 +1,11 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -86,6 +92,33 @@ test("플러그인 버전만 바꿔 hermes job 을 건너뛰었다고 분명히 
     ...ALWAYS,
     "플러그인 버전과 바뀐 점 읽기",
   ]);
+});
+
+test("플러그인 버전만 보는 검사는 hermes job 이 고정한 mcp 를 함께 설치해 starlette 가 빠지지 않게 한다", () => {
+  const workflow = readFileSync(".github/workflows/ci-hermes.yml", "utf8");
+  const pinned = [...workflow.matchAll(/python -m pip install((?: '[^']+')+)/g)]
+    .map((match) => [...match[1].matchAll(/'([^']+)'/g)].map((item) => item[1]))
+    .find((requirements) =>
+      requirements.some((item) => item.startsWith("mcp==")),
+    );
+  assert.ok(pinned, "hermes job 의 mcp 고정이 없다");
+  const installed = checksFor({ PLUGIN_VERSION_ONLY: "true" }).find(
+    ({ name }) => name === "플러그인 버전과 바뀐 점 읽기",
+  )!.commands[0].args;
+  assert.deepEqual(installed.slice(0, 4), ["python", "-m", "pip", "install"]);
+  const requirements = installed.slice(4);
+  assert.ok(requirements.includes("PyYAML==6.0.4"));
+  const mcp = pinned.find((item) => item.startsWith("mcp=="));
+  assert.ok(mcp);
+  assert.ok(
+    requirements.includes(mcp),
+    "버전 읽기 테스트가 import 하는 starlette 는 mcp 가 함께 설치한다",
+  );
+  for (const requirement of requirements)
+    assert.ok(
+      pinned.includes(requirement),
+      `hermes job 고정에 없다: ${requirement}`,
+    );
 });
 
 test("웹 검사는 테스트, 타입 검사, 빌드를 차례로 돌고, 같은 입력의 빌드가 캐시에 있으면 빌드만 뺀다", () => {

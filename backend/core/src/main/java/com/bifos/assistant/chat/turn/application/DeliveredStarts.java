@@ -80,6 +80,16 @@ public class DeliveredStarts {
     }
 
 
+    /** 완료 요청이 이어 온 할 일의 시작 글이다. 일반 후속 질문처럼 연결이 없는 경우는 비어 있다. */
+    @Transactional(readOnly = true)
+    public Optional<Long> startOf(Long userId, Long conversationId, Long executionId, String followUp) {
+        Walk walk = new Walk(new Scope(userId, conversationId));
+        List<DeliveryItemRef> items = deliveries.itemsDeliveredBy(conversationId, executionId);
+        List<StartedMessage> starts = items.isEmpty() ? walk.fromRun(executionId).stream().toList() : finishable(walk, items);
+        return starts.stream().filter(start -> start.followUps().contains(followUp)).map(StartedMessage::messageId).max(Long::compareTo);
+    }
+
+
     /** 결과를 전하는 입력 뒤에 붙일 구역이다. 아직 챙기는 할 일만 적고, 하나도 없으면 빈 글이다. */
     @Transactional(readOnly = true)
     public String sectionOf(Long userId, Long conversationId, List<DeliveryItemRef> items) {

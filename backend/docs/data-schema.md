@@ -27,6 +27,7 @@ MySQL 에 둔다. 운영과 CI 의 MySQL 버전은 `scripts/checks/migrations/ch
 아침 브리핑이 짚은 멈춘 일도 브리핑 줄과 1:N 이지만 `proactive_check.resume_items` 의 JSON 컬럼에 둔다. 답을 남긴 브리핑만 짚은 것으로 친다는 규칙이 브리핑 줄의 끝 저장과 한 번에 맞고, 항목은 결과 블록 상한(50)으로 묶인다([어제 멈춘 일 설계](../../docs/features/proactive/resume-yesterday/design.md) DECISION1).
 
 아침 브리핑의 서비스 지침과 웹 서비스 목록도 사용자와 1:N 이지만 `task.briefing_items` 의 봉인 JSON 컬럼에 둔다. 브리핑 줄과 수명이 같아 사용자 정리가 함께 지우고, 사용자마다 몇 개뿐이며 SQL 로 안을 찾을 일이 없다([브리핑 맞춤 지침 설계](../../docs/features/proactive/briefing-personalization/design.md) DECISION1).
+보통 예약 작업(`TURN`)의 묻지 않고 써도 되는 곳도 같은 칸을 쓴다. 작업마다 하나이고 브리핑 줄과 겹치지 않아 칸을 늘리지 않았다([정한 곳에만 쓰기](../../docs/features/proactive/scheduled-write-permission/design.md#정한-곳에만-쓰기)).
 
 ### 마이그레이션 작성 규칙
 
@@ -149,7 +150,7 @@ H2 용 `*MigrationTest` 가 데이터베이스를 만드는 메서드를 열어 
 | `follow_up` | `detail_json` | 함. 옆 칸 `detail_key_id`. AAD 는 `follow_up_detail:user:<user_id>:id:<public_id>` 다. KEK 가 없는 설치의 줄은 평문이다 |
 | `task` | `title`, `instruction` | 함. 옆 칸은 각각 `title_key_id`, `instruction_key_id`. 점검 작업의 지시문은 없어 옆 칸도 비어 있다. 이 결정 앞의 줄과 KEK 가 없는 설치의 줄은 평문이다. 앞의 것은 옛 줄 배치가 암호화한다 |
 | `task` | `start_text` | 함. 옆 칸 `start_text_key_id`. 시작 글이 없으면 두 칸이 모두 비어 있다. KEK 가 없는 설치의 줄은 평문이고, 옛 줄 배치가 제목, 지시문과 함께 암호화한다 |
-| `task` | `briefing_items` | 함. 옆 칸 `briefing_items_key_id`. AAD 는 `task:<id>:briefing_items:user:<owner_user_id>` 다. `BRIEFING` 줄만 쓰고, KEK 가 없는 설치의 줄은 평문이다. 사용자가 쓴 서비스 지침이 있어 운영 조회 계정에서 뺀다([브리핑 맞춤 지침 설계](../../docs/features/proactive/briefing-personalization/design.md) "저장") |
+| `task` | `briefing_items` | 함. 옆 칸 `briefing_items_key_id`. AAD 는 `task:<id>:<칸>:user:<owner_user_id>` 이고 칸은 `TURN` 줄이 `write_target`, 나머지는 `briefing_items` 다. KEK 가 없으면 평문이다. 운영 조회에서 뺀다([브리핑 지침 설계](../../docs/features/proactive/briefing-personalization/design.md) "저장") |
 | `proactive_check` | `report_json` | 함. 옆 칸 `report_key_id`. AAD 는 `proactive_check:<id>:report:user:<user_id>` 다. KEK 가 없는 설치의 줄은 평문이다. 봉인하지 못하면 저장하지 않는다. 메일에서 읽은 사실이 들 수 있어 운영 조회 계정에서 뺀다 |
 | `proactive_check` | `result_text` | 함. 옆 칸 `result_key_id`. AAD 는 `proactive_check:<id>:result:user:<user_id>` 다. KEK 가 없는 설치의 줄은 평문이다 |
 | `memory`, `memory_revision` | `title`, `content` | 함. 옆 칸 `data_key_id`([ADR-20261103 / memory-encryption](adr/ADR-20261103-memory-encryption.md)). KEK 가 없는 설치의 줄과 암호화 전에 만들고 고치지 않은 줄은 평문이다 |
@@ -568,6 +569,8 @@ Control Plane 이 막은 도구의 완료 줄은 오류 종류가 `policy_blocke
 **`CARRIED_MESSAGE` 줄은 앞 turn 에 들어가지 못하고 넘어와 그 실행을 함께 연 사용자 말풍선 하나다.** `detail` 은 그 메시지 번호다. `question_message_id` 로 이은 말풍선은 적지 않는다. `LOGIN_KEPT` 와 같은 음수 `sequence` 를 쓰고 같은 읽기에서 뺀다. 대화를 지우면 `detail` 을 비운다.
 
 **`WAITING_TOLD` 줄은 연결 준비를 기다리던 일을 안내받은 실행에 하나 적는다.** `detail` 은 비어 있다. 늦게 온 중지 글이 멈추려던 답이 그 일을 알고 있었는지 가릴 때 읽는다([대화에서 서비스 연결 설계](../../docs/features/connectors/chat-service-connection/design.md) 의 "준비를 기다렸다가 이어 가기"). `LOGIN_KEPT` 와 같은 음수 `sequence` 를 쓰고 같은 읽기에서 뺀다.
+
+**`FOLLOW_UP_FINISH` 줄은 비서가 답과 함께 끝낼 일반 할 일의 요청이다.** `detail` 은 할 일 공개 번호, 시작 방법, 기준 번호를 콜론으로 구분한다. 버튼(`button`)은 시작 직전의 마지막 메시지 번호를 쓰고 대화(`chat`)는 제안을 시작한 실행 번호를 쓴다. 실행이 사용자와 대화를 정한다. 음수 `sequence` 를 쓰고 작업 과정과 실행 트리에서 뺀다. 대화를 지우면 `detail` 을 비운다.
 
 **`WORK_STOPPED` 줄은 그 실행이 도는 동안 답은 두고 맡긴 일 하나만 그만둔 사용자 말풍선 하나다.** `detail` 은 그 메시지 번호다. 답을 멈춘 글과 말풍선 상태가 같아서, 이어 가는 비서에게 다른 답을 멈춘 글이라고 알릴지 가릴 때 읽는다. `LOGIN_KEPT` 와 같은 음수 `sequence` 를 쓰고 같은 읽기에서 뺀다. 대화를 지우면 `detail` 을 비운다.
 

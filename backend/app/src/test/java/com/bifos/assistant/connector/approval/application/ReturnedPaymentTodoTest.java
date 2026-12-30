@@ -281,7 +281,7 @@ class ReturnedPaymentTodoTest extends FinancialConnectorTestBase {
     void assistantClosesPaymentTodoAsUnknown() throws Exception {
         deferred(true);
 
-        assertThat(todoRequests.finish(user, todo().publicId().toString()).status()).isEqualTo(FollowUpFinish.Status.CLOSED);
+        assertThat(todoRequests.finish(user, todo().publicId().toString(), currentRun(), FollowUpFinish.Source.USER_STATEMENT).status()).isEqualTo(FollowUpFinish.Status.CLOSED);
         background.awaitIdle(Duration.ofSeconds(20));
 
         assertThat(flow().phase()).isEqualTo(PaymentPhase.TODO_CLOSED);
@@ -294,7 +294,7 @@ class ReturnedPaymentTodoTest extends FinancialConnectorTestBase {
     void tellsPurchaseEndedWithTodo() throws Exception {
         deferred(true);
 
-        FollowUpFinish closed = todoRequests.finish(user, todo().publicId().toString());
+        FollowUpFinish closed = todoRequests.finish(user, todo().publicId().toString(), currentRun(), FollowUpFinish.Source.USER_STATEMENT);
 
         Long question = jdbc.queryForObject("select purchase_question_id from delegated_subtask where id = ?", Long.class, subtaskId);
         String request = purchaseMessages.findById(question).orElseThrow().content();
@@ -308,7 +308,7 @@ class ReturnedPaymentTodoTest extends FinancialConnectorTestBase {
     void statusTellsClosedPayment() throws Exception {
         deferred(true);
 
-        todoRequests.finish(user, todo().publicId().toString());
+        todoRequests.finish(user, todo().publicId().toString(), currentRun(), FollowUpFinish.Source.USER_STATEMENT);
         background.awaitIdle(Duration.ofSeconds(20));
 
         assertThat(subtaskStatus()).isEqualTo("RUNNING");
@@ -322,7 +322,7 @@ class ReturnedPaymentTodoTest extends FinancialConnectorTestBase {
     void unscopedWorkMayGoOn() throws Exception {
         deferred(false);
 
-        ClosedPayment closed = todoRequests.finish(user, todo().publicId().toString()).payment();
+        ClosedPayment closed = todoRequests.finish(user, todo().publicId().toString(), currentRun(), FollowUpFinish.Source.USER_STATEMENT).payment();
         background.awaitIdle(Duration.ofSeconds(20));
 
         assertThat(closed.openWorks()).isEmpty();
@@ -338,7 +338,7 @@ class ReturnedPaymentTodoTest extends FinancialConnectorTestBase {
         deferred(true);
         otherWork("요금 두 건 내기", null, "RUNNING");
 
-        ClosedPayment closed = todoRequests.finish(user, todo().publicId().toString()).payment();
+        ClosedPayment closed = todoRequests.finish(user, todo().publicId().toString(), currentRun(), FollowUpFinish.Source.USER_STATEMENT).payment();
 
         assertThat(closed.others()).isEmpty();
         assertThat(closed.openWorks()).containsExactly(new ClosedPayment.OpenWork("요금 두 건 내기"));
@@ -355,7 +355,7 @@ class ReturnedPaymentTodoTest extends FinancialConnectorTestBase {
         otherWork("치약 구매", "BUY", "SUCCEEDED");
         otherWork("비누 구매", "BUY", "PLANNED");
 
-        FollowUpFinish closed = todoRequests.finish(user, todo().publicId().toString());
+        FollowUpFinish closed = todoRequests.finish(user, todo().publicId().toString(), currentRun(), FollowUpFinish.Source.USER_STATEMENT);
 
         assertThat(closed.payment().ended()).isTrue();
         assertThat(closed.payment().others()).containsExactly(new ClosedPayment.OpenPurchase("세제 구매"));

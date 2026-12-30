@@ -464,6 +464,28 @@ components:
         blocked:
           type: boolean
           description: 사이트가 막아 멈춘 채다. 사용자만 다시 켠다
+    TaskWriteTarget:
+      type: object
+      description: 예약 작업이 묻지 않고 줄을 더해도 되는 곳이다. 비서가 대화에서 정하고 화면은 보이기만 한다
+      required:
+      - id
+      - tab
+      - title
+      - link
+      properties:
+        id:
+          type: string
+          description: 문서 번호다. 서버는 이 번호와 같은 곳에만 쓴다
+        tab:
+          type: string
+          description: 문서 안의 탭 이름이다. 서버는 견주지 않는다
+        title:
+          type: string
+          description: 비서가 읽어 적은 문서 이름이다. 서버는 견주지 않는다
+        link:
+          type: string
+          nullable: true
+          description: 저장한 번호로 서버가 만든 그 문서의 주소다. 만들지 못했으면 null 이다
     TaskView:
       type: object
       required:
@@ -488,6 +510,7 @@ components:
       - contentHash
       - instructionUnconfirmed
       - instructionFromRequest
+      - writeTarget
       properties:
         id:
           type: string
@@ -559,13 +582,21 @@ components:
             - null
         contentHash:
           type: string
-          description: 고칠 수 있는 내용(이름, 지시, 시각, 종료일, 대화 방식, 놓친 실행, 알림, 모델 단계, 지켜보기에 저장한 부탁 메시지 번호)의 지문이다. 고칠 때 baseHash 로 돌려보낸다. 실행하거나 멈춰도 바뀌지 않는다
+          description: 고칠 수 있는 내용(이름, 지시, 시각, 종료일, 대화 방식, 놓친 실행, 알림, 모델 단계, 지켜보기에 저장한 부탁 메시지 번호, 묻지 않고 써도 되는 곳)의 지문이다. 고칠 때 baseHash 로 돌려보낸다. 실행하거나 멈춰도 바뀌지 않는다
         instructionUnconfirmed:
           type: boolean
           description: 비서가 적은 지시를 사용자가 작업 화면에서 아직 확인하지 않았고, 확인하면 지시대로 바깥 서비스에 쓸 수 있는 작업이다. 대화에서 부탁해 만든 작업도 참이다. 참이면 이 작업은 사용자가 대화에서 직접 쓴 글이 시킨 쓰기만 하고, 그런 글이 없거나 사람 없는 실행이 적은 지시면 읽기만 한다. 사용자가 지시를 고치거나 confirmInstruction 으로 확인하면 지시대로 한다
         instructionFromRequest:
           type: boolean
           description: instructionUnconfirmed 가 참인 작업에, 사용자가 대화에서 직접 쓴 글이 근거로 있다. 그 글이 시킨 쓰기는 확인하기 전에도 하므로 화면이 경고하지 않고 약하게 안내한다. 거짓이면 확인하기 전에는 읽기만 한다. instructionUnconfirmed 가 거짓이면 늘 거짓이다
+        writeTarget:
+          description: 이 작업이 묻지 않고 줄을 더해도 되는 곳이다. 정하지 않았으면 null 이고, 쓸 곳을 정해야 하는 쓰기는 하지 않는다
+          oneOf:
+          - $ref: '#/components/schemas/TaskWriteTarget'
+          - type: string
+            nullable: true
+            enum:
+            - null
     TaskRunView:
       type: object
       required:

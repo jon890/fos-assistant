@@ -80,7 +80,9 @@ public enum ExecutionEventType {
      *
      * <p>모델 왕복 줄처럼 음수 {@code sequence} 를 쓴다. 작업 과정과 실행 트리 응답에는 넣지 않는다.
      */
-    WORK_STOPPED;
+    WORK_STOPPED,
+    /** 답을 저장할 때 확정할 일반 할 일이다. 음수 순번을 쓰고 작업 과정과 실행 트리에는 내지 않는다. */
+    FOLLOW_UP_FINISH;
 
 
     /** 도구 호출 사건인가. 도구 이름을 채울 사건을 고를 때 쓴다. */
