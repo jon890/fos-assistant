@@ -199,7 +199,22 @@ test("맡긴 일을 펼친 결과는 끝남이면 첫 문장, 실패면 까닭, 
   };
   assert.deepEqual(resultLines(done, when), ["장보기를 마쳤어요."]);
   const failed = { ...base, state: "FAILED" as FinishedState };
-  assert.deepEqual(resultLines(failed, when), ["끝내지 못했어요"]);
+  assert.deepEqual(resultLines(failed, when), [
+    "끝내지 못했어요. 원인을 확인하지 못했어요",
+  ]);
+  for (const errorCode of ["HERMES_RUN_TIMEOUT", "HERMES_TIMEOUT"]) {
+    assert.deepEqual(
+      resultLines({ ...failed, detail: { ...base.detail, errorCode } }, when),
+      ["응답을 기다리다 시간이 다 됐어요"],
+    );
+  }
+  const unknownCode = {
+    ...failed,
+    detail: { ...base.detail, errorCode: "UNCLASSIFIED" },
+  };
+  assert.deepEqual(resultLines(unknownCode, when), [
+    "끝내지 못했어요. 원인을 확인하지 못했어요",
+  ]);
   const busy = {
     ...failed,
     detail: { ...base.detail, errorCode: "HERMES_BUSY" },

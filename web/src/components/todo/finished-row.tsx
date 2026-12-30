@@ -7,6 +7,7 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { WORK_LOG_PATH } from "@/components/shell/place-of";
 import {
   chatHref,
+  failureText,
   fileHref,
   fileTitle,
   FOLD_LIMIT,
@@ -53,6 +54,14 @@ export function FinishedRow({ item }: { item: FinishedItem }) {
             {kind}
             {kind && state ? " · " : null}
             {state ? <span data-testid="finished-state">{state}</span> : null}
+          </span>
+        ) : null}
+        {!open && item.kind === "TASK" && item.state === "FAILED" ? (
+          <span
+            data-testid="finished-failure-reason"
+            className="mt-0.5 block text-xs text-muted-foreground"
+          >
+            {failureText(item.detail.errorCode)}
           </span>
         ) : null}
       </RowHead>

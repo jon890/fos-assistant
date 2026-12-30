@@ -205,10 +205,14 @@ export function foldAgentRows(
   return { shown, hidden: agents - FOLD_LIMIT };
 }
 
-/** 맡긴 일의 실패 까닭이다. 실행 상태 글의 대응표를 쓰고, 일반 사용자에게 「실패」 뿐이면 「끝내지 못했어요」 다 */
+/** 맡긴 일의 실패 까닭이다. 저장된 오류 코드의 알려진 뜻만 보이고 원인을 모르면 그렇게 알린다. */
 export function failureText(errorCode: string | null): string {
+  if (errorCode === "HERMES_RUN_TIMEOUT" || errorCode === "HERMES_TIMEOUT")
+    return "응답을 기다리다 시간이 다 됐어요";
+  if (errorCode === "HERMES_UNAVAILABLE")
+    return "실행을 맡은 비서에 연결하지 못했어요";
   const label = executionStatusLabel({ status: "FAILED", errorCode }, false);
-  return label === "실패" ? "끝내지 못했어요" : label;
+  return label === "실패" ? "끝내지 못했어요. 원인을 확인하지 못했어요" : label;
 }
 
 /**

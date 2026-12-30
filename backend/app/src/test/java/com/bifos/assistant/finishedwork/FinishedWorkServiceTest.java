@@ -224,6 +224,27 @@ class FinishedWorkServiceTest {
 
 
     @Test
+    @DisplayName("이름과 결과 문장이 없는 실패 카드도 원래 질문을 제목으로 읽고 저장한 실패 까닭을 갖는다")
+    void unnamedFailedTaskUsesOriginalAsk() {
+        Instant t = FROM.plusSeconds(86400);
+        AgentExecution answer = fixture.root(owner, agent, room, t, t.plusSeconds(5), ExecutionStatus.SUCCEEDED);
+        ask(answer, fixture.said(room, owner, "청구서 세 건을 조회해 줘", t));
+        fixture.answer(room, answer, "로그인 제한으로 청구서 조회를 마치지 못했어요.", t.plusSeconds(4));
+        AgentExecution delegated = fixture.delegation(answer, agent, t.plusSeconds(1), t.plusSeconds(100), ExecutionStatus.SUCCEEDED);
+        fixture.failWith(delegated, "HERMES_RUN_TIMEOUT");
+
+        assertThat(service.list(owner, null).items()).singleElement().satisfies(item -> {
+            assertThat(item.key()).isEqualTo("task:" + delegated.id());
+            assertThat(item.title()).isEqualTo("청구서 세 건을 조회해 줘");
+            assertThat(item.state()).isEqualTo(FinishedStateView.FAILED);
+            assertThat(item.detail().errorCode()).isEqualTo("HERMES_RUN_TIMEOUT");
+            // 다른 맡긴 일의 결과일 수 있는 처음 답을 이 카드의 실패 까닭으로 쓰지 않는다.
+            assertThat(item.detail().result()).isNull();
+        });
+    }
+
+
+    @Test
     @DisplayName("답이 없거나 실패해도 같은 부탁을 묶고 개별 동작을 제목에 쓰지 않는다. 단추가 넣은 글은 부탁한 말에 보이지 않는다")
     void writeWithoutSentence() {
         Instant t = FROM.plusSeconds(86400);
@@ -278,6 +299,7 @@ class FinishedWorkServiceTest {
         assertThat(items).extracting(FinishedItem::key, FinishedItem::title)
             .containsExactly(tuple("log:" + otherWrite, "메일 확인해 줘"), tuple("logs:" + firstWrite, "메일을 확인했어요."));
         assertThat(items.getLast().chat().executionId()).isEqualTo(retry.id());
+        assertThat(items.getLast().state()).isEqualTo(FinishedStateView.DONE);
         assertThat(items.getLast().detail().lines()).extracting(FinishedLine::state)
             .containsExactly(FinishedStateView.FAILED, FinishedStateView.DONE);
     }

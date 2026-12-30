@@ -23,6 +23,7 @@ import com.bifos.assistant.shared.contract.common.MessageFile;
 import com.bifos.assistant.followup.application.dto.ClosedFollowUp;
 import com.bifos.assistant.followup.domain.type.FollowUpStatus;
 import com.bifos.assistant.worklog.application.dto.SettledWorkLog;
+import com.bifos.assistant.worklog.domain.type.WorkLogKind;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -68,7 +69,7 @@ final class FinishedItems {
      * @param attendedRoots 사람이 있는 루트 번호
      * @param results 끝난 맡긴 일 카드 열쇠마다 결과 답의 첫 문장
      * @param files 끝난 맡긴 일 카드 열쇠마다 결과를 전한 답의 결과물 파일
-     * @param turns 쓰기를 한 트리 루트 번호마다 그 답
+     * @param turns 쓰기와 이름 없는 완료 카드의 트리 루트 번호마다 그 답과 원래 부탁
      */
     FinishedItems(ZoneId zone, Instant from, Instant to, Map<Long, Long> roots, Set<Long> attendedRoots, Map<Long, ConversationFact> conversations,
         Map<UUID, ConversationFact> conversationsByPublicId, Map<String, String> results, Map<String, List<MessageFile>> files,
@@ -166,9 +167,13 @@ final class FinishedItems {
             default -> FinishedState.DROPPED;
         };
         List<FinishedLine> sorted = inner.stream().sorted(Comparator.comparing(FinishedLine::finishedAt)).toList();
-        // 맡길 때 저장한 이름이다. 작업 보드의 대기와 진행 중 열과 같은 칸을 읽는다(todo-screen 스펙 DECISION26)
-        String title = card.view().title() != null ? card.view().title() : card.view().workTitle();
+        String title = storedTitle(card);
         String result = state == FinishedState.DONE ? results.get(card.key()) : null;
+        Long root = roots.get(card.anchorExecutionId());
+        // 결과 문장도 없는 카드만 원래 부탁으로 이름을 보충한다. 실패한 동작 자체를 제목으로 쓰지 않는다.
+        if (title == null && result == null && root != null) {
+            title = turns.getOrDefault(root, WriteTurn.NONE).ask();
+        }
         ChatPlace chat = null;
         ConversationFact conversation = conversations.get(card.conversationId());
         if (conversation != null && conversation.liveRoom() && (card.answerExecutionId() != null || card.anchorMessageId() != null)) {
@@ -177,6 +182,17 @@ final class FinishedItems {
         }
         return item(card.key(), FinishedKind.TASK, state, card.finishedAt(), title, card,
             FinishedDetails.task(result, state == FinishedState.FAILED ? card.errorCode() : null, sorted), chat);
+    }
+
+
+    /** 맡길 때 저장한 이름이다. 작업 보드의 대기와 진행 중 열과 같은 칸을 읽는다(todo-screen 스펙 DECISION26). */
+    static String storedTitle(FinishedTaskCard card) {
+        String title = card.view().title();
+        if (title != null && !title.isBlank()) {
+            return title;
+        }
+        String workTitle = card.view().workTitle();
+        return workTitle == null || workTitle.isBlank() ? null : workTitle;
     }
 
 
@@ -215,16 +231,64 @@ final class FinishedItems {
     }
 
 
-    /** 같은 부탁에서 한 쓰기들이다. 결과가 찬 순서로 받는다. 열쇠는 가장 먼저 끝난 줄의 공개 번호다. */
+    /** 같은 부탁에서 한 쓰기들이다. 결과가 찬 순서로 받되 재시도는 나중에 만든 루트 실행 번호로 고른다. 열쇠는 가장 먼저 끝난 줄의 공개 번호다. */
     private FinishedItem agent(List<SettledWorkLog> group) {
         SettledWorkLog first = group.getFirst();
-        SettledWorkLog last = group.getLast();
+        Long latestRoot = group.stream().map(this::rootOf).max(Comparator.naturalOrder()).orElseThrow();
+        List<SettledWorkLog> latest = group.stream().filter(write -> latestRoot.equals(rootOf(write))).toList();
+        SettledWorkLog last = latest.getLast();
         WriteTurn turn = turnOf(last);
+        FinishedState state = retryState(group, latest, latestRoot, turn);
+        String title = turn.sentence();
+        if (title == null || group.size() != latest.size() && state != FinishedState.DONE && turn.ask() != null) {
+            title = turn.ask();
+        }
         return item((group.size() == 1 ? "log:" : "logs:") + first.publicId(), FinishedKind.AGENT,
-            worst(group.stream().map(FinishedItems::stateOf).toList()), last.resultAt(),
-            turn.sentence() == null ? turn.ask() : turn.sentence(), null,
+            state, group.getLast().resultAt(), title, null,
             FinishedDetails.agent(turn.ask(), group.stream().map(FinishedItems::line).toList()),
             place(conversationsByPublicId.get(last.conversationPublicId()), last.executionId()));
+    }
+
+
+    /**
+     * 한 실행 안에서는 가장 나쁜 상태를 보존한다. 같은 질문의 재시도가 답까지 성공했고 이전 실패와 같은 종류·대상·동작의 성공 줄이 그 수만큼 있을 때만
+     * 이전 실패를 최종 상태에서 뺀다. 결과 모름은 효과를 확인하지 못했으므로 보존한다. 안 줄은 그대로 둔다.
+     */
+    private FinishedState retryState(List<SettledWorkLog> group, List<SettledWorkLog> latest, Long latestRoot, WriteTurn turn) {
+        FinishedState all = worst(group.stream().map(FinishedItems::stateOf).toList());
+        if (group.size() == latest.size()) {
+            return all;
+        }
+        if (!turn.succeeded() || turn.sentence() == null) {
+            return all == FinishedState.DONE ? FinishedState.UNKNOWN : all;
+        }
+        if (worst(latest.stream().map(FinishedItems::stateOf).toList()) != FinishedState.DONE || !coveredFailures(group, latest, latestRoot)) {
+            return all;
+        }
+        return group.stream().anyMatch(write -> stateOf(write) == FinishedState.UNKNOWN) ? FinishedState.UNKNOWN : FinishedState.DONE;
+    }
+
+
+    /** 같은 이름의 동작을 여러 번 실패했다면 성공 수도 그만큼 있어야 한다. 다른 대상과 동작의 실패는 지우지 않는다. */
+    private boolean coveredFailures(List<SettledWorkLog> group, List<SettledWorkLog> latest, Long latestRoot) {
+        Map<WriteEffect, Integer> done = new HashMap<>();
+        latest.forEach(write -> done.merge(WriteEffect.of(write), 1, Integer::sum));
+        for (SettledWorkLog write : group) {
+            if (!latestRoot.equals(rootOf(write)) && stateOf(write) == FinishedState.FAILED
+                && done.merge(WriteEffect.of(write), -1, Integer::sum) < 0) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+
+    /** 감사 줄의 요약에서 비교할 수 있는 동작의 종류와 대상이다. */
+    private record WriteEffect(WorkLogKind kind, String target, String summary) {
+
+        private static WriteEffect of(SettledWorkLog write) {
+            return new WriteEffect(write.kind(), write.target(), write.summary());
+        }
     }
 
 
@@ -244,8 +308,13 @@ final class FinishedItems {
 
 
     private WriteTurn turnOf(SettledWorkLog write) {
-        Long root = write.executionId() == null ? null : roots.get(write.executionId());
+        Long root = rootOf(write);
         return root == null ? WriteTurn.NONE : turns.getOrDefault(root, WriteTurn.NONE);
+    }
+
+
+    private Long rootOf(SettledWorkLog write) {
+        return write.executionId() == null ? null : roots.get(write.executionId());
     }
 
 
