@@ -571,35 +571,53 @@ class ProfileApiProfilesTest(support.ProfileApiRouteTest):
         self.assertEqual(sorted(p.name for p in self.root.iterdir()), ["owner"])
         self.assertEqual(self.deleted, [])
 
-    def failed_creation(self, failure, publish=(), name="alice", removed=()):
+    def failed_creation(self, failure, publish=(), name="alice"):
         original = (self.root / "owner/config.yaml").read_bytes()
+        body = {"name": name, "mcp_token": TOKEN, "description": "요청한 설명"}
+        saved = {}
+        collect = self.plugin.routes._collected_response
 
         async def fail(*args):
+            # 첫 목록 조회와 실패 사이에 다른 프로세스가 profile 을 공개한다.
             for target in publish:
                 self.make_profile(target)
+                directory = self.root / target
+                (directory / "profile.yaml").write_text("description: 다른 사용자의 설명\n", encoding="utf-8")
+                for file in directory.iterdir():
+                    saved[file] = file.read_bytes()
+            if isinstance(failure, int):
+                self.handler_status = failure
+                return await collect(*args)
             raise failure
 
         with mock.patch.object(self.plugin.routes, "_collected_response", fail), \
                 mock.patch.object(self.plugin.profiles, "logger") as log, \
-                self.assertRaises(type(failure)) as caught:
-            self.create({"name": name, "mcp_token": TOKEN})
-        self.assertIs(caught.exception, failure)
-        self.assertEqual(self.deleted, list(removed))
+                mock.patch.object(self.profiles, "delete_profile") as remove:
+            if isinstance(failure, int):
+                self.assertEqual(self.create(body), failure)
+            else:
+                with self.assertRaises(type(failure)) as caught:
+                    self.create(body)
+                self.assertIs(caught.exception, failure)
+        remove.assert_not_called()
         self.assertEqual(self.reloads, [])
         self.assertEqual((self.root / "owner/config.yaml").read_bytes(), original)
-        for target in publish:
-            self.assertEqual((self.root / target).is_dir(), target not in removed)
+        for file, content in saved.items():
+            self.assertEqual(file.read_bytes(), content)
         logged = str(log.mock_calls)
-        for value in (TOKEN, "carol", str(self.root)):
+        for value in (name, TOKEN, "carol", str(self.root), body["description"], "다른 사용자의 설명"):
             self.assertNotIn(value, logged)
-        if name not in removed:
-            self.assertNotIn(name, logged)
         return log
 
     def test_create_exception_after_publish(self):
-        """예외 뒤 요청한 이름 하나만 새로 생겼으면 틀 없는 profile 을 지운다."""
-        log = self.failed_creation(RuntimeError(str(self.root)), ["alice"], removed=["alice"])
-        self.assertIn("틀을 쓰지 못한", str(log.warning.call_args))
+        """예외가 나도 다른 프로세스가 만든 동명 profile 의 설정과 설명을 보존한다."""
+        log = self.failed_creation(RuntimeError(str(self.root)), ["alice"])
+        self.assertIn("생성 주체를 알 수 없다", str(log.warning.call_args))
+
+    def test_create_cancel_after_publish(self):
+        """요청이 취소돼도 다른 프로세스가 만든 동명 profile 을 보존하고 원래 취소를 전달한다."""
+        log = self.failed_creation(asyncio.CancelledError(TOKEN), ["alice"])
+        self.assertIn("생성 주체를 알 수 없다", str(log.warning.call_args))
 
     def test_create_cancel_with_concurrent_publish(self):
         """취소 때 요청한 이름과 다른 이름이 함께 생기면 경합 가능성을 알리고 모두 보존한다."""
@@ -635,20 +653,9 @@ class ProfileApiProfilesTest(support.ProfileApiRouteTest):
         self.assertIs(caught.exception, failure)
 
     def test_create_http_failure_after_publish(self):
-        """생성기가 게시 뒤 500으로 응답하면 틀 없는 profile 을 지운다."""
-        self.handler_status = 500
-        collect = self.plugin.routes._collected_response
-
-        async def publish_then_fail(*args):
-            self.make_profile("alice")
-            return await collect(*args)
-
-        with mock.patch.object(self.plugin.routes, "_collected_response", publish_then_fail), \
-                mock.patch.object(self.plugin.profiles.logger, "warning") as warning:
-            self.assertEqual(self.create(), 500)
-        self.assertIn("틀을 쓰지 못한", str(warning.call_args))
-        self.assertFalse((self.root / "alice").is_dir())
-        self.assertEqual(self.deleted, ["alice"])
+        """처리기가 500으로 답하면 동명 profile 을 보존하고 요청값 없이 경고한다."""
+        log = self.failed_creation(500, ["alice"])
+        self.assertIn("생성 주체를 알 수 없다", str(log.warning.call_args))
 
     def test_template_cleanup_failure(self):
         """설정 틀 적용 뒤 정리까지 실패하면 오류를 기록하고 500을 유지한다."""
