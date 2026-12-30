@@ -1,6 +1,8 @@
 package com.bifos.assistant.chat.modelchoice.application;
 
 import com.bifos.assistant.chat.modelchoice.application.dto.CatalogRefresh;
+import com.bifos.assistant.chat.modelchoice.application.dto.CatalogSnapshot;
+import com.bifos.assistant.chat.modelchoice.application.dto.CatalogSnapshot.ReadState;
 import com.bifos.assistant.chat.modelchoice.application.dto.HiddenModels;
 import com.bifos.assistant.chat.modelchoice.application.dto.ModelOptions;
 import com.bifos.assistant.agent.domain.Agent;
@@ -65,7 +67,7 @@ public class ModelOptionsService {
 
 
     /** 다음에 다시 읽을 시각과 마지막으로 읽은 목록이다. */
-    private record Cached(Instant rereadAt, HermesModelCatalog catalog) {
+    private record Cached(Instant rereadAt, HermesModelCatalog catalog, ReadState state) {
     }
 
     /**
@@ -145,14 +147,18 @@ public class ModelOptionsService {
                 failed ? CatalogRefresh.Status.FAILED : CatalogRefresh.Status.REUSED, before.succeededAt());
         }
         Instant lastSuccess = before == null ? null : before.succeededAt();
+        Cached previous = cache.get(profile);
         refreshes.put(profile, new RefreshState(now, lastSuccess, false, true));
         try {
             HermesModelCatalog fresh = hermes.readCatalog(agent.apiBaseUrl(), profile, true);
-            cache.put(profile, new Cached(now.plus(ttl), fresh));
+            cache.put(profile, new Cached(now.plus(ttl), fresh, ReadState.REFRESH_REPLY));
             refreshes.put(profile, new RefreshState(now, now, false, false));
             return new CatalogRefresh(CatalogRefresh.Status.REFRESHED, now);
         } catch (ApiException ex) {
             log.warn("모델 목록을 건너뛰고 다시 읽지 못해 들고 있던 목록을 쓴다 profile={} code={}", profile, ex.code());
+            if (previous != null) {
+                cache.replace(profile, previous, new Cached(previous.rereadAt(), previous.catalog(), ReadState.STALE));
+            }
             refreshes.put(profile, new RefreshState(now, lastSuccess, true, false));
             return new CatalogRefresh(CatalogRefresh.Status.FAILED, lastSuccess);
         }
@@ -185,25 +191,40 @@ public class ModelOptionsService {
     }
 
 
+    /** 관리자 목록의 원인을 확인할 때만 숨김 전 목록과 인증 상태를 함께 읽는다. */
+    public CatalogSnapshot snapshotForAgent(Agent agent) {
+        Cached read = cachedFor(agent);
+        return new CatalogSnapshot(optionsOf(read.catalog(), visibility.hidden()), optionsOf(read.catalog(), HiddenModels.none()),
+            read.catalog().unauthenticatedProviders(), read.state());
+    }
+
+
     private HermesModelCatalog catalogFor(Agent agent) {
+        return cachedFor(agent).catalog();
+    }
+
+
+    private Cached cachedFor(Agent agent) {
         String profile = agent.hermesProfile();
         Instant now = clock.instant();
         Cached cached = cache.get(profile);
         if (cached != null && now.isBefore(cached.rereadAt())) {
-            return cached.catalog();
+            return cached;
         }
         try {
             HermesModelCatalog fresh = hermes.readCatalog(agent.apiBaseUrl(), profile);
-            cache.put(profile, new Cached(now.plus(ttl), fresh));
-            return fresh;
+            Cached read = new Cached(now.plus(ttl), fresh, ReadState.CACHE_READ);
+            cache.put(profile, read);
+            return read;
         } catch (ApiException ex) {
             if (cached == null) {
                 throw ex;
             }
             log.warn("모델 목록을 다시 읽지 못해 들고 있던 목록을 돌려준다 profile={} code={}", profile, ex.code());
             // 목록은 그대로 두고 다시 읽을 시각만 미룬다.
-            cache.put(profile, new Cached(now.plus(RETRY_DELAY), cached.catalog()));
-            return cached.catalog();
+            Cached stale = new Cached(now.plus(RETRY_DELAY), cached.catalog(), ReadState.STALE);
+            cache.put(profile, stale);
+            return stale;
         }
     }
 

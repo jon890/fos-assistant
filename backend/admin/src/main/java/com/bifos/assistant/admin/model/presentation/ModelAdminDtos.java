@@ -38,7 +38,8 @@ public final class ModelAdminDtos {
         /** {@code unpriced} 는 provider 와 모델 이름들을 받아 가격을 모르는 모델을 낸다. 가격표를 읽지 못했으면 빈 값이다. */
         static GroupModelCatalogView from(GroupModelCatalog catalog, BiFunction<String, List<String>, Optional<List<String>>> unpriced) {
             return new GroupModelCatalogView(new CatalogView(
-                catalog.providers().stream().map(provider -> ProviderView.from(provider, unpriced)).toList(), catalog.reasoningEfforts()));
+                catalog.providers().stream().map(provider -> ProviderView.from(provider, unpriced)).toList(),
+                catalog.reasoningEfforts(), catalog.diagnostics()));
         }
 
 
@@ -61,7 +62,8 @@ public final class ModelAdminDtos {
     }
 
     /** 그룹 목록의 provider 와 effort 선택지다. */
-    public record CatalogView(List<ProviderView> providers, List<String> reasoningEfforts) {
+    public record CatalogView(
+        List<ProviderView> providers, List<String> reasoningEfforts, GroupModelCatalog.Diagnostics diagnostics) {
     }
 
     /** 그룹의 숨김 목록 전체다. 저장할 때는 이 목록으로 통째로 바꾼다. */

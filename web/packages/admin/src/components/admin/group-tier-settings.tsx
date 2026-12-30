@@ -11,6 +11,10 @@ import {
 } from "../../lib/model-settings.ts";
 import { providerLabel } from "@fos/shared/lib/provider-label.ts";
 import {
+  exclusionText,
+  ModelCatalogDiagnostics,
+} from "./model-catalog-diagnostics.tsx";
+import {
   getGroupModelTiers,
   saveGroupTiers,
   type ModelTier,
@@ -86,6 +90,9 @@ function TierFields({ item, catalog, readsToken, onChange }: TierFieldsProps) {
     item.model === null ? "" : modelKey(item.provider ?? "", item.model);
   const storedMissing = item.model !== null && !offered(catalog, item);
   const missingHelp = storedMissing && catalog !== null;
+  const excluded = catalog?.diagnostics?.excludedModels.find(
+    (row) => row.provider === item.provider && row.model === item.model,
+  );
   const unpricedHelp = unpriced(catalog, item);
   const efforts = catalog?.reasoningEfforts ?? FALLBACK_EFFORTS;
   const effortOptions =
@@ -148,8 +155,13 @@ function TierFields({ item, catalog, readsToken, onChange }: TierFieldsProps) {
         </label>
         {missingHelp ? (
           <p id={modelHelpId} className="text-xs text-muted-foreground">
-            저장된 모델이 지금 목록에 없어요. 그대로 두면 이 값으로 돌고,
-            목록에서 다른 모델을 고를 수 있어요.
+            저장된 모델이 지금 목록에 없어요.{" "}
+            {excluded && catalog?.diagnostics
+              ? "제외 이유: " +
+                exclusionText(excluded, catalog.diagnostics.profileCount) +
+                ". "
+              : "제공자의 실제 목록과 대체 목록을 구별할 수 없고, 계정의 모델별 권한도 확인하지 못했어요. "}
+            저장값은 그대로 두거나 목록에서 다른 모델을 고를 수 있어요.
           </p>
         ) : null}
         {unpricedHelp ? (
@@ -364,6 +376,7 @@ export function GroupTierSettings({ refreshedCatalog = null }: Props) {
             다시 읽은 뒤에 고를 수 있어요.
           </Notice>
         ) : null}
+        <ModelCatalogDiagnostics diagnostics={catalog?.diagnostics} />
         {draftTiers.map((item) => (
           <TierFields
             key={item.tier}

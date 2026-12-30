@@ -10,7 +10,34 @@ import java.util.List;
  * profile 마다 밝힌 지원이 다르면 {@code UNKNOWN} 이다
  * @param reasoningEfforts 고를 수 있는 effort. 낮은 것부터 적는다
  */
-public record GroupModelCatalog(List<HermesModelCatalog.Provider> providers, List<String> reasoningEfforts) {
+public record GroupModelCatalog(
+    List<HermesModelCatalog.Provider> providers, List<String> reasoningEfforts, Diagnostics diagnostics) {
+
+    public GroupModelCatalog(List<HermesModelCatalog.Provider> providers, List<String> reasoningEfforts) {
+        this(providers, reasoningEfforts, null);
+    }
+
+
+    /** 목록에 이름이 있더라도 공용 단계 목록에서 빠지는 이유다. */
+    public enum ExclusionReason {
+        HIDDEN,
+        PERSONAL_CATEGORY,
+        NOT_IN_ALL_PROFILES
+    }
+
+    public record ExcludedModel(String provider, String model, ExclusionReason reason, int offeringProfiles) {
+    }
+
+    /** 인증 안 됨을 명시한 응답 수다. 실제 계정 권한을 뜻하지는 않는다. */
+    public record UnauthenticatedProvider(String provider, int profileCount) {
+    }
+
+    /** 이름이나 자격 증명 없이 profile 수만 센다. 다시 읽기 응답도 실제 제공자 조회의 성공을 보장하지 않는다. */
+    public record Diagnostics(
+        int profileCount, int cacheReadProfiles, int refreshReplyProfiles, int staleProfiles,
+        List<ExcludedModel> excludedModels, List<UnauthenticatedProvider> unauthenticatedProviders) {
+    }
+
 
     /** 그 provider 의 그 모델이 목록에 있는가. */
     public boolean offers(String provider, String model) {
