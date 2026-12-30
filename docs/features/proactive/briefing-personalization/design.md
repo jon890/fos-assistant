@@ -77,7 +77,7 @@ Hermes 쪽(fos-ctx, profile 틀)과 Hermes core 는 바꾸지 않는다. 사이�
 | 자리 | 값 |
 | --- | --- |
 | 전체 지침 | `task.instruction`(지금 칸). `BRIEFING` 줄은 지금 늘 비어 있다. 쓰면 다른 작업처럼 `instruction_key_id` 의 사용자 데이터 key 로 봉인하고, 비우면 빈 글이다. 상한은 `Task.INSTRUCTION_MAX`(8,000자)다 |
-| 서비스 지침, 웹 서비스 | 새 컬럼 `task.briefing_items MEDIUMTEXT NULL` 과 `task.briefing_items_key_id BIGINT NULL`. 사용자 데이터 key 로 봉인한 JSON 이고 AAD 는 `task:<id>:briefing_items:user:<owner_user_id>` 다. `BRIEFING` 줄만 쓴다 |
+| 서비스 지침, 웹 서비스 | 새 컬럼 `task.briefing_items MEDIUMTEXT NULL` 과 `task.briefing_items_key_id BIGINT NULL`. 사용자 데이터 key 로 봉인한 JSON 이고 AAD 는 `task:<id>:briefing_items:user:<owner_user_id>` 다. `BRIEFING` 줄만 이 모양으로 쓴다. 보통 작업 줄은 [쓸 곳](../scheduled-write-permission/design.md#정한-곳에만-쓰기)을 둔다 |
 
 ```json
 {
@@ -98,7 +98,7 @@ Hermes 쪽(fos-ctx, profile 틀)과 Hermes core 는 바꾸지 않는다. 사이�
 **테이블을 더하지 않는 까닭.** 서비스 지침과 웹 서비스는 사용자와 1:N 이지만, 브리핑 줄과 수명이 같고(사용자 정리가 함께 지운다) 사용자마다 몇 개뿐이며 SQL 로 안을 찾을 일이 없다. 웹 푸시 기기, 공통 지침 이력, `resume_items` 와 같은 예외로 [`data-schema.md`](../../../../backend/docs/data-schema.md) 의 "테이블을 추가하는 기준" 에 한 줄을 더한다(DECISION1).
 서비스 지침을 `connector_connection` 컬럼에 두는 안은 고르지 않았다. 웹 서비스는 연결 행이 없어 어차피 브리핑 줄에 JSON 이 필요하고, 사용자 글을 봉인하는 쓰기 길이 둘로 나뉜다.
 
-**쓰기.** `briefing_items` 는 엔티티 저장에서 뺀다(`insertable = false, updatable = false`). `BriefingItems` 만 쓴다.
+**쓰기.** `briefing_items` 는 엔티티 저장에서 뺀다(`insertable = false, updatable = false`). 브리핑 줄은 `BriefingItems` 만 쓴다.
 
 1. 트랜잭션에서 요청자의 `BRIEFING` 줄을 잠근다(`select ... for update`). 일정 바꾸기와 발화가 같은 줄 잠금을 쓴다
 2. 칸을 풀고 고치고 다시 봉인한다
@@ -252,7 +252,7 @@ Hermes 쪽(fos-ctx, profile 틀)과 Hermes core 는 바꾸지 않는다. 사이�
 | --- | --- |
 | 읽지 못함 | 처음 값이다. 열지 않은 서비스도 답에서는 읽지 못한 것이라 따로 나누지 않는다 |
 | 읽음 | 그 서비스 `site` 화면의 `browser_page_read` 가 `ok` 로 끝났다 |
-| 로그인 필요 | 범위의 `browser_login_needed` 가 로그인 필요로 끝났다. 그 뒤 같은 서비스의 다시 로그인이 성공해 다시 읽으면 "읽음" 으로 바뀐다 |
+| 로그인 필요 | 비서가 `browser_login_needed` 로 로그인하지 못했다고 알렸다. 그 뒤 같은 서비스를 다시 읽으면 "읽음" 으로 바뀐다 |
 | 읽지 못함 | 시간 상한을 넘었다, 브라우저를 켜지 못했다, 열기나 읽기가 실패로 끝났다(사이트 오류, `tab_crashed`, 꺼짐) |
 
 발화 때 브라우저 스위치가 꺼져 있던 웹 서비스는 범위에 넣지 않으므로 이 결과가 없다. `BriefingContext` 가 그 서비스들과 까닭 글(사용자, 관리자, 기능)을 따로 갖고 답 고치기가 읽지 못한 줄로 쓴다.
@@ -287,12 +287,11 @@ Hermes 쪽(fos-ctx, profile 틀)과 Hermes core 는 바꾸지 않는다. 사이�
 
 ### 로그인 줄과 이어 하기(PR3)
 
-**브리핑 범위의 `browser_login_needed`.** 지금 길("PR9 비서의 로그인 알림", "PR10 저장한 로그인 먼저")에서 아래만 다르다.
+**브리핑의 로그인.** 비서가 읽은 로그인 화면에서 스스로 로그인한다([비서가 이어서 하는 로그인](../../browser/assistant-login/design.md#사용자가-없을-때)). 로그인 화면인지 판단하는 실행은 따로 돌지 않는다.
 
-1. 다시 로그인 전에 해 볼지 정한다. 그 사이트 줄의 사용 기록(`SavedLoginHistory`)에서 가장 최근 다시 로그인 사건이 `FAILED` 이고 까닭이 `needs_human` 이면 해 보지 않고 바로 4 로 간다. 앱 승인이나 인증번호가 필요했던 사이트다(스펙 DECISION29 의 "사람이 필요한 줄 미리 아는 방식"). 제공자 줄로 해 본 다시 로그인의 사람 단계도 그 사이트 줄에 남으므로 사이트 줄 하나로 판단한다
-2. 다시 로그인을 지금처럼 해 본다. 끝나면 `relogged` 로 다시 읽게 한다. 알림 줄은 남기지 않는다(스펙 DECISION29)
-3. 다시 로그인이 사람 단계(인증번호, 앱 승인, 접근 제한 같은 `human`)에서 멈추면 그 자리에서 멈춘다. 남긴 로그인 탭을 닫고 로그인 잠금을 놓는다. 카드가 이어받지 않는다
-4. `LOGIN` 넘기기 줄과 카드를 만들지 않는다. 그 서비스 결과를 "로그인 필요" 로 두고 `{"status": "login_required", "card": false}` 와 "이 서비스는 더 읽지 않는다. 로그인 안내는 `login` 속성으로 서비스 번호를 적는다" 를 돌려준다
+1. 읽기 결과의 `login` 이 저장한 로그인의 상태, 지난번에 쓴 간편 로그인 단추의 글, 지난번에 사람이 필요했는지(`neededHuman`)를 알린다. 값은 없다
+2. 비서가 `browser_secret_fill` 로 칸을 고르면 서버가 저장한 값을 넣는다. 루트 실행이 이번에 연 화면에서만 받는다. `neededHuman` 이 참이면 앱 승인이나 인증번호가 필요했던 사이트라 `needs_person` 으로 넣지 않는다(스펙 DECISION29 의 "사람이 필요한 줄 미리 아는 방식")
+3. 로그인하지 못하면 비서가 주소 없이 `browser_login_needed` 를 부른다. 화면을 다시 판단하지 않는다. `LOGIN` 넘기기 줄과 카드를 만들지 않고 그 서비스 결과를 "로그인 필요" 로 두고 `{"status": "login_required", "card": false}` 와 "이 서비스는 더 읽지 않는다. 로그인 안내는 `login` 속성으로 서비스 번호를 적는다" 를 돌려준다. 값을 내기 전에 남긴 표시가 있어, 비서가 `signed_in` 을 알리지 않은 사이트에는 다음 브리핑이 다시 넣지 않는다
 
 **[이어 하기].** 웹 화면의 단추는 [어제 멈춘 일](../resume-yesterday/README.md) 의 것을 그대로 쓴다. 결과 블록 항목의 `resume` 속성이 있으면 단추가 그려진다. `BriefingResume` 에 웹 항목 갈래를 더한다.
 

@@ -115,6 +115,21 @@ class LoginReadsTest {
 
 
     @Test
+    @DisplayName("체크 상자의 지금 켜짐을 요약에 옮기고, 켜짐이 없는 요소는 비워 모델 입력에서 뺀다")
+    void keepsCheckedState() {
+        List<Map<String, Object>> rows = List.of(input(0), Map.of("n", 1, "tag", "input", "type", "checkbox", "label", "[선택] 소식 받기", "checked", true),
+            Map.of("n", 2, "tag", "input", "type", "checkbox", "label", "[선택] 문자 받기", "checked", false));
+
+        LoginScreenDigest digest = LoginReads.screenValue(JSON.valueToTree(screen(true, URL, 1000.5, rows, 0)), true);
+
+        assertThat(digest.elements()).extracting(LoginScreenDigest.Element::checked).containsExactly(null, true, false);
+        assertThat(JSON.writeValueAsString(digest.elements().get(0))).doesNotContain("checked");
+        assertThat(JSON.writeValueAsString(digest.elements().get(1))).contains("\"checked\":true");
+        assertThat(JSON.writeValueAsString(digest.elements().get(2))).contains("\"checked\":false");
+    }
+
+
+    @Test
     @DisplayName("끼워진 화면에 요소가 상한보다 많아도 비서가 누르려는 링크는 요약에 담아 로그인 화면인지 판단하게 한다")
     void keepsWantedElementOfInnerFrame() {
         String inner = "https://auth.shop.example.com/frame";

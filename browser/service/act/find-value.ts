@@ -92,7 +92,10 @@ export function wanted(value: string): Wanted {
 export const wantedNumber = (value: string): Wanted => ({
   tokens: Array.from(
     value,
-    (digit) => (letter) => letter.normalize("NFKC") === digit,
+    (digit) => (letter) =>
+      letter.length === 1 && letter.charCodeAt(0) < 128
+        ? letter === digit
+        : letter.normalize("NFKC") === digit,
   ),
   first: 0,
   last: value.length,
@@ -416,6 +419,8 @@ function one(
       before[end] |= after.apart;
   };
   let inLetter = 0;
+  // 앞에서부터 읽으므로 닫는 꺾쇠를 지날 때까지 다음 태그 후보도 같은 곳에서 끝난다.
+  let tagEnd = -1;
   for (let at = 0; at < text.length; at++) {
     const code = text.charCodeAt(at);
     const states = waiting.get(at);
@@ -430,9 +435,12 @@ function one(
     waiting.delete(at);
     // 원문은 번호를 태그로 나눠 적기도 한다
     if (separated && bytes && states && code === 0x3c) {
-      const close = text.slice(at, at + MAX_TAG).indexOf(">");
-      if (close > 0)
-        for (const [count, from] of states) reach(count, at + close + 1, from);
+      if (tagEnd < at) {
+        const close = text.indexOf(">", at);
+        tagEnd = close < 0 ? Infinity : close;
+      }
+      if (tagEnd < at + MAX_TAG)
+        for (const [count, from] of states) reach(count, tagEnd + 1, from);
     }
     for (const unit of letters.at(at)) {
       if (start && fits(tokens[0], unit.letter)) reach(1, unit.end, at);

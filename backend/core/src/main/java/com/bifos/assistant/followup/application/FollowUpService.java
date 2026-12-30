@@ -415,20 +415,31 @@ public class FollowUpService {
             if (followUp.status() != from || followUp.expiredAt(now)) {
                 throw notInState();
             }
-            move.accept(followUp, now);
-            FollowUp moved = followUps.saveAndFlush(followUp);
-            if (moved.proposedByAgent()) {
-                feedback.record(
-                    feedbackOf(moved, event, FeedbackActor.USER, now).reason(action.toUpperCase(Locale.ROOT)));
-            }
-            if (moved.paymentActionId() != null && (moved.status() == FollowUpStatus.DONE || moved.status() == FollowUpStatus.DROPPED)) {
-                // 결제 할 일이면 커밋 뒤 결제 묶음과 맡긴 일 카드를 닫게 알린다(docs/features/connectors/payment-handoff/design.md)
-                events.publishEvent(new FollowUpClosed(moved.id(), moved.userId(), moved.paymentActionId(), moved.status() == FollowUpStatus.DONE));
-            }
-            return moved;
+            return moveLocked(followUp, action, move, event, now);
         });
         log.info("follow-up {} userId={} followUpId={}", action, user.id(), saved.publicId());
         return snapshot(saved);
+    }
+
+
+    /** 답과 함께 끝낼 때는 시작 자리를 확인한 같은 잠금 안에서 상태를 옮긴다. */
+    public void finishLocked(FollowUp row) {
+        moveLocked(row, "done", FollowUp::done, FeedbackEventType.EXECUTION_SUCCEEDED, clock.instant());
+    }
+
+
+    private FollowUp moveLocked(FollowUp followUp, String action, BiConsumer<FollowUp, Instant> move, FeedbackEventType event, Instant now) {
+        move.accept(followUp, now);
+        FollowUp moved = followUps.saveAndFlush(followUp);
+        if (moved.proposedByAgent()) {
+            feedback.record(
+                feedbackOf(moved, event, FeedbackActor.USER, now).reason(action.toUpperCase(Locale.ROOT)));
+        }
+        if (moved.paymentActionId() != null && (moved.status() == FollowUpStatus.DONE || moved.status() == FollowUpStatus.DROPPED)) {
+            // 결제 할 일이면 커밋 뒤 결제 묶음과 맡긴 일 카드를 닫게 알린다(docs/features/connectors/payment-handoff/design.md)
+            events.publishEvent(new FollowUpClosed(moved.id(), moved.userId(), moved.paymentActionId(), moved.status() == FollowUpStatus.DONE));
+        }
+        return moved;
     }
 
 

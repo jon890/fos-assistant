@@ -68,8 +68,8 @@
     "result-photo-practice": {
       "title": "연습용 가게의 상품을 사진과 함께 보이기",
       "paths": [
-        "instructions/result-block.md",
-        "instructions/changes/result-block/",
+        "backend/core/src/main/resources/db/instructions/result-block.md",
+        "backend/core/src/main/resources/db/instructions/changes/result-block/",
         "backend/core/src/main/java/com/bifos/assistant/chat/photo/",
         "hermes/plugins/fos-ctx/product_page.py",
         "hermes/plugins/fos-ctx/product_page_photos.py"

@@ -7,7 +7,7 @@ import java.util.TreeMap;
 import org.springframework.core.io.Resource;
 import org.springframework.stereotype.Component;
 
-/** 이미지에 실린 변경 파일({@code instructions/changes/<열쇠>/<모양 번호>.md})을 읽는다. 쓰는 때와 규칙은 {@code instructions/README.md} 가 갖는다. */
+/** 이미지에 실린 변경 파일({@code instructions/changes/<열쇠>/<모양 번호>.md})을 읽는다. 쓰는 때와 규칙은 {@code db/instructions/README.md} 가 갖는다. */
 @Component
 public class InstructionChanges {
 

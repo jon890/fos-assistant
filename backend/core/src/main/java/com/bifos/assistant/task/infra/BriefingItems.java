@@ -11,13 +11,12 @@ import com.bifos.assistant.task.domain.type.TaskKind;
 import com.bifos.assistant.task.domain.BriefingWebService;
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.HashSet;
+import com.fasterxml.jackson.annotation.JsonPropertyOrder;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import java.util.function.Consumer;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -63,7 +62,7 @@ public class BriefingItems {
      * @return 풀지 못하면(데이터 key 없음, 깨진 암호문이나 JSON) 빈 값이다. 경고 로그에는 사용자 번호와 까닭 종류만 남긴다
      */
     public Optional<Map<String, String>> connectorGuides(Task task) {
-        return read(task).map(BriefingItems::guidesOf);
+        return read(task).map(Contents::guides);
     }
 
 
@@ -73,14 +72,7 @@ public class BriefingItems {
      * @throws ApiException 칸을 풀지 못하면 {@code BRIEFING_ITEMS_UNREADABLE}
      */
     public void updateConnectorGuide(Long userId, String connectorId, String instruction) {
-        change(userId, items -> {
-            ObjectNode connectors = items.get(CONNECTORS) instanceof ObjectNode found ? found : items.putObject(CONNECTORS);
-            if (instruction.isEmpty()) {
-                connectors.remove(connectorId);
-            } else {
-                connectors.put(connectorId, instruction);
-            }
-        });
+        change(userId, new GuideChange(connectorId, instruction));
     }
 
 
@@ -90,7 +82,7 @@ public class BriefingItems {
      * @return 풀지 못하면 빈 값이다
      */
     public Optional<List<BriefingWebService>> webServices(Task task) {
-        return read(task).map(BriefingItems::webOf);
+        return read(task).map(Contents::web);
     }
 
 
@@ -100,24 +92,7 @@ public class BriefingItems {
      * @throws ApiException 칸을 풀지 못하면 {@code BRIEFING_ITEMS_UNREADABLE}
      */
     public void addWebService(Long userId, String name, String url, String site, String read, Instant now) {
-        change(userId, items -> {
-            ArrayNode web = items.get(WEB) instanceof ArrayNode found ? found : items.putArray(WEB);
-            Set<String> used = new HashSet<>();
-            web.forEach(row -> used.add(row.path("id").asString("")));
-            String id = newId();
-            while (used.contains(id)) {
-                id = newId();
-            }
-            ObjectNode row = web.addObject();
-            row.put("id", id);
-            row.put("name", name);
-            row.put("url", url);
-            row.put("site", site);
-            row.put("read", read);
-            row.put("enabled", true);
-            row.put("loginRequired", false);
-            row.put("addedAt", now.toString());
-        });
+        change(userId, new WebAddition(name, url, site, read, now));
     }
 
 
@@ -127,15 +102,7 @@ public class BriefingItems {
      * @throws ApiException 그 번호가 없으면 {@code BRIEFING_WEB_SERVICE_NOT_FOUND}, 칸을 풀지 못하면 {@code BRIEFING_ITEMS_UNREADABLE}
      */
     public void updateWebService(Long userId, String id, Boolean enabled, String read) {
-        change(userId, items -> {
-            ObjectNode row = webRow(items, id).orElseThrow(BriefingItems::webNotFound);
-            if (enabled != null) {
-                row.put("enabled", enabled.booleanValue());
-            }
-            if (read != null) {
-                row.put("read", read);
-            }
-        });
+        change(userId, new WebChange(id, enabled, read));
     }
 
 
@@ -145,16 +112,7 @@ public class BriefingItems {
      * @throws ApiException 그 번호가 없으면 {@code BRIEFING_WEB_SERVICE_NOT_FOUND}, 칸을 풀지 못하면 {@code BRIEFING_ITEMS_UNREADABLE}
      */
     public void deleteWebService(Long userId, String id) {
-        change(userId, items -> {
-            ArrayNode web = items.get(WEB) instanceof ArrayNode found ? found : null;
-            for (int index = 0; web != null && index < web.size(); index++) {
-                if (id.equals(web.get(index).path("id").asString(""))) {
-                    web.remove(index);
-                    return;
-                }
-            }
-            throw webNotFound();
-        });
+        change(userId, new WebRemoval(id));
     }
 
 
@@ -163,53 +121,142 @@ public class BriefingItems {
      * 않는다(설계 「실패와 일관성」). 브리핑 줄이 없거나 칸을 풀지 못하면 아무것도 하지 않는다.
      */
     public void markLoginRequired(Long userId, Map<String, Boolean> byId) {
-        if (byId.isEmpty()) {
-            return;
+        if (!byId.isEmpty()) {
+            change(userId, new LoginMarks(byId));
         }
+    }
+
+
+    private sealed interface Edit {
+    }
+
+    private record GuideChange(String connectorId, String instruction) implements Edit {
+    }
+
+    private record WebAddition(String name, String url, String site, String read, Instant now) implements Edit {
+        StoredWeb create(Set<String> used) {
+            String id = newId();
+            while (used.contains(id)) {
+                id = newId();
+            }
+            return new StoredWeb(id, name, url, site, read, true, false, now.toString());
+        }
+    }
+
+    @JsonPropertyOrder({"id", "name", "url", "site", "read", "enabled", "loginRequired", "addedAt"})
+    private record StoredWeb(String id, String name, String url, String site, String read, boolean enabled, boolean loginRequired, String addedAt) {
+        BriefingWebService service() {
+            return new BriefingWebService(id, name, url, site, read, enabled, loginRequired, parseTime(addedAt));
+        }
+    }
+
+    private record WebChange(String id, Boolean enabled, String read) implements Edit {
+    }
+
+    private record WebRemoval(String id) implements Edit {
+    }
+
+    private record LoginMarks(Map<String, Boolean> byId) implements Edit {
+    }
+
+
+    /** 읽기 결과를 표시할 때는 이미 사라졌거나 열 수 없는 브리핑을 건너뛴다. */
+    private void change(Long userId, Edit edit) {
         transactions.executeWithoutResult(status -> {
             Task task = tasks.findByOwnerUserIdAndKindForUpdate(userId, TaskKind.BRIEFING).orElse(null);
-            ObjectNode items = task == null ? null : read(task).orElse(null);
-            if (items == null) {
+            if (task == null) {
+                if (edit instanceof LoginMarks) {
+                    return;
+                }
+                throw new ApiException(ErrorCode.AGENT_NOT_FOUND, "this user has no morning briefing");
+            }
+            Optional<String> plain = open(task);
+            if (plain.isPresent() && apply(task, plain.get(), edit)) {
                 return;
             }
-            boolean changed = false;
-            for (Map.Entry<String, Boolean> entry : byId.entrySet()) {
-                ObjectNode row = webRow(items, entry.getKey()).orElse(null);
-                if (row != null && row.path("loginRequired").asBoolean(false) != entry.getValue()) {
-                    row.put("loginRequired", entry.getValue().booleanValue());
-                    changed = true;
-                }
-            }
-            if (changed) {
-                write(task, JSON.writeValueAsString(items));
+            if (!(edit instanceof LoginMarks)) {
+                throw new ApiException(ErrorCode.BRIEFING_ITEMS_UNREADABLE, "the briefing items could not be opened");
             }
         });
     }
 
 
-    /** 요청자의 브리핑 줄을 잠근 트랜잭션에서 칸을 풀고 고친 뒤 전용 UPDATE 하나로 적는다. */
-    private void change(Long userId, Consumer<ObjectNode> edit) {
-        transactions.executeWithoutResult(status -> {
-            Task task = tasks.findByOwnerUserIdAndKindForUpdate(userId, TaskKind.BRIEFING)
-                .orElseThrow(() -> new ApiException(ErrorCode.AGENT_NOT_FOUND, "this user has no morning briefing"));
-            ObjectNode items = read(task)
-                .orElseThrow(() -> new ApiException(ErrorCode.BRIEFING_ITEMS_UNREADABLE, "the briefing items could not be opened"));
+    /** 원본에서 바뀐 칸만 고친다. 읽을 때 건너뛴 행과 모르는 칸도 저장 순서 그대로 남는다. */
+    private boolean apply(Task task, String plain, Edit edit) {
+        JsonNode root;
+        try {
+            root = JSON.readTree(plain);
+        } catch (JacksonException ex) {
+            root = null;
+        }
+        if (!(root instanceof ObjectNode items)) {
+            log.warn("아침 브리핑 지침 칸을 풀지 못했다 userId={} reason=json", task.ownerUserId());
+            return false;
+        }
+        if (!(edit instanceof LoginMarks)) {
             items.put("v", 1);
-            edit.accept(items);
-            write(task, JSON.writeValueAsString(items));
-        });
-    }
-
-
-    private static Optional<ObjectNode> webRow(ObjectNode items, String id) {
-        if (items.get(WEB) instanceof ArrayNode web) {
+        }
+        ArrayNode web = items.get(WEB) instanceof ArrayNode found ? found : null;
+        Map<String, ObjectNode> firstById = new LinkedHashMap<>();
+        if (web != null && !(edit instanceof GuideChange) && !(edit instanceof WebRemoval)) {
             for (JsonNode row : web) {
-                if (row instanceof ObjectNode found && id.equals(found.path("id").asString(""))) {
-                    return Optional.of(found);
+                if (row instanceof ObjectNode found) {
+                    firstById.putIfAbsent(found.path("id").asString(""), found);
                 }
             }
         }
-        return Optional.empty();
+        switch (edit) {
+            case GuideChange(String connectorId, String instruction) -> {
+                ObjectNode connectors = items.get(CONNECTORS) instanceof ObjectNode found ? found : items.putObject(CONNECTORS);
+                if (instruction.isEmpty()) {
+                    connectors.remove(connectorId);
+                } else {
+                    connectors.put(connectorId, instruction);
+                }
+            }
+            case WebAddition addition -> {
+                ArrayNode services = web == null ? items.putArray(WEB) : web;
+                JsonNode row = JSON.valueToTree(addition.create(firstById.keySet()));
+                services.add(row);
+            }
+            case WebRemoval(String id) -> {
+                int index = 0;
+                while (web != null && index < web.size() && !id.equals(web.get(index).path("id").asString(""))) {
+                    index++;
+                }
+                if (web == null || index == web.size()) {
+                    throw webNotFound();
+                }
+                web.remove(index);
+            }
+            case WebChange(String id, Boolean enabled, String read) -> {
+                ObjectNode row = firstById.get(id);
+                if (row == null) {
+                    throw webNotFound();
+                }
+                if (enabled != null) {
+                    row.put("enabled", enabled.booleanValue());
+                }
+                if (read != null) {
+                    row.put("read", read);
+                }
+            }
+            case LoginMarks(Map<String, Boolean> byId) -> {
+                boolean changed = false;
+                for (Map.Entry<String, Boolean> entry : byId.entrySet()) {
+                    ObjectNode row = firstById.get(entry.getKey());
+                    if (row != null && row.path("loginRequired").asBoolean(false) != entry.getValue()) {
+                        row.put("loginRequired", entry.getValue().booleanValue());
+                        changed = true;
+                    }
+                }
+                if (!changed) {
+                    return true;
+                }
+            }
+        }
+        write(task, JSON.writeValueAsString(items));
+        return true;
     }
 
 
@@ -223,9 +270,9 @@ public class BriefingItems {
     }
 
 
-    private Optional<ObjectNode> read(Task task) {
+    private Optional<String> open(Task task) {
         if (task.briefingItems() == null) {
-            return Optional.of(JSON.createObjectNode());
+            return Optional.of("{}");
         }
         String plain = task.briefingItems();
         if (task.briefingItemsKeyId() != null) {
@@ -236,15 +283,7 @@ public class BriefingItems {
             }
             plain = opened.get();
         }
-        try {
-            if (JSON.readTree(plain) instanceof ObjectNode node) {
-                return Optional.of(node);
-            }
-        } catch (JacksonException ex) {
-            // 아래에서 깨진 JSON 으로 알린다
-        }
-        log.warn("아침 브리핑 지침 칸을 풀지 못했다 userId={} reason=json", task.ownerUserId());
-        return Optional.empty();
+        return Optional.of(plain);
     }
 
 
@@ -254,7 +293,25 @@ public class BriefingItems {
     }
 
 
-    private static Map<String, String> guidesOf(ObjectNode items) {
+    private record Contents(Map<String, String> guides, List<BriefingWebService> web) {
+    }
+
+
+    private Optional<Contents> read(Task task) {
+        Optional<String> plain = open(task);
+        if (plain.isEmpty()) {
+            return Optional.empty();
+        }
+        JsonNode root;
+        try {
+            root = JSON.readTree(plain.get());
+        } catch (JacksonException ex) {
+            root = null;
+        }
+        if (!(root instanceof ObjectNode items)) {
+            log.warn("아침 브리핑 지침 칸을 풀지 못했다 userId={} reason=json", task.ownerUserId());
+            return Optional.empty();
+        }
         Map<String, String> guides = new LinkedHashMap<>();
         JsonNode connectors = items.get(CONNECTORS);
         if (connectors != null && connectors.isObject()) {
@@ -264,11 +321,6 @@ public class BriefingItems {
                 }
             });
         }
-        return guides;
-    }
-
-
-    private static List<BriefingWebService> webOf(ObjectNode items) {
         List<BriefingWebService> services = new ArrayList<>();
         if (items.get(WEB) instanceof ArrayNode web) {
             for (JsonNode row : web) {
@@ -278,17 +330,17 @@ public class BriefingItems {
                 if (id.isEmpty() || url.isEmpty() || site.isEmpty()) {
                     continue;
                 }
-                services.add(new BriefingWebService(id, row.path("name").asString(site), url, site, row.path("read").asString(""),
-                    row.path("enabled").asBoolean(false), row.path("loginRequired").asBoolean(false), addedAt(row)));
+                services.add(new StoredWeb(id, row.path("name").asString(site), url, site, row.path("read").asString(""),
+                    row.path("enabled").asBoolean(false), row.path("loginRequired").asBoolean(false), row.path("addedAt").asString("")).service());
             }
         }
-        return List.copyOf(services);
+        return Optional.of(new Contents(guides, List.copyOf(services)));
     }
 
 
-    private static Instant addedAt(JsonNode row) {
+    private static Instant parseTime(String value) {
         try {
-            return Instant.parse(row.path("addedAt").asString(""));
+            return Instant.parse(value);
         } catch (RuntimeException ex) {
             return null;
         }

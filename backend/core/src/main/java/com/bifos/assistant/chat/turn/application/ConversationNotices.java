@@ -4,6 +4,7 @@ import com.bifos.assistant.chat.turn.application.dto.ChatEvent;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
+import com.bifos.assistant.chat.turn.application.port.PaymentQuestionSection;
 import java.time.Clock;
 import java.util.Optional;
 import java.util.UUID;
@@ -13,8 +14,9 @@ import org.springframework.stereotype.Service;
 /**
  * turn 을 열지 않고 대화에 알림 줄만 남긴다.
  *
- * <p>승인 요청의 거절과 만료처럼 모델에게 바로 전할 필요가 없는 일을 사용자에게 알린다. 그 줄은 이력에 남아 다음
- * 질문 때 모델도 본다.
+ * <p>승인 요청의 거절과 만료처럼 모델에게 바로 전할 필요가 없는 일을 사용자에게 알린다. 그 줄은 화면의 대화에만 남고
+ * Hermes session 에는 들어가지 않는다. 다음 질문 때 모델도 알아야 하는 일은 부르는 쪽이 turn 입력에 따로 넣는다
+ * ({@link PaymentQuestionSection}).
  */
 @Service
 @RequiredArgsConstructor

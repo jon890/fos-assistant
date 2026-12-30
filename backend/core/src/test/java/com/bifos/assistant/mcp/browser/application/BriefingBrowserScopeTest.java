@@ -12,6 +12,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import com.bifos.assistant.browser.application.BrowserTabControl;
 import com.bifos.assistant.browser.login.application.LoginPages;
@@ -126,6 +127,21 @@ class BriefingBrowserScopeTest {
         assertThat(text(scope.onPage(access.root(), caller, "TAB1", "ads.example.net"))).contains("login_check_failed");
 
         assertThat(scope.onPage(access.root(), caller, "TAB1", "calendar.example.com")).as("서비스의 사이트는 판단 없이 받는다").isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("브리핑은 간편 로그인의 제공자처럼 다른 도메인 화면으로 넘어가도 화면을 판단하지 않고, 로그인하지 못하면 읽던 서비스가 로그인 필요로 남는다")
+    void briefingKeepsServiceOnProviderScreen() {
+        McpCaller caller = briefingRoot();
+        BrowserScopeAccess access = scope.access(caller);
+        open(access, caller, CALENDAR.url(), CALENDAR.url());
+
+        assertThat(scope.onPage(access.root(), caller, "TAB1", "accounts.example.net")).isEmpty();
+        scope.loginRequired(access.root());
+
+        verifyNoInteractions(pages);
+        assertThat(scope.finish(OWNER.id(), ROOT, List.of(CALENDAR))).containsEntry(CALENDAR.id(), Outcome.LOGIN_REQUIRED);
     }
 
 

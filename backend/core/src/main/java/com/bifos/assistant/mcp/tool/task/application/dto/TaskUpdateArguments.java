@@ -26,14 +26,15 @@ public record TaskUpdateArguments(
         maxLength = TaskToolInput.INSTRUCTION_MAX, nulls = ToolField.Nulls.REJECTED) @Nullable List<String> requestQuotes,
     @ToolField(name = "drop_request_ids", value = "저장한 부탁에서 뺄 글의 id. 지켜보기에만 준다.", minItems = 1, maxItems = TaskToolInput.REQUESTS_MAX,
         nulls = ToolField.Nulls.REJECTED) @Nullable List<Long> dropRequestIds,
-    @ToolField(name = "base_hash", value = "task_read 결과의 base_hash. instruction 을 바꿀 때 꼭 준다.", nulls = ToolField.Nulls.REJECTED) @Nullable String baseHash) {
+    @ToolField(name = "base_hash", value = "task_read 결과의 base_hash. instruction 이나 write_target 을 바꿀 때 꼭 준다.", nulls = ToolField.Nulls.REJECTED) @Nullable String baseHash,
+    @ToolField(name = "write_target", value = TaskCreateArguments.WRITE_TARGET, nulls = ToolField.Nulls.REJECTED) @Nullable TaskWriteTarget writeTarget) {
 
     public TaskUpdateArguments {
         startText = startText == null ? null : startText.strip();
         endDate = endDate == null ? null : endDate.strip();
         if (startText != null && startText.codePointCount(0, startText.length()) > TaskToolInput.START_TEXT_MAX
             || cron != null && fireAt != null || fireAt != null && endDate != null || instruction == null && requestQuotes != null
-            || title == null && instruction == null && cron == null && fireAt == null && endDate == null && notifyPolicy == null && startText == null && dropRequestIds == null) {
+            || title == null && instruction == null && cron == null && fireAt == null && endDate == null && notifyPolicy == null && startText == null && dropRequestIds == null && writeTarget == null) {
             throw new McpArgumentsRejected();
         }
     }
@@ -41,7 +42,7 @@ public record TaskUpdateArguments(
 
     public TaskToolInput changes() {
         return new TaskToolInput(title, instruction, cron, fireAt, notifyPolicy == null ? null : notifyPolicy.wire(), startText, false,
-            requestQuotes == null ? List.of() : requestQuotes, dropRequestIds == null ? List.of() : dropRequestIds, baseHash, endDate);
+            requestQuotes == null ? List.of() : requestQuotes, dropRequestIds == null ? List.of() : dropRequestIds, baseHash, endDate, writeTarget);
     }
 
 

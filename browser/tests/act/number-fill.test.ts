@@ -62,6 +62,7 @@ test("계좌번호는 칸 하나에 숫자 7자리부터 14자리만 받고, 제
     { submit: button },
     { keep: button },
     { account: "tester" },
+    { unattended: true },
     { fields: [field, { ...field, ref: "e2" }] },
     { fields: [field, { ...button, secret: "password" }] },
   ])

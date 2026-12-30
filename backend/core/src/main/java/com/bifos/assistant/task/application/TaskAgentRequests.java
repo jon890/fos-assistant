@@ -10,6 +10,7 @@ import com.bifos.assistant.mcp.tool.task.application.dto.TaskOutsideAccess;
 import com.bifos.assistant.mcp.tool.task.application.dto.TaskToolFailure;
 import com.bifos.assistant.mcp.tool.task.application.dto.TaskToolResult;
 import com.bifos.assistant.mcp.tool.task.application.dto.TaskToolStatus;
+import com.bifos.assistant.mcp.tool.task.application.dto.TaskWriteTarget;
 import com.bifos.assistant.mcp.tool.task.application.port.TaskRequests;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
@@ -23,6 +24,7 @@ import com.bifos.assistant.connector.connection.application.dto.ScheduledWriteTo
 import com.bifos.assistant.task.config.TaskProperties;
 import com.bifos.assistant.task.directedwrite.application.service.DirectedWriteReader;
 import com.bifos.assistant.task.domain.Task;
+import com.bifos.assistant.task.domain.WriteTarget;
 import com.bifos.assistant.task.domain.type.ConversationMode;
 import com.bifos.assistant.task.domain.type.NotifyPolicy;
 import com.bifos.assistant.task.domain.type.TaskKind;
@@ -69,6 +71,12 @@ public class TaskAgentRequests implements TaskRequests {
     private static final Duration BASIS_WINDOW = Duration.ofDays(1);
     private static final String START_TEXT_NOT_SAVED = "이름과 시각이 같은 작업이 이미 있어 새로 만들지 않았고, 준 start_text 는 저장하지 않았다. "
         + "그 작업의 시작 글을 바꾸려면 task_update 에 이 작업의 id 와 start_text 를 준다.";
+    private static final String TARGET_NOT_SAVED = "이름과 시각이 같은 작업이 이미 있어 새로 만들지 않았고, 준 write_target 은 저장하지 않았다. "
+        + "그 작업이 쓸 시트를 바꾸려면 task_read 로 읽은 뒤 task_update 에 write_target 과 base_hash 를 준다.";
+    private static final String AIMED = "시트에는 task 의 write_target 에만 쓰고 다른 시트에는 쓰지 못한다. 답에 시트 이름과 탭을 적어 사용자가 맞는지 보게 한다.";
+    private static final String TARGET_LINK = "답에 이 시트 링크도 그대로 적어 사용자가 눌러 보게 한다: ";
+    private static final String NO_TARGET = " 도구는 이 작업에 쓸 시트를 정하지 않아 닫혀 있다. 지시문이 그 도구로 쓰는 일을 시켰으면 사용자가 고른 시트를 읽어 확인하고 task_update 의 write_target 으로 정한다. "
+        + "어느 시트인지 모르면 사용자에게 묻는다. 정하기 전에는 그 일을 하지 않고 할 일로 남긴다고 알린다.";
     private static final String END_DATE_NOT_SAVED = "이름과 시각이 같은 작업이 이미 있어 새로 만들지 않았고, 그 작업의 종료일은 이번 부탁과 달라 바꾸지 않았다. "
         + "같은 일이면 task_update 에 이 작업의 id 와 end_date(끝없이 되풀이하면 빈 글)를 주고, 다른 일이면 title 을 다르게 해 다시 만든다.";
     private static final String DIRECTED = "이 작업은 때가 되면 지시문이 분명히 시킨 일 가운데 scheduled_writes 의 도구로 하는 것만 묻지 않고 하고, 나머지 바깥 쓰기는 할 일로 남긴다. "
@@ -118,6 +126,9 @@ public class TaskAgentRequests implements TaskRequests {
         if (input.watch() && input.startText() != null) {
             return startTextOnWatch();
         }
+        if (input.writeTarget() != null && origin.get().startedFromUnattendedWork(executions::findById)) {
+            return targetRefused();
+        }
         if (!readableEndDate(input.endDate())) {
             return unreadableEndDate();
         }
@@ -141,8 +152,8 @@ public class TaskAgentRequests implements TaskRequests {
             }
             TaskInput created = new TaskInput(input.title(), input.instruction(), schedule,
                 ConversationMode.NEW_PER_RUN, null, notifyOf(input.notifyPolicy()), null);
-            TaskDetail detail = tasks.createWithStartText(user, created, input.startText(), basis(user, origin.get(), List.of()), source(instructedByPerson),
-                evaluation);
+            TaskDetail detail = tasks.createInConversation(user, created, input.startText(), target(user, input.writeTarget()),
+                basis(user, origin.get(), List.of()), source(instructedByPerson), evaluation);
             return withOutsideAccess(done(TaskToolStatus.CREATED, user, detail.task().publicId()), user, detail.task());
         } catch (ApiException ex) {
             return failure(user, ex);
@@ -168,13 +179,19 @@ public class TaskAgentRequests implements TaskRequests {
             if (watch && unattended) {
                 return new TaskToolFailure(TaskToolStatus.USER_ONLY, "사람이 없는 실행에서는 지켜보는 일을 고칠 수 없다.");
             }
+            if (changes.writeTarget() != null && (unattended || fromUnattendedWork(originExecutionId))) {
+                return targetRefused();
+            }
             if (watch && changes.startText() != null) {
                 return startTextOnWatch();
             }
             if (watch && changes.notifyPolicy() != null && notifyOf(changes.notifyPolicy()) != task.notifyPolicy()) {
                 return new TaskToolFailure(TaskToolStatus.NOTIFY_ON_WATCH, "지켜보는 일의 알림 설정은 바꿀 수 없다. 조건이 맞으면 늘 알린다. 아무것도 바꾸지 않았다.");
             }
-            if (changes.instruction() != null && !task.contentHash().equals(changes.baseHash())) {
+            if (watch && changes.writeTarget() != null) {
+                return new TaskToolFailure(TaskToolStatus.INVALID, "지켜보는 일은 바깥 서비스를 보기만 해서 write_target 을 저장할 수 없다. 아무것도 바꾸지 않았다.");
+            }
+            if ((changes.instruction() != null || changes.writeTarget() != null) && !task.contentHash().equals(changes.baseHash())) {
                 return stale();
             }
             List<Long> stored = watch ? task.requestMessageIds() : List.of();
@@ -219,12 +236,8 @@ public class TaskAgentRequests implements TaskRequests {
                 task.modelTier());
             List<Long> basis = watch ? request
                 : Optional.ofNullable(originExecutionId).flatMap(executions::findById).map(origin -> basis(user, origin, task.requestMessageIds())).orElse(List.of());
-            String baseHash = changes.instruction() == null ? task.contentHash() : changes.baseHash();
-            TaskDetail updated = changes.startText() == null
-                ? tasks.update(user, taskId, edited, baseHash, basis, source(instructedByPerson))
-                : tasks.updateWithStartText(
-                    user, taskId, edited, baseHash, changes.startText().isEmpty() ? null : changes.startText(), basis,
-                    source(instructedByPerson));
+            TaskDetail updated = tasks.updateInConversation(user, taskId, edited, task.contentHash(), changes.startText(), target(user, changes.writeTarget()), basis,
+                source(instructedByPerson));
             return withOutsideAccess(done(TaskToolStatus.UPDATED, user, taskId), user, updated.task());
         });
     }
@@ -372,14 +385,43 @@ public class TaskAgentRequests implements TaskRequests {
     }
 
 
-    /** 이미 있는 작업에는 받은 시작 글과 종료일을 저장하지 않는다. 저장한 값과 다르면 고치는 길을 알려 모델이 저장했다고 말하지 않게 한다. */
+    /** 이미 있는 작업에는 받은 시작 글과 종료일, 쓸 곳을 저장하지 않는다. 저장한 값과 다르면 고치는 길을 알려 모델이 저장했다고 말하지 않게 한다. */
     private TaskToolResult exists(CurrentUser user, UUID taskId, TaskToolInput input) {
-        String startText = input.startText();
         Task task = tasks.get(user, taskId).task();
         TaskChangeReply found = withOutsideAccess(done(TaskToolStatus.EXISTS, user, taskId), user, task);
-        String unsaved = joined(sameEnd(task, input.endDate()) ? null : END_DATE_NOT_SAVED,
-            startText == null || startText.equals(task.startText()) ? null : START_TEXT_NOT_SAVED);
+        String startText = input.startText();
+        WriteTarget target = target(user, input.writeTarget());
+        String unsaved = joined(sameEnd(task, input.endDate()) ? null : END_DATE_NOT_SAVED, joined(startText == null || startText.equals(task.startText()) ? null : START_TEXT_NOT_SAVED,
+            target == null || target.samePlace(task.writeTarget()) ? null : TARGET_NOT_SAVED));
         return unsaved == null ? found : found.toBuilder().message(joined(unsaved, found.message())).build();
+    }
+
+
+    /** 링크는 플러그인이 선언한 모양에 번호를 넣어 만든다. 모양이 없거나 여럿이라 어느 서비스인지 모르면 링크 없이 저장한다. */
+    private WriteTarget target(CurrentUser user, TaskWriteTarget given) {
+        if (given == null) {
+            return null;
+        }
+        List<String> links = writes.openTools(user).stream().map(tool -> tool.linkTo(given.id())).filter(Objects::nonNull).distinct().toList();
+        return new WriteTarget(given.id(), given.tab(), given.title(), links.size() == 1 ? links.getFirst() : null);
+    }
+
+
+    private static String aimed(WriteTarget target) {
+        return target.link() == null ? AIMED : joined(AIMED, TARGET_LINK + target.link());
+    }
+
+
+    private boolean fromUnattendedWork(Long executionId) {
+        return Optional.ofNullable(executionId).flatMap(executions::findById)
+            .map(origin -> origin.startedFromUnattendedWork(executions::findById)).orElse(true);
+    }
+
+
+    /** 묻지 않고 써도 되는 곳은 사용자가 있는 대화에서만 정한다. 멈춘 작업을 켜는 것과 같은 권한이다. */
+    private static TaskToolFailure targetRefused() {
+        return new TaskToolFailure(TaskToolStatus.USER_ONLY, "사람이 없는 일에서 나온 실행은 예약 작업이 쓸 시트를 정하거나 바꿀 수 없어 아무것도 저장하지 않았다. 다시 부르지 않는다. "
+            + "사용자에게 시트를 정하거나 바꾸려면 대화에서 새 메시지로 말해 달라고 알린다.");
     }
 
 
@@ -403,14 +445,17 @@ public class TaskAgentRequests implements TaskRequests {
      * 「모델에게 주는 글」). 연 도구가 없거나 사용자가 확인해도 열리지 않는 작업이면 여는 방법을 말하지 않게 값만 준다.
      */
     private TaskChangeReply withOutsideAccess(TaskChangeReply result, CurrentUser user, Task task) {
-        List<ScheduledWriteTool> open = DirectedWriteScope.of(task).openable() ? writes.openTools(user) : List.of();
+        List<ScheduledWriteTool> declared = DirectedWriteScope.of(task).openable() ? writes.openTools(user) : List.of();
+        List<ScheduledWriteTool> open = declared.stream().filter(tool -> task.writeTarget() != null || !tool.targeted()).toList();
+        List<String> aimless = declared.stream().filter(tool -> !open.contains(tool)).map(ScheduledWriteTool::label).toList();
+        String targetNote = !aimless.isEmpty() ? String.join(", ", aimless) + NO_TARGET : open.stream().anyMatch(ScheduledWriteTool::targeted) ? aimed(task.writeTarget()) : null;
         boolean directed = !open.isEmpty() && DirectedWriteScope.of(task).directed();
         String directedNote = task.instructionUnconfirmed() ? BY_REQUEST
             : task.requestMessageIds().isEmpty() ? DIRECTED : joined(DIRECTED, TYPED_ONLY);
         return result.toBuilder()
             .outsideAccess(directed ? TaskOutsideAccess.DIRECTED_WRITES : TaskOutsideAccess.READ_ONLY)
-            .scheduledWrites(directed ? open.stream().map(tool -> tool.title() == null ? tool.name() : tool.title()).toList() : null)
-            .message(joined(result.message(), open.isEmpty() ? null : directed ? directedNote : CLOSED))
+            .scheduledWrites(directed ? open.stream().map(ScheduledWriteTool::label).toList() : null)
+            .message(joined(joined(result.message(), open.isEmpty() ? null : directed ? directedNote : CLOSED), targetNote))
             .build();
     }
 
@@ -528,7 +573,7 @@ public class TaskAgentRequests implements TaskRequests {
             case TASK_END_DATE_NO_RUN -> new TaskToolFailure(TaskToolStatus.INVALID_SCHEDULE,
                 "end_date 까지 한 번도 실행되지 않는 시각이라 하지 않았다. 종료일이나 시각을 사용자에게 다시 확인한다.");
             case TASK_INSTRUCTION_HIDDEN_CHARACTERS -> new TaskToolFailure(TaskToolStatus.INSTRUCTION_HIDDEN_CHARACTERS,
-                "instruction 에 화면에 보이지 않는 문자가 있어 저장하지 않았다. 사용자가 보고 확인할 수 있게 그 문자 없이 다시 쓴다.");
+                "instruction 이나 write_target 에 화면에 보이지 않는 문자가 있어 저장하지 않았다. 사용자가 보고 확인할 수 있게 그 문자 없이 다시 쓴다.");
             case VALIDATION_FAILED -> new TaskToolFailure(TaskToolStatus.INVALID, "이름은 1자부터 100자까지, 지시는 8000자까지다.");
             case SKILL_COMMAND_UNKNOWN -> new TaskToolFailure(TaskToolStatus.UNKNOWN_SKILL,
                 "지시 맨 앞의 /스킬을 기본 비서가 쓸 수 없어 하지 않았다. 지시를 그 스킬 없이 고쳐 다시 부른다.");

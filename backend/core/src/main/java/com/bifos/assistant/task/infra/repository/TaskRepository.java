@@ -118,7 +118,7 @@ public interface TaskRepository extends JpaRepository<Task, Long>, TaskWrites<Ta
     int markEvaluation(@Param("id") Long id);
 
 
-    /** 아침 브리핑 줄의 서비스 지침 칸만 적는다. 엔티티 저장이 이 칸을 덮지 않는다. 부르는 쪽이 그 줄을 잠갔다. */
+    /** 아침 브리핑의 서비스 지침이나 보통 작업의 쓸 곳을 둔 칸만 적는다. 엔티티 저장이 이 칸을 덮지 않는다. 부르는 쪽이 그 줄을 잠갔거나 방금 만들었다. */
     @Modifying(flushAutomatically = true)
     @Query("update Task t set t.briefingItems = :items, t.briefingItemsKeyId = :keyId where t.id = :id")
     int writeBriefingItems(@Param("id") Long id, @Param("items") String items, @Param("keyId") Long keyId);

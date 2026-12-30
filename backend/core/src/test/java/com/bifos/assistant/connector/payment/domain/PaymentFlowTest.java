@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -46,7 +47,7 @@ class PaymentFlowTest {
 
         assertThat(before).doesNotContain("timeAsked");
         assertThat(PaymentFlow.read(before).timeAsked()).isFalse();
-        var asked = PaymentFlow.read(flow.askedTime().write()).finishedWhileChecking();
+        var asked = PaymentFlow.read(flow.askedTime(List.of(), ZoneOffset.UTC).write()).finishedWhileChecking();
         assertThat(asked.timeAsked()).isTrue();
         assertThat(asked.lookup().lookupId()).isEqualTo(lookup.lookupId());
         assertThat(asked.handed(null).viewed().checking(PaymentEntry.OPEN).lookingUp(lookup).timeAsked()).isTrue();

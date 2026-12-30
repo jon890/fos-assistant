@@ -151,7 +151,7 @@ This is an early-stage project, built while being used every day. The API and da
 | Works today | In progress |
 | --- | --- |
 | Conversation and memory, handing off work, scheduled tasks, morning briefing, condition watching | Completing purchases on more sites, following up on delivery and cancellation |
-| Browser control and handover, sign-in inside the conversation | Google Drive, plus editing and deleting in Google Sheets |
+| Browser control and handover, sign-in inside the conversation | Finding, reading, and downloading files in Google Drive, plus editing and deleting in Google Sheets |
 | Plugins for Gmail, Google Calendar, Google Sheets (reading and adding rows), GitHub, Naver Mail (search and read only), and Toss Securities | Connecting your own ChatGPT and Grok subscriptions |
 | Shared AI accounts and personal Claude subscriptions | A step-by-step guide for self-hosting |
 

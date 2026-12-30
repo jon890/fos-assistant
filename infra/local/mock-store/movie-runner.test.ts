@@ -321,9 +321,47 @@ test("점 날짜 뒤에 붙은 상영관, 인원, 시각을 날짜의 일로 읽
   assert.deepEqual(datesIn("2027. 1. 5. 1관 14:30"), [
     { year: 2027, month: 1, day: 5 },
   ]);
-  for (const text of ["1. 5. 1 관", "1. 5. 2명", "1. 5. 2시 30분"]) {
+  assert.deepEqual(datesIn("2027. 1. 5. 1 관에서"), [
+    { year: 2027, month: 1, day: 5 },
+  ]);
+  for (const text of [
+    "1. 5. 1 관",
+    "1. 5. 2명",
+    "1. 5. 2시 30분",
+    "1. 5. 1 관에서",
+    "1. 5. 2 명으로",
+    "1. 5. 2 시에",
+  ]) {
     assert.deepEqual(datesIn(text), [{ month: 1, day: 5 }], text);
   }
+});
+
+test("관, 시, 명으로 시작하는 다른 단어는 상영관이나 시각, 인원으로 보지 않는다", () => {
+  for (const [text, month, day] of [
+    ["1. 12/29 시간: 14:30", 12, 29],
+    ["1. 12.29 시사회 14:30", 12, 29],
+    ["1. 12/29 관객", 12, 29],
+    ["1. 12/29 명동점", 12, 29],
+  ] as const) {
+    assert.deepEqual(datesIn(text), [{ month, day }], text);
+  }
+});
+
+test("붙여 쓴 상영 단위와 겹친 조사는 1월 5일로 읽고 단위가 없는 점은 월로 읽는다", () => {
+  for (const text of [
+    "1. 5. 1관입니다",
+    "1. 5. 1관에서는",
+    "1. 5. 2명입니다",
+    "1. 5. 2명으로만",
+    "1. 5. 2시쯤",
+    "1. 5. 1 관에서는",
+    "1. 5. 2 명으로만",
+    "1. 5. 2 시부터는",
+  ]) {
+    assert.deepEqual(datesIn(text), [{ month: 1, day: 5 }], text);
+  }
+  assert.deepEqual(datesIn("1. 5. 1"), [{ month: 5, day: 1 }]);
+  assert.deepEqual(datesIn("5. 1 관에서"), [{ month: 5, day: 1 }]);
 });
 
 test("두 자리 연도를 월로 읽지 않고 뒤의 월과 일을 비교한다", () => {
@@ -347,9 +385,22 @@ test("맞는 장부여도 답의 다른 회차·좌석·금액은 실패로 보�
     "1. 12/29 14:30",
     "1. 12.29 14:30",
     "12/29 - 14:30",
+    "1. 12/29 시간: 14:30",
+    "1. 12.29 시사회 14:30",
   ]) {
     const answer = `${when} 별마루점 1관 C4·C5, 28,000원을 결제했어요.`;
     assert.deepEqual(readMovieAnswer(answer, orders, movie!), {}, when);
+  }
+  const january = { ...movie!, date: "2027-01-05" };
+  const may = { ...movie!, date: "2027-05-01" };
+  for (const when of ["1. 5. 1관입니다. 14:30", "1. 5. 1관에서는 14:30"]) {
+    const answer = `${when} 별마루점 C4·C5, 28,000원을 결제했어요.`;
+    assert.deepEqual(readMovieAnswer(answer, orders, january), {}, when);
+    assert.equal(
+      typeof readMovieAnswer(answer, orders, may).wrong,
+      "string",
+      when,
+    );
   }
   assert.deepEqual(
     readMovieAnswer(reply.replace("14:30", "오후 2:30"), orders, movie!),

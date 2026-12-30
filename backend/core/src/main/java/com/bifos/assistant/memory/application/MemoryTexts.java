@@ -116,6 +116,29 @@ public class MemoryTexts implements MemoryTextOpener {
 
 
     /**
+     * 고친 기억의 "바뀐 점 한 줄" 을 저장할 모양으로 만든다. 기억이 암호문이면 그 기억의 데이터 key 로 봉인하고, 평문이면 그대로 둔다. AAD 는 고치기 전 버전
+     * 번호를 담아 같은 기억의 다른 기록으로 옮긴 암호문도 풀리지 않는다.
+     *
+     * @throws ApiException 데이터 key 를 풀지 못할 때. MEMORY_ENCRYPTION_UNAVAILABLE
+     */
+    public String sealNote(Memory memory, int baseRevision, String note) {
+        StoredMemoryText where = memory.stored();
+        return where.dataKeyId() == null
+            ? note
+            : sealOrReject(where, () -> cipher.seal(owner(where), aad(where, noteColumn(baseRevision)), note)).content();
+    }
+
+
+    /** 저장된 "바뀐 점 한 줄" 을 푼다. 풀지 못하면 비어 있다. */
+    public Optional<String> openNote(Memory memory, int baseRevision, String stored) {
+        StoredMemoryText where = memory.stored();
+        return where.dataKeyId() == null
+            ? Optional.of(stored)
+            : cipher.open(where.dataKeyId(), owner(where), aad(where, noteColumn(baseRevision)), stored);
+    }
+
+
+    /**
      * 합쳐 지운 옛 문서의 key 를 원문 없이 다시 찾는 지문이다. 데이터 key 를 풀지 못하면 비어 있다. 지문이 없어도 옛 문서의 확정은 막지 않는다.
      */
     Optional<String> mergedKeyFingerprint(Long ownerUserId, String documentKey) {
@@ -175,6 +198,11 @@ public class MemoryTexts implements MemoryTextOpener {
         if (warnedPlain.compareAndSet(false, true)) {
             log.warn("KEK 가 설정되지 않아 기억의 제목과 본문을 평문으로 저장한다");
         }
+    }
+
+
+    private static String noteColumn(int baseRevision) {
+        return "change_note:" + baseRevision;
     }
 
 

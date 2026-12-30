@@ -392,6 +392,15 @@ class DeployCheckApiTest {
     }
 
 
+    @Test
+    @DisplayName("모델 확인 여부를 적지 않은 기존 실행은 실제 사용을 확인하지 않은 것으로 저장한다")
+    void legacyExecutionDefaultsToUnconfirmed() {
+        Long executionId = plainExecution(admin.id());
+
+        assertThat(jdbc.queryForObject("SELECT model_confirmed FROM agent_execution WHERE id = ?", Boolean.class, executionId)).isFalse();
+    }
+
+
     /** 측정 칸이 빈 실행 한 줄이다. */
     private Long plainExecution(Long userId) {
         jdbc.update("""

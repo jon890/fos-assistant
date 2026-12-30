@@ -142,11 +142,11 @@ public record InstructionCatalog(List<InstructionDeclaration> declarations) {
      * {@code docs/features/chat/answer-quality/spec.md} 의 DECISION14, DECISION31, DECISION52 가 갖는다.
      */
     public static final InstructionDeclaration VERIFY = new InstructionDeclaration(
-        new InstructionId("verify-before-answer", 3),
+        new InstructionId("verify-before-answer", 4),
         "확인을 마치고 답하기",
         Set.of(),
         Set.of(),
-        Set.of("web_search"));
+        Set.of("web_search", "browser_secret_fill", "neededHuman"));
 
     /**
      * 대화 실행에 넣는 「문제를 말하면 고치기」 절이다. 원인 설명만 하고 멈추지 않고, 고치는 도구를 부르거나 그 도구를 가진 에이전트에게 맡기는 데까지 가게 한다. 쓰기는 승인 카드가 뜨는
@@ -209,7 +209,7 @@ public record InstructionCatalog(List<InstructionDeclaration> declarations) {
      * {@code docs/features/proactive/next-step-habit/design.md} 가 갖는다.
      */
     public static final InstructionDeclaration NEXT_STEP_HABIT = new InstructionDeclaration(
-        new InstructionId("next-step-habit", 2),
+        new InstructionId("next-step-habit", 3),
         "이어서 할 일",
         Set.of(),
         Set.of(),
@@ -230,11 +230,11 @@ public record InstructionCatalog(List<InstructionDeclaration> declarations) {
      * result-block). 글 넣기와 결제 화면은 Control Plane 의 브라우저 도구가 막고, 누르지 않을 단추는 {@code web.press} 가 정한다. {@code web.press} 는 [이어 하기] 도 함께 쓴다. 사이트 이름은 없다(rule-65).
      */
     public static final InstructionDeclaration BRIEFING = new InstructionDeclaration(
-        new InstructionId("briefing", 3),
+        new InstructionId("briefing", 4),
         "아침 브리핑",
         Set.of("opening", "rules", "lines", "lines.guided", "guides", "stops", "web", "web.press", "excluded", "lost", "user-guides", "delegate-guides"),
         Set.of("guided", "press"),
-        Set.of("agent_delegate", "agent_status", "wait_seconds", "browser_page_open", "browser_page_read", "browser_login_needed", "task_knowledge_write", "SILENT", "result", "notice", "resume-done", "resume", "login", "web", "[참고]", "없음")).usedIn(InstructionKind.RUN, "아침 브리핑");
+        Set.of("agent_delegate", "agent_status", "wait_seconds", "browser_page_open", "browser_page_read", "browser_page_click", "browser_secret_fill", "browser_login_needed", "login_result", "signed_in", "rejected", "neededHuman", "method", "task_knowledge_write", "SILENT", "result", "notice", "resume-done", "resume", "login", "web", "[참고]", "없음")).usedIn(InstructionKind.RUN, "아침 브리핑");
 
     /**
      * 조건 지켜보기의 시작 문구와 지시다(docs/features/proactive/condition-watch/design.md 의 「확인 실행」). 답은 어디에도 남지 않으며, 마지막 답의 {@code <watch-result>} 블록만
@@ -423,11 +423,11 @@ public record InstructionCatalog(List<InstructionDeclaration> declarations) {
      * 예약 작업을 만드는 도구와 고치는 도구의 설명이 {@code write-rules} 자리에 함께 싣는, 작업의 지시문을 쓰는 법이다. 도구 설명이 아니라 영어 요지가 없다.
      */
     public static final InstructionDeclaration TASK_WRITE_RULES = new InstructionDeclaration(
-        new InstructionId("task-write-rules", 1),
+        new InstructionId("task-write-rules", 2),
         "예약 작업의 지시문 쓰는 법",
         Set.of(),
         Set.of("start-text-max"),
-        Set.of("outside_access", "read_only", "directed_writes", "scheduled_writes", "instruction", "start_text")).usedIn(InstructionKind.TOOL, "예약 작업을 만들고 고치는 도구를 받은 실행");
+        Set.of("outside_access", "read_only", "directed_writes", "scheduled_writes", "instruction", "start_text", "write_target", "id", "tab", "title")).usedIn(InstructionKind.TOOL, "예약 작업을 만들고 고치는 도구를 받은 실행");
 
     /** 일을 맡기는 도구 둘의 설명에 함께 넣는, 모델 단계를 고르는 기준이다. */
     public static final InstructionDeclaration DELEGATION_TIER_RULES = new InstructionDeclaration(

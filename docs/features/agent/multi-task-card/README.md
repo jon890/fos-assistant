@@ -2,7 +2,7 @@
 
 상태: 구현됨
 
-covers: `docs/features/agent/multi-task-card/spec.md`, `docs/features/agent/multi-task-card/design.md`, `instructions/changes/work-result/`, `instructions/changes/delegate-result/`, `instructions/changes/subtask-input/`
+covers: `docs/features/agent/multi-task-card/spec.md`, `docs/features/agent/multi-task-card/design.md`, `backend/core/src/main/resources/db/instructions/changes/work-result/`, `backend/core/src/main/resources/db/instructions/changes/delegate-result/`, `backend/core/src/main/resources/db/instructions/changes/subtask-input/`
 
 비서가 일 하나를 하위 작업으로 나눠 동시에 맡기고, 대화 흐름의 큰 작업 카드 하나에서 하위 작업의 진행을 보이다가 모두 끝나면 합친 결과 답 하나로 마무리하는 기능이다.
 비서는 하위 작업마다 일에 맞는 모델 단계를 고를 수 있고, 고르지 않으면 비서와 같은 단계로 돈다.

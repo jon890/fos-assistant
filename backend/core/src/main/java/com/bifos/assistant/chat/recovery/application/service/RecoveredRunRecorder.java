@@ -1,5 +1,6 @@
 package com.bifos.assistant.chat.recovery.application.service;
 
+import com.bifos.assistant.chat.turn.application.dto.AnswerSaved;
 import com.bifos.assistant.runtime.application.dto.RunOutcome;
 import com.bifos.assistant.chat.turn.application.TurnSteers;
 import com.bifos.assistant.chat.nextturn.application.dto.DelegationFinished;
@@ -372,7 +373,11 @@ public class RecoveredRunRecorder {
         if (cancelled && text.isBlank()) {
             return null;
         }
-        return messages.save(ChatMessage.fromAssistant(conversationId, text, row.id(), now)).id();
+        Long messageId = messages.save(ChatMessage.fromAssistant(conversationId, text, row.id(), now)).id();
+        if (row.status() == ExecutionStatus.SUCCEEDED) {
+            events.publishEvent(new AnswerSaved(row.id(), row.userId(), conversationId));
+        }
+        return messageId;
     }
 
 

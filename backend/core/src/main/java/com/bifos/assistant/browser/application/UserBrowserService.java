@@ -170,6 +170,7 @@ public class UserBrowserService {
 
 
     private UserBrowserSnapshot start(UserBrowser target) {
+        requireEnabled();
         UserBrowser browser = loginHold.exclusive(target.userId(), () -> beginStart(target.userId(), target.id()));
         return browser.status() == UserBrowserStatus.RUNNING ? UserBrowserSnapshot.of(browser) : launch(browser);
     }

@@ -73,7 +73,7 @@ public class McpBrowserTabCalls {
      */
     static final String LOGIN_NEEDED = McpBrowserLoginNeededTool.NAME;
     private static final Set<String> LOGIN_ARGUMENTS = Set.of(McpBrowserLoginNeededTool.MESSAGE, McpBrowserLoginNeededTool.URL,
-        McpBrowserLoginNeededTool.ACCOUNT, McpBrowserLoginNeededTool.CHECK_ONLY);
+        McpBrowserLoginNeededTool.ACCOUNT);
     /** 간편인증 카드 요청이다. 사람이 볼 카드를 띄우므로 먼저 살펴보기 트리에서는 받지 않는다({@link #NAMES} 밖). */
     static final String SIMPLE_AUTH = McpBrowserSimpleAuthRequestTool.NAME;
     /**
@@ -137,7 +137,7 @@ public class McpBrowserTabCalls {
     /**
      * 인자는 선택 {@code message}(문자열)와 선택 {@code url}, {@code account}(문자열, 화면 열기와 같은 길이 상한)이다. null 은 빠진 것과 같다. 문자열이
      * 아니거나, 빈 주소이거나, {@code url} 없이 {@code account} 만 있거나, 다른 인자가 있으면 거절한다(in-chat-login 설계 「PR10 저장한 로그인 먼저」 의
-     * 도구 인자, 「로그인 알림 앞의 계정 화면 확인」). 선택 불리언 {@code check_only} 가 참이면 지금 화면만 보므로 주소와 함께 오면 거절한다.
+     * 도구 인자, 「로그인 알림 앞의 계정 화면 확인」).
      */
     Map<String, Object> loginNeeded(McpCaller caller, JsonNode arguments) {
         if (arguments == null || arguments.isNull()) {
@@ -149,18 +149,9 @@ public class McpBrowserTabCalls {
         JsonNode message = present(arguments.get(McpBrowserLoginNeededTool.MESSAGE));
         JsonNode url = present(arguments.get(McpBrowserLoginNeededTool.URL));
         JsonNode account = present(arguments.get(McpBrowserLoginNeededTool.ACCOUNT));
-        JsonNode checkOnly = present(arguments.get(McpBrowserLoginNeededTool.CHECK_ONLY));
         boolean onlyKnown = LOGIN_ARGUMENTS.containsAll(arguments.propertyNames());
-        if (!onlyKnown || message != null && !message.isString() || !validUrl(url) || !validUrl(account) || account != null && url == null
-            || checkOnly != null && !checkOnly.isBoolean()) {
+        if (!onlyKnown || message != null && !message.isString() || !validUrl(url) || !validUrl(account) || account != null && url == null) {
             throw new McpArgumentsRejected();
-        }
-        if (checkOnly != null && checkOnly.booleanValue()) {
-            if (url != null) {
-                // 확인은 지금 화면에서만 한다. 다른 주소를 열어 로그인하게 하지 않는다
-                throw new McpArgumentsRejected();
-            }
-            return loginNeeded.checkOnly(caller);
         }
         return loginNeeded.notify(caller, message == null ? null : message.asString(), url == null ? null : url.asString().strip(),
             account == null ? null : account.asString().strip());

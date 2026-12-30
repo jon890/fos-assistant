@@ -27,7 +27,7 @@ jobs:
           bun-version-file: .tool-versions
       - name: Python 의존성
         id: ready
-        run: python -m pip install 'mcp==2.3.0' 'PyYAML==6.0.4' 'Pillow==12.3.0'
+        run: python -m pip install 'mcp==2.3.0' 'PyYAML==6.0.4' 'Pillow==12.3.0' 'ruamel.yaml==0.18.16'
       # Python 테스트가 connectors/ 에 __pycache__ 를 남기기 전에 배포 묶음을 비교하도록 커넥터 검사를 먼저 돌린다.
       - name: 합성 DOM 회귀용 Chrome 설치 확인
         id: chrome

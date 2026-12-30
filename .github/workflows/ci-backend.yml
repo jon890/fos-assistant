@@ -17,13 +17,14 @@ jobs:
   # 그래서 runner 로 나누되, job 마다 준비와 컴파일에 약 2.5분이 들어 셋으로만 나눈다. 여섯일 때보다 runner 를 약 7분 덜 쓴다(2026-12-28).
   # app 의 묶음 셋(backend/build.gradle.kts 의 testShardPackages)을 하나씩 두고, 나머지 검사를 테스트 시간의 합이 비슷하도록 붙인다.
   # 한 job 안의 검사는 차례로 돈다. 앞 검사가 실패해도 뒤 검사를 돌려 실패를 한 번에 보인다.
+  # job 이름: common-chat 은 공통 모듈과 대화, plugin-purchase 는 플러그인 연결과 구매, other 는 나머지 테스트다. 뒤의 둘은 실제 MySQL 검사도 절반씩 돈다.
   # 판정 이름은 backend 하나다. 측정은 ADR-20261202 / ci-job-selection 의 「백엔드 단위 검사 시간」 이 갖는다.
-  backend-core-chat:
-    name: backend-core-chat
+  backend-common-chat:
+    name: backend-common-chat
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
-      BACKEND_MODULE: core-chat
+      BACKEND_MODULE: common-chat
       BACKEND_MODULE_TASKS: ":shared:test :user:test :core:test :quality:test"
       BACKEND_APP_SHARD: chat
     steps: &backend-steps
@@ -157,22 +158,22 @@ jobs:
               '로그인 파비콘 변환' '${{ steps.icon.outcome }}'
           } >> "$GITHUB_STEP_SUMMARY"
 
-  backend-rest-mysql:
-    name: backend-rest-mysql
+  backend-other:
+    name: backend-other
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
-      BACKEND_MODULE: rest-mysql
+      BACKEND_MODULE: other
       BACKEND_APP_SHARD: rest
       BACKEND_MYSQL_SHARD: 2/2
     steps: *backend-steps
 
-  backend-connector-mysql:
-    name: backend-connector-mysql
+  backend-plugin-purchase:
+    name: backend-plugin-purchase
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
-      BACKEND_MODULE: connector-mysql
+      BACKEND_MODULE: plugin-purchase
       BACKEND_APP_SHARD: connector
       BACKEND_MYSQL_SHARD: 1/2
       BACKEND_SAVE_CACHE: "true"

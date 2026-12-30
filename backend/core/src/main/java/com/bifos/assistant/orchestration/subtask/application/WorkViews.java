@@ -58,7 +58,8 @@ public class WorkViews {
     static final String REMAINING_PAYMENT_NOTE = "결제 화면을 사용자에게 넘긴 일이다. 결과에 남은 결제가 적혀 있으면 다 끝났다고 하지 않는다. "
         + "사용자에게 묻지 않고 agent_delegate 로 남은 결제만 새 일로 맡기고, 그 지시에 이미 확인한 결제를 적어 다시 결제하지 않게 한다. ";
     /** 결제가 됐는지 모르는 주문을 다시 결제하지 않게 한다. 닫은 결제가 함께 있어도 늘 준다. */
-    static final String UNCONFIRMED_PAYMENT_NOTE = "결과를 확인하지 못한 결제는 새로 맡기지 않고 그렇다고 알린다.";
+    static final String UNCONFIRMED_PAYMENT_NOTE = "결과를 확인하지 못한 결제는 새로 맡기지 않고 그렇다고 알린다. "
+        + "사용자가 내역의 주문은 다른 주문이라고 분명히 답했을 때만 새 카드로 다시 승인받는다.";
 
     /** 목표를 이뤘는지 보고하지 않고 끝난 줄의 결과에 붙인다. */
     static final String NO_REPORT_NOTE = "맡은 에이전트가 목표를 이뤘는지 보고하지 않고 끝냈다. 상태가 끝남이어도 이룬 것으로 보지 않고, 이뤘는지는 위 답과 서버가 적은 결제 사실로 정한다. 결제나 신청을 이미 제출했을 수 있으면 다시 하거나 맡기지 않는다.";
@@ -426,14 +427,15 @@ public class WorkViews {
 
     /**
      * 그 실행이 사람이나 브라우저 차례를 기다리며 끝나 줄이 멈췄는가. 멈춘 시각은 지우지 않으므로 그 실행 앞의 멈춤과 가린다. 실패한 실행 뒤에 시작한 손자가 멈춘 것도 같은 칸에
-     * 적히지만, 부모는 실패한 일을 다시 하는 것이라 뺀다.
+     * 적히지만, 부모는 실패한 일을 다시 하는 것이라 뺀다. 실패한 때 열려 있던 카드를 사람이 그 뒤에 끝냈으면 부모도 그것을 기다린 것이라 손자가 또 멈춰도 빼지 않는다.
      */
     private boolean pausedBy(DelegatedSubtask row, AgentExecution last) {
         if (row.pausedAt() == null || !row.pausedAt().isAfter(last.startedAt())) {
             return false;
         }
         return last.status() != ExecutionStatus.FAILED
-            || !subtaskExecutions.existsByIdInAndStartedAtGreaterThanEqualAndStartedAtLessThan(subtaskExecutions.findIdsOf(row.id()), last.finishedAt(), row.pausedAt());
+            || !subtaskExecutions.startedBetween(row.id(), last.finishedAt(), row.pausedAt())
+            || waits.waitedAt(row.id(), last.finishedAt());
     }
 
 
@@ -480,6 +482,12 @@ public class WorkViews {
     /** 이번 지시 뒤에 사용자가 끝냄이나 그만둠으로 닫은 결제의 사실이다. 끝난 줄의 결과 글과 뒤 작업이 받는 앞 결과에 덧붙인다. 실패한 줄은 {@link #failureOf} 가 같은 글을 준다. */
     public Optional<String> endedPayment(DelegatedSubtask row) {
         return waits.endedPayment(row.id(), row.queuedAt());
+    }
+
+
+    /** 사용자가 결제를 닫은 구매가 그 하위 작업에 있으면 그 사실이다. */
+    public Optional<String> closedPayment(Long subtaskId) {
+        return subtasks.findById(subtaskId).flatMap(this::endedPayment);
     }
 
 

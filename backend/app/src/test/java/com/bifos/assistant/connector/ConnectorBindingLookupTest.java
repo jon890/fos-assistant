@@ -159,7 +159,7 @@ class ConnectorBindingLookupTest {
         bind(pending, connection(other, "demo-mail"), "demo-mail");
 
         assertThat(bindingLookup.scheduledWriteTools(ready.id()))
-            .containsExactly(new ScheduledWriteTool("mcp__demo_mail__trash", "휴지통으로 옮기기", "메일을 휴지통으로 옮긴다"));
+            .containsExactly(new ScheduledWriteTool("mcp__demo_mail__trash", "휴지통으로 옮기기", "메일을 휴지통으로 옮긴다", opened));
         assertThat(bindingLookup.scheduledWriteTools(pending.id())).isEmpty();
     }
 

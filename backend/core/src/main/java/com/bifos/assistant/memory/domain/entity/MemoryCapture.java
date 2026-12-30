@@ -86,6 +86,10 @@ public class MemoryCapture extends CreatedAtEntity {
     @Getter(AccessLevel.NONE)
     private List<Long> replacedMemoryIds;
 
+    /** 비서가 쓴 "바뀐 점 한 줄" 의 저장된 값이다. 기억이 암호문이면 암호문이다. 설명 없이 고쳤거나 고친 기록이 아니면 null 이다. */
+    @Column(name = "change_note", length = 1024)
+    private String storedChangeNote;
+
 
     public static MemoryCapture of(
         Long memoryId,
@@ -118,6 +122,13 @@ public class MemoryCapture extends CreatedAtEntity {
     /** 대신한(제안이면 대신할) 옛 기억 번호를 적는다. */
     public MemoryCapture replacing(List<Long> ids) {
         replacedMemoryIds = ids.isEmpty() ? null : List.copyOf(ids);
+        return this;
+    }
+
+
+    /** 저장할 모양으로 만든 "바뀐 점 한 줄" 을 적는다. */
+    public MemoryCapture noting(String stored) {
+        storedChangeNote = stored;
         return this;
     }
 
