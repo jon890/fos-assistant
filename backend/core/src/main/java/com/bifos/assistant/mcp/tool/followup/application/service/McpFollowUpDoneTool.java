@@ -52,7 +52,10 @@ public class McpFollowUpDoneTool implements McpTool<FollowUpDoneArguments> {
     static final String ALREADY_CLOSED = "이 결과가 나온 할 일은 이미 끝났거나 지워졌다. 더 바꿀 것이 없다. 끝났는지 되묻거나 다시 부르지 않고 결과만 답한다.";
     static final String FINISHED = "할 일을 끝냈다. 화면에는 끝낸 할 일을 되돌리는 단추가 없다. 사용자가 잘못 끝냈다고 하면 "
         + "follow_up_propose 에 이 title 과 due_at 을 그대로, requested 를 true 로 주어 다시 적는다.";
-    static final String PAYMENT_CLOSED = "할 일을 닫았고 결제됐는지는 확인하지 못했다. 이대로 알리고, 결제됐다거나 결제되지 않았다고 말하지 않는다. 이 결제를 다시 하거나 새로 맡기지 않는다.";
+    private static final String PURCHASE_CONDITIONS = " 다른 상품에 선행 조건(예: 앞 결제 완료 확인)이 있으면 조건이 충족됐거나 사용자가 명시적으로 바꾼 경우에만 이어 간다. "
+        + "할 일 닫기는 결제 완료가 아니며, 충족 여부를 모르면 보류하고 조회나 위임도 시작하지 않는다. 조건 없이 따로 부탁한 구매는 기존대로 처리한다.";
+    static final String PAYMENT_CLOSED = "할 일을 닫았고 결제됐는지는 확인하지 못했다. 이대로 알리고, 결제됐다거나 결제되지 않았다고 말하지 않는다. 이 결제를 다시 하거나 새로 맡기지 않는다."
+        + PURCHASE_CONDITIONS;
     static final String PURCHASE_ENDED = " closed_purchase 가 이 할 일에 딸린 구매이고, 할 일과 함께 닫혀 비서가 더 진행하지 않는다.";
     static final String PURCHASE_REQUEST = " closed_purchase 의 request 가 이 구매를 맡긴 사용자의 메시지다.";
     static final String WORK_OPEN = " closed_purchase 의 work 는 이 구매를 맡은 일이다. 이 일이 진행 중으로 보이는 것만으로 구매가 남았다고 하지 않는다.";
@@ -60,9 +63,9 @@ public class McpFollowUpDoneTool implements McpTool<FollowUpDoneArguments> {
         + "이 결제들을 남은 구매라고 하거나 다시 사자고 하지 않는다.";
     /** 부탁의 글은 비서가 읽고 판단한다. 서버는 그 글에서 상품을 가르지 않는다. */
     static final String REQUEST_TELLS = " 이 일에 남은 구매가 있는지는 request 와 그 대화에서 함께 부탁한 것을 보고 답한다. closed_purchase 말고 다른 상품을 부탁했고 "
-        + "그 상품이 work_payments 와 other_open_purchases 에 없으면, 이 일이 이어 갈 수 있다고 그 상품의 이름과 함께 알린다. 다른 상품에 선행 조건(예: 앞 결제 완료 확인)이 있으면 조건이 충족됐거나 사용자가 명시적으로 바꾼 경우에만 이어 간다. 할 일 닫기는 결제 완료가 아니며, 충족 여부를 모르면 보류하고 조회나 위임도 시작하지 않는다. 조건 없이 따로 부탁한 구매는 기존대로 처리한다. "
+        + "그 상품이 work_payments 와 other_open_purchases 에 없으면, 이 일이 이어 갈 수 있다고 그 상품의 이름과 함께 알린다. "
         + "다른 상품을 부탁하지 않았으면 이 일에 남은 구매는 없다. 무엇을 부탁했는지 알 수 없으면 더 있는지 모른다고 답한다.";
-    static final String WORK_UNKNOWN = " 함께 부탁한 다른 상품이 있으면 이 일이 이어 갈 수 있는데, 더 있는지는 여기 준 기록으로 알 수 없다. 다른 상품에 선행 조건(예: 앞 결제 완료 확인)이 있으면 조건이 충족됐거나 사용자가 명시적으로 바꾼 경우에만 이어 간다. 할 일 닫기는 결제 완료가 아니며, 충족 여부를 모르면 보류하고 조회나 위임도 시작하지 않는다. 조건 없이 따로 부탁한 구매는 기존대로 처리한다. 없다고 하지 않고 모른다고 답한다.";
+    static final String WORK_UNKNOWN = " 함께 부탁한 다른 상품이 있으면 이 일이 이어 갈 수 있는데, 더 있는지는 여기 준 기록으로 알 수 없다. 없다고 하지 않고 모른다고 답한다.";
     static final String PURCHASE_LEFT = " closed_purchase 가 이 할 일에 딸린 구매이고, 아직 닫히지 않았다.";
     static final String NO_OTHER_ACTIVE = " 이 대화와 사용자가 맡긴 일에서 진행 중이거나 기다리는 다른 구매는 없다. 함께 부탁한 다른 상품을 샀다는 뜻은 아니다.";
     static final String NO_ACTIVE_ELSEWHERE = " 이 일 말고는 이 대화와 사용자가 맡긴 일에서 진행 중이거나 기다리는 구매가 없다.";
