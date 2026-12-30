@@ -28,7 +28,7 @@ export function ModelCatalogDiagnostics({
       className="grid gap-2 rounded-md border border-border p-3 text-sm"
       data-testid="model-catalog-diagnostics"
     >
-      <summary className="cursor-pointer font-medium">
+      <summary className="touch-area cursor-pointer font-medium">
         모델 목록 상태와 제외 이유
       </summary>
       <div className="mt-2 grid gap-2 text-muted-foreground">
