@@ -58,6 +58,12 @@ async function lines(t: TestContext, tiers: object[]) {
     });
   }
   const screen = await mount(t, createElement(List));
+  assert.match(screen.text, /관리자가 정한 단계에 들어 있는 것만 보여요/);
+  assert.match(
+    screen.text,
+    /관리자에게 모델 목록을 다시 읽어 달라고 요청해 주세요/,
+  );
+  assert.equal(screen.all("model-catalog-diagnostics").length, 0);
   return screen
     .tags("label")
     .map((row) => [
