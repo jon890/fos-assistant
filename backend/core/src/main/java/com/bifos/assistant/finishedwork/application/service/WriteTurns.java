@@ -3,6 +3,7 @@ package com.bifos.assistant.finishedwork.application.service;
 import com.bifos.assistant.chat.conversation.application.AnswerTexts;
 import com.bifos.assistant.chat.conversation.application.ConversationFacts;
 import com.bifos.assistant.chat.conversation.application.dto.ConversationFact;
+import com.bifos.assistant.chat.conversation.application.dto.TypedQuestion;
 import com.bifos.assistant.finishedwork.application.dto.WriteTurn;
 import com.bifos.assistant.finishedwork.domain.AskSummary;
 import com.bifos.assistant.finishedwork.domain.FirstSentence;
@@ -52,7 +53,7 @@ class WriteTurns {
             roots.values().stream().map(RootTurn::questionMessageId).filter(Objects::nonNull).toList());
         Map<Long, Long> continued = questions.continuedQuestionIds(userId, roots.entrySet().stream()
             .filter(entry -> entry.getValue().questionMessageId() == null).map(Map.Entry::getKey).toList());
-        Map<Long, AnswerTexts.TypedQuestion> original = answers.typedQuestions(userId, kept, continued.values());
+        Map<Long, TypedQuestion> original = answers.typedQuestions(userId, kept, continued.values());
         String name = callName(userId);
         Map<Long, WriteTurn> found = new HashMap<>();
         roots.forEach((id, root) -> {
@@ -60,7 +61,7 @@ class WriteTurns {
             List<String> words = question == null ? List.of() : typedOf.getOrDefault(question, List.of());
             if (question == null) {
                 Long prior = continued.get(id);
-                AnswerTexts.TypedQuestion asked = prior == null ? null : original.get(prior);
+                TypedQuestion asked = prior == null ? null : original.get(prior);
                 if (asked != null && Objects.equals(root.conversationId(), asked.conversationId())) {
                     question = prior;
                     words = asked.words();

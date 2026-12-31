@@ -1,6 +1,7 @@
 package com.bifos.assistant.chat.conversation.application;
 
 import com.bifos.assistant.chat.conversation.application.dto.SavedAnswer;
+import com.bifos.assistant.chat.conversation.application.dto.TypedQuestion;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
@@ -61,11 +62,6 @@ public class AnswerTexts {
             messages.findByConversationIdInAndIdIn(conversationIds, messageIds).forEach(message -> found.put(message.id(), message.typed()));
         }
         return found;
-    }
-
-
-    /** 사용자와 대화 번호까지 확인할 수 있는, 직접 쓴 질문의 조각이다. */
-    public record TypedQuestion(Long conversationId, List<String> words) {
     }
 
 
