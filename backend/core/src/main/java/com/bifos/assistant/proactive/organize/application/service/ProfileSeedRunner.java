@@ -1,4 +1,4 @@
-package com.bifos.assistant.proactive.organize.application;
+package com.bifos.assistant.proactive.organize.application.service;
 
 import com.bifos.assistant.agent.application.PrimaryAgents;
 import com.bifos.assistant.agent.domain.Agent;

@@ -1,5 +1,6 @@
 import { expect, setSession, test } from "./fixtures.ts";
 import type { Page } from "../../node_modules/@playwright/test/index.js";
+import type { GroupModelCatalog } from "@fos/admin/lib/model-settings.ts";
 
 /**
  * 관리자 「모델」 화면의 단계별 모델 칸이 그룹 목록에서만 고르는지 본다.
@@ -63,6 +64,7 @@ type Catalog = {
     unpricedModels: string[] | null;
   }[];
   reasoningEfforts: string[];
+  diagnostics?: GroupModelCatalog["diagnostics"];
 };
 
 const CATALOG: Catalog = {
@@ -118,6 +120,67 @@ function tierFieldset(page: Page, label: string) {
     .getByRole("region", { name: "전체 모델 설정" })
     .getByRole("group", { name: label, exact: true });
 }
+
+test("숨김과 일부 profile 모델의 제외 이유 및 목록 조회 상태를 관리자가 구별한다", async ({
+  page,
+}) => {
+  await stub(page, {
+    ...CATALOG,
+    diagnostics: {
+      profileCount: 3,
+      cacheReadProfiles: 1,
+      staleProfiles: 1,
+      refreshReplyProfiles: 1,
+      excludedModels: [
+        {
+          provider: "openai-codex",
+          model: "new-model",
+          reason: "NOT_IN_ALL_PROFILES",
+          offeringProfiles: 1,
+        },
+        {
+          provider: "openai-codex",
+          model: "retired-model",
+          reason: "HIDDEN",
+          offeringProfiles: 3,
+        },
+        {
+          provider: "personal",
+          model: "only-personal",
+          reason: "PERSONAL_CATEGORY",
+          offeringProfiles: 3,
+        },
+      ],
+      unauthenticatedProviders: [{ provider: "personal", profileCount: 1 }],
+    },
+  });
+  await page.goto("/admin/models");
+  const diagnosis = page.getByTestId("model-catalog-diagnostics");
+  await diagnosis.getByText("모델 목록 상태와 제외 이유").click();
+  await expect(diagnosis).toContainText("일반 조회 응답(캐시 포함) 1개");
+  await expect(diagnosis).toContainText("새로 읽기 응답 1개");
+  await expect(diagnosis).toContainText("조회 실패 후 이전 목록 1개");
+  await expect(
+    diagnosis.getByText("일부 profile 목록에만 있음 (1/3)"),
+  ).toBeVisible();
+  await expect(
+    diagnosis.getByText("관리자가 숨긴 모델", { exact: true }),
+  ).toBeVisible();
+  await expect(
+    diagnosis.getByText("개인 구독 범주에서 고르는 모델"),
+  ).toBeVisible();
+  await diagnosis.getByText("인증 안 됨으로 표시된 제공자").click();
+  await expect(diagnosis).toContainText("personal · 1/3개");
+  await expect(diagnosis).toContainText("구별할 수 없어요");
+  await expect(tierFieldset(page, "Medium")).toContainText(
+    "관리자가 숨긴 모델",
+  );
+  await expect(
+    tierFieldset(page, "High")
+      .locator("option")
+      .filter({ hasText: "new-model" }),
+  ).toHaveCount(0);
+});
 
 test("단계별 모델은 그룹 목록에서만 고르고 목록에 없거나 목록을 못 읽은 값도 지킨다", async ({
   page,
@@ -688,7 +751,7 @@ test("목록 새로 읽기는 성공, 실패, 재사용을 구분해 알리고 �
 
       const notice = page.getByTestId("model-catalog-refresh-notice");
       await expect(notice.getByRole("alert")).toHaveText(
-        "모델 목록을 다시 읽지 못했어요. 잠시 뒤 다시 눌러 주세요.",
+        "모델 목록을 다시 읽지 못했어요. 화면의 목록과 진단을 갱신하지 않았어요. 잠시 뒤 다시 눌러 주세요.",
       );
       await expect(page.getByTestId("model-catalog-refreshed-at")).toHaveCount(
         0,

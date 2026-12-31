@@ -247,7 +247,9 @@ export function ModelTierPopover({
             모델 단계
           </p>
           <p className="mt-1 text-xs text-muted-foreground">
-            고른 단계는 이 대화와 다음 새 대화에 쓰여요.
+            고른 단계는 이 대화와 다음 새 대화에 쓰여요. 모델은 관리자가 정한
+            단계에 들어 있는 것만 보여요. 새 모델이 필요하면 관리자에게 모델
+            목록을 다시 읽어 달라고 요청해 주세요.
           </p>
           {categories.length > 1 ? (
             <ModelCategoryList

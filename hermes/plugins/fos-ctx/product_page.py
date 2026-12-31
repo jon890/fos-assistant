@@ -19,8 +19,12 @@ from .tool_guard import guard_url
 
 TOOL = "product_page_read"
 # 그림의 참고 사진과 결과 카드의 사진이 이 도구를 함께 쓴다. 결과 카드는 공용 지시문이 다른 판매처를 찾지 말라고 해서 나눠 적는다.
-READ_FAILED_NEXT = ("그림에 참고할 사진이면 검색 결과의 다른 판매처나 사진 주소를 쓰고, "
-                    "결과 카드의 사진이면 더 찾지 않고 image 없이 답한다")
+READ_FAILED_NEXT = ("그림에 참고할 사진이면 원본 사진을 받지 못한 까닭을 답에 알린다. 다른 판매처에서 "
+                    "상품명과 모델·색상 등 부탁한 조건이 같은 상품으로 확인된 사진만 쓴다. "
+                    "대체 사진을 썼다면 그 출처를 알리고 원본을 썼다고 하지 않는다. 확인된 사진이 없으면 그리지 않고 "
+                    "사진을 올리거나 링크를 보내는 방법을 알린다. 결과 카드의 사진이면 더 찾지 않고 image 없이 답한다")
+READ_STOPPED_NEXT = ("같은 상품 페이지를 다른 도구나 브라우저로 다시 열어 이 제한을 피하지 않는다. "
+                     + READ_FAILED_NEXT)
 # 이 도구만 담는 자기 toolset 이다. Hermes 기본 이름(`web`)으로 등록하면 그 이름이 plugin toolset 이 되어,
 # `known_plugin_toolsets` 에 없는 profile 에서 웹 검색까지 기본으로 켜진다. Control Plane 은 `web` 을 켠 profile 에만 이것을 켠다.
 TOOLSET = "fos-product-page"
@@ -35,7 +39,9 @@ SCHEMA = {
     "name": TOOL,
     "description": "웹 검색에서 찾은 상품 페이지를 한 번 읽고 상품 사진 후보를 확인한다. "
                    "images 의 url 은 결과 카드의 image 에 그대로 쓸 수 있는 https 전체 주소다. "
-                   "그림에 참고할 때는 읽은 상품 페이지 주소를 그대로 link: 뒤에 쓴다. "
+                   "그림에 참고할 때는 읽은 상품 페이지 주소를 그대로 link: 뒤에 쓴다. 사진 후보가 있을 때만 그렇게 한다. "
+                   "상품명이나 화면을 확인했어도 images 가 비면 원본 사진은 확보하지 못한 것이다. "
+                   "사진 후보의 주소를 찾은 것과 image_generate 에서 그 사진을 받은 것은 다르다. "
                    "그림에 참고할 때 사용자가 특정 사진(뒷면, 다른 색)을 달라고 했으면 페이지 주소 대신 그 사진의 url 을 link: 뒤에 쓴다.",
     "parameters": {
         "type": "object",
@@ -263,6 +269,7 @@ async def handle(args, **_):
     context = args.get("_fos_ctx") if isinstance(args, dict) else None
     attempts = []
     code = None
+    next_step = READ_FAILED_NEXT
     try:
         # 검색 결과는 https 상품 페이지를 http 주소로 주기도 한다. 읽기는 https 로만 한다.
         url = as_https(url)
@@ -274,6 +281,8 @@ async def handle(args, **_):
         return json.dumps({"base": base, "images": photos(html, base), "_read": _read_metadata(attempts)}, ensure_ascii=False)
     except ReadFailure as failure:
         code, detail = failure.code, failure.detail
+        if failure.stop:
+            next_step = READ_STOPPED_NEXT
     except Exception as exc:
         # 예외 글에는 원격 응답이 섞일 수 있어 종류만 남긴다.
         # 오류 종류 칸(64자)에 맞게 자른다. 넘으면 fos-ctx 가 코드를 버리고 `tool_error` 로 보낸다.
@@ -286,7 +295,7 @@ async def handle(args, **_):
             record["error_type"] = code
         logger.info("product_page_read %s", json.dumps(record))
     logger.warning("fos-ctx: 상품 페이지를 읽지 못했다: %s (%s)", code, detail)
-    return _failure("상품 페이지에서 사진을 읽지 못했다(%s)" % detail, READ_FAILED_NEXT, code)
+    return _failure("상품 페이지에서 사진을 읽지 못했다(%s)" % detail, next_step, code)
 
 
 def _read_metadata(attempts):

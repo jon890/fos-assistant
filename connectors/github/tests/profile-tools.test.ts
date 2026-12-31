@@ -52,11 +52,13 @@ const file = (content: string | Uint8Array, extra: object = {}) => ({
 });
 
 /** 커밋과 branch 를 실제처럼 옮기는 프로필 저장소다. branch 이동 뒤에는 새 커밋과 올린 README 가 읽힌다. */
-function profile(fake: FakeGithub) {
+function profile(fake: FakeGithub, branch = "main") {
   const state = { head: HEAD, blobs: [] as string[] };
   fake.on("GET", "/user", { login: LOGIN });
-  fake.on("GET", BASE, { full_name: PROFILE, default_branch: "main" });
-  fake.handle("GET", REF, () => json({ object: { sha: state.head } }));
+  fake.on("GET", BASE, { full_name: PROFILE, default_branch: branch });
+  fake.handle("GET", `${BASE}/git/ref/heads/${branch}`, () =>
+    json({ object: { sha: state.head } }),
+  );
   fake.on("GET", `${BASE}/git/commits/${HEAD}`, {
     sha: HEAD,
     tree: { sha: BASE_TREE },
@@ -67,7 +69,7 @@ function profile(fake: FakeGithub) {
   });
   fake.on("POST", `${BASE}/git/trees`, { sha: TREE }, 201);
   fake.on("POST", `${BASE}/git/commits`, { sha: COMMIT }, 201);
-  fake.handle("PATCH", MOVE, ({ body }) => {
+  fake.handle("PATCH", `${BASE}/git/refs/heads/${branch}`, ({ body }) => {
     state.head = JSON.parse(body).sha;
     return json({ object: { sha: state.head } });
   });
@@ -307,6 +309,47 @@ describe("프로필 고치기", () => {
         expect(bodies(fake, "PATCH", MOVE)).toEqual([
           { sha: COMMIT, force: false },
         ]);
+      },
+    );
+  });
+
+  test("main 이 있어도 기본 branch 를 읽어 그 branch 에만 쓰고 다시 읽어 확인한다", async () => {
+    const branch = "docs/profile";
+    const ref = `${BASE}/git/ref/heads/${branch}`;
+    const move = `${BASE}/git/refs/heads/${branch}`;
+    await run(
+      tokenServer,
+      (fake) => {
+        profile(fake, branch);
+        fake.on("GET", REF, { object: { sha: OTHER } });
+      },
+      async (client, fake) => {
+        const read = (await tool(client, "get_github_profile")).body;
+        expect(read).toMatchObject({ branch, head: HEAD, readme: "# 옛 글\n" });
+        const written = (
+          await tool(client, "update_github_profile", {
+            readme: README,
+            expectedBranch: read.branch,
+            expectedHead: read.head,
+          })
+        ).body;
+        expect(written).toMatchObject({
+          branch,
+          changed: true,
+          commit_sha: COMMIT,
+          verified: true,
+        });
+        const reread = (await tool(client, "get_github_profile")).body;
+        expect(reread).toMatchObject({ branch, head: COMMIT, readme: README });
+        expect(fake.seen("GET", ref)).toHaveLength(3);
+        expect(fake.seen("GET", REF)).toHaveLength(0);
+        expect(fake.seen("PATCH", MOVE)).toHaveLength(0);
+        expect(bodies(fake, "PATCH", move)).toEqual([
+          { sha: COMMIT, force: false },
+        ]);
+        expect(
+          fake.seen("GET", CONTENT).map(({ query }) => query.get("ref")),
+        ).toEqual([HEAD, COMMIT, COMMIT]);
       },
     );
   });

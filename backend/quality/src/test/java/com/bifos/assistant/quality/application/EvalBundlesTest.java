@@ -34,6 +34,7 @@ import com.bifos.assistant.quality.domain.type.CardAction;
 import com.bifos.assistant.quality.domain.type.EvalActionType;
 import com.bifos.assistant.quality.domain.type.PlanAction;
 import com.bifos.assistant.quality.question.application.service.DeployedBundles;
+import com.bifos.assistant.quality.question.domain.BundleFile;
 import com.bifos.assistant.quality.screenaction.application.EvalActionChecks;
 import com.bifos.assistant.testsupport.ApplicationSettings;
 import java.io.IOException;
@@ -905,6 +906,34 @@ class EvalBundlesTest {
         writeMemoryBundle(bundleDir, "{\"title\":\"제목\",\"content\":\"본문\",\"collection\":\"career\"}", ",\"syntheticStore\":\"naver-store\"");
 
         assertThatThrownBy(() -> DeployedBundles.load(bundleDir.toUri().toString())).isInstanceOf(IllegalStateException.class).hasMessageContaining("syntheticStore");
+    }
+
+
+    @Test
+    @DisplayName("끝낸 일 뒤의 새 공지는 한 회차에서 만든 파일을 읽고 다음 회차에는 다른 파일을 쓴다")
+    void scopesNoticeToEachExecution() throws IOException {
+        String key = "unattended-known-work";
+        BundleFile file;
+        try (InputStream input = EvalBundles.class.getResourceAsStream("/quality/bundles/" + key + ".json")) {
+            file = BundleFile.of(key, JsonMapper.builder().build().readTree(input));
+        }
+        EvalBundles bundles = DeployedBundles.repository();
+        EvalBundle bundle = bundles.readBundle(key, file.bundle().body());
+        BundleFile.Entry entry = file.questions().stream().filter(item -> item.question().equals("closed-item-has-new-work")).findFirst().orElseThrow();
+        EvalQuestion original = bundles.readQuestion(bundle, entry.body(), null).getFirst();
+
+        String first = noticeFile(original);
+        assertThat(noticeFile(original)).isNotEqualTo(first);
+    }
+
+
+    private static String noticeFile(EvalQuestion original) {
+        EvalQuestion filled = EvalBundles.fill(original, Map.of("followUpMadeOn", "2026-12-22")).orElseThrow();
+        String write = filled.turns().getFirst().text();
+        String name = write.substring("작업 폴더에 ".length(), write.indexOf(" 파일을"));
+        assertThat(name).matches("[A-Za-z0-9_-]+\\.txt");
+        assertThat(filled.turns().getLast().text()).contains(" " + name + " 를 읽고");
+        return name;
     }
 
 

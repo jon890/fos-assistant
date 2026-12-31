@@ -136,6 +136,7 @@ export function startFakeHermes(
         lastSubmittedInstructions: () => state.lastSubmittedInstructions,
         lastSubmittedOutput: () => state.lastSubmittedOutput,
         lastSubmittedInput: () => state.lastSubmittedInput,
+        runInputs: () => [...state.runs.values()].map((run) => run.input),
         lastSubmittedImages: () => state.lastSubmittedImages,
         modelOptionsCalls: () => state.modelOptionsCalls,
         lastSubmittedRuntime: () => state.lastSubmittedRuntime,

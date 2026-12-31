@@ -103,6 +103,7 @@ async function main(scenarios: readonly Scenario[]): Promise<void> {
       hermesBaseUrl: hermes.baseUrl,
       hermesProfileKey: PROFILE_KEY,
       hermes,
+      countedFrom: new Date().toISOString(),
       readBackendLog: () => readFile(logPath, "utf-8").catch(() => ""),
       restartControlPlane: async () => {
         // 잠시 바꾼 기본 비서의 처음 값은 test-support 가 메모리에만 들고 있어 재기동하면 잃는다. 읽어 두었다가 다시 넣는다.

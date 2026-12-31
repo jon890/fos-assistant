@@ -2,7 +2,7 @@
 
 상태: 일부 구현
 
-covers: `instructions/changes/verify-before-answer/2.md`, `instructions/changes/verify-before-answer/3.md`, `instructions/changes/tool-agent-report/2.md`, `instructions/changes/approval-card/2.md`, `browser/service/synthetic/synthetic-writes.ts`, `backend/quality/src/main/java/com/bifos/assistant/quality/expect/domain/SyntheticWrite.java`, `backend/quality/src/main/resources/quality/bundles/verify-before-done.json`
+covers: `backend/core/src/main/resources/db/instructions/changes/verify-before-answer/2.md`, `backend/core/src/main/resources/db/instructions/changes/verify-before-answer/3.md`, `backend/core/src/main/resources/db/instructions/changes/tool-agent-report/2.md`, `backend/core/src/main/resources/db/instructions/changes/approval-card/2.md`, `browser/service/synthetic/synthetic-writes.ts`, `backend/quality/src/main/java/com/bifos/assistant/quality/expect/domain/SyntheticWrite.java`, `backend/quality/src/main/resources/quality/bundles/verify-before-done.json`
 
 비서가 사이트 화면에서 한 신청, 등록, 게시, 저장이 정말 됐는지 결과를 읽어 본 뒤에 끝났다고 말하게 하는 기능이다. 요구와 결정은 [스펙](spec.md), 지금 흐름과 바꿀 흐름은 [흐름](flow.md), 지침과 평가의 자리는 [설계](design.md) 가 갖는다.
 

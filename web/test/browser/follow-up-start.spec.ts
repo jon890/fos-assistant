@@ -350,6 +350,28 @@ test("답이 도는 중에 지금 하기를 누르면 대기 말풍선 하나로
       },
     );
 
+    // 두 단언 사이에 붙었다가 바로 사라진 실패 안내도 놓치지 않는다.
+    const finishWatching = await page.evaluateHandle(() => {
+      const selector = '[data-testid="no-answer"]';
+      let appeared = false;
+      const observer = new MutationObserver((records) => {
+        for (const record of records) {
+          for (const node of record.addedNodes) {
+            if (
+              node instanceof Element &&
+              (node.matches(selector) || node.querySelector(selector))
+            ) {
+              appeared = true;
+            }
+          }
+        }
+      });
+      observer.observe(document, { childList: true, subtree: true });
+      return () => {
+        observer.disconnect();
+        return appeared;
+      };
+    });
     await startButton(page, title).click();
     await waitForHeldStart(page);
     await expect(page.getByTestId("user-message")).toHaveCount(4);
@@ -361,6 +383,10 @@ test("답이 도는 중에 지금 하기를 누르면 대기 말풍선 하나로
       timeout: 30_000,
     });
     await expect(noAnswer).toHaveCount(0);
+    expect(
+      await finishWatching.evaluate((finish) => finish()),
+      "지금 하기를 누른 뒤 답이 올 때까지 실패 안내가 한 번도 나타나지 않는다",
+    ).toBe(false);
   });
 });
 
@@ -403,7 +429,7 @@ test("다르게 하기에 공백만 적으면 보낼 수 없고 방향을 보내
   expect(received).toEqual([{ proposal: false, direction }]);
 });
 
-test("다른 창에서 먼저 시작한 할 일은 다르게 하기에 적은 글이 전해지지 않았다고 알린다", async ({
+test("이미 시작된 할 일은 다르게 하기에 적은 글의 전달 여부를 대화에서 확인하도록 안내한다", async ({
   page,
 }) => {
   const title = "채팅으로 문의하기";
@@ -433,9 +459,43 @@ test("다른 창에서 먼저 시작한 할 일은 다르게 하기에 적은 �
   const running = page
     .getByTestId("todo-running")
     .getByTestId("follow-up-card");
-  await expect(running).toContainText("적은 글을 보내지 않았어요");
+  await expect(running).toContainText(
+    "적은 글이 전해졌는지 대화에서 확인해 주세요",
+  );
   await expect(running).toContainText(direction);
   await expect(
     running.getByRole("link", { name: "대화에서 보기" }),
   ).toHaveAttribute("href", `/chat/${roomId}`);
+});
+
+test("진행 중인 할 일을 닫으면 목록에서 카드가 사라져도 계속된다는 안내가 잠시 남는다", async ({
+  page,
+}) => {
+  const title = "문의 답장하기";
+  const row = followUp(START_ID, title, {
+    runningConversationId: "0190f5b4-0000-7000-8000-0000000000b2",
+  });
+  let dropped = false;
+  await page.clock.install();
+  await routeFollowUps(page, () => (dropped ? [] : [row]));
+  await page.route(`**/api/follow-ups/${START_ID}/drop`, (route: Route) => {
+    dropped = true;
+    return route.fulfill({
+      json: { ...row, status: "DROPPED", runningConversationId: null },
+    });
+  });
+
+  await page.goto("/todo");
+  const card = cardOf(page, title);
+  await clickAndWaitForResponse(
+    page,
+    card.getByRole("button", { name: "하지 않기" }),
+    "POST",
+    /\/drop$/,
+  );
+  await expect(card).toHaveCount(0);
+  const notice = page.getByText("이미 시작한 일은 계속돼요.", { exact: false });
+  await expect(notice).toBeVisible();
+  await page.clock.fastForward(10_000);
+  await expect(notice).toHaveCount(0);
 });

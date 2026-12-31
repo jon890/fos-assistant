@@ -163,7 +163,7 @@ Control Plane 이 이 모양으로 사진을 넣기로 한 결정은 [ADR-202610
 | 내용 | 원본 |
 | --- | --- |
 | 지난 사진의 참조를 되살리는 일 | [`AttachmentService.agentInput`](../../../backend/core/src/main/java/com/bifos/assistant/chat/attachment/application/AttachmentService.java) |
-| 사진을 보는 방법을 알리는 안내 글 | DB 의 `photo-input` 지시문. 처음 글은 [`instructions/changes/photo-input/1.md`](../../../instructions/changes/photo-input/1.md) |
+| 사진을 보는 방법을 알리는 안내 글 | DB 의 `photo-input` 지시문. 처음 글은 [`backend/core/src/main/resources/db/instructions/changes/photo-input/1.md`](../../../backend/core/src/main/resources/db/instructions/changes/photo-input/1.md) |
 
 `vision_analyze` 사본 조회 안내는 `embedImages=false` 분기에만 남아 있다. 원본 조회 실패나 미지원 때 그 도구로 전환하는 조건은 아니다.
 도구의 native 반환과 실패 처리는 [`attachment_inspect.py`](../../plugins/fos-ctx/attachment_inspect.py)가 갖는다.

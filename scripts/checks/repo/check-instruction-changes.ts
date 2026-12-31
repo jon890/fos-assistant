@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // 기준 브랜치에 있는 지시문 변경 파일을 PR 이 고치거나 지웠는지 본다.
-// 이미 적용한 변경 파일이 달라지면 서버가 뜨지 않는다. 규칙의 원본은 instructions/README.md 의 「코드와 글을 함께 바꿀 때」 다.
+// 이미 적용한 변경 파일이 달라지면 서버가 뜨지 않는다. 규칙의 원본은 backend/core/src/main/resources/db/instructions/README.md 의 「코드와 글을 함께 바꿀 때」 다.
 //
 //   node scripts/checks/repo/check-instruction-changes.ts [기준, 기본 origin/main]
 //
@@ -10,7 +10,9 @@ import { execFileSync } from "node:child_process";
 import { existsSync, globSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
-const CHANGES_DIR = "instructions/changes/";
+const ROOT = "backend/core/src/main/resources/db/instructions";
+const CHANGES_DIR = `${ROOT}/changes/`;
+const OLD_CHANGES_DIR = "instructions/changes/";
 
 function git(cwd: string, ...args: string[]): string {
   return execFileSync("git", args, {
@@ -34,7 +36,7 @@ function basePoint(cwd: string, base: string): string {
 
 /** 지금 작업 트리에 있는 사본의 모양 번호다. 사본이 없으면 0 이다. */
 function copyContract(cwd: string, key: string): number {
-  const copy = join(cwd, `instructions/${key}.md`);
+  const copy = join(cwd, `${ROOT}/${key}.md`);
   if (!existsSync(copy)) return 0;
   const head = /^---\n([^]*?)\n---\n/.exec(readFileSync(copy, "utf8"))?.[1];
   return Number(/^contract: *(\d+)$/m.exec(head ?? "")?.[1] ?? 0);
@@ -43,7 +45,7 @@ function copyContract(cwd: string, key: string): number {
 /** 그 지시문의 사본과 변경 파일이 하나도 남지 않았는지다. 선언이 남아 있으면 InstructionCopiesTest 가 잡는다. */
 function isRetired(cwd: string, key: string): boolean {
   return (
-    !existsSync(join(cwd, `instructions/${key}.md`)) &&
+    !existsSync(join(cwd, `${ROOT}/${key}.md`)) &&
     globSync(`${CHANGES_DIR}${key}/*.md`, { cwd }).length === 0
   );
 }
@@ -51,7 +53,7 @@ function isRetired(cwd: string, key: string): boolean {
 /** 더는 쓰지 않는 변경 파일을 지운 것인지다. 사본이 따라잡았거나 지시문을 통째로 없앤 때다. */
 function isUnused(cwd: string, path: string): boolean {
   const [, key, contract] =
-    /^instructions\/changes\/([^/]+)\/(\d+)\.md$/.exec(path) ?? [];
+    /^([^/]+)\/(\d+)\.md$/.exec(path.slice(CHANGES_DIR.length)) ?? [];
   return (
     key !== undefined &&
     !existsSync(join(cwd, path)) &&
@@ -61,25 +63,36 @@ function isUnused(cwd: string, path: string): boolean {
 
 /** 실패 문구 목록이다. 비면 통과다. */
 export function run(cwd: string, base: string): string[] {
-  // 이름 변경을 풀어, 옮긴 파일도 지운 것으로 본다. 소문자 a 는 더한 파일을 뺀다.
-  return git(
+  // 공통 조상이 이동 전이면 내용과 상대 경로가 모두 같은 이동만 인정한다.
+  const fields = git(
     cwd,
     "diff",
-    "--name-only",
-    "--no-renames",
+    "--name-status",
+    "--find-renames=100%",
     "--diff-filter=a",
     "-z",
     basePoint(cwd, base),
     "--",
+    OLD_CHANGES_DIR,
     CHANGES_DIR,
-  )
-    .split("\0")
-    .filter((path) => path !== "" && !isUnused(cwd, path))
-    .map(
-      (path) =>
-        `이미 main 에 있는 지시문 변경 파일을 ${existsSync(join(cwd, path)) ? "고쳤다" : "지웠다"}. 그대로 배포하면 서버가 뜨지 않을 수 있다. ` +
-        `파일을 되돌리고, 더 바꿀 글은 모양 번호를 하나 올린 새 파일로 적는다(instructions/README.md): ${path}`,
-    );
+  ).split("\0");
+  const violations: string[] = [];
+  for (let i = 0; i < fields.length - 1;) {
+    const status = fields[i++];
+    const source = fields[i++];
+    const target = status.startsWith("R") ? fields[i++] : undefined;
+    if (source.startsWith(OLD_CHANGES_DIR)) {
+      const moved = CHANGES_DIR + source.slice(OLD_CHANGES_DIR.length);
+      if (status !== "R100" || target !== moved) violations.push(moved);
+    } else if (!isUnused(cwd, source)) {
+      violations.push(source);
+    }
+  }
+  return violations.map(
+    (path) =>
+      `이미 main 에 있는 지시문 변경 파일을 ${existsSync(join(cwd, path)) ? "고쳤다" : "지웠다"}. 그대로 배포하면 서버가 뜨지 않을 수 있다. ` +
+      `파일을 되돌리고, 더 바꿀 글은 모양 번호를 하나 올린 새 파일로 적는다(${ROOT}/README.md): ${path}`,
+  );
 }
 
 if (import.meta.main) {

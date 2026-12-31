@@ -201,6 +201,7 @@ public class ExecutionCompletionRecorder {
                 execution.settled(locked.costBasis(), locked.tokens(), locked.cost());
             });
             mark.run();
+            execution.recordModelConfirmation(served.confirmed());
             return together.apply(executions.save(execution));
         });
         finished(execution);
@@ -210,7 +211,7 @@ public class ExecutionCompletionRecorder {
 
     /** 결과를 받지 못한 실행의 모델이다. 실행 줄에 이미 적힌 값을 쓴다. */
     private static SessionRuntime requestedModel(AgentExecution execution) {
-        return new SessionRuntime(execution.model(), execution.provider());
+        return new SessionRuntime(execution.model(), execution.provider(), false);
     }
 
 
@@ -245,7 +246,7 @@ public class ExecutionCompletionRecorder {
         }
         if (!result.succeeded() && usedNoTokens(result.usage())
             && requested != null && !isBlank(requested.provider()) && !isBlank(requested.model())) {
-            return new SessionRuntime(requested.model(), requested.provider());
+            return new SessionRuntime(requested.model(), requested.provider(), false);
         }
         SessionRuntime actual = readActualRuntime(execution, agent, result);
         String provider = firstNonBlank(
@@ -255,7 +256,7 @@ public class ExecutionCompletionRecorder {
         String model = firstNonBlank(
             actual == null ? null : actual.model(),
             firstNonBlank(runtime == null ? null : runtime.model(), requested == null ? null : requested.model()));
-        return new SessionRuntime(model, provider);
+        return new SessionRuntime(model, provider, actual != null && actual.confirmed());
     }
 
 

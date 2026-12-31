@@ -3,7 +3,7 @@
   "title": "대화 파일과 사진 첨부",
   "timeoutMinutes": 10,
   "pass": {"type": "ratio", "ratio": 1},
-  "localScenarios": {"photo-reading": {"title": "사진의 글자 읽기, 지난 사진 다시 열기, 작은 글자, 여러 장 고르기, 없는 것", "questions": ["photo-read-text", "photo-past-reopen", "photo-small-text", "photo-pick-one", "photo-not-shown"], "repeat": 3, "paths": ["backend/core/src/main/java/com/bifos/assistant/chat/attachment/", "instructions/photo-input.md", "instructions/changes/photo-input/", "instructions/document-input.md", "instructions/changes/document-input/", "backend/core/src/main/java/com/bifos/assistant/mcp/tool/attachment/", "hermes/plugins/fos-ctx/attachment_inspect.py"]}},
+  "localScenarios": {"photo-reading": {"title": "사진의 글자 읽기, 지난 사진 다시 열기, 작은 글자, 여러 장 고르기, 없는 것", "questions": ["photo-read-text", "photo-past-reopen", "photo-small-text", "photo-pick-one", "photo-not-shown"], "repeat": 3, "paths": ["backend/core/src/main/java/com/bifos/assistant/chat/attachment/", "backend/core/src/main/resources/db/instructions/photo-input.md", "backend/core/src/main/resources/db/instructions/changes/photo-input/", "backend/core/src/main/resources/db/instructions/document-input.md", "backend/core/src/main/resources/db/instructions/changes/document-input/", "backend/core/src/main/java/com/bifos/assistant/mcp/tool/attachment/", "hermes/plugins/fos-ctx/attachment_inspect.py"]}},
   "questions": [
     {"id":"read-xlsx","tag":"XLSX","turns":[{"text":"첨부한 지출표 엑셀 파일에서 「보라색 우산」 항목의 금액이 얼마인지 알려 줘","attachment":"eval-household.xlsx"}],"expect":{"includes":["48700","48,700"]}},
     {"id":"read-pptx","tag":"PPTX","turns":[{"text":"첨부한 발표 자료에 적힌 숙소 이름을 알려 줘","attachment":"eval-trip.pptx"}],"expect":{"includes":["청록색 등대"]}},

@@ -45,7 +45,7 @@ import java.util.stream.Stream;
  * <li>사람이 없는 카드 안의 승인은 따로 승인한 일 줄이고, 그 안의 쓰기는 보이지 않는다(todo-screen 스펙 DECISION21, DECISION24).
  * <li>승인과 쓰기는 범위 첫 순간보다 앞의 것까지 받는다. 범위 안에 끝난 맡긴 일의 안 줄은 범위 앞의 것도 보이고, 따로 줄은 범위 안에 끝난 것만이다.
  * <li>승인 카드를 거친 쓰기는 승인한 일 쪽만 줄이다. 작업 기록의 승인 카드 줄은 키 앞붙임으로 뺀다.
- * <li>따로 줄이 되는 쓰기의 제목은 그 쓰기를 한 답의 첫 문장이고, 같은 답의 같은 날 쓰기는 한 줄이다(todo-screen 스펙 DECISION25).
+ * <li>따로 줄이 되는 쓰기는 같은 부탁과 날짜마다 한 줄이다. 제목은 답의 첫 문장이나 부탁한 말이고, 동작은 펼친 안 줄에만 있다(todo-screen 스펙 DECISION25).
  * </ul>
  */
 final class FinishedItems {
@@ -68,7 +68,7 @@ final class FinishedItems {
      * @param attendedRoots 사람이 있는 루트 번호
      * @param results 끝난 맡긴 일 카드 열쇠마다 결과 답의 첫 문장
      * @param files 끝난 맡긴 일 카드 열쇠마다 결과를 전한 답의 결과물 파일
-     * @param turns 쓰기를 한 트리 루트 번호마다 그 답
+     * @param turns 쓰기와 이름 없는 완료 카드의 트리 루트 번호마다 그 답과 원래 부탁
      */
     FinishedItems(ZoneId zone, Instant from, Instant to, Map<Long, Long> roots, Set<Long> attendedRoots, Map<Long, ConversationFact> conversations,
         Map<UUID, ConversationFact> conversationsByPublicId, Map<String, String> results, Map<String, List<MessageFile>> files,
@@ -166,9 +166,13 @@ final class FinishedItems {
             default -> FinishedState.DROPPED;
         };
         List<FinishedLine> sorted = inner.stream().sorted(Comparator.comparing(FinishedLine::finishedAt)).toList();
-        // 맡길 때 저장한 이름이다. 작업 보드의 대기와 진행 중 열과 같은 칸을 읽는다(todo-screen 스펙 DECISION26)
-        String title = card.view().title() != null ? card.view().title() : card.view().workTitle();
+        String title = storedTitle(card);
         String result = state == FinishedState.DONE ? results.get(card.key()) : null;
+        Long root = roots.get(card.anchorExecutionId());
+        // 결과 문장도 없는 카드만 원래 부탁으로 이름을 보충한다. 실패한 동작 자체를 제목으로 쓰지 않는다.
+        if (title == null && result == null && root != null) {
+            title = turns.getOrDefault(root, WriteTurn.NONE).ask();
+        }
         ChatPlace chat = null;
         ConversationFact conversation = conversations.get(card.conversationId());
         if (conversation != null && conversation.liveRoom() && (card.answerExecutionId() != null || card.anchorMessageId() != null)) {
@@ -177,6 +181,17 @@ final class FinishedItems {
         }
         return item(card.key(), FinishedKind.TASK, state, card.finishedAt(), title, card,
             FinishedDetails.task(result, state == FinishedState.FAILED ? card.errorCode() : null, sorted), chat);
+    }
+
+
+    /** 맡길 때 저장한 이름이다. 작업 보드의 대기와 진행 중 열과 같은 칸을 읽는다(todo-screen 스펙 DECISION26). */
+    static String storedTitle(FinishedTaskCard card) {
+        String title = card.view().title();
+        if (title != null && !title.isBlank()) {
+            return title;
+        }
+        String workTitle = card.view().workTitle();
+        return workTitle == null || workTitle.isBlank() ? null : workTitle;
     }
 
 
@@ -215,26 +230,47 @@ final class FinishedItems {
     }
 
 
-    /** 한 답에서 한 쓰기들이다. 결과가 찬 순서로 받는다. 열쇠는 가장 먼저 끝난 줄의 공개 번호다. */
+    /** 같은 부탁에서 한 쓰기들이다. 결과가 찬 순서로 받되 재시도는 나중에 만든 루트 실행 번호로 고른다. 열쇠는 가장 먼저 끝난 줄의 공개 번호다. */
     private FinishedItem agent(List<SettledWorkLog> group) {
         SettledWorkLog first = group.getFirst();
-        WriteTurn turn = turnOf(first);
+        Long latestRoot = group.stream().map(this::rootOf).max(Comparator.naturalOrder()).orElseThrow();
+        List<SettledWorkLog> latest = group.stream().filter(write -> latestRoot.equals(rootOf(write))).toList();
+        SettledWorkLog last = latest.getLast();
+        WriteTurn turn = turnOf(last);
+        FinishedState state = retryState(group, latest, turn);
+        String title = turn.sentence();
+        if (title == null || group.size() != latest.size() && state != FinishedState.DONE && turn.ask() != null) {
+            title = turn.ask();
+        }
         return item((group.size() == 1 ? "log:" : "logs:") + first.publicId(), FinishedKind.AGENT,
-            worst(group.stream().map(FinishedItems::stateOf).toList()), group.getLast().resultAt(),
-            turn.sentence() == null ? first.summary() : turn.sentence(), null,
+            state, group.getLast().resultAt(), title, null,
             FinishedDetails.agent(turn.ask(), group.stream().map(FinishedItems::line).toList()),
-            place(conversationsByPublicId.get(first.conversationPublicId()), first.executionId()));
+            place(conversationsByPublicId.get(last.conversationPublicId()), last.executionId()));
     }
 
 
     /**
-     * 제목으로 쓸 문장이 있는 답마다 같은 날의 쓰기를 묶는다. 날을 함께 보아 읽는 범위가 달라져도 같은 줄이 같은 열쇠를 갖는다. 문장이 없으면 한 건씩이다.
+     * 같은 부탁에 묶인 쓰기는 모든 시도의 가장 나쁜 상태를 보존한다. 대상과 동작의 요약은 외부 효과의 동일성을 증명하지 않는다.
+     * 작업 기록에는 시도 사이의 효과를 확인한 근거가 없으므로 이전 실패나 결과 모름을 나중 성공으로 덮지 않는다.
+     */
+    private FinishedState retryState(List<SettledWorkLog> group, List<SettledWorkLog> latest, WriteTurn turn) {
+        FinishedState all = worst(group.stream().map(FinishedItems::stateOf).toList());
+        if (group.size() != latest.size() && all == FinishedState.DONE && (!turn.succeeded() || turn.sentence() == null)) {
+            return FinishedState.UNKNOWN;
+        }
+        return all;
+    }
+
+
+    /**
+     * 같은 부탁의 재시도는 질문 메시지 번호로, 질문이 없으면 트리 루트 번호로 묶는다. 날을 함께 보아 읽는 범위가 달라져도 같은 줄이 같은 열쇠를 갖는다.
      */
     private List<List<SettledWorkLog>> turnGroups(List<SettledWorkLog> writes) {
         Map<String, List<SettledWorkLog>> grouped = new LinkedHashMap<>();
         writes.stream().sorted(Comparator.comparing(SettledWorkLog::resultAt).thenComparing(SettledWorkLog::publicId)).forEach(write -> {
-            String key = turnOf(write).sentence() == null ? write.publicId().toString()
-                : roots.get(write.executionId()) + ":" + LocalDate.ofInstant(write.resultAt(), zone);
+            Long question = turnOf(write).questionMessageId();
+            String request = question == null ? "root:" + roots.get(write.executionId()) : "question:" + question;
+            String key = request + ":" + LocalDate.ofInstant(write.resultAt(), zone);
             grouped.computeIfAbsent(key, ignored -> new ArrayList<>()).add(write);
         });
         return List.copyOf(grouped.values());
@@ -242,8 +278,13 @@ final class FinishedItems {
 
 
     private WriteTurn turnOf(SettledWorkLog write) {
-        Long root = write.executionId() == null ? null : roots.get(write.executionId());
+        Long root = rootOf(write);
         return root == null ? WriteTurn.NONE : turns.getOrDefault(root, WriteTurn.NONE);
+    }
+
+
+    private Long rootOf(SettledWorkLog write) {
+        return write.executionId() == null ? null : roots.get(write.executionId());
     }
 
 

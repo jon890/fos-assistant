@@ -1,5 +1,6 @@
 package com.bifos.assistant.chat.turn.application;
 
+import com.bifos.assistant.chat.turn.application.dto.AnswerSaved;
 import com.bifos.assistant.chat.reply.domain.NoticeSummary;
 import com.bifos.assistant.chat.turn.application.dto.ChatEvent;
 import com.bifos.assistant.chat.turn.application.dto.ChatTurn;
@@ -47,6 +48,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import java.util.function.Consumer;
+import org.springframework.context.ApplicationEventPublisher;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -77,6 +79,7 @@ class ChatTurnLifecycle {
     private final ResponseTimeRecorder responseTimes;
     private final TransactionTemplate transactions;
     private final AnswerSiteNotices siteNotices;
+    private final ApplicationEventPublisher events;
 
 
     /**
@@ -237,6 +240,7 @@ class ChatTurnLifecycle {
                 String text = siteNotices.append(pending.user().id(), pending.intent(), executionId, answer);
                 ChatMessage message = messages.save(answerMessage(pending, text, executionId));
                 responseTimes.answered(executionId, clock.instant());
+                events.publishEvent(new AnswerSaved(executionId, execution.userId(), execution.conversationId()));
                 return new Finished(lost, message, text);
             });
         } catch (RuntimeException ex) {

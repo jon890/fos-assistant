@@ -78,6 +78,19 @@ public class ReactionLedger {
     }
 
 
+    /** 대화를 옮겨도 같은 항목을 가리키는 열쇠의 마지막 사건이다. */
+    @Transactional(readOnly = true)
+    public Optional<ReactionRecord> latestBySuffix(Long userId, FeedbackSubjectType subjectType, String suffix) {
+        return events.findFirstByUserIdAndSubjectTypeAndSubjectKeyEndingWithOrderByIdDesc(userId, subjectType, suffix).map(ReactionLedger::record);
+    }
+
+
+    /** 앞서 읽은 시점이 아니라 잠금을 얻은 시점의 사건 유무를 본다. */
+    public boolean existsNow(Long userId, String eventKey) {
+        return events.findLockedByUserIdAndEventKey(userId, eventKey).isPresent();
+    }
+
+
     /** 그 사용자의 그 {@code event_key} 사건이다. 없으면 비어 있다. */
     @Transactional(readOnly = true)
     public Optional<ReactionRecord> byEventKey(Long userId, String eventKey) {

@@ -7,6 +7,12 @@ import { LINK_CLASS } from "@/lib/link-class";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import {
+  CaptureChangesButton,
+  CaptureChangesPanel,
+  useCaptureChanges,
+} from "@/components/chat/memory-capture-changes";
+import { CaptureContent } from "@/components/chat/memory-capture-content";
+import {
   MEMORY_REVISION_CONFLICT,
   updateMemory,
   type MemoryApiResult,
@@ -172,13 +178,40 @@ function CaptureError({ actions }: { actions: Actions }) {
   ) : null;
 }
 
+function UndoButton({ actions }: { actions: Actions }) {
+  return (
+    <Button
+      size="xs"
+      variant="link"
+      data-testid="memory-capture-undo"
+      disabled={actions.busy}
+      onClick={() => void actions.undo()}
+    >
+      되돌리기
+    </Button>
+  );
+}
+
+type CaptureLink = { href: string; label: string };
+
+function OpenLink({ link }: { link: CaptureLink }) {
+  return (
+    <Link
+      href={link.href}
+      prefetch={false}
+      data-testid="memory-capture-open"
+      className={cn(LINK_CLASS, "text-xs")}
+    >
+      {link.label}
+    </Link>
+  );
+}
+
 /**
  * 줄에서 그 항목을 여는 링크다. 작업 요령은 작업 지식 목록에서, 개인 지식 문서의 저장과 고침은 기억 화면에서 연다. 짧은 기억과 보관 줄은
  * 지금대로 본문을 그 자리에 보이므로 링크가 없다.
  */
-function captureLink(
-  capture: MemoryCapture,
-): { href: string; label: string } | null {
+function captureLink(capture: MemoryCapture): CaptureLink | null {
   if (capture.taskKnowledge)
     return {
       href: `/memory?knowledge=${capture.memoryId}`,
@@ -190,6 +223,49 @@ function captureLink(
       label: "기억에서 보기",
     };
   return null;
+}
+
+/**
+ * 고친 기억의 줄이다. 둘째 줄은 비서가 쓴 바뀐 점 한 줄이고 없으면 그리지 않는다. 모델이 쓴 글이라 평문으로만 그린다(ADR-009). 본문은 다시 보이지 않고 바뀐 곳만 누를 때 펼친다. 고치기는 기억 화면에서 한다. 작업 요령의 고친 줄은 이 줄로 그리지 않는다.
+ */
+function UpdatedLine({
+  capture,
+  actions,
+}: {
+  capture: MemoryCapture;
+  actions: Actions;
+}) {
+  const link = captureLink(capture);
+  const changes = useCaptureChanges(capture);
+  return (
+    <div
+      data-testid="memory-capture"
+      data-kind={capture.kind}
+      data-status={capture.status}
+      className="text-sm text-muted-foreground"
+    >
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+        <span className="min-w-0 break-words text-foreground">
+          <span className="font-semibold">{captureHeadline(capture)}</span>
+          {`: ${capture.title}`}
+        </span>
+        <CaptureChangesButton state={changes} />
+        {link ? <OpenLink link={link} /> : null}
+        {capture.undoable === false ? null : <UndoButton actions={actions} />}
+      </div>
+      {capture.changeNote ? (
+        <p
+          data-testid="memory-capture-note"
+          className="mt-1 break-words text-foreground"
+        >
+          {capture.changeNote}
+        </p>
+      ) : null}
+      <CaptureChangesPanel state={changes} />
+      <ReplacedTitles capture={capture} />
+      <CaptureError actions={actions} />
+    </div>
+  );
 }
 
 /**
@@ -218,16 +294,7 @@ function RememberedLine({
         </span>
         {!actions.editing ? (
           <>
-            {link ? (
-              <Link
-                href={link.href}
-                prefetch={false}
-                data-testid="memory-capture-open"
-                className={cn(LINK_CLASS, "text-xs")}
-              >
-                {link.label}
-              </Link>
-            ) : null}
+            {link ? <OpenLink link={link} /> : null}
             {documentCapture(capture) || capture.taskKnowledge ? null : (
               <Button
                 size="xs"
@@ -244,20 +311,14 @@ function RememberedLine({
                 ? !capture.undoable
                 : capture.undoable === false
             ) ? null : (
-              <Button
-                size="xs"
-                variant="link"
-                data-testid="memory-capture-undo"
-                disabled={actions.busy}
-                onClick={() => void actions.undo()}
-              >
-                되돌리기
-              </Button>
+              <UndoButton actions={actions} />
             )}
           </>
         ) : null}
       </div>
-      {actions.editing || link ? null : (
+      {actions.editing || link ? null : capture.kind === "CREATED" ? (
+        <CaptureContent content={capture.content} />
+      ) : (
         <p
           data-testid="memory-capture-content"
           className="mt-1 whitespace-pre-wrap break-words text-foreground"
@@ -295,17 +356,7 @@ function ForgottenLine({
         <span className="min-w-0 break-words">
           {capture.title ? `${headline}: ${capture.title}` : headline}
         </span>
-        {capture.undoable ? (
-          <Button
-            size="xs"
-            variant="link"
-            data-testid="memory-capture-undo"
-            disabled={actions.busy}
-            onClick={() => void actions.undo()}
-          >
-            되돌리기
-          </Button>
-        ) : null}
+        {capture.undoable ? <UndoButton actions={actions} /> : null}
       </div>
       <CaptureError actions={actions} />
     </div>
@@ -315,7 +366,7 @@ function ForgottenLine({
 /**
  * 기억 기록 한 줄이다. 모델이 쓴 글이라 제목과 본문을 평문으로만 그린다(ADR-009).
  *
- * <p>지우기 기록은 「지웠어요」 줄을, 그 밖이면 「기억했어요」 줄을 보인다.
+ * <p>지우기 기록은 「지웠어요」 줄을, 고친 기억은 바뀐 곳을 여는 줄을, 그 밖이면 「기억했어요」 줄을 보인다.
  */
 function MemoryCaptureRow({
   capture,
@@ -327,6 +378,12 @@ function MemoryCaptureRow({
   const actions = useCaptureActions(capture, onChanged);
   if (forgetCapture(capture)) {
     return <ForgottenLine capture={capture} actions={actions} />;
+  }
+  if (capture.kind === "UPDATED" && !capture.taskKnowledge) {
+    // 버전이 바뀌면 펼친 비교와 이전 요청의 늦은 응답을 함께 버린다.
+    return (
+      <UpdatedLine key={capture.revision} capture={capture} actions={actions} />
+    );
   }
   return <RememberedLine capture={capture} actions={actions} />;
 }

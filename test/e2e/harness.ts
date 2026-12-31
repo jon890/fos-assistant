@@ -37,6 +37,12 @@ export type Context = {
   restartControlPlane(): Promise<void>;
   /** 지금까지 쌓인 Control Plane 로그 전체. 본문 없는 단계 사건을 모으는 시나리오가 읽는다 */
   readBackendLog(): Promise<string>;
+  /**
+   * 사용량 검사가 실행을 세는 구간의 시작 시각이다.
+   *
+   * <p>시나리오가 돌기 전에 고정한다. 자정이나 월말을 넘겨도 그 시각 이후의 실행을 한 묶음으로 비교한다.
+   */
+  readonly countedFrom: string;
 };
 
 export type Scenario = {

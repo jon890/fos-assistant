@@ -21,6 +21,9 @@ import com.bifos.assistant.chat.modelchoice.application.ModelOptionsService;
 import com.bifos.assistant.chat.modelchoice.application.ModelVisibilityService;
 import com.bifos.assistant.chat.modelchoice.application.dto.CatalogRefresh;
 import com.bifos.assistant.chat.modelchoice.application.dto.GroupModelCatalog;
+import com.bifos.assistant.chat.modelchoice.application.dto.GroupModelCatalog.ExcludedModel;
+import com.bifos.assistant.chat.modelchoice.application.dto.GroupModelCatalog.ExclusionReason;
+import com.bifos.assistant.chat.modelchoice.application.dto.GroupModelCatalog.UnauthenticatedProvider;
 import com.bifos.assistant.chat.modelchoice.application.dto.HiddenModels;
 import com.bifos.assistant.hermes.application.dto.HermesModelCatalog;
 import com.bifos.assistant.hermes.application.dto.HermesModelCatalog.Provider;
@@ -119,6 +122,58 @@ class GroupModelCatalogServiceTest {
         assertThat(catalog.providers()).extracting(Provider::slug).containsExactly("openai-codex", "anthropic");
         assertThat(catalog.offers("anthropic", "claude-x")).isTrue();
         assertThat(service.hideCandidates().providers()).extracting(Provider::slug).contains("claude-subscription");
+    }
+
+
+    @Test
+    @DisplayName("관리자 진단은 합집합과 교집합의 차이, 숨김, 개인 구독을 구별하고 고를 수 있는 모델은 바꾸지 않는다")
+    void distinguishesExcludedModelsAndUnauthenticatedProfiles() {
+        agentOf("dad", "dad-profile");
+        agentOf("kid", "kid-profile");
+        agentOf("other", "kid-profile");
+        when(visibility.hidden()).thenReturn(new HiddenModels(List.of(new HiddenModels.Entry("openai-codex", "hidden"))));
+        when(declarations.personalProviders()).thenReturn(Set.of("personal"));
+        catalogOf("dad-profile", provider("openai-codex", "common", "only-one", "hidden"), provider("personal", "own"));
+        when(hermes.readCatalog("http://agent-runtime.test/p/kid-profile", "kid-profile"))
+            .thenReturn(new HermesModelCatalog(null, null, List.of(provider("openai-codex", "common", "hidden")),
+                List.of("personal")));
+
+        GroupModelCatalog catalog = service.catalogWithDiagnostics();
+
+        assertThat(catalog.providers()).isEqualTo(service.catalog().providers());
+        assertThat(catalog.diagnostics().profileCount()).isEqualTo(2);
+        assertThat(catalog.diagnostics().cacheReadProfiles()).isEqualTo(2);
+        assertThat(catalog.diagnostics().excludedModels()).containsExactly(
+            new ExcludedModel("openai-codex", "only-one", ExclusionReason.NOT_IN_ALL_PROFILES, 1),
+            new ExcludedModel("openai-codex", "hidden", ExclusionReason.HIDDEN, 2),
+            new ExcludedModel("personal", "own", ExclusionReason.PERSONAL_CATEGORY, 1));
+        assertThat(catalog.diagnostics().unauthenticatedProviders())
+            .containsExactly(new UnauthenticatedProvider("personal", 1));
+        verify(hermes, times(1)).readCatalog("http://agent-runtime.test/p/kid-profile", "kid-profile");
+    }
+
+
+    @Test
+    @DisplayName("새로 읽기 실패 뒤 이전 목록과 다시 읽기 응답을 구별하며 목록이 늘어날 때도 교집합을 유지한다")
+    void reportsRefreshReplyAndStaleSeparately() {
+        agentOf("dad", "dad-profile");
+        agentOf("kid", "kid-profile");
+        catalogOf("dad-profile", provider("openai-codex", "common"));
+        catalogOf("kid-profile", provider("openai-codex", "common"));
+        assertThat(service.catalogWithDiagnostics().diagnostics().cacheReadProfiles()).isEqualTo(2);
+        when(hermes.readCatalog("http://agent-runtime.test/p/dad-profile", "dad-profile", true))
+            .thenThrow(new ApiException(ErrorCode.HERMES_UNAVAILABLE, "down"));
+        refreshedCatalogOf("kid-profile", provider("openai-codex", "common", "new"));
+
+        assertThat(service.refreshAll().status()).isEqualTo(CatalogRefresh.Status.FAILED);
+        GroupModelCatalog catalog = service.catalogWithDiagnostics();
+
+        assertThat(catalog.providers().getFirst().models()).containsExactly("common");
+        assertThat(catalog.diagnostics().cacheReadProfiles()).isZero();
+        assertThat(catalog.diagnostics().refreshReplyProfiles()).isEqualTo(1);
+        assertThat(catalog.diagnostics().staleProfiles()).isEqualTo(1);
+        assertThat(catalog.diagnostics().excludedModels())
+            .containsExactly(new ExcludedModel("openai-codex", "new", ExclusionReason.NOT_IN_ALL_PROFILES, 1));
     }
 
 

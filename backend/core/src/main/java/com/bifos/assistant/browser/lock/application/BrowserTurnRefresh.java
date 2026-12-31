@@ -16,7 +16,7 @@ import lombok.extern.slf4j.Slf4j;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 
-/** 브라우저와 카드에서 읽은 상태를 사용자별 차례 줄의 잠금 안에서 반영한다. */
+/** 브라우저와 카드에서 읽은 상태를 한 사람의 잠금 안에서 반영한다. 그 잠금 안에는 자리마다 차례 줄이 있다. */
 @Slf4j
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 final class BrowserTurnRefresh {

@@ -512,14 +512,20 @@ function publish(directory: string): void {
     pull.labels.map(({ name }) => name),
     size?.grade,
   );
-  if (env.REVIEW_NEEDED === "false") {
-    summary(`${env.REVIEW_SKIPPED}.`);
-    return;
-  }
   const last = lastMark(
     pages(`repos/${repo}/pulls/${number}/reviews?per_page=100`),
   );
   const threads = loadThreads(repo, number, last?.settled ?? []);
+  if (env.REVIEW_NEEDED === "false") {
+    // 준비할 때 이런 지적이 있었으면 모델을 불렀다. 여기 있는 것은 준비한 뒤에 닫혀 아무도 확인하지 않았다.
+    const unchecked = threads.filter(({ resolved }) => resolved).length;
+    if (unchecked > 0)
+      throw new Error(
+        `닫혔지만 고쳐졌는지 확인하지 않은 지적이 ${unchecked}건 있다. 실패한 job 만 다시 돌리지 말고 실행 전체를 다시 돌린다`,
+      );
+    summary(`${env.REVIEW_SKIPPED}.`);
+    return;
+  }
   const { result, used } = readParts(directory, threads);
   const ancestor = git(".", ["merge-base", pull.base.sha, head]).trim();
   const review = buildReview({
