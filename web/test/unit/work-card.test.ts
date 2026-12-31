@@ -186,7 +186,8 @@ test("줄의 보고와 조작 수, 카드의 일부 끝남을 읽고, 일부 끝
 
 test("다른 작업이 확인을 기다리며 브라우저를 붙잡은 줄은 그 대화를 돌려주고, 열 수 없는 대화면 null 이다", () => {
   const chat = "0190f5b4-0000-7000-8000-0000000000aa";
-  const text = "다른 작업이 확인을 기다리며 브라우저를 붙잡고 있어요";
+  const text =
+    "‘확인 중’ 대화의 작업이 확인을 기다리며 브라우저를 붙잡고 있어요";
   const held = {
     text,
     toolName: null,
@@ -195,6 +196,7 @@ test("다른 작업이 확인을 기다리며 브라우저를 붙잡은 줄은 �
   };
   const hidden = {
     ...held,
+    text: "다른 작업이 확인을 기다리며 브라우저를 붙잡고 있어요",
     browserWait: { ...held.browserWait, conversationId: null },
   };
   const other = {
@@ -209,6 +211,10 @@ test("다른 작업이 확인을 기다리며 브라우저를 붙잡은 줄은 �
     text,
   );
   assert.equal(heldWait(line(1, "BROWSER_WAIT", { progress: hidden })), null);
+  assert.equal(
+    subtaskStateText(line(1, "BROWSER_WAIT", { progress: hidden })),
+    hidden.text,
+  );
   assert.equal(
     heldWait(line(1, "BROWSER_WAIT", { progress: other })),
     undefined,

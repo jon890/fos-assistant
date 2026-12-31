@@ -164,6 +164,9 @@ components:
         followUp:
           type: string
           description: 할 일의 "지금 하기" 나 "다르게 하기" 로 보낸 글이면 그 할 일의 id 다. "다르게 하기" 는 할 일의 글과 사용자가 적은 글을 두 조각으로 보내고 둘 다 같은 id 를 갖는다
+        direction:
+          type: boolean
+          description: 할 일의 "다르게 하기" 에서 사용자가 직접 적은 글 조각이다. true 일 때만 사람이 쓴 글로 그리며 카드나 단추가 넣은 글은 제외한다
     ResumeCatalog:
       type: object
       required: [lead, stops]

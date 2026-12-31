@@ -174,7 +174,7 @@ def _write_mcp_token(profile_dir: pathlib.Path, token: str) -> None:
 
 
 def _diagnose_failed_create(before: frozenset, name: str) -> None:
-    """목록은 생성 주체를 증명하지 못한다. 이름이나 요청값을 기록하지 않고 관찰한 차이만 알린다."""
+    """다른 프로세스도 같은 이름을 만들 수 있어 목록 차이만으로 삭제하지 않는다."""
     # 진단 중 조회나 로그 기록이 실패해도 원래 예외와 응답을 유지한다.
     with suppress(Exception, asyncio.CancelledError):
         after = _profile_names()

@@ -71,6 +71,9 @@ class ProductPageReadersTest(PluginFixture):
         description = self.tool.SCHEMA["description"]
         self.assertIn("읽은 상품 페이지 주소를 그대로 link: 뒤에 쓴다.", description)
         self.assertIn("특정 사진(뒷면, 다른 색)을 달라고 했으면 페이지 주소 대신 그 사진의 url 을 link: 뒤에 쓴다.", description)
+        self.assertIn("사진 후보가 있을 때만 그렇게 한다", description)
+        self.assertIn("images 가 비면 원본 사진은 확보하지 못한 것이다", description)
+        self.assertIn("후보의 주소를 찾은 것과 image_generate 에서 그 사진을 받은 것은 다르다", description)
 
     def test_address_check_calls_the_old_name_when_the_new_one_is_absent(self):
         """새 이름이 없는 버전에서는 주소 안전 검사가 옛 이름의 모듈을 부른다."""
@@ -186,6 +189,29 @@ class ProductPageReadersTest(PluginFixture):
                 self.assertNotIn(PAGE, result["error"])
                 self.assertEqual(metric["fallbacks"], 0)
         self.assertEqual([call[1] for call in self.calls], [FIRECRAWL, JINA])
+
+    def test_origin_405_stops_with_alternate_and_reporting_guidance(self):
+        """판매처 405 는 브라우저로 우회하지 않고, 확인한 다른 판매처 사진만 쓰도록 안내한다."""
+        self.responses.append(self.firecrawl(status=405))
+        result, metric = self.read(CTX)
+        self.assertEqual(result["error_type"], "product_page_firecrawl_origin_405")
+        self.assertIn("상품 페이지가 정상으로 답하지 않았다(상태 405)", result["error"])
+        self.assertIn("같은 상품 페이지를 다른 도구나 브라우저로 다시 열어 이 제한을 피하지 않는다", result["error"])
+        self.assertIn("모델·색상 등 부탁한 조건이 같은 상품으로 확인된 사진만 쓴다", result["error"])
+        self.assertIn("그 출처를 알리고 원본을 썼다고 하지 않는다", result["error"])
+        self.assertIn("확인된 사진이 없으면 그리지 않고", result["error"])
+        self.assertEqual(metric["attempts"], [{"provider": "firecrawl", "outcome": "origin_405"}])
+        self.assertEqual([call[1] for call in self.calls], [FIRECRAWL])
+
+    def test_product_information_without_image_does_not_produce_photo_candidates(self):
+        """상품 정보가 읽혀도 사진 주소가 없으면 후보는 비고 같은 상품 사진을 받았다고 할 수 없다."""
+        self.responses.append((200, {"success": True, "data": {
+            "metadata": {"url": FINAL, "statusCode": 200}, "rawHtml": "<h1>Example A100 blue</h1>"
+        }}))
+        result, metric = self.read(CTX)
+        self.assertEqual(result["images"], [])
+        self.assertEqual(metric["provider"], "firecrawl")
+        self.assertEqual([call[1] for call in self.calls], [FIRECRAWL])
 
     def test_blocked_request_never_reaches_a_provider(self):
         cases = (

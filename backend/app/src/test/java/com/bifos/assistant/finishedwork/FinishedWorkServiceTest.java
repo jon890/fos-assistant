@@ -29,6 +29,7 @@ import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.FinishedWorkFixture;
 import com.bifos.assistant.testsupport.TestClock;
+import com.bifos.assistant.usage.execution.application.ExecutionQuestions;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
@@ -79,6 +80,9 @@ class FinishedWorkServiceTest {
 
     @Autowired
     FinishedWorkService service;
+
+    @Autowired
+    ExecutionQuestions questions;
 
     @Autowired
     AnswerTexts answers;
@@ -224,7 +228,28 @@ class FinishedWorkServiceTest {
 
 
     @Test
-    @DisplayName("답이 없거나 실패했거나 풀 수 없으면 쓰기는 묶지 않고 작업 기록 요약이 제목이다. 단추가 넣은 글은 부탁한 말로 보이지 않는다")
+    @DisplayName("이름과 결과 문장이 없는 실패 카드도 원래 질문을 제목으로 읽고 저장한 실패 까닭을 갖는다")
+    void unnamedFailedTaskUsesOriginalAsk() {
+        Instant t = FROM.plusSeconds(86400);
+        AgentExecution answer = fixture.root(owner, agent, room, t, t.plusSeconds(5), ExecutionStatus.SUCCEEDED);
+        ask(answer, fixture.said(room, owner, "청구서 세 건을 조회해 줘", t));
+        fixture.answer(room, answer, "로그인 제한으로 청구서 조회를 마치지 못했어요.", t.plusSeconds(4));
+        AgentExecution delegated = fixture.delegation(answer, agent, t.plusSeconds(1), t.plusSeconds(100), ExecutionStatus.SUCCEEDED);
+        fixture.failWith(delegated, "HERMES_RUN_TIMEOUT");
+
+        assertThat(service.list(owner, null).items()).singleElement().satisfies(item -> {
+            assertThat(item.key()).isEqualTo("task:" + delegated.id());
+            assertThat(item.title()).isEqualTo("청구서 세 건을 조회해 줘");
+            assertThat(item.state()).isEqualTo(FinishedStateView.FAILED);
+            assertThat(item.detail().errorCode()).isEqualTo("HERMES_RUN_TIMEOUT");
+            // 다른 맡긴 일의 결과일 수 있는 처음 답을 이 카드의 실패 까닭으로 쓰지 않는다.
+            assertThat(item.detail().result()).isNull();
+        });
+    }
+
+
+    @Test
+    @DisplayName("답이 없거나 실패해도 같은 부탁을 묶고 개별 동작을 제목에 쓰지 않는다. 단추가 넣은 글은 부탁한 말에 보이지 않는다")
     void writeWithoutSentence() {
         Instant t = FROM.plusSeconds(86400);
         AgentExecution failed = fixture.root(owner, agent, room, t, t.plusSeconds(50), ExecutionStatus.SUCCEEDED);
@@ -246,12 +271,87 @@ class FinishedWorkServiceTest {
         ask(pressed, button);
         fixture.workLog(pressed, room.publicId(), "SEND", "hook:p1", "넷째 메일을 보냈다", "DONE", t.plusSeconds(220));
 
-        assertThat(service.list(owner, null).items()).extracting(FinishedItem::title, FinishedItem::state, item -> item.detail().ask())
+        List<FinishedItem> items = service.list(owner, null).items();
+        assertThat(items).extracting(FinishedItem::title, FinishedItem::state, item -> item.detail().ask())
             .containsExactly(
-                tuple("넷째 메일을 보냈다", FinishedStateView.DONE, null),
-                tuple("셋째 메일을 보냈다", FinishedStateView.DONE, null),
-                tuple("둘째 메일을 보냈다", FinishedStateView.UNKNOWN, "메일 두 통 보내줘"),
-                tuple("첫 메일을 보냈다", FinishedStateView.DONE, "메일 두 통 보내줘"));
+                tuple(null, FinishedStateView.DONE, null),
+                tuple(null, FinishedStateView.DONE, null),
+                tuple("메일 두 통 보내줘", FinishedStateView.UNKNOWN, "메일 두 통 보내줘"));
+        assertThat(items.getLast().detail().lines()).extracting(FinishedLine::title, FinishedLine::state)
+            .containsExactly(tuple("첫 메일을 보냈다", FinishedStateView.DONE), tuple("둘째 메일을 보냈다", FinishedStateView.UNKNOWN));
+    }
+
+
+    @Test
+    @DisplayName("같은 질문 메시지의 재시도는 서로 다른 실행이어도 한 줄이고, 같은 글의 별개 질문은 따로 남는다")
+    void retryOfSameQuestion() {
+        Instant t = FROM.plusSeconds(86400);
+        ChatMessage question = fixture.said(room, owner, "메일 확인해 줘", t);
+        AgentExecution first = fixture.root(owner, agent, room, t, t.plusSeconds(50), ExecutionStatus.SUCCEEDED);
+        ask(first, question);
+        fixture.failWith(first, "HERMES_TIMEOUT");
+        UUID firstWrite = fixture.workLog(first, room.publicId(), "BROWSER", "hook:a1", "화면을 눌렀다", "FAILED", t.plusSeconds(10));
+        AgentExecution retry = fixture.root(owner, agent, room, t.plusSeconds(70), t.plusSeconds(100), ExecutionStatus.SUCCEEDED);
+        ask(retry, question);
+        fixture.answer(room, retry, "메일을 확인했어요.", t.plusSeconds(99));
+        fixture.workLog(retry, room.publicId(), "BROWSER", "hook:a2", "화면을 눌렀다", "DONE", t.plusSeconds(90));
+        AgentExecution another = fixture.root(owner, agent, room, t.plusSeconds(130), t.plusSeconds(150), ExecutionStatus.SUCCEEDED);
+        ask(another, fixture.said(room, owner, "메일 확인해 줘", t.plusSeconds(130)));
+        UUID otherWrite = fixture.workLog(another, room.publicId(), "BROWSER", "hook:b1", "화면을 눌렀다", "DONE", t.plusSeconds(140));
+
+        List<FinishedItem> items = service.list(owner, null).items();
+        assertThat(items).extracting(FinishedItem::key, FinishedItem::title)
+            .containsExactly(tuple("log:" + otherWrite, "메일 확인해 줘"), tuple("logs:" + firstWrite, "메일 확인해 줘"));
+        assertThat(items.getLast().chat().executionId()).isEqualTo(retry.id());
+        assertThat(items.getLast().state()).isEqualTo(FinishedStateView.FAILED);
+        assertThat(items.getLast().detail().lines()).extracting(FinishedLine::state)
+            .containsExactly(FinishedStateView.FAILED, FinishedStateView.DONE);
+    }
+
+
+    @Test
+    @DisplayName("로그인 뒤 이어 간 같은 부탁은 한 줄이고 같은 글의 다른 부탁은 따로 남는다")
+    void continuesOriginalQuestion() {
+        Instant t = FROM.plusSeconds(86400);
+        ChatMessage question = fixture.said(room, owner, "청구서 확인해 줘", t);
+        AgentExecution first = fixture.root(owner, agent, room, t, t.plusSeconds(50), ExecutionStatus.SUCCEEDED);
+        ask(first, question);
+        UUID firstWrite = fixture.workLog(first, room.publicId(), "BROWSER", "hook:login1", "로그인 단추를 눌렀다", "FAILED", t.plusSeconds(10));
+        AgentExecution continued = fixture.root(owner, agent, room, t.plusSeconds(70), t.plusSeconds(100), ExecutionStatus.SUCCEEDED);
+        questions.continueFrom(continued.id(), first.id());
+        fixture.answer(room, continued, "청구서를 확인했어요.", t.plusSeconds(99));
+        fixture.workLog(continued, room.publicId(), "BROWSER", "hook:login2", "화면을 눌렀다", "DONE", t.plusSeconds(90));
+        AgentExecution another = fixture.root(owner, agent, room, t.plusSeconds(130), t.plusSeconds(150), ExecutionStatus.SUCCEEDED);
+        ask(another, fixture.said(room, owner, "청구서 확인해 줘", t.plusSeconds(130)));
+        UUID otherWrite = fixture.workLog(another, room.publicId(), "BROWSER", "hook:login3", "화면을 눌렀다", "DONE", t.plusSeconds(140));
+
+        List<FinishedItem> items = service.list(owner, null).items();
+        assertThat(items).extracting(FinishedItem::key, FinishedItem::title)
+            .containsExactly(tuple("log:" + otherWrite, "청구서 확인해 줘"), tuple("logs:" + firstWrite, "청구서 확인해 줘"));
+        assertThat(items.getLast().chat().executionId()).isEqualTo(continued.id());
+        assertThat(items.getLast().state()).isEqualTo(FinishedStateView.FAILED);
+        assertThat(items.getLast().detail().lines()).extracting(FinishedLine::state)
+            .containsExactly(FinishedStateView.FAILED, FinishedStateView.DONE);
+    }
+
+
+    @Test
+    @DisplayName("원래 질문이 다른 사람이나 대화에 있으면 이어 가기 제목으로 쓰지 않는다")
+    void refusesForeignQuestion() {
+        Instant t = FROM.plusSeconds(86400);
+        CurrentUser stranger = fixture.user();
+        Agent strangerAgent = fixture.agent(stranger, "다른 비서");
+        Conversation strangerRoom = fixture.room(stranger, strangerAgent, t);
+        ChatMessage foreign = fixture.said(strangerRoom, stranger, "다른 사람의 글", t);
+        AgentExecution first = fixture.root(owner, agent, room, t, t.plusSeconds(30), ExecutionStatus.SUCCEEDED);
+        ask(first, foreign);
+        AgentExecution continued = fixture.root(owner, agent, room, t.plusSeconds(40), t.plusSeconds(60), ExecutionStatus.FAILED);
+        questions.continueFrom(continued.id(), first.id());
+        UUID write = fixture.workLog(continued, room.publicId(), "BROWSER", "hook:foreign", "화면을 눌렀다", "FAILED", t.plusSeconds(50));
+
+        FinishedItem item = byKey(service.list(owner, null)).get("log:" + write);
+        assertThat(item.title()).isNull();
+        assertThat(item.detail().ask()).isNull();
     }
 
 
@@ -400,7 +500,8 @@ class FinishedWorkServiceTest {
         assertThat(view.items()).extracting(FinishedItem::key).containsExactly("log:" + write, "follow-up:" + followUp);
         assertThat(view.items()).allSatisfy(item -> assertThat(item.chat()).isNull());
         // 지운 대화의 답과 부탁은 읽지 않는다(todo-screen 스펙 DECISION25).
-        assertThat(view.items().getFirst().title()).isEqualTo("보냈다");
+        assertThat(view.items().getFirst().title()).isNull();
+        assertThat(view.items().getFirst().detail().lines()).extracting(FinishedLine::title).containsExactly("보냈다");
         assertThat(view.items().getFirst().detail().ask()).isNull();
     }
 

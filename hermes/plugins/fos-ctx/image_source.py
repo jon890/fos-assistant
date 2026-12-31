@@ -86,14 +86,18 @@ GONE_GENERATED = alternative("지웠거나 보관 기간이 지나 쓸 수 없�
 # 몇 장째인지는 세지 않는다. 호출마다 따로 도는 hook 이 그림 한 장의 시도를 묶을 길이 없어, 그림 규칙의 상한을 모델이 지킨다.
 # 실존 인물의 얼굴, 로고, 캐릭터 자체는 찾지 않는다(스펙 agent-found-image REQ7). 사용자가 보낸 링크가 열리지 않아도 같다.
 LINK_RETRY = ("상품, 사물, 장소처럼 찾을 수 있는 대상이면 검색·읽기 결과에 나온 다른 사진(다른 판매처의 같은 상품)으로 "
-              "link: 를 바꿔 image_generate 를 다시 부른다. 그림 한 장에 다른 사진 3장까지다. 사용자가 보낸 링크였으면 그 대상을 "
-              "검색해 찾은 사진으로 시도하고 보낸 링크 대신 찾은 사진을 썼다고 답에 적는다. 실존 인물의 얼굴, 로고, 캐릭터 자체를 "
+              "link: 를 바꿔 image_generate 를 다시 부른다. 상품은 모델·색상 등 부탁한 조건이 같은 상품으로 확인된 경우만 쓴다. "
+              "그림 한 장에 다른 사진 3장까지다. 사용자가 보낸 링크였으면 그 대상을 "
+              "검색해 찾은 사진으로 시도하고, 원본 사진을 받지 못한 까닭과 보낸 링크 대신 찾은 사진을 썼다고 답에 적는다. "
+              "실제로 받은 사진의 출처를 밝힌다. 실존 인물의 얼굴, 로고, 캐릭터 자체를 "
               "참고하려던 것이면 찾지 않는다. 그런 대상이거나 쓸 사진이 더 없으면 " + NO_DRAW + "사진을 찾지 못한 것과 " + ASK_PHOTO)
 LINK_REASONS = {
-    "IMAGE_SOURCE_LINK_BLOCKED": alternative("열 수 없는 주소다", LINK_RETRY),
+    "IMAGE_SOURCE_LINK_BLOCKED": alternative("열 수 없는 주소다. 같은 주소를 다른 도구나 브라우저로 열어 제한을 피하지 않는다",
+                                             LINK_RETRY),
     "IMAGE_SOURCE_LINK_NO_IMAGE": alternative("이 링크에서 쓸 수 있는 사진을 찾지 못했다", LINK_RETRY),
     "IMAGE_SOURCE_LINK_TOO_LARGE": alternative("사진이 너무 크다", LINK_RETRY),
-    "IMAGE_SOURCE_LINK_FAILED": alternative("링크를 열지 못했다. 쇼핑몰이 막았을 수 있다", LINK_RETRY),
+    "IMAGE_SOURCE_LINK_FAILED": alternative("링크에서 사진을 받지 못했다. 판매처의 제한 여부는 확인되지 않았다. "
+                                            "같은 주소를 다른 도구나 브라우저로 다시 열지 않는다", LINK_RETRY),
 }
 FAILED = alternative("사진을 받지 못했다", NO_DRAW + "잠시 뒤 다시 해 달라고 알린다")
 # 링크를 쓰지 못했을 때 그 줄의 끝 줄 앞에 넣는다. 같은 인물의 다음 장면은 앞 그림만으로 다시 그린다(fos-assistant 스펙 generated-image DECISION52).
@@ -353,6 +357,10 @@ def prepare(args, session_id: str, tool_call_id: str, *, vision=False):
 
     하나라도 받지 못하면 받은 사본을 지우고 막는다(스펙 generated-image DECISION32). 예외는 부르는 쪽이 잡아 막는다.
     """
+    # 같은 키의 새 준비는 지난 호출의 링크와 사본을 이어 받지 않는다.
+    # 결과 hook 이 누락된 경우에도 빈 입력이나 막힌 입력이 옛 영수증을 쓰지 않게 한다.
+    if session_id and tool_call_id:
+        release(session_id, tool_call_id)
     if vision:
         source = args.get("image_url") if isinstance(args, dict) else None
         if not isinstance(source, str) or not source.strip().startswith((ATTACHMENT_PREFIX, GENERATED_PREFIX)):

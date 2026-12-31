@@ -40,6 +40,21 @@ class EvalUsageReaderTest {
     private static final PinnedModel PINNED = new PinnedModel("openrouter", "vendor/model:free", null);
 
 
+    @ParameterizedTest(name = "기록한 모델 {0}, 확인 {1}의 고정 평가 결과는 {2}")
+    @CsvSource({"vendor/model:free,false,RUN_FAILED", "other,false,MODEL_MISMATCH", "other,true,MODEL_MISMATCH"})
+    @DisplayName("모델 불일치는 확인 누락보다 먼저 보고 일치해도 미확인이면 통과시키지 않는다")
+    void rejectsContradictoryEvidence(String model, boolean confirmed, String reason) {
+        AgentExecution answer = execution(PINNED.provider(), model, ExecutionStatus.SUCCEEDED, null, 10L, 2L, 7L, null);
+        when(answer.id()).thenReturn(11L);
+        when(answer.modelConfirmed()).thenReturn(confirmed);
+        DeployCheckObserver observer = mock(DeployCheckObserver.class);
+        when(observer.roots(31L)).thenReturn(List.of(answer));
+        EvalUsageReader reader = new EvalUsageReader(observer, mock(ExecutionEventRepository.class), mock(AgentService.class), mock(AgentRuntimes.class));
+        QuestionUsage usage = reader.read(List.of(), 31L, List.of(), true);
+        assertThat(EvalUsageReader.unjudgedReason(EvalItemStatus.PASSED, null, List.of(answer), PINNED, usage, id -> false)).isEqualTo(reason);
+    }
+
+
     @ParameterizedTest
     @CsvSource({
         "RUNNING, vendor/model:free,",

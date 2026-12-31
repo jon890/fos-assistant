@@ -117,7 +117,7 @@ test("종류 글은 스펙의 이름이고, 상태는 완료 열이 이미 말�
   );
 });
 
-test("맡긴 일 제목은 맡길 때의 이름이고, 이름이 없으면 결과의 첫 문장, 안에서 한 첫 일, 결과물 이름 순서이며, 모두 없으면 대화 카드 머리 글이며 종류를 다시 보이지 않는다", () => {
+test("맡긴 일 제목은 목표나 결과이고 개별 동작은 제목에 쓰지 않는다", () => {
   const agent = { code: "shop", name: "쇼핑 담당", icon: null, color: null };
   const bare = item("t", "TASK", "2026-12-04", { title: null, agent });
   const line = {
@@ -142,11 +142,7 @@ test("맡긴 일 제목은 맡길 때의 이름이고, 이름이 없으면 결�
     { ...bare, detail: { ...bare.detail, lines: [line] }, files },
     { ...bare, files },
   ];
-  assert.deepEqual(named.map(itemTitle), [
-    result,
-    "가계부 · 지출 기록 수정 · 했어요",
-    "가격 비교",
-  ]);
+  assert.deepEqual(named.map(itemTitle), [result, "가격 비교", "가격 비교"]);
   assert.deepEqual(named.map(rowKindText), ["맡긴 일", "맡긴 일", "맡긴 일"]);
   // 이름이 있으면 결과는 펼친 자리에만 있다.
   const stored = { ...named[0]!, title: "운동화 찾기" };
@@ -155,11 +151,14 @@ test("맡긴 일 제목은 맡길 때의 이름이고, 이름이 없으면 결�
   // 제목으로 올린 문장은 펼친 자리에 되풀이하지 않는다.
   assert.deepEqual(resultLines(named[0]!, when), []);
 
-  // 실패한 일이 그 전에 해낸 쓰기는 한 것으로 읽힌다.
+  // 실패한 일도 그 전에 한 동작을 제목으로 쓰지 않는다.
   assert.equal(
-    itemTitle({ ...named[1]!, state: "FAILED" }),
-    "가계부 · 지출 기록 수정 · 했어요",
+    itemTitle({ ...named[1]!, state: "FAILED", files: [] }),
+    "쇼핑 담당에게 맡긴 일",
   );
+  assert.deepEqual(innerTexts({ ...named[1]!, state: "FAILED" }), [
+    "가계부 · 지출 기록 수정 · 했어요",
+  ]);
   assert.equal(itemTitle(bare), "쇼핑 담당에게 맡긴 일");
   assert.equal(rowKindText(bare), null);
   assert.match(
@@ -200,7 +199,22 @@ test("맡긴 일을 펼친 결과는 끝남이면 첫 문장, 실패면 까닭, 
   };
   assert.deepEqual(resultLines(done, when), ["장보기를 마쳤어요."]);
   const failed = { ...base, state: "FAILED" as FinishedState };
-  assert.deepEqual(resultLines(failed, when), ["끝내지 못했어요"]);
+  assert.deepEqual(resultLines(failed, when), [
+    "끝내지 못했어요. 원인을 확인하지 못했어요",
+  ]);
+  for (const errorCode of ["HERMES_RUN_TIMEOUT", "HERMES_TIMEOUT"]) {
+    assert.deepEqual(
+      resultLines({ ...failed, detail: { ...base.detail, errorCode } }, when),
+      ["응답을 기다리다 시간이 다 됐어요"],
+    );
+  }
+  const unknownCode = {
+    ...failed,
+    detail: { ...base.detail, errorCode: "UNCLASSIFIED" },
+  };
+  assert.deepEqual(resultLines(unknownCode, when), [
+    "끝내지 못했어요. 원인을 확인하지 못했어요",
+  ]);
   const busy = {
     ...failed,
     detail: { ...base.detail, errorCode: "HERMES_BUSY" },

@@ -64,7 +64,11 @@ export function sentBubbles(turn: Turn): SentBubble[] {
         : {}),
       ...(part.line != null ? { line: part.line } : {}),
       ...(part.card ? { card: true } : {}),
-      ...(part.card || part.button || part.resume ? { pressed: true } : {}),
+      ...(part.card ||
+      part.button ||
+      (part.resume && part.resume.direction !== true)
+        ? { pressed: true }
+        : {}),
       ...(part.cardAnswer ? { cardAnswer: true } : {}),
     });
     offset += part.length;

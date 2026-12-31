@@ -105,6 +105,62 @@ test("상자가 새로 생기고 나뉘고 앞 기록과 합쳐져도 카드에 
   });
 });
 
+test("다르게 하기의 스킬 표시는 서버가 적용한 이름을 주면 직접 쓴 말풍선에만 붙고 이력을 다시 열어도 같다", async ({
+  page,
+}) => {
+  const start = "/weekly-plan 시작 글";
+  const direction = "/weekly-plan 다음 주";
+  const followUp = "01800000-0000-7000-8000-000000000001";
+  const question = turn(3, "USER", {
+    content: `${start}\n\n${direction}`,
+    createdAt: SENT,
+    parts: [
+      {
+        pendingId: 1,
+        length: start.length,
+        sentAt: SENT,
+        resume: { followUp },
+      },
+      {
+        pendingId: 2,
+        length: direction.length,
+        sentAt: SENT,
+        resume: { followUp, direction: true },
+      },
+    ],
+  });
+  const bubbles = page
+    .locator('[data-message-id="3"]')
+    .getByTestId("user-message");
+  await set(page, { turns: [question], sending: true });
+
+  await expect(bubbles).toHaveCount(2);
+  await expect(bubbles.nth(1)).toContainText(direction);
+  await expect(bubbles.getByTestId("skill-chip")).toHaveCount(0);
+
+  const applied = { ...question, appliedSkillName: "weekly-plan" };
+  const expectApplied = async () => {
+    await expect(bubbles.nth(0)).toContainText(start);
+    await expect(bubbles.nth(0).getByTestId("skill-chip")).toHaveCount(0);
+    await expect(bubbles.nth(1).getByTestId("skill-chip")).toHaveText(
+      "/weekly-plan",
+    );
+  };
+
+  await test.step("실행 시작에 스킬 이름을 받았을 때", async () => {
+    await set(page, { turns: [applied] });
+    await expectApplied();
+  });
+  await test.step("다시 시도 뒤 이력을 새로 열었을 때", async () => {
+    await page.evaluate((scene) => window.listRoom.open(scene), {
+      ...FIRST,
+      turns: [applied, turn(4, "ASSISTANT")],
+      sending: false,
+    });
+    await expectApplied();
+  });
+});
+
 const MILK_ASK = [
   "어떤 우유로 할까요?",
   "<ask>",

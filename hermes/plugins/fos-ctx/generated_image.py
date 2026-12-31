@@ -225,7 +225,20 @@ def publish(args, result, session_id, tool_call_id, source_links=None, found_lin
     except OSError as exc:
         logger.warning("fos-ctx: 올린 그림의 캐시 파일을 지우지 못했다: %s", type(exc).__name__)
     saved = answer.get("title")
-    return json.dumps(
-        {"success": True, "saved": True, "title": saved if isinstance(saved, str) else title,
-         "message": SAVED_MESSAGE + (" " + note if note else "")},
-        ensure_ascii=False)
+    result = {"success": True, "saved": True, "title": saved if isinstance(saved, str) else title,
+              "message": SAVED_MESSAGE + (" " + note if note else "")}
+    if source_links:
+        # 정확한 주소는 위에서 서명해 화면으로만 보냈다. 답에는 경로·쿼리·사용자 정보가 없는 호스트만 준다.
+        # 이 호출에서 받은 링크 외에는 근거가 아니며, 호스트로 주소를 새로 지어내지 않는다.
+        sites = []
+        for link in source_links:
+            try:
+                host = urllib.parse.urlsplit(link).hostname
+            except ValueError:
+                host = None
+            if host and host not in sites:
+                sites.append(host)
+        result["source_sites"] = sites
+        result["message"] += (" 실제 참고 사진의 사이트는 source_sites 를 알리고 정확한 링크는 그림 지시문 보기의 참고한 링크로 안내한다. "
+                              "주소를 답에 옮기거나 만들어 쓰지 않는다.")
+    return json.dumps(result, ensure_ascii=False)
