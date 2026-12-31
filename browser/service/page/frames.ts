@@ -19,6 +19,7 @@ import { pageExpression } from "./page-read.ts";
 import { sha256Hex } from "../server/protocol.ts";
 import { limits } from "./read-values.ts";
 import { screenParts } from "./screen-parts.ts";
+import { withShadowNotice } from "./shadow-notice.ts";
 import { allowSite, type SiteRules } from "../server/sites.ts";
 
 type Point = { x: number; y: number } | null;
@@ -51,6 +52,7 @@ type PageValue = {
  * - loading: 아직 뜨는 중이거나 읽는 사이 바뀌었다
  * - limit: 함께 읽는 수를 넘었다
  * - unsupported: 읽지 않는 방식으로 끼웠거나(srcdoc, object, http, 출처를 버린 sandbox), 열지 못했거나, 플러그인이 맡는 사이트다
+ * - open_shadow: 열린 웹 컴포넌트 안에서 읽지 못한 글 또는 조작 칸의 모양을 관측했다. 보지 못한 것 전부라는 뜻은 아니다
  */
 export interface UnreadFrames {
   reason: (typeof REASONS)[number];
@@ -64,6 +66,7 @@ const REASONS = [
   "loading",
   "limit",
   "unsupported",
+  "open_shadow",
 ] as const;
 
 /** 읽은 끼워진 화면 하나다. rows 는 상한으로 자르기 전의 요소라 선택자 엔진이 세는 수와 같다. */
@@ -573,10 +576,11 @@ export async function mergeFrames(
     if (seen.lost) blocked ??= "loading";
     for (const { tree, chain } of blocked ? [] : found) {
       const { id, loaderId } = tree.frame;
+      const expression = pageExpression({ op: "read", inner: true, maxText });
       const read = (await evaluateIn(
         tree.session,
         id,
-        `Object.assign(${pageExpression({ op: "read", inner: true, maxText })}, { parsing: document.readyState === "loading" })`,
+        `Object.assign(${report ? withShadowNotice(expression) : expression}, { parsing: document.readyState === "loading" })`,
       )) as PageValue & { parsing: boolean };
       // 글이 다 오지 않은 화면은 온 데까지 주고 뜨는 중이라고 함께 알린다
       if (read.parsing)
@@ -623,9 +627,17 @@ export async function mergeFrames(
           session: tree.session,
         });
     }
-    const unread = top
+    const unread: UnreadFrames[] = top
       ? await unreadFrames(top, skipped)
       : [{ reason: "loading" as const, count: 1 }];
+    // 같은 읽기 식에서 관측한 열린 웹 컴포넌트를 센다. 보호되거나 읽기에 실패한 안쪽 화면은 세지 않는다.
+    const shadowed = [
+      ...(value.unread_frames ?? []),
+      ...(blocked ? [] : reads.flatMap(({ page }) => page.unread_frames ?? [])),
+    ]
+      .filter(({ reason }) => reason === "open_shadow")
+      .reduce((sum, { count }) => sum + count, 0);
+    if (shadowed) unread.push({ reason: "open_shadow", count: shadowed });
     if (unread.length) value.unread_frames = unread;
   }
   if (blocked) return inner;

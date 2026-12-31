@@ -950,13 +950,14 @@ class McpBrowserPageReadTest {
         var json = JsonMapper.builder().build();
         screenOn(new ScreenRead("A1", page, null, "", "", null, PageDialogs.NONE, ScreenRead.TextRest.NONE,
             List.of(new UnreadFrames(UnreadFrames.Reason.OTHER_SITE, 1, List.of("office.example.net")),
-                new UnreadFrames(UnreadFrames.Reason.LOADING, 2, List.of()))));
+                new UnreadFrames(UnreadFrames.Reason.LOADING, 2, List.of()),
+                new UnreadFrames(UnreadFrames.Reason.OPEN_SHADOW, 1, List.of()))));
 
         var body = json.readTree(text(tools.read(caller)));
 
         assertThat(body.path("unread_frames").toString())
-            .isEqualTo("[{\"reason\":\"other_site\",\"count\":1,\"sites\":[\"office.example.net\"]},{\"reason\":\"loading\",\"count\":2}]");
-        assertThat(body.path("unread_frames_notice").asString()).contains("없다고 답하지 말고", "other_site: ", "browser_handoff", "loading: ", "다시 부른다")
+            .isEqualTo("[{\"reason\":\"other_site\",\"count\":1,\"sites\":[\"office.example.net\"]},{\"reason\":\"loading\",\"count\":2},{\"reason\":\"open_shadow\",\"count\":1}]");
+        assertThat(body.path("unread_frames_notice").asString()).contains("없다고 답하지 말고", "other_site: ", "browser_handoff", "loading: ", "다시 부른다", "open_shadow: ", "전부라는 뜻이 아니고")
             .doesNotContain("protected: ", "limit: ");
         screenOn("A1", page);
         assertThat(json.readTree(text(tools.read(caller))).has("unread_frames")).isFalse();
