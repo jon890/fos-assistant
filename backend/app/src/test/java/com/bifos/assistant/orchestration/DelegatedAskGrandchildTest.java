@@ -12,6 +12,9 @@ import com.bifos.assistant.connector.handoff.application.DelegatedTaskCards;
 import com.bifos.assistant.connector.handoff.application.HandoffButtons;
 import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseOutcome;
 import com.bifos.assistant.connector.handoff.application.dto.SubtaskLineState;
+import com.bifos.assistant.connector.payment.domain.ChoicePayment;
+import com.bifos.assistant.connector.payment.domain.PaymentFlow;
+import com.bifos.assistant.connector.payment.domain.PaymentPhase;
 import com.bifos.assistant.hermes.application.dto.HermesRunCommand;
 import com.bifos.assistant.mcp.browser.application.BrowserTurnRequests;
 import com.bifos.assistant.orchestration.delegation.application.AgentDelegationService;
@@ -338,6 +341,45 @@ class DelegatedAskGrandchildTest extends SubtaskTestSupport {
             .contains("결제 카드: 국민카드");
         assertThat(runsIn(row(workId, 0).runtimeSessionId())).hasSize(2).last().extracting(HermesRunCommand::input).asString()
             .contains("맡긴 실행(도우미)이 답을 받아 이어 간 결과");
+    }
+
+
+    @ParameterizedTest(name = "부모가 멈춘 뒤 답함 = {0}")
+    @ValueSource(booleans = {true, false})
+    @DisplayName("주문서 재준비 지시를 이미 받은 부모가 실행 중이든 멈췄든 손자의 새 답을 한 번만 이어 간다")
+    void reopeningResumesGrandchildOnce(boolean afterPause) throws Exception {
+        AgentExecution origin = originTurn();
+        Long workId = create(origin, step(held("[재준비]")));
+        AgentExecution parent = parentRun(workId);
+        Long subtaskId = row(workId, 0).id();
+        AgentExecution asked = askingGrandchild(parent, "[도우미]");
+        // 앞선 상품 카드 입력은 이미 소비했고, 결제 묶음에 주문서 재준비만 남았다.
+        UUID payment = insertAction(parent.id(), origin.conversationId(), "SUCCEEDED", null, null, null);
+        var attempt = new ChoicePayment.Attempt(UUID.randomUUID(), UUID.randomUUID(), 4, parent.startedAt().minusSeconds(1),
+            "컵", "가게", List.of(), 1, 0, "카드", "집", 18900, 18900);
+        var flow = PaymentFlow.submitting(new PaymentFlow.Scope(subtaskId, null), attempt).unpaid(true).withPhase(PaymentPhase.REOPENING);
+        jdbc.update("UPDATE connector_action SET payment_root_id = id, payment_flow = ? WHERE public_id = ?", flow.write(), bytes(payment));
+        try {
+            if (afterPause) {
+                release("[재준비]");
+                eventually(() -> row(workId, 0).status() == SubtaskStatus.PAUSED, "손자의 답을 기다린다");
+            }
+            answer(origin, workId, asked.id(), "국민카드");
+            if (!afterPause) {
+                release("[재준비]");
+            }
+            eventually(() -> row(workId, 0).status() == SubtaskStatus.PAUSED && runsIn(parent.hermesSessionId()).size() == 2,
+                "손자의 답을 받아 부모가 한 번 이어 간 뒤 주문서 재준비를 기다린다");
+            scheduler.requestResume(dad.id(), subtaskId);
+            scheduler.sweepOnce();
+            assertThat(row(workId, 0).status()).isEqualTo(SubtaskStatus.PAUSED);
+            assertThat(runsIn(asked.hermesSessionId())).hasSize(2).last().extracting(HermesRunCommand::input).asString()
+                .contains("결제 카드: 국민카드");
+            assertThat(runsIn(parent.hermesSessionId())).hasSize(2).last().extracting(HermesRunCommand::input).asString()
+                .contains("맡긴 실행(도우미)이 답을 받아 이어 간 결과").doesNotContain("결제 카드: 국민카드", RETRY_HEADER);
+        } finally {
+            scheduler.stopSubtask(dad.id(), origin.conversationId(), workId, subtaskId);
+        }
     }
 
 

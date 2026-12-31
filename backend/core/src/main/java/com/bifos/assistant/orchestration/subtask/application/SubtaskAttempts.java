@@ -145,7 +145,7 @@ class SubtaskAttempts {
                         fail(userId, subtask, now);
                         break;
                     }
-                    if (state.resumable() || grandchildResume || resumes.nextGrandchild(subtask).isPresent()) {
+                    if (grandchildResume || hasResumeInput(subtask, state)) {
                         subtasks.requeue(subtaskId, subtask.updatedAt(), now);
                         return false;
                     }
@@ -277,11 +277,17 @@ class SubtaskAttempts {
                 }
                 return false;
             }
-            if (settlement == Settlement.REOPENING && !state.resumable()) {
+            if (settlement == Settlement.REOPENING && !hasResumeInput(subtask, state)) {
                 return false;
             }
             return subtasks.resumePaused(subtaskId, now) == 1;
         }));
+    }
+
+
+    /** 손자의 답은 부모 입력에 섞이지 않으므로 실행이 끝날 때와 멈춘 뒤 모두 아직 이어 가지 않은 손자도 확인한다. */
+    private boolean hasResumeInput(DelegatedSubtask subtask, SubtaskWaitState state) {
+        return state.resumable() || resumes.nextGrandchild(subtask).isPresent();
     }
 
 
