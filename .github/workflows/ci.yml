@@ -81,6 +81,11 @@ jobs:
       browser-related-specs: ${{ steps.related.outputs.specs }}
       browser-related-missed: ${{ steps.related.outputs.missed }}
       web-build-key: ${{ steps.web-build-key.outputs.key }}
+      reuse-run-id: ${{ steps.ready-reuse.outputs.reuse-run-id }}
+      reuse-backend: ${{ steps.ready-reuse.outputs.reuse-backend }}
+      reuse-hermes: ${{ steps.ready-reuse.outputs.reuse-hermes }}
+      reuse-browser: ${{ steps.ready-reuse.outputs.reuse-browser }}
+      reuse-e2e: ${{ steps.ready-reuse.outputs.reuse-e2e }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
@@ -90,6 +95,19 @@ jobs:
         with:
           node-version-file: .tool-versions
           package-manager-cache: false
+      # 새 권한을 주지 않는다. 공개 GitHub API 조회가 실패하면 모든 검사로 돌아간다.
+      # 이 PR 의 실행 파일이 아니라 merge 의 첫째 부모(main)에 있던 판정기만 실행한다.
+      - name: 초안의 검사 결과 다시 쓸 수 있는지 확인
+        id: ready-reuse
+        if: github.event_name == 'pull_request' && github.event.action == 'ready_for_review' && github.run_attempt == 1
+        run: |
+          verifier="$RUNNER_TEMP/ci-ready-reuse.mjs"
+          output=$(mktemp)
+          if git show HEAD^1:scripts/ci/run/ci-ready-reuse.mjs > "$verifier" 2>/dev/null &&
+             GITHUB_OUTPUT="$output" node "$verifier" select; then
+            cat "$output" >> "$GITHUB_OUTPUT"
+          fi
+          rm -f "$output"
       # 재실행하면 이벤트에 담긴 라벨과 Draft 여부가 낡으므로 실행할 때의 PR 상태를 읽는다.
       - name: 현재 PR 라벨과 Draft 여부 조회
         id: pr-label
@@ -175,19 +193,19 @@ jobs:
   # 안의 job 이 하나라도 실패하거나 취소되면 부르는 job 의 결과도 그렇게 되고, required 는 그 결과로 판정한다.
   backend:
     needs: changes
-    if: needs.changes.outputs.backend == 'true'
+    if: needs.changes.outputs.backend == 'true' && needs.changes.outputs.reuse-backend != 'true'
     uses: ./.github/workflows/ci-backend.yml
 
   hermes:
     needs: changes
-    if: needs.changes.outputs.hermes == 'true'
+    if: needs.changes.outputs.hermes == 'true' && needs.changes.outputs.reuse-hermes != 'true'
     uses: ./.github/workflows/ci-hermes.yml
 
   # browser-pure 의 실패도 ci-browser.yml 의 browser-failures 가 이슈로 연다. 안의 job 은 밖의 job 을 기다리지 못하므로
   # 여기서 기다려 결과를 넘긴다. browser-pure 가 실패하거나 건너뛰어도 shard 는 돈다.
   browser:
     needs: [changes, browser-pure]
-    if: ${{ !cancelled() && needs.changes.outputs.browser == 'true' }}
+    if: ${{ !cancelled() && needs.changes.outputs.browser == 'true' && needs.changes.outputs.reuse-browser != 'true' }}
     uses: ./.github/workflows/ci-browser.yml
     # 정기와 수동 실행에서 실패 이슈를 여는 job 이 쓴다. 다른 job 은 그 파일의 contents: read 만 갖는다.
     permissions:
@@ -200,7 +218,7 @@ jobs:
 
   e2e:
     needs: changes
-    if: needs.changes.outputs.e2e == 'true'
+    if: needs.changes.outputs.e2e == 'true' && needs.changes.outputs.reuse-e2e != 'true'
     uses: ./.github/workflows/ci-e2e.yml
     # 정기와 수동 실행에서 실패 이슈를 여는 job 이 쓴다. 다른 job 은 그 파일의 contents: read 만 갖는다.
     permissions:
@@ -539,14 +557,32 @@ jobs:
         with:
           persist-credentials: false
           sparse-checkout: scripts/ci
+          fetch-depth: 2
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version-file: .tool-versions
           package-manager-cache: false
+      # 앞 job 의 생략 결정은 증거가 아니다. 기존 읽기 권한으로 같은 실행을 다시 확인한다.
+      # 판정기를 얻지 못해도 다음 단계가 확인 못한 생략을 실패로 판정한다.
+      - name: 다시 쓴 작업의 실행 결과 재검증
+        id: verified-reuse
+        if: needs.changes.outputs.reuse-run-id != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REUSE_RUN_ID: ${{ needs.changes.outputs.reuse-run-id }}
+        run: |
+          verifier="$RUNNER_TEMP/ci-ready-reuse.mjs"
+          output=$(mktemp)
+          if git show HEAD^1:scripts/ci/run/ci-ready-reuse.mjs > "$verifier" 2>/dev/null &&
+             GITHUB_OUTPUT="$output" node "$verifier" verify; then
+            cat "$output" >> "$GITHUB_OUTPUT"
+          fi
+          rm -f "$output"
       - name: 변경 판정과 검사 결과로 필수 검사 판정
         env:
           NEEDS: ${{ toJSON(needs) }}
           GH_TOKEN: ${{ github.token }}
+          VERIFIED_REUSE: ${{ steps.verified-reuse.outputs.verified-groups }}
         run: node scripts/ci/run/ci-required.ts
       # 정기 실행과 main 의 수동 실행은 모든 검사를 돌린다. 여기까지 왔으면 모두 통과한 커밋이다.
       - name: 전체 검사를 통과한 커밋 표시 만들기
