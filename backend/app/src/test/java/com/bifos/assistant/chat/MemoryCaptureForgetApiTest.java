@@ -54,6 +54,8 @@ import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import java.time.Instant;
+import java.time.Duration;
+import com.bifos.assistant.testsupport.TestClock;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
@@ -68,7 +70,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 /**
- * 기억 기록 API 가 지우기 기록을 「지웠어요」 줄로 내고, 다음 메시지 전에만 되돌리며, 다음 메시지가 지우기를 확정하는지 HTTP 경계에서 본다
+ * 기억 기록 API 가 지우기 기록을 「지웠어요」 줄로 내고, 다음 메시지 뒤에도 되돌리는지 HTTP 경계에서 본다
  * (docs/features/memory/memory-capture-rules/spec.md 의 REQ4). 저장한 기록에는 고칠 때 돌려보낼 버전 번호가 있는지, 고친 기록의 앞뒤 본문을 주인만 읽는지도 본다.
  */
 @BackendIntegrationTest
@@ -80,6 +82,9 @@ class MemoryCaptureForgetApiTest {
 
     @Autowired
     MemoryForgetting forgetting;
+
+    @Autowired
+    TestClock clock;
 
     @Autowired
     MemoryCaptureService captureService;
@@ -225,25 +230,81 @@ class MemoryCaptureForgetApiTest {
 
 
     @Test
-    @DisplayName("같은 대화에 다음 메시지를 보내면 지우기가 확정되어 되돌리기가 409 이고, 지웠어요 줄은 제목과 버전 번호 없이 남는다")
-    void nextMessageSettles() throws Exception {
+    @DisplayName("같은 대화에 다음 메시지를 보내도 지웠어요 줄은 값을 숨기고 되돌릴 수 있다")
+    void nextMessageKeepsUndo() throws Exception {
         signIn(dad);
         Memory memory = forgotten("회사 이야기", "아빠는 4471 회사에 다닌다");
         MemoryCapture capture = captures.findAll().getFirst();
         ((StubHermesRunsClient)hermes).willReturn(HermesRunResult.of("run-1", "sess-1", "completed", "네", "x", null, TokenUsage.empty()));
-
         chat.send(dad, conversation.id(), "고마워", null);
 
-        assertThat(memoryRepository.findById(memory.id())).isEmpty();
-        mvc.perform(post("/api/v1/memory-captures/" + capture.id() + "/undo"))
-            .andExpect(status().isConflict()).andExpect(matchesContract("memory"));
+        assertThat(memoryRepository.findById(memory.id()).orElseThrow().status()).isEqualTo(MemoryStatus.FORGOTTEN);
         mvc.perform(get(listPath()))
             .andExpect(jsonPath("$.length()").value(1))
             .andExpect(jsonPath("$[0].kind").value("FORGOTTEN"))
             .andExpect(jsonPath("$[0].status").value("FORGOTTEN"))
+            .andExpect(jsonPath("$[0].title").value("회사 이야기"))
+            .andExpect(jsonPath("$[0].content").value(""))
+            .andExpect(jsonPath("$[0].undoable").value(true));
+        mvc.perform(post("/api/v1/memory-captures/" + capture.id() + "/undo"))
+            .andExpect(status().isOk()).andExpect(matchesContract("memory"));
+        assertThat(memoryRepository.findById(memory.id()).orElseThrow().status()).isEqualTo(MemoryStatus.ACCEPTED);
+    }
+
+
+    @Test
+    @DisplayName("24시간이 지나면 실제 삭제 전에도 지운 제목과 열쇠를 숨기고 복구를 거절한다")
+    void expiredBeforeSweep() throws Exception {
+        signIn(dad);
+        Memory memory = forgotten("합성 제목", "합성 본문");
+        MemoryCapture capture = captures.findAll().getFirst();
+        clock.advance(Duration.ofHours(25));
+        assertThat(memoryRepository.findById(memory.id())).isPresent();
+        mvc.perform(get(listPath()))
             .andExpect(jsonPath("$[0].title").value(""))
+            .andExpect(jsonPath("$[0].content").value(""))
+            .andExpect(jsonPath("$[0].documentKey").value(nullValue()))
             .andExpect(jsonPath("$[0].revision").value(nullValue()))
             .andExpect(jsonPath("$[0].undoable").value(false));
+        mvc.perform(post("/api/v1/memory-captures/" + capture.id() + "/undo"))
+            .andExpect(status().isConflict()).andExpect(matchesContract("memory"));
+    }
+
+
+    @Test
+    @DisplayName("일부를 지운 뒤 통째로 지우면 이전 기록으로 제목과 열쇠를 읽을 수 없고 만료 뒤에는 전체 기록에서도 숨긴다")
+    void earlierPartialCannotExposeWholePendingMemory() throws Exception {
+        signIn(dad);
+        Memory memory = memories.create(dad, MemoryScope.USER, "합성 이전 제목", "합성 이전 본문", false);
+        forgetting.forget(dad, MemoryAccess.owner(), memory.id(), new MemoryRemainder("합성 남긴 제목", "합성 남긴 본문", null),
+            run.id(), conversation.id(), false);
+        clock.advance(Duration.ofHours(1));
+        forgetting.forget(dad, MemoryAccess.owner(), memory.id(), null, run.id(), conversation.id(), false);
+        mvc.perform(get(listPath()))
+            .andExpect(jsonPath("$.length()").value(2))
+            .andExpect(jsonPath("$[0].kind").value("FORGOTTEN_PART"))
+            .andExpect(jsonPath("$[0].title").value(""))
+            .andExpect(jsonPath("$[0].content").value(""))
+            .andExpect(jsonPath("$[0].documentKey").value(nullValue()))
+            .andExpect(jsonPath("$[0].revision").value(nullValue()))
+            .andExpect(jsonPath("$[0].undoable").value(false))
+            .andExpect(jsonPath("$[1].kind").value("FORGOTTEN"))
+            .andExpect(jsonPath("$[1].title").value("합성 남긴 제목"))
+            .andExpect(jsonPath("$[1].undoable").value(true));
+        clock.advance(Duration.ofHours(25));
+        assertThat(memoryRepository.findById(memory.id()).orElseThrow().status()).isEqualTo(MemoryStatus.FORGOTTEN);
+        mvc.perform(get(listPath()))
+            .andExpect(jsonPath("$.length()").value(2))
+            .andExpect(jsonPath("$[0].title").value(""))
+            .andExpect(jsonPath("$[0].content").value(""))
+            .andExpect(jsonPath("$[0].documentKey").value(nullValue()))
+            .andExpect(jsonPath("$[0].revision").value(nullValue()))
+            .andExpect(jsonPath("$[0].undoable").value(false))
+            .andExpect(jsonPath("$[1].title").value(""))
+            .andExpect(jsonPath("$[1].content").value(""))
+            .andExpect(jsonPath("$[1].documentKey").value(nullValue()))
+            .andExpect(jsonPath("$[1].revision").value(nullValue()))
+            .andExpect(jsonPath("$[1].undoable").value(false));
     }
 
 

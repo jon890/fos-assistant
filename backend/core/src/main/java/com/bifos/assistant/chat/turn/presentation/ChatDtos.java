@@ -535,11 +535,15 @@ public final class ChatDtos {
         }
 
 
-        /** 지우기 기록은 본문을 내지 않는다. 제목은 줄이 남아 있을 때만 내고, 통째 지운 줄이나 확정해 없는 줄은 상태가 {@code FORGOTTEN} 이다. */
+        /** 지우기 기록은 본문을 내지 않는다. 현재 전체 지우기 대기 줄의 제목과 key 는 그 지우기를 되돌릴 수 있는 기록 하나에만 낸다. */
         private static MemoryCaptureView forgotten(CapturedMemory captured, Long answerExecutionId) {
             var capture = captured.capture();
             var memory = captured.memory();
-            boolean present = memory != null && memory.readable();
+            boolean currentWhole = memory != null && memory.status() == MemoryStatus.FORGOTTEN
+                && capture.kind() == MemoryCaptureKind.FORGOTTEN && capture.baseRevision() != null
+                && memory.revision() == capture.baseRevision() + 1 && captured.undoable();
+            boolean present = currentWhole || memory != null && memory.status() == MemoryStatus.ACCEPTED
+                && capture.kind() == MemoryCaptureKind.FORGOTTEN_PART;
             return new MemoryCaptureView(
                 capture.id(),
                 capture.memoryId(),
@@ -547,18 +551,18 @@ public final class ChatDtos {
                 answerExecutionId,
                 capture.kind().name(),
                 memory == null ? MemoryStatus.FORGOTTEN.name() : memory.status().name(),
-                present ? memory.title() : "",
+                present && memory.readable() ? memory.title() : "",
                 "",
                 false,
-                memory == null ? null : memory.revision(),
+                present ? memory.revision() : null,
                 capture.externalRead(),
                 capture.createdAt(),
                 List.of(),
                 memory != null && memory.entryType() == MemoryEntryType.DOCUMENT,
                 memory != null && MemoryCollection.TASK_KNOWLEDGE.equals(memory.collection()),
-                memory == null ? null : memory.documentKey(),
+                present ? memory.documentKey() : null,
                 false,
-                captured.undoable(),
+                present && captured.undoable(),
                 null);
         }
     }

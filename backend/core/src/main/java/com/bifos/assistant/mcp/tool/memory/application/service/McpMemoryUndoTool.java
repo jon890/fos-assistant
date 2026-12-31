@@ -67,6 +67,7 @@ public class McpMemoryUndoTool implements McpTool<MemoryUndoArguments> {
             case CHANGED -> McpToolResult.failed(changed(arguments.memoryId(), result));
             case EXPIRED -> McpToolResult.failed(ToolFailureText.alternative(
                 "합친 지 24시간이 지나 옛 문서를 지웠다. 되돌리지 않았다.", "memory_read 로 합친 문서를 읽고, 그 문서를 고칠지 사용자에게 물을지 정한다"));
+            case FORGET_EXPIRED -> McpToolResult.failed(ToolFailureText.askUser("지운 지 24시간이 지나 되돌릴 수 없다."));
             case ERASED -> McpToolResult.failed(ToolFailureText.askUser("이미 실제로 지워져 되돌릴 수 없다."));
             case NOT_FOUND -> McpToolResult.failed(ToolFailureText.alternative(
                 "그 번호에는 되돌릴 합치기나 지우기가 없다.", "memory_search 결과에서 undoUntil 이 있는 문서의 번호로 다시 부른다"));

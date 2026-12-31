@@ -24,6 +24,7 @@ import com.bifos.assistant.memory.domain.MemoryCollection;
 import com.bifos.assistant.memory.domain.MemoryProvenance.Kind;
 import com.bifos.assistant.memory.domain.MemoryProvenance.Mark;
 import com.bifos.assistant.memory.domain.type.MemoryStatus;
+import com.bifos.assistant.memory.domain.type.MemoryCaptureKind;
 import com.bifos.assistant.memory.infra.repository.MemoryCaptureRepository;
 import com.bifos.assistant.memory.infra.repository.MemoryRepository;
 import com.bifos.assistant.memory.infra.repository.MemoryRevisionRepository;
@@ -175,7 +176,6 @@ class MemoryProvenanceForgetTest {
         List<Long> ids = forgetting.forgetByProvenance(DAD, Kind.EXTERNAL);
         clock.set(NOW.plus(Duration.ofHours(2)));
         messages.save(ChatMessage.fromUser(conversationId, DAD.id(), "다음 질문", NOW.plus(Duration.ofHours(1))));
-        forgetting.settleCaptured(DAD.id(), conversationId);
 
         assertThat(forgetting.undoByProvenance(DAD, ids)).containsExactly(mail);
 
@@ -237,6 +237,20 @@ class MemoryProvenanceForgetTest {
         assertThat(again).isNotEqualTo(mail);
         assertThat(forgetting.undoByProvenance(DAD, ids)).containsExactly(mail);
         assertThat(status(mail)).isEqualTo(MemoryStatus.ACCEPTED);
+    }
+
+
+    @Test
+    @DisplayName("대화에서 지운 같은 글을 새로 기억해도 지우기 기록을 없애지 않고 별도 줄을 만든다")
+    void rememberSameTextAfterChatForget() {
+        Long before = remember("합성 제목", "합성 본문");
+        forgetting.forget(DAD, MemoryAccess.owner(), before, null, EXECUTIONS.incrementAndGet(), conversationId, false);
+        var capture = captures.findByMemoryIdAndKindAndUndoneAtIsNull(before, MemoryCaptureKind.FORGOTTEN).getFirst();
+        Long again = remember("합성 제목", "합성 본문");
+        assertThat(again).isNotEqualTo(before);
+        assertThat(status(before)).isEqualTo(MemoryStatus.FORGOTTEN);
+        assertThat(captureService.undo(DAD, capture.id())).isTrue();
+        assertThat(List.of(status(before), status(again))).containsOnly(MemoryStatus.ACCEPTED);
     }
 
 

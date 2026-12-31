@@ -33,6 +33,8 @@ public record MemoryUndoResult(Outcome outcome, List<Long> restored, @Nullable L
         CHANGED,
         /** 합친 지 24시간이 지났다. */
         EXPIRED,
+        /** 지운 뒤 24시간이 지나 더 이상 되돌리지 못한다. 물리 정리가 끝났다는 뜻은 아니다. */
+        FORGET_EXPIRED,
         /** 지운 기억이나 합친 문서가 실제로 지워졌다. */
         ERASED,
         /** 되돌릴 것이 없거나, 남의 것이거나, 그 실행이 받지 않는 문서다. 셋을 가려 알리지 않는다. */

@@ -127,7 +127,7 @@ public class McpTaskKnowledgeWriteTool implements McpTool<TaskKnowledgeWriteArgu
             case UPDATED -> McpToolResult.text("보관했던 개인 요령을 고쳤다. 번호는 " + saved.memoryId() + " 이다.");
             case KEY_EXISTS -> McpToolResult.text("같은 자리에 개인 요령이 있다. 번호는 " + saved.memoryId()
                 + " 이다. 고치려면 먼저 다시 읽고 item_id 와 expected_revision 을 준다.");
-            case KEY_FORGOTTEN -> McpToolResult.failed(ToolFailureText.askUser("같은 자리의 개인 요령을 사용자가 방금 지웠다. 되돌릴 수 있게 남겨 두었으니 새로 남기지 않는다."));
+            case KEY_FORGOTTEN -> McpToolResult.failed(ToolFailureText.askUser("같은 자리의 개인 요령이 지우기 대기 중이라 지금 새로 남기지 않는다."));
             case SECRET_REFUSED -> McpToolResult.text(refusals.textFor(caller, title, body, topic));
             default -> throw new IllegalStateException("unexpected task knowledge write outcome");
         };

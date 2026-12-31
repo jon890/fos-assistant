@@ -2,6 +2,10 @@ package com.bifos.assistant.memory;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.mockingDetails;
 
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.domain.type.CostMode;
@@ -40,6 +44,8 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.atomic.AtomicBoolean;
+import org.mockito.stubbing.Answer;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -47,7 +53,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 /**
- * 대화의 기억 지우기가 지우기 대기로 바꾸고, 다음 메시지 전이나 24시간 안에만 되돌리며, 확정 때 줄과 이력의 값을 지우는지 확인한다
+ * 대화의 기억 지우기가 지우기 대기로 바꾸고, 다음 메시지와 관계없이 24시간 안에만 되돌리며, 확정 때 줄과 이력의 값을 지우는지 확인한다
  * (docs/features/memory/memory-capture-rules/spec.md 의 REQ4).
  */
 @BackendIntegrationTest
@@ -167,7 +173,7 @@ class MemoryForgettingTest {
 
 
     @Test
-    @DisplayName("다음 메시지 전에 되돌리면 쓰는 중으로 돌아오고 지운 때 표시가 모두 비워진다")
+    @DisplayName("24시간 안에 되돌리면 쓰는 중으로 돌아오고 지운 때 표시가 모두 비워진다")
     void undoWhole() {
         Memory memory = memory("매운 음식을 못 먹는다");
         forget(memory.id(), null);
@@ -238,9 +244,9 @@ class MemoryForgettingTest {
         assertThat(memories.findById(older.id()).orElseThrow().status()).isEqualTo(MemoryStatus.ACCEPTED);
 
         forget(newer.id(), "해산물을 좋아한다");
-        clock.advance(Duration.ofMinutes(1));
+        clock.advance(Duration.ofHours(25));
         userMessage(clock.instant());
-        forgetting.settleCaptured(DAD.id(), conversationId);
+        forgetting.settleExpired();
 
         assertThat(memories.findById(older.id())).isEmpty();
         assertThat(revisionsOf(older.id())).allSatisfy(revision -> assertThat(revision.blanked()).isTrue());
@@ -249,26 +255,108 @@ class MemoryForgettingTest {
 
 
     @Test
-    @DisplayName("같은 대화에 다음 메시지를 보내면 되돌리지 못하고, 메시지 뒤 확정이 줄을 지우고 모든 버전의 값을 비운다")
-    void settleWholeAfterMessage() {
+    @DisplayName("같은 대화에 메시지를 여러 번 보내도 24시간 안에는 기억이 계속 숨겨지고 되돌릴 수 있다")
+    void undoWholeAfterMessages() {
         Memory memory = memory("매운 음식을 못 먹는다");
         forget(memory.id(), null);
         MemoryCapture capture = captureOf(memory.id());
-        clock.advance(Duration.ofMinutes(1));
-        userMessage(clock.instant());
+        for (int i = 0; i < 3; i++) {
+            clock.advance(Duration.ofHours(7));
+            userMessage(clock.instant());
+            forgetting.settleExpired();
+        }
+        assertThat(memoryService.readableBy(DAD)).extracting(Memory::id).doesNotContain(memory.id());
+        assertThat(memoryService.indexedFor(DAD, MemoryAccess.owner())).extracting(Memory::id).doesNotContain(memory.id());
+        assertThat(forgetting.undoable(capture, clock.instant())).isTrue();
+        assertThat(captureService.undo(DAD, capture.id())).isTrue();
+        assertThat(memories.findById(memory.id()).orElseThrow().content()).isEqualTo("매운 음식을 못 먹는다");
+    }
 
-        assertThat(forgetting.undoable(capture, clock.instant())).isFalse();
-        assertThatThrownBy(() -> forgetting.undo(DAD, capture))
-            .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.MEMORY_REVISION_CONFLICT));
 
-        forgetting.settleCaptured(DAD.id(), conversationId);
+    @Test
+    @DisplayName("시간 정리를 하루 넘게 놓쳐도 전체와 일부 지우기는 정확히 24시간부터 되돌리지 못하고 다음 정리에서 값이 지워진다")
+    void missedSweep() {
+        Memory whole = memory("전체 합성 기억");
+        Memory part = memory("일부 합성 기억과 남길 글");
+        forget(whole.id(), null);
+        forget(part.id(), "남길 글");
+        MemoryCapture wholeCapture = captureOf(whole.id());
+        MemoryCapture partCapture = captureOf(part.id());
+        clock.advance(MemoryForgetting.UNDO_WINDOW);
+        assertThat(forgetting.undoable(wholeCapture, clock.instant())).isFalse();
+        assertThat(forgetting.undoable(partCapture, clock.instant())).isFalse();
+        assertThatThrownBy(() -> captureService.undo(DAD, wholeCapture.id())).isInstanceOf(ApiException.class);
+        assertThatThrownBy(() -> captureService.undo(DAD, partCapture.id())).isInstanceOf(ApiException.class);
+        assertThat(memoryService.readableBy(DAD)).extracting(Memory::id).doesNotContain(whole.id());
+        assertThat(memories.findById(part.id()).orElseThrow().content()).isEqualTo("남길 글");
+        assertThat(unerasedRevisions(part.id())).isZero();
+        clock.advance(Duration.ofHours(2));
+        forgetting.settleExpired();
+        assertThat(memories.findById(whole.id())).isEmpty();
+        assertThat(memories.findById(part.id()).orElseThrow().content()).isEqualTo("남길 글");
+        for (Long id : List.of(whole.id(), part.id())) {
+            assertThat(revisionsOf(id)).isNotEmpty().allSatisfy(revision -> {
+                assertThat(revision.blanked()).isTrue();
+                assertThat(revision.title()).isEmpty();
+                assertThat(revision.content()).isEmpty();
+                assertThat(revision.summary()).isEmpty();
+            });
+        }
+        assertThatThrownBy(() -> captureService.undo(DAD, wholeCapture.id())).isInstanceOf(ApiException.class);
+        assertThatThrownBy(() -> captureService.undo(DAD, partCapture.id())).isInstanceOf(ApiException.class);
+        forgetting.settleExpired();
+    }
 
-        assertThat(memories.findById(memory.id())).isEmpty();
-        assertThat(revisionsOf(memory.id())).isNotEmpty().allSatisfy(revision -> {
-            assertThat(revision.blanked()).isTrue();
-            assertThat(revision.title()).isEmpty();
-            assertThat(revision.content()).isEmpty();
-        });
+
+    @Test
+    @DisplayName("이전 후보가 돌아온 뒤 다시 지워진 줄이면 잠금 뒤 새 지우기 시간을 검사해 남긴다")
+    void staleSweepCandidate() {
+        Memory memory = memory("합성 기억");
+        forget(memory.id(), null);
+        MemoryCapture previous = captureOf(memory.id());
+        clock.advance(Duration.ofHours(23));
+        captureService.undo(DAD, previous.id());
+        forget(memory.id(), null);
+        MemoryCapture latest = captureOf(memory.id());
+        clock.advance(Duration.ofHours(1));
+        doReturn(List.of(memory.id())).when(memories).findForgottenIdsBefore(any());
+        forgetting.settleExpired();
+        assertThat(memories.findById(memory.id()).orElseThrow().status()).isEqualTo(MemoryStatus.FORGOTTEN);
+        assertThat(forgetting.undoable(latest, clock.instant())).isTrue();
+        assertThat(captureService.undo(DAD, latest.id())).isTrue();
+    }
+
+
+    @Test
+    @DisplayName("처음 시간 정리가 실패해도 만료는 유지되고 다음 정리가 실제 줄과 지운 이력 값을 지운다")
+    void retriesFailedSweep() {
+        Memory whole = memory("합성 전체");
+        Memory part = memory("합성 일부와 남길 글");
+        forget(whole.id(), null);
+        forget(part.id(), "남길 글");
+        MemoryCapture wholeCapture = captureOf(whole.id());
+        MemoryCapture partCapture = captureOf(part.id());
+        clock.advance(Duration.ofHours(26));
+        AtomicBoolean unavailable = new AtomicBoolean(true);
+        Answer<?> repository = mockingDetails(memories).getMockCreationSettings().getDefaultAnswer();
+        doAnswer(invocation -> {
+            if (unavailable.get()) {
+                throw new IllegalStateException("합성 잠금 실패");
+            }
+            return repository.answer(invocation);
+        }).when(memories).findByIdForUpdate(any());
+        forgetting.settleExpired();
+        assertThat(memories.findById(whole.id())).isPresent();
+        assertThat(revisionsOf(part.id())).anyMatch(revision -> !revision.blanked());
+        assertThat(forgetting.undoable(wholeCapture, clock.instant())).isFalse();
+        assertThat(forgetting.undoable(partCapture, clock.instant())).isFalse();
+        unavailable.set(false);
+        clock.advance(Duration.ofHours(1));
+        forgetting.settleExpired();
+        assertThat(memories.findById(whole.id())).isEmpty();
+        assertThat(memories.findById(part.id()).orElseThrow().content()).isEqualTo("남길 글");
+        assertThat(revisionsOf(whole.id())).isNotEmpty().allMatch(MemoryRevision::blanked);
+        assertThat(revisionsOf(part.id())).isNotEmpty().allMatch(MemoryRevision::blanked);
     }
 
 
@@ -310,7 +398,6 @@ class MemoryForgettingTest {
         forget(memory.id(), null);
 
         forgetting.settleExpired();
-        forgetting.settleCaptured(DAD.id(), conversationId);
 
         assertThat(memories.findById(memory.id()).orElseThrow().status()).isEqualTo(MemoryStatus.FORGOTTEN);
     }
@@ -330,12 +417,17 @@ class MemoryForgettingTest {
 
 
     @Test
-    @DisplayName("지운 기억과 같은 key 로 지식 문서를 다시 쓰면 지우기를 먼저 확정하고 새로 쓴다")
+    @DisplayName("지운 기억과 같은 key 로 지식 문서를 다시 쓰면 24시간 안에는 막고 시간이 지나면 확정하고 새로 쓴다")
     void rewriteSameKnowledgeKey() {
         KnowledgeResult first = knowledge.write(DAD, new KnowledgeWriteRequest(
             "food", "음식", "매운 음식을 못 먹는다", null, EXECUTIONS.incrementAndGet(), conversationId, false, List.of()));
         forget(first.memoryId(), null);
 
+        KnowledgeResult blocked = knowledge.write(DAD, new KnowledgeWriteRequest(
+            "food", "음식", "해산물을 좋아한다", null, EXECUTIONS.incrementAndGet(), conversationId, false, List.of()));
+        assertThat(blocked.outcome()).isEqualTo(KnowledgeResult.Outcome.KEY_FORGOTTEN);
+        assertThat(memories.findById(first.memoryId()).orElseThrow().status()).isEqualTo(MemoryStatus.FORGOTTEN);
+        clock.advance(MemoryForgetting.UNDO_WINDOW);
         KnowledgeResult again = knowledge.write(DAD, new KnowledgeWriteRequest(
             "food", "음식", "해산물을 좋아한다", null, EXECUTIONS.incrementAndGet(), conversationId, false, List.of()));
 
@@ -352,15 +444,14 @@ class MemoryForgettingTest {
     void settledEarlierForgetDoesNotSettleLaterOne() {
         Memory memory = memory("매운 음식을 못 먹고 해산물을 좋아한다");
         forget(memory.id(), "해산물을 좋아한다");
-        clock.advance(Duration.ofMinutes(1));
+        clock.advance(Duration.ofHours(25));
         userMessage(clock.instant());
-        forgetting.settleCaptured(DAD.id(), conversationId);
+        forgetting.settleExpired();
         clock.advance(Duration.ofMinutes(1));
 
         forget(memory.id(), null);
         MemoryCapture later = captureOf(memory.id());
         forgetting.settleExpired();
-        forgetting.settleCaptured(DAD.id(), conversationId);
 
         assertThat(memories.findById(memory.id()).orElseThrow().status()).isEqualTo(MemoryStatus.FORGOTTEN);
         assertThat(forgetting.undoable(later, clock.instant())).isTrue();

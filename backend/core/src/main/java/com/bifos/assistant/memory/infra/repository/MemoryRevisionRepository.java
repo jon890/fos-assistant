@@ -56,7 +56,7 @@ public interface MemoryRevisionRepository extends JpaRepository<MemoryRevision, 
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("""
         update MemoryRevision r set r.storedTitle = '', r.storedContent = '', r.storedSummary = null, r.dataKeyId = null
-        where r.id.memoryId = :memoryId and r.erasedAt is not null and r.storedContent <> ''""")
+        where r.id.memoryId = :memoryId and r.erasedAt is not null and (r.storedContent <> '' or r.storedTitle <> '' or r.storedSummary is not null or r.dataKeyId is not null)""")
     int blankErased(@Param("memoryId") Long memoryId);
 
 
@@ -64,7 +64,7 @@ public interface MemoryRevisionRepository extends JpaRepository<MemoryRevision, 
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("""
         update MemoryRevision r set r.storedTitle = '', r.storedContent = '', r.storedSummary = null, r.dataKeyId = null
-        where r.id.memoryId = :memoryId and r.erasedAt is not null and r.erasedAt <= :until and r.storedContent <> ''""")
+        where r.id.memoryId = :memoryId and r.erasedAt is not null and r.erasedAt <= :until and (r.storedContent <> '' or r.storedTitle <> '' or r.storedSummary is not null or r.dataKeyId is not null)""")
     int blankErasedUntil(@Param("memoryId") Long memoryId, @Param("until") Instant until);
 
 
@@ -79,7 +79,7 @@ public interface MemoryRevisionRepository extends JpaRepository<MemoryRevision, 
 
 
     /** 지운 때가 {@code before} 이전인데 값이 아직 남은 버전의 기억 번호다. 시간 정리가 확정한다. */
-    @Query("select distinct r.id.memoryId from MemoryRevision r where r.erasedAt <= :before and r.storedContent <> ''")
+    @Query("select distinct r.id.memoryId from MemoryRevision r where r.erasedAt <= :before and (r.storedContent <> '' or r.storedTitle <> '' or r.storedSummary is not null or r.dataKeyId is not null)")
     List<Long> findErasedPendingMemoryIds(@Param("before") Instant before);
 
 

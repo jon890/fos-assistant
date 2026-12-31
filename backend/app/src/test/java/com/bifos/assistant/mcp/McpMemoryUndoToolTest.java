@@ -148,7 +148,6 @@ class McpMemoryUndoToolTest {
         Long merged = merge("walk-morning", "산책", first, second);
         for (int i = 1; i <= 3; i++) {
             messages.save(ChatMessage.fromUser(conversation.id(), dad.id(), "다음 이야기", clock.instant().plusSeconds(i)));
-            forgetting.settleCaptured(dad.id(), conversation.id());
         }
 
         ToolAnswer result = undo(merged);
@@ -245,27 +244,26 @@ class McpMemoryUndoToolTest {
 
 
     @Test
-    @DisplayName("지운 기억은 다음 글을 보내기 전까지만 되돌리고, 다음 글을 보냈으면 확정하기 전이어도 이미 지워졌다고 답한다")
-    void undoesForgetUntilNextMessage() throws Exception {
+    @DisplayName("지운 기억은 다음 글을 보내도 되돌리고, 24시간 뒤에는 실제 정리 전이어도 되돌리지 않는다")
+    void undoesForgetAfterMessages() throws Exception {
         Memory memory = document("company", "회사 이야기", "본문");
         asked();
         forgetting.forget(current(dad), memories.accessOf(current(dad), run.agentId()), memory.id(), null, run.id(), conversation.id(), false);
-
+        startRun(dad);
+        ChatMessage undoQuestion = messages.save(ChatMessage.fromUser(conversation.id(), dad.id(), "방금 지운 기억 되돌려 줘", clock.instant().plusSeconds(5)));
+        questions.link(run.id(), undoQuestion.id());
         ToolAnswer undone = undo(memory.id());
-
         assertThat(undone.error()).as(undone.text()).isFalse();
         assertThat(undone.text()).contains("지우기를 되돌렸다").doesNotContain("회사");
         assertRestored(memory);
 
         forgetting.forget(current(dad), memories.accessOf(current(dad), run.agentId()), memory.id(), null, run.id(), conversation.id(), false);
-        messages.save(ChatMessage.fromUser(conversation.id(), dad.id(), "다음 이야기", clock.instant().plusSeconds(5)));
-        assertThat(undo(memory.id()).text()).contains("이미 실제로 지워져 되돌릴 수 없다");
-        forgetting.settleCaptured(dad.id(), conversation.id());
-        ToolAnswer erased = undo(memory.id());
-
-        assertThat(erased.error()).isTrue();
-        assertThat(erased.text()).contains("이미 실제로 지워져 되돌릴 수 없다");
-        assertThat(memoryRepository.findById(memory.id())).isEmpty();
+        jdbc.update("UPDATE memory_capture SET created_at = ? WHERE memory_id = ? AND undone_at IS NULL",
+            Timestamp.from(clock.instant().minus(Duration.ofHours(24))), memory.id());
+        ToolAnswer expired = undo(memory.id());
+        assertThat(expired.error()).isTrue();
+        assertThat(expired.text()).contains("24시간이 지나").doesNotContain("이미 실제로 지워져");
+        assertThat(memoryRepository.findById(memory.id()).orElseThrow().status()).isEqualTo(MemoryStatus.FORGOTTEN);
     }
 
 

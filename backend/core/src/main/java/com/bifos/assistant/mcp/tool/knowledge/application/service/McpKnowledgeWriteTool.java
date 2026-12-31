@@ -193,7 +193,7 @@ public class McpKnowledgeWriteTool implements McpTool<KnowledgeWriteArguments> {
             case COLLECTION_NOT_ALLOWED -> McpToolResult.failed(ToolFailureText.alternative(
                 "이 에이전트가 문서를 둘 수 없는 collection 이다.", "지시문의 받는 기억 영역 가운데 골라 다시 부른다"));
             case KEY_FORGOTTEN -> McpToolResult.failed(ToolFailureText.alternative(
-                "같은 document_key 의 문서를 지웠거나 다른 문서에 합쳤고 아직 되돌릴 수 있다.", "다른 document_key 로 다시 부른다"));
+                "같은 document_key 가 지우기 대기 중이라 지금 새로 쓸 수 없다.", "다른 document_key 로 다시 부른다"));
             case TARGET_NOT_FOUND -> McpToolResult.failed(ToolFailureText.alternative(
                 "고칠 지식 문서를 찾지 못했다. 고치지 않았다.", "memory_search 로 번호를 다시 찾아 그 번호로 고친다"));
             case SECRET_REFUSED -> done(McpToolService.SECRET_REFUSED);

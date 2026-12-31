@@ -174,7 +174,6 @@ class MemoryMergeTest {
         Long merged = knowledgeWrite("interview", "면접 일정", "면접은 12월 10일, 본사 3층", List.of(first, second)).memoryId();
         for (int hour = 1; hour <= 3; hour++) {
             messages.save(ChatMessage.fromUser(conversationId, DAD.id(), "다음 질문", NOW.plus(Duration.ofHours(hour))));
-            forgetting.settleCaptured(DAD.id(), conversationId);
         }
         clock.set(NOW.plus(Duration.ofHours(23)));
         forgetting.settleExpired();
@@ -623,6 +622,20 @@ class MemoryMergeTest {
         captureService.undo(DAD, mergeCapture(merged).id());
 
         assertThat(memories.findUserDocumentIdsByKey(DAD.id(), "ankle")).containsExactly(old);
+    }
+
+
+    @Test
+    @DisplayName("대화에서 지운 다른 영역의 key 는 복구 시간 동안 예약되며 정리한 뒤 다시 쓸 수 있다")
+    void reservesForgottenKeyOfAnotherArea() {
+        Long old = knowledgeWrite("ankle", "발목 메모", "점프는 피한다", List.of()).memoryId();
+        forgetting.forget(DAD, ACCESS, old, null, EXECUTIONS.incrementAndGet(), conversationId, false);
+        assertThat(healthDoc("ankle", "왼쪽 발목", "반깁스 중", List.of()).outcome()).isEqualTo(Outcome.KEY_FORGOTTEN);
+        assertThatThrownBy(() -> memoryService.createDocument(DAD, "core", "ankle", "합성 제목", "합성 본문"))
+            .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.MEMORY_DOCUMENT_EXISTS));
+        clock.advance(Duration.ofHours(25));
+        forgetting.settleExpired();
+        assertThat(healthDoc("ankle", "왼쪽 발목", "반깁스 중", List.of()).outcome()).isEqualTo(Outcome.CREATED);
     }
 
 

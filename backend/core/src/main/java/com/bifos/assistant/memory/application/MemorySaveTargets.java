@@ -30,7 +30,7 @@ import org.springframework.stereotype.Component;
 @Component
 @RequiredArgsConstructor
 class MemorySaveTargets {
-    private static final Set<MemoryStatus> UNSETTLED = Set.of(MemoryStatus.FORGOTTEN, MemoryStatus.REJECTED, MemoryStatus.PROPOSED);
+    private static final Set<MemoryStatus> UNSETTLED = Set.of(MemoryStatus.REJECTED, MemoryStatus.PROPOSED);
 
     private final MemoryRepository memories;
     private final MemoryTexts texts;
@@ -54,7 +54,7 @@ class MemorySaveTargets {
     }
 
 
-    /** 제목과 본문이 같은 기억 가운데 지우기 대기, 거절, 승인 전 제안이다. 번호 순이다. */
+    /** 제목과 본문이 같은 기억 가운데 거절, 승인 전 제안이다. 지운 기억은 비교하지 않는다. 번호 순이다. */
     List<Memory> unsettledText(CurrentUser user, String title, String content) {
         return lockedWithText(user, title, content, UNSETTLED).stream()
             .filter(memory -> memory.entryType() == MemoryEntryType.MEMORY)

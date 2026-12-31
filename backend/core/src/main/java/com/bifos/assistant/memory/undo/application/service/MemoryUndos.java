@@ -73,7 +73,13 @@ public class MemoryUndos {
         if (merge && !merges.undoable(capture, clock.instant())) {
             return MemoryUndoResult.of(Outcome.EXPIRED);
         }
-        if (row.isEmpty() || !merge && !forgetting.undoable(capture, clock.instant())) {
+        if (row.isEmpty()) {
+            return MemoryUndoResult.of(Outcome.ERASED);
+        }
+        if (!merge && forgetting.expired(capture, clock.instant())) {
+            return MemoryUndoResult.of(Outcome.FORGET_EXPIRED);
+        }
+        if (!merge && !forgetting.undoable(capture, clock.instant())) {
             return MemoryUndoResult.of(Outcome.ERASED);
         }
         List<Memory> olds = merge ? merges.pendingOf(capture) : List.of();
@@ -87,6 +93,9 @@ public class MemoryUndos {
         } catch (ApiException ex) {
             if (ex.code() != ErrorCode.MEMORY_REVISION_CONFLICT) {
                 throw ex;
+            }
+            if (!merge && forgetting.expired(capture, clock.instant())) {
+                return MemoryUndoResult.of(Outcome.FORGET_EXPIRED);
             }
             return new MemoryUndoResult(Outcome.CHANGED, List.of(), currentIdOf(access, row.get()), merge && merges.undoableAfterLater(capture, row.get()));
         }
