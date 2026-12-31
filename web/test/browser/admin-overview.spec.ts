@@ -6,6 +6,11 @@ import type {
   TestInfo,
 } from "../../node_modules/@playwright/test/index.js";
 import { expect, setSession, test } from "./fixtures.ts";
+import {
+  executionsInMonth,
+  monthStartFixtures,
+  seoulMonth,
+} from "./admin-overview-fixtures.ts";
 import { isolatedUser } from "./helpers.ts";
 import { largeTextProblems } from "./large-text.ts";
 import { CONTROL_PLANE_BASE_URL, JWT_SECRET, TEST_EMAIL } from "./settings.ts";
@@ -98,8 +103,23 @@ async function provision(
   expect((await page.request.get("/api/agents")).ok()).toBeTruthy();
 }
 
-function ago(ms: number): string {
-  return new Date(Date.now() - ms).toISOString();
+function ago(now: number, ms: number): string {
+  return new Date(now - ms).toISOString();
+}
+
+async function openOverviewMonth(page: Page): Promise<string> {
+  const before = seoulMonth(new Date());
+  const response = page.waitForResponse(
+    (value) =>
+      new URL(value.url()).pathname === "/api/admin/overview/monthly" &&
+      value.request().method() === "GET",
+  );
+  await page.goto("/admin");
+  const monthly = await response;
+  expect(monthly.ok()).toBeTruthy();
+  const { month } = (await monthly.json()) as { month: string };
+  expect([before, seoulMonth(new Date())]).toContain(month);
+  return month;
 }
 
 test("요약은 그룹 전체의 7일 실패를 세고 남의 실행은 열지 못하며 이번 달 실행 수를 합친다 @both", async ({
@@ -120,22 +140,29 @@ test("요약은 그룹 전체의 7일 실패를 세고 남의 실행은 열지 �
   await provision(context, page, viewer);
   try {
     // 최근 세 건에 다른 사용자 두 건과 내 한 건이 함께 든다. 8일 전 실패는 세지 않는다.
-    await replaceExecutions(page, viewer, [
-      { startedAt: ago(60_000), status: "FAILED", errorCode: "MINE_LATEST" },
+    const now = Date.now();
+    const viewerSeeds: Seed[] = [
       {
-        startedAt: ago(3 * 60 * 60_000),
+        startedAt: ago(now, 60_000),
+        status: "FAILED",
+        errorCode: "MINE_LATEST",
+      },
+      {
+        startedAt: ago(now, 3 * 60 * 60_000),
         status: "FAILED",
         errorCode: "MINE_OLDER",
       },
-      { startedAt: ago(8 * DAY), status: "FAILED", errorCode: "TOO_OLD" },
-    ]);
-    await replaceExecutions(page, other, [
-      { startedAt: ago(30_000), status: "FAILED", errorCode: "OTHER_1" },
-      { startedAt: ago(45_000), status: "FAILED", errorCode: "OTHER_2" },
-      { startedAt: ago(2 * DAY), status: "FAILED", errorCode: "OTHER_3" },
-    ]);
+      { startedAt: ago(now, 8 * DAY), status: "FAILED", errorCode: "TOO_OLD" },
+    ];
+    const otherSeeds: Seed[] = [
+      { startedAt: ago(now, 30_000), status: "FAILED", errorCode: "OTHER_1" },
+      { startedAt: ago(now, 45_000), status: "FAILED", errorCode: "OTHER_2" },
+      { startedAt: ago(now, 2 * DAY), status: "FAILED", errorCode: "OTHER_3" },
+    ];
+    await replaceExecutions(page, viewer, viewerSeeds);
+    await replaceExecutions(page, other, otherSeeds);
 
-    await page.goto("/admin");
+    const month = await openOverviewMonth(page);
     const failures = page.getByRole("region", { name: "품질과 실패" });
     await expect(failures.getByTestId("overview-failure-total")).toHaveText(
       "5건",
@@ -153,23 +180,11 @@ test("요약은 그룹 전체의 7일 실패를 세고 남의 실행은 열지 �
       }),
     ).toHaveAttribute("href", "/admin/quality/deploy-checks");
 
-    // 이번 달 실행 수는 두 사람의 합이다. 서버처럼 서울 달력으로 세어 지난달에 든 실행은 뺀다.
-    const seoulMonth = (date: Date) =>
-      new Intl.DateTimeFormat("en-CA", {
-        timeZone: "Asia/Seoul",
-        year: "numeric",
-        month: "2-digit",
-      }).format(date);
-    const thisMonth = (iso: string) =>
-      seoulMonth(new Date(iso)) === seoulMonth(new Date());
-    const expected = [
-      ago(60_000),
-      ago(3 * 60 * 60_000),
-      ago(8 * DAY),
-      ago(30_000),
-      ago(45_000),
-      ago(2 * DAY),
-    ].filter(thisMonth).length;
+    // 카드가 실제로 읽은 달과 심은 시각을 비교한다. 검사 도중 달이 바뀌어도 다시 시각을 만들지 않는다.
+    const expected = executionsInMonth(
+      [...viewerSeeds, ...otherSeeds].map((seed) => seed.startedAt),
+      month,
+    );
     const monthly = page.getByRole("region", { name: "이번 달 사용량" });
     await expect(monthly.getByTestId("overview-monthly-total")).toHaveText(
       `${expected}건`,
@@ -212,13 +227,16 @@ test("실패가 없는 그룹은 안내를 보이고 가격 없는 실행이 있
   await createAdmin(page, viewer, groupIdFor(testInfo));
   await provision(context, page, viewer);
   try {
-    await replaceExecutions(page, viewer, [
-      {
-        startedAt: ago(60_000),
+    // 이번 달과 다음 달 월초에 각각 한 건만 심는다. 읽기 직전에 월이 바뀌어도 해당 달에 한 건이다.
+    await replaceExecutions(
+      page,
+      viewer,
+      monthStartFixtures(new Date()).map((startedAt) => ({
+        startedAt,
         estimatedCostMicros: null,
         actualCostMicros: null,
-      },
-    ]);
+      })),
+    );
     await page.goto("/admin");
     const failures = page.getByRole("region", { name: "품질과 실패" });
     await expect(
@@ -230,6 +248,9 @@ test("실패가 없는 그룹은 안내를 보이고 가격 없는 실행이 있
       }),
     ).toHaveAttribute("href", "/admin/quality/deploy-checks");
     const monthly = page.getByRole("region", { name: "이번 달 사용량" });
+    await expect(monthly.getByTestId("overview-monthly-total")).toHaveText(
+      "1건",
+    );
     await expect(
       monthly.getByText(
         "금액을 확인하지 못한 실행이 있어 실제보다 적을 수 있어요",
