@@ -13,6 +13,7 @@ import { QualityEvalRow } from "./quality-eval-row.tsx";
 import { QualityEvalStart } from "./quality-eval-start.tsx";
 import {
   fetchEvalBundles,
+  fetchQualityEval,
   fetchQualityEvals,
   startQualityEval,
   type EvalBundle,
@@ -21,6 +22,7 @@ import {
 } from "../../lib/quality-api.ts";
 import { readJson } from "../../lib/read-json.ts";
 import {
+  readEvalReceipt,
   startOutcome,
   type QualityEvalMessage,
 } from "../../lib/quality-eval-outcome.ts";
@@ -142,6 +144,15 @@ export function QualityEvals() {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<QualityEvalMessage | null>(null);
+  const [moreFailed, setMoreFailed] = useState(false);
+  const receipt = message?.receipt;
+  const listed = loaded?.evals.find(
+    (item) => item.publicId === receipt?.publicId,
+  );
+  const pendingReceipt =
+    receipt?.status === "RUNNING" && (!listed || listed.status === "RUNNING");
+  const uncertain = message?.uncertain === true;
+  const blocked = busy || running !== null || pendingReceipt || uncertain;
   const titles = Object.fromEntries(
     (loaded?.bundles ?? []).map((bundle) => [bundle.id, bundle.title]),
   );
@@ -149,15 +160,45 @@ export function QualityEvals() {
   async function start(bundles: string[], tier: string | null) {
     setBusy(true);
     setMessage(null);
-    setMessage(await startOutcome(startQualityEval(bundles, tier), "여기에"));
-    setBusy(false);
+    const outcome = await startOutcome(
+      startQualityEval(bundles, tier),
+      "여기에",
+    );
+    setMessage(outcome);
     setOpen(false);
+    reload();
+    if (outcome.receipt) {
+      const observed = await readEvalReceipt(
+        fetchQualityEval(outcome.receipt.publicId),
+        outcome.receipt.publicId,
+      );
+      if (observed) setMessage({ ...outcome, receipt: observed });
+    }
+    setBusy(false);
+  }
+
+  async function refreshReceipt() {
+    if (!receipt) {
+      reload();
+      return;
+    }
+    setBusy(true);
+    const observed = await readEvalReceipt(
+      fetchQualityEval(receipt.publicId),
+      receipt.publicId,
+    );
+    if (observed)
+      setMessage((current) =>
+        current?.receipt?.publicId === observed.publicId
+          ? { ...current, receipt: observed }
+          : current,
+      );
+    setBusy(false);
     reload();
   }
 
   async function readMore(cursor: string) {
-    if (!(await more(cursor)))
-      setMessage({ error: true, text: "다음 기록을 불러오지 못했어요." });
+    setMoreFailed(!(await more(cursor)));
   }
 
   return (
@@ -167,11 +208,7 @@ export function QualityEvals() {
           평가 기록
         </h2>
         {loaded !== null ? (
-          <Button
-            size="sm"
-            disabled={busy || running !== null}
-            onClick={() => setOpen(true)}
-          >
+          <Button size="sm" disabled={blocked} onClick={() => setOpen(true)}>
             지금 돌리기
           </Button>
         ) : null}
@@ -193,13 +230,47 @@ export function QualityEvals() {
           variant={message.error ? "error" : "info"}
           role={message.error ? "alert" : "status"}
         >
-          {message.text}
+          {receipt && !pendingReceipt
+            ? "접수된 평가가 끝났어요."
+            : message.text}
+          {receipt ? (
+            <>
+              {" "}
+              <Link
+                href={`/admin/quality/runs/${receipt.publicId}`}
+                prefetch={false}
+                className="underline underline-offset-4"
+              >
+                접수된 평가 보기
+              </Link>{" "}
+              {pendingReceipt ? "평가 진행 중" : "평가 종료"}
+            </>
+          ) : null}
+          {receipt || uncertain ? (
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={busy}
+              onClick={() => void refreshReceipt()}
+            >
+              기록 다시 확인
+            </Button>
+          ) : null}
+        </Notice>
+      ) : null}
+      {moreFailed ? (
+        <Notice variant="error" role="alert">
+          다음 기록을 불러오지 못했어요.
         </Notice>
       ) : null}
       {failed ? (
         <LoadFailure message="평가 기록을 불러오지 못했어요" onRetry={reload} />
       ) : loaded === null ? (
         <ListSkeleton />
+      ) : loaded.evals.length === 0 && (receipt || uncertain) ? (
+        <p className="text-sm text-muted-foreground">
+          목록에는 아직 확인된 평가가 없어요.
+        </p>
       ) : loaded.evals.length === 0 ? (
         <EmptyState
           title="아직 평가 기록이 없어요"

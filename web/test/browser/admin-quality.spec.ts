@@ -950,6 +950,10 @@ test("「지금 돌리기」 는 고른 묶음과 단계로 평가를 시작하�
   let body: unknown = null;
   await fakeQuality(page, () => READY, []);
   await fakeEvals(page, () => current);
+  await page.route(
+    `**/api/admin/quality/evals/${FINISHED_EVAL.publicId}`,
+    (route) => route.fulfill({ status: 200, json: FINISHED_EVAL }),
+  );
   await page.route("**/api/admin/quality/evals", (route) => {
     if (route.request().method() !== "POST") return route.fallback();
     body = route.request().postDataJSON();
@@ -979,7 +983,7 @@ test("「지금 돌리기」 는 고른 묶음과 단계로 평가를 시작하�
 
     expect(body).toEqual({ bundles: [] });
     await expect(
-      page.getByRole("status").filter({ hasText: "이미 평가가 돌고 있어요" }),
+      page.getByRole("status").filter({ hasText: "접수된 평가가 끝났어요." }),
     ).toBeVisible();
     await expect(page.getByRole("dialog")).toHaveCount(0);
   });
@@ -1000,7 +1004,7 @@ test("「지금 돌리기」 는 고른 묶음과 단계로 평가를 시작하�
     expect(body).toEqual({ bundles: ["answer-quality"], tier: "PRO" });
     await expect(page.getByRole("dialog")).toHaveCount(0);
     await expect(
-      page.getByRole("status").filter({ hasText: "평가를 시작했어요" }),
+      page.getByRole("status").filter({ hasText: "접수된 평가가 끝났어요." }),
     ).toBeVisible();
     await expect(page.getByTestId("quality-eval")).toHaveCount(1);
   });
@@ -1049,6 +1053,128 @@ test("「지금 돌리기」 는 고른 묶음과 단계로 평가를 시작하�
       page.getByTestId("quality-eval").getByText("평가 중", { exact: true }),
     ).toBeVisible();
   });
+});
+
+test("평가 접수 번호는 목록이 비어도 남고 그 번호만 읽어 끝난 뒤에 다시 시작할 수 있다", async ({
+  page,
+}) => {
+  let posts = 0;
+  let reads = 0;
+  let status = "RUNNING";
+  await fakeQuality(page, () => READY, []);
+  await fakeEvals(page, () => []);
+  await page.route("**/api/admin/quality/evals", (route) => {
+    if (route.request().method() !== "POST") return route.fallback();
+    posts++;
+    return route.fulfill({ status: 202, json: { ...FINISHED_EVAL, status } });
+  });
+  await page.route(
+    `**/api/admin/quality/evals/${FINISHED_EVAL.publicId}`,
+    (route) => {
+      reads++;
+      return route.fulfill({ status: 200, json: { ...FINISHED_EVAL, status } });
+    },
+  );
+  await page.goto("/admin/quality/runs");
+  await page.getByRole("button", { name: "지금 돌리기" }).click();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "평가 시작" })
+    .click();
+  await expect(
+    page.getByRole("link", { name: "접수된 평가 보기" }),
+  ).toHaveAttribute("href", `/admin/quality/runs/${FINISHED_EVAL.publicId}`);
+  await expect(
+    page.getByRole("status").filter({ hasText: "평가를 시작했어요" }),
+  ).toBeVisible();
+  await expect(
+    page.getByText("목록에는 아직 확인된 평가가 없어요."),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "지금 돌리기" }),
+  ).toBeDisabled();
+  status = "PASSED";
+  await page.getByRole("button", { name: "기록 다시 확인" }).click();
+  await expect(page.getByRole("button", { name: "지금 돌리기" })).toBeEnabled();
+  expect(posts).toBe(1);
+  expect(reads).toBe(2);
+});
+
+for (const response of [
+  "bad-202",
+  "html-200",
+  "empty-204",
+  "network",
+] as const) {
+  test(`평가 시작 여부가 불확실하면 목록만 다시 읽는다: ${response}`, async ({
+    page,
+  }) => {
+    let posts = 0;
+    await fakeQuality(page, () => READY, []);
+    await fakeEvals(page, () => []);
+    await page.route("**/api/admin/quality/evals", (route) => {
+      if (route.request().method() !== "POST") return route.fallback();
+      posts++;
+      if (response === "network") return route.abort();
+      if (response === "empty-204") return route.fulfill({ status: 204 });
+      if (response === "html-200")
+        return route.fulfill({
+          status: 200,
+          contentType: "text/html",
+          body: "<html>not a receipt</html>",
+        });
+      return route.fulfill({ status: 202, json: {} });
+    });
+    await page.goto("/admin/quality/runs");
+    await page.getByRole("button", { name: "지금 돌리기" }).click();
+    await page
+      .getByRole("dialog")
+      .getByRole("button", { name: "평가 시작" })
+      .click();
+    await expect(
+      page
+        .getByRole("alert")
+        .filter({ hasText: "평가 시작 여부를 확인하지 못했어요" }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("link", { name: "접수된 평가 보기" }),
+    ).toHaveCount(0);
+    await expect(
+      page.getByRole("button", { name: "지금 돌리기" }),
+    ).toBeDisabled();
+    await page.getByRole("button", { name: "기록 다시 확인" }).click();
+    await expect(
+      page.getByRole("button", { name: "지금 돌리기" }),
+    ).toBeDisabled();
+    expect(posts).toBe(1);
+  });
+}
+
+test("평가 서버가 보낸 명시적 거절은 다시 볼 수 있게 남긴다", async ({
+  page,
+}) => {
+  await fakeQuality(page, () => READY, []);
+  await fakeEvals(page, () => []);
+  await page.route("**/api/admin/quality/evals", (route) =>
+    route.request().method() === "POST"
+      ? route.fulfill({ status: 409, json: { code: "QUALITY_RUN_BUSY" } })
+      : route.fallback(),
+  );
+  await page.goto("/admin/quality/runs");
+  await page.getByRole("button", { name: "지금 돌리기" }).click();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "평가 시작" })
+    .click();
+  await expect(
+    page.getByRole("alert").filter({
+      hasText: "다른 평가가 돌고 있거나 지난 평가를 정리하는 중이에요",
+    }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: "접수된 평가 보기" }),
+  ).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "지금 돌리기" })).toBeEnabled();
 });
 
 test("실행 기록은 로컬에서 올린 평가에만 로컬이라고 적는다 @both", async ({
