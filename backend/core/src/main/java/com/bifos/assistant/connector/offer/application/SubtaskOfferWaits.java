@@ -4,6 +4,7 @@ import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.offer.application.port.HandedSheets;
+import com.bifos.assistant.orchestration.subtask.application.port.PurchaseComparisonReceipts;
 import com.bifos.assistant.orchestration.subtask.domain.DelegatedSubtask;
 import com.bifos.assistant.orchestration.subtask.infra.repository.DelegatedSubtaskRepository;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
@@ -57,7 +58,7 @@ import tools.jackson.databind.json.JsonMapper;
 @Slf4j
 @Component
 @RequiredArgsConstructor
-public class SubtaskOfferWaits {
+public class SubtaskOfferWaits implements PurchaseComparisonReceipts {
 
     /** 오른 금액을 거절한 구매를 이어 가는 비서에게 넘기는 글이다. */
     static final String PRICE_DECLINED = "사용자가 오른 금액으로 결제하지 않기로 했다. 결제하지 않고 이 구매를 마친다. 같은 금액으로 살지 다시 묻지 않는다.";
@@ -74,6 +75,14 @@ public class SubtaskOfferWaits {
     /** 결제 쪽이 구매 선택을 쓰므로 부를 때 얻는다. */
     private final ObjectProvider<HandedSheets> sheets;
     private final Clock clock;
+
+
+    /** 같은 하위 작업이 현재 지시에서 띄운 후보 카드의 당시 금액만 읽는다. */
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<String> of(DelegatedSubtask task) {
+        return new PurchaseComparisonFacts(offers, choices).of(task);
+    }
 
 
     /** 현재 결제 카드를 준비한 실행이다. 카드 선택 뒤의 새 대화 turn 이 주문서를 읽었을 수 있다. */
