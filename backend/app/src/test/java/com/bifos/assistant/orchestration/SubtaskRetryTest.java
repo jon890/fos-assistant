@@ -45,6 +45,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -375,6 +376,26 @@ class SubtaskRetryTest extends SubtaskTestSupport {
         } else {
             assertThat(resultAnswerInput()).containsSubsequence(missing, "직접 한 번 읽고 답한다", "쓰지 않은 일과 결제는 이 말을 따르지 않는다");
         }
+    }
+
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"", "   "})
+    @DisplayName("확인했다고 보고해도 본 근거가 비어 있으면 결과 답과 작업 줄에 미확인 사실을 전하고 실행 상태와 재시도는 바꾸지 않는다")
+    void keepsPositiveReportWithoutEvidenceUnconfirmed(String evidence) {
+        AgentExecution origin = originTurn();
+        reportOnceThenEnd(true, true, evidence, "completed");
+
+        Long work = create(origin, step("[신청]"));
+
+        eventually(() -> delivered(work), "결과 답이 열린다");
+        assertThat(statuses(work)).containsExactly(SUCCEEDED);
+        assertThat(retryCount(row(work, 0).id())).isZero();
+        assertThat(views.report(row(work, 0))).get().extracting(SubtaskReport::verified, SubtaskReport::evidence).containsExactly(true, null);
+        String missing = "실제 결과의 확인 근거가 없어 미확인이다.";
+        assertThat(resultAnswerInput()).contains(missing).doesNotContain("사이트에서 한 일의 결과를 읽어 확인했다고 보고했다.");
+        assertThat(views.work(dad.id(), origin.conversationId(), work, 500).orElseThrow().getFirst().result()).contains(missing);
     }
 
 
