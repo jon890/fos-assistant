@@ -2,6 +2,7 @@ package com.bifos.assistant.chat.turn.application;
 
 import com.bifos.assistant.deploy.application.DeployIntake;
 import com.bifos.assistant.chat.conversation.application.ConversationAccess;
+import com.bifos.assistant.chat.conversation.application.dto.OpenableConversationLabel;
 import com.bifos.assistant.runtime.application.BrowserToolSites;
 import com.bifos.assistant.runtime.application.dto.BrowserWaitDetail;
 import com.bifos.assistant.runtime.application.dto.RunEventKind;
@@ -394,13 +395,15 @@ class ChatRunEvents {
                 check.toolStarted(pending.execution().id());
             }
         } else if (kind == RunEventKind.TOOL_COMPLETED) {
-            // 기다림 줄은 기다리는 까닭 종류와, 붙잡힌 기다림이면 그 대화의 공개 번호를 담는다(browser-single-screen 설계 「PR2 화면과 API」)
+            // 기다림 줄은 기다리는 까닭 종류와, 붙잡힌 기다림이면 그 대화의 열 수 있는 공개 번호와 제목을 담는다(browser-single-screen 설계 「PR2 화면과 API」)
             Optional<BrowserWaitDetail> wait = browserSites.waitDetail(pending.execution().id(), event.toolCallId());
+            Optional<OpenableConversationLabel> held = wait.filter(detail -> BrowserToolSites.HELD.equals(detail.kind()))
+                .map(BrowserWaitDetail::conversationId).flatMap(id -> conversations.openableLabel(pending.execution().userId(), id));
             onEvent.accept(ChatEvent.tool(
                 event.toolName(), event.detail(), ChatEvent.COMPLETED, event.durationMs(), event.failed(),
                 connectorToolNames.nameOf(event.toolName()), event.blocked())
-                .withDetailKind(wait.map(BrowserWaitDetail::kind).orElse(null), wait.map(BrowserWaitDetail::conversationId)
-                    .flatMap(held -> conversations.openablePublicId(pending.execution().userId(), held)).orElse(null)));
+                .withDetailKind(wait.map(BrowserWaitDetail::kind).orElse(null), held.map(OpenableConversationLabel::publicId).orElse(null),
+                    held.map(OpenableConversationLabel::title).orElse(null)));
         } else if (kind == RunEventKind.SUBAGENT_STARTED) {
             responseTimes.shown(pending);
             onEvent.accept(ChatEvent.subagent(

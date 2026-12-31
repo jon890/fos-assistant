@@ -65,6 +65,8 @@ export type ChatEvent = {
   detailKind?: string | null;
   /** `browser_held` 일 때 브라우저를 붙잡은 대화의 공개 번호다. 열 수 없는 대화면 비어 온다 */
   detailConversationId?: string | null;
+  /** 진행 중 기다림의 열 수 있는 대화 제목. 같은 공개 번호와 함께만 온다. */
+  detailConversationTitle?: string | null;
   conversationId?: string | null;
   messageId?: number | null;
   executionId?: number | null;
