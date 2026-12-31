@@ -406,7 +406,6 @@ public class LoginCards {
         // 이 뒤의 실패나 늦은 카드 읽기로 같은 비밀번호를 자동 제출하지 않는다
         entry.stagedPassword = null;
         entry.stagedFillHost = pending.host();
-        entry.stagedAccountRequired = judgment.flow().signedOutAccount() != null;
         try {
             if (!stagedAccountMatches(entry, entry.shown, entry.shown.digest())) {
                 return state;
@@ -414,16 +413,15 @@ public class LoginCards {
             return fillHeld(logins, entry, browserKey, "password");
         } finally {
             entry.stagedFillHost = null;
-            entry.stagedAccountRequired = false;
             entry.dropHeld();
         }
     }
 
 
-    /** 계정 글이 보이면 먼저 낸 아이디와 정확히 같아야 한다. 글이 없으면 첫 제출과 같은 탭·호스트의 로그인 판단으로만 이어 간다. */
+    /** 로그인하려는 계정이 먼저 낸 아이디와 정확히 같아야 한다. 판단이 계정 글을 고르지 않으면 재확인인지 알 수 없어 이어 넣지 않는다. */
     static boolean stagedAccountMatches(LoginEntry entry, JudgeSlot.Result shown, LoginScreenDigest now) {
-        if (shown.judgment().flow().signedOutAccount() == null) {
-            return !entry.stagedAccountRequired;
+        if (shown == null || shown.judgment() == null || shown.judgment().flow() == null || shown.judgment().flow().signedOutAccount() == null) {
+            return false;
         }
         Optional<LoginValues> username = entry.heldCopy(entry.workingSite(), "username");
         if (username.isEmpty()) {

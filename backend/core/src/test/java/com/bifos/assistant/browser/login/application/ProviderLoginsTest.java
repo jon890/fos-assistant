@@ -1676,11 +1676,39 @@ class ProviderLoginsTest {
     }
 
 
+    @ParameterizedTest
+    @ValueSource(strings = {"같은 계정", "다른 계정", "계정 없음"})
+    @DisplayName("비밀번호 화면을 로그인하려는 계정으로 판단하지 못하면 쥔 비밀번호를 버리고 새로 묻는다")
+    void stagedPasswordRequiresSignedOutAccount(String account) {
+        String next = ACCOUNT_LOGIN + "/password-account-unconfirmed";
+        answers.put(next, "{\"login\": true, \"stage\": \"credentials\", \"passwordField\": 0, \"submit\": 1, \"service\": \"provider\"}");
+        accountText = switch (account) {
+            case "같은 계정" -> USER;
+            case "다른 계정" -> "other-user";
+            default -> null;
+        };
+        onProviderPress = () -> openPopup(POPUP, page(ACCOUNT_LOGIN, List.of("username"), List.of()));
+        assertThat(choose(LABEL).fields()).containsExactly("username", "password");
+        popupMovesOnSubmit(page(next, List.of("password"), List.of()));
+
+        LoginCardState state = CardFollows.unfold(logins, OWNER, KEY,
+            logins.submit(browser(OWNER), KEY, "STUCK", values("username", USER, "password", SECRET), 41L));
+
+        assertThat(state.step()).isEqualTo(LoginStep.CREDENTIALS);
+        assertThat(state.fields()).containsExactly("password");
+        assertThat(card().fields()).containsExactly("password");
+        assertThat(typed).containsExactly(POPUP + ":" + USER);
+        assertThat(logins.entry(browser(OWNER), KEY).orElseThrow().holds("momo-id.net", "password")).isFalse();
+        assertThat(judgeInputs).noneMatch(input -> input.contains(SECRET));
+        assertThat(savedSites).isEmpty();
+    }
+
+
     @Test
-    @DisplayName("판단이 계정을 고르지 않았어도 비밀번호 화면의 글이 판단 뒤 바뀌면 자동 제출하지 않는다")
+    @DisplayName("판단이 고른 로그인 계정의 글이 판단 뒤 바뀌면 자동 제출하지 않는다")
     void stagedPasswordNeverFollowsTextChangeAfterJudgment() {
         String next = ACCOUNT_LOGIN + "/password";
-        answers.put(next, "{\"login\": true, \"stage\": \"credentials\", \"passwordField\": 0, \"submit\": 1, \"service\": \"provider\"}");
+        answers.put(next, "{\"login\": true, \"stage\": \"credentials\", \"passwordField\": 0, \"submit\": 1, \"service\": \"provider\", \"signedOutAccount\": 0}");
         accountText = "account-123";
         onProviderPress = () -> openPopup(POPUP, page(ACCOUNT_LOGIN, List.of("username"), List.of()));
         assertThat(choose(LABEL).fields()).containsExactly("username", "password");
@@ -1693,9 +1721,9 @@ class ProviderLoginsTest {
         };
 
         CardFollows.unfold(logins, OWNER, KEY,
-            logins.submit(browser(OWNER), KEY, "STUCK", values("username", USER, "password", SECRET), 41L));
+            logins.submit(browser(OWNER), KEY, "STUCK", values("username", "account-123", "password", SECRET), 41L));
 
-        assertThat(typed).containsExactly(POPUP + ":" + USER);
+        assertThat(typed).containsExactly(POPUP + ":account-123");
         assertThat(logins.entry(browser(OWNER), KEY).orElseThrow().holds("momo-id.net", "password")).isFalse();
         assertThat(savedSites).isEmpty();
     }

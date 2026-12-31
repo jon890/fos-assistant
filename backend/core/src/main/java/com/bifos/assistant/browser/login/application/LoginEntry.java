@@ -202,7 +202,6 @@ final class LoginEntry {
     boolean heldOnlyForStagedPassword;
     /** 이어 넣는 요청 안에서만 쓰는 정확한 호스트 경계다. */
     String stagedFillHost;
-    boolean stagedAccountRequired;
     /** 진행 기록을 만들거나 카드 조작 요청을 받은 때다. 점검이 잠금 없이 읽는다. */
     volatile Instant retainedAt;
     /** 사람이 마지막으로 카드에서 조작한 때다. 조회나 자동 로그인만 있었으면 null 이다. */

@@ -371,7 +371,7 @@ components:
           description: WORKING 은 사람이 누른 일을 서버가 하는 동안이고 카드는 한 줄로 접힌다. 서버가 뒤에서 따라가 끝이면 DONE, 사람이 할 단계면 그 단계가 된다. REJECTED 는 제출 뒤 사이트가 로그인을 받지 않은 화면이고 screen 이 primary 다. HUMAN 은 비서의 판단이 사람이 할 일(휴대폰이나 앱 승인, 퍼즐 같은 확인)이 남았다고 본 화면이고 siteMessage 가 판단이 쓴 안내 한 줄이다. CAPTCHA 의 siteMessage 는 판단이 화면의 물음(그림의 글자, 그림에 대한 질문)을 옮긴 한 줄이고 없을 수 있다. 로그인이 끝났는지는 판단만 정한다
         fields:
           type: array
-          description: 카드에서 받는 칸이다. 첫 로그인 화면에 USERNAME 이면 username 과 선택 password 를 함께 보인다. 빈 선택 값은 보내지 않는다. 서버가 아이디를 먼저 내고 똑같은 로그인 호스트와 탭의 정상 비밀번호 화면을 판단했을 때만 이어 넣는다. 인증번호는 그 단계에서 따로 보인다
+          description: 카드에서 받는 칸이다. 첫 로그인 화면에 USERNAME 이면 username 과 선택 password 를 함께 보인다. 빈 선택 값은 보내지 않는다. 서버가 아이디를 먼저 내고 같은 로그인 호스트와 탭의 다음 정상 로그인 화면에서 그 아이디와 같은 로그인 계정을 확인했을 때만 이어 넣는다. 계정을 확인할 수 없으면 쥔 비밀번호를 지우고 새로 묻는다. 인증번호는 그 단계에서 따로 보인다
           items:
             type: string
         notice:
