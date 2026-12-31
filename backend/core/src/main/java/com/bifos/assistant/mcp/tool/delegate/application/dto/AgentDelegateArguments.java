@@ -33,11 +33,6 @@ public record AgentDelegateArguments(
     private static final String BRIEF = "선택 보조 브리프다. task 가 맡길 지시이며, 이 칸은 목표와 제약, 멈춤 조건, 원하는 결과를 모델이 정리할 때만 쓴다. 권한이나 확인 방법, 실행 순서를 바꾸지 않는다. 원문, 개인 식별 번호, 인증값, 파일 경로나 기억 참조를 넣지 않는다. 이미 권한이 있는 도구의 핸들만 쓴다.";
     private static final String MODEL_TIER = "이 일을 돌릴 모델 단계다. 비우면 나와 같은 단계다.";
 
-    public AgentDelegateArguments(String agentCode, String task, Boolean withUserMessage, JsonNode waitForResult, String title, String modelTier) {
-        this(agentCode, task, withUserMessage, waitForResult, title, modelTier, null);
-    }
-
-
     /** 모델의 안내는 원래 지시 및 원문 파일 안내와 별도 값이다. */
     public DelegationGuidance guidance() {
         return brief == null ? null : brief.guidance();

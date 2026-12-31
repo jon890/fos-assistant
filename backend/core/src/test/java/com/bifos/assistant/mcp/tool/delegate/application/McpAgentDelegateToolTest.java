@@ -78,6 +78,6 @@ class McpAgentDelegateToolTest {
 
     private String delegate() {
         var caller = new McpCaller(user, parent, new McpCallContext("root", "root", "call_1"));
-        return tools.call(caller, new AgentDelegateArguments("worker", "조회", null, null, null, null)).toString();
+        return tools.call(caller, new AgentDelegateArguments("worker", "조회", null, null, null, null, null)).toString();
     }
 }
