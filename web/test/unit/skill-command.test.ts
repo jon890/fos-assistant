@@ -14,6 +14,7 @@ import {
   withAppliedSkill,
   withSkillCommand,
 } from "../../src/components/chat/skill-command.ts";
+import { sentBubbles } from "../../src/lib/sent-bubbles.ts";
 
 test("이름 뒤에 공백이나 줄바꿈, 끝이 오면 스킬 커맨드로 읽는다", () => {
   for (const text of [
@@ -265,6 +266,60 @@ test("단추가 넣은 글에 같은 스킬 이름이 있어도 사람이 쓴 �
     ),
     { name: "weekly-plan", start: 5, end: 17, index: 1 },
   );
+});
+
+test("다르게 하기에 적은 글은 시작 글과 같은 스킬 이름이 있어도 직접 적은 말풍선에 표시한다", () => {
+  const start = "/weekly-plan 시작 글";
+  const direction = "/weekly-plan 다음 주";
+  const followUp = "01800000-0000-7000-8000-000000000001";
+  const bubbles = sentBubbles({
+    id: 1,
+    role: "USER",
+    senderName: null,
+    content: `${start}\n\n${direction}`,
+    parts: [
+      { pendingId: 1, length: start.length, sentAt: "a", resume: { followUp } },
+      {
+        pendingId: 2,
+        length: direction.length,
+        sentAt: "b",
+        resume: { followUp, direction: true },
+      },
+    ],
+  });
+
+  assert.deepEqual(
+    bubbles.map((bubble) => Boolean(bubble.pressed)),
+    [true, false],
+  );
+  assert.deepEqual(findSkillBubble(bubbles, "weekly-plan"), {
+    name: "weekly-plan",
+    start: 0,
+    end: 12,
+    index: 1,
+  });
+});
+
+test("이어 가기 글과 단추나 카드가 만든 방향 글은 스킬 표시 대상이 아니다", () => {
+  const text = "/weekly-plan 다음 주";
+  const followUp = "01800000-0000-7000-8000-000000000001";
+  for (const part of [
+    { resume: { followUp } },
+    { resume: { followUp, direction: false } },
+    { resume: { followUp, direction: true }, button: true },
+    { resume: { followUp, direction: true }, card: true },
+  ]) {
+    const bubbles = sentBubbles({
+      id: 1,
+      role: "USER",
+      senderName: null,
+      content: text,
+      parts: [{ pendingId: 1, length: text.length, sentAt: "a", ...part }],
+    });
+
+    assert.equal(bubbles[0]?.pressed, true);
+    assert.equal(findSkillBubble(bubbles, "weekly-plan"), null);
+  }
 });
 
 test("앞 말풍선이 닫지 않은 코드 블록은 뒤 말풍선의 스킬 표시를 가리지 않는다", () => {
