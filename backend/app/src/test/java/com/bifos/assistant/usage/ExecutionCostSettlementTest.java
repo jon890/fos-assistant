@@ -45,6 +45,8 @@ import java.util.concurrent.TimeoutException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -106,6 +108,34 @@ class ExecutionCostSettlementTest {
     @BeforeEach
     void setUp() {
         conversation = conversations.save(Conversation.startedBy(USER_ID, "정산", null, Instant.now()));
+    }
+
+
+    @ParameterizedTest(name = "{0}에서 종료 뒤 호출 도착 여부가 {1}이면 실행 제공자의 단가로 정산한다")
+    @CsvSource({"failed,false", "failed,true", "cancelled,false", "cancelled,true"})
+    @DisplayName("전체 사용량 없이 실패하거나 취소해도 미확인 실행의 제공자를 보존해 개별 호출을 정산한다")
+    void pricesCallsByRunEvidence(String status, boolean late) {
+        AgentExecution run = start();
+        if (!late) {
+            call(run, TURN, 1, FIRST);
+        }
+        SessionRuntime runtime = new SessionRuntime(MODEL, null).supplement(new SessionRuntime(null, "anthropic"));
+        RunResult result = TestAgentRuntimes.result(new HermesRunResult(
+            "run-1", ROOT, status, "답", MODEL, PROVIDER, null, null, runtime));
+        if (status.equals("failed")) {
+            recorder.fail(run, agent(), result, choice(), "HERMES_TIMEOUT");
+        } else {
+            recorder.cancel(run, agent(), result, choice());
+        }
+        if (late) {
+            assertSettled(run, CostBasis.NO_USAGE, null, null, null, null);
+            call(run, TURN, 1, FIRST);
+        }
+        // 요청 제공자는 8,000, 실행 제공자는 1,000 × 15 + 100 × 75 = 22,500이다.
+        assertSettled(run, CostBasis.PARTIAL_CALLS, 22_500L, 1_000L, 0L, 100L);
+        assertThat(stored(run).provider()).isEqualTo("anthropic");
+        assertThat(stored(run).model()).isEqualTo(MODEL);
+        assertThat(stored(run).modelConfirmed()).isFalse();
     }
 
 

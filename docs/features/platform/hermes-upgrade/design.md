@@ -100,7 +100,7 @@ v0.23.2 의 `cancelled` 는 사용자 중지, Hermes 의 정상 종료로 끊긴
 | --- | --- | --- | --- |
 | `error` | 그 값 | 종료 사건의 `error` | `null`. 실패 코드는 지금처럼 상태에서 정한다 |
 | `pending_steer` | 그 값, 아는 것 | 종료 사건의 값(없으면 없음으로 앎). 단 `run.interrupted` 는 그 칸을 버리므로 모른다 | `pendingSteerKnown=false` |
-| `runtime` | 그 값 | `run.completed` 의 `runtime` | `null`. 지금처럼 session 행에서 읽는다 |
+| `runtime` | 조회값을 우선해 빈 칸만 종료 사건으로 채운다. [한 응답의 짝과 충돌 여부](../../../../hermes/docs/contract/runs-api.md#조회-응답의-model-은-실제로-돈-모델이-아니다)로 실제 사용 여부를 확인한다 | `run.completed` 의 `runtime` | `null`. 지금처럼 session 행에서 읽는다 |
 
 v0.21.6 응답에서는 지금처럼 조회 응답만 읽는다.
 종료 사건은 두 곳에서 얻는다. 대화 turn 은 이미 연 사건 스트림이 `HermesRunTerminals` 에 남긴 것을 쓴다. 남은 것이 없으면(스트림을 열지 않은 호출자, 스트림이 먼저 끊긴 turn, Control Plane 이 다시 뜬 뒤) 어댑터가 `GET /v1/runs/{id}/events` 를 한 번 열어 보관분을 읽는다. 끝난 실행은 보관분을 보내고 스트림을 닫으므로 기다림이 짧다. 연결 제한 시간은 `assistant.hermes.terminal-event-read-timeout`(기본 5초)이다.
