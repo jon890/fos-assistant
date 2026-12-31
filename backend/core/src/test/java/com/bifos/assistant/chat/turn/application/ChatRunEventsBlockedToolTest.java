@@ -40,6 +40,7 @@ import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import com.bifos.assistant.usage.execution.infra.ExecutionEventRepository;
 import com.bifos.assistant.chat.conversation.application.ConversationAccess;
+import com.bifos.assistant.chat.conversation.application.dto.OpenableConversationLabel;
 import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
@@ -303,20 +304,32 @@ class ChatRunEventsBlockedToolTest {
         when(execution.id()).thenReturn(7L);
         when(execution.userId()).thenReturn(3L);
         UUID publicId = UUID.randomUUID();
-        when(conversations.openablePublicId(3L, 40L)).thenReturn(Optional.of(publicId));
-        when(conversations.openablePublicId(3L, 41L)).thenReturn(Optional.empty());
+        when(conversations.openableLabel(3L, 40L)).thenReturn(Optional.of(new OpenableConversationLabel(publicId, "합성 제목")));
+        when(conversations.openableLabel(3L, 41L)).thenReturn(Optional.empty());
+        UUID untitled = UUID.randomUUID();
+        when(conversations.openableLabel(3L, 42L)).thenReturn(Optional.of(new OpenableConversationLabel(untitled, null)));
         PendingTurn pending = new PendingTurn(null, null, null, null, execution, new SequenceCounter(), new StringBuilder(), null, null);
         sites.record(7L, "call-own", "다른 작업이 확인을 기다리고 있어요", BrowserToolSites.HELD, 40L);
         sites.record(7L, "call-hidden", "다른 작업이 확인을 기다리고 있어요", BrowserToolSites.HELD, 41L);
-        sites.record(7L, "call-human", "먼저 뜬 카드를 마치시면 이어 할게요", BrowserToolSites.HUMAN);
+        sites.record(7L, "call-untitled", "다른 작업이 확인을 기다리고 있어요", BrowserToolSites.HELD, 42L);
+        sites.record(7L, "call-human", "먼저 뜬 카드를 마치시면 이어 할게요", BrowserToolSites.HUMAN, 40L);
         List<ChatEvent> sent = new ArrayList<>();
 
         events.forward(pending, sites.withSite(7L, completed("mcp__fos__browser_turn_wait", "call-own")), sent::add);
         events.forward(pending, sites.withSite(7L, completed("mcp__fos__browser_turn_wait", "call-hidden")), sent::add);
+        events.forward(pending, sites.withSite(7L, completed("mcp__fos__browser_turn_wait", "call-untitled")), sent::add);
         events.forward(pending, sites.withSite(7L, completed("mcp__fos__browser_turn_wait", "call-human")), sent::add);
 
-        assertThat(sent).extracting(ChatEvent::detailKind).containsExactly(BrowserToolSites.HELD, BrowserToolSites.HELD, BrowserToolSites.HUMAN);
-        assertThat(sent).extracting(ChatEvent::detailConversationId).containsExactly(publicId, null, null);
+        assertThat(sent).extracting(ChatEvent::detailKind).containsExactly(BrowserToolSites.HELD, BrowserToolSites.HELD, BrowserToolSites.HELD, BrowserToolSites.HUMAN);
+        assertThat(sent).extracting(ChatEvent::detailConversationId).containsExactly(publicId, null, untitled, null);
+        assertThat(sent).extracting(ChatEvent::detailConversationTitle).containsExactly("합성 제목", null, null, null);
+        verify(conversations).openableLabel(3L, 40L);
+
+        // 다른 실행의 같은 호출 번호에는 이전 자리의 이름과 링크가 오지 않는다.
+        when(execution.id()).thenReturn(8L);
+        events.forward(pending, sites.withSite(8L, completed("mcp__fos__browser_turn_wait", "call-own")), sent::add);
+        assertThat(sent.getLast().detailConversationId()).isNull();
+        assertThat(sent.getLast().detailConversationTitle()).isNull();
     }
 
 

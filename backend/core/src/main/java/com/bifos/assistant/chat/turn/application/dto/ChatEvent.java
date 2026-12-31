@@ -39,6 +39,7 @@ import java.util.UUID;
  * @param detailKind {@code browser_turn_wait} 의 끝 {@code tool} 사건이 담는 기다리는 까닭({@code browser_human}, {@code browser_other},
  * {@code browser_held}, {@code browser_gave_up}). 다른 사건은 null(browser-lock 설계 「PR2 화면과 API」)
  * @param detailConversationId {@code detailKind} 가 {@code browser_held} 일 때 화면을 붙잡은 일의 대화 공개 번호. 요청자가 열 수 없으면 null
+ * @param detailConversationTitle 붙잡은 대화의 열 수 있는 제목. 위 공개 번호와 함께 진행 중 사건에만 싣고 없으면 null
  * @param shownDetail 도구 사건의 작업 과정 줄에 붙여도 되는 덧붙임. {@link #forViewer} 가 {@link ToolDetailPolicy#shown} 으로 채운다. 역할과 상관없이 가린 값이다
  * @param appliedSkillName 이 turn 이 스킬 커맨드로 적용한 스킬 이름이다. {@code started} 사건만 담아, 답이 도는 동안에도 말풍선에 스킬 표시를 그리게 한다. 적용한 스킬이 없으면 null
  */
@@ -75,7 +76,21 @@ public record ChatEvent(
     String detailKind,
     UUID detailConversationId,
     String shownDetail,
-    String appliedSkillName) {
+    String appliedSkillName,
+    String detailConversationTitle) {
+
+    public ChatEvent(String type, String text, String toolName, String detail, UUID conversationId,
+        Long messageId, Long executionId, String code, String message, String phase, Long durationMs, Boolean failed,
+        String subagentId, String goal, String model, Long inputTokens, Long outputTokens, Boolean alreadyStreamed,
+        Integer streamedPrefixLength, String interimId, DelegationLine delegation, List<DelegationLine> deliveredResults,
+        SteerView steer, NativeResultView nativeResult, ConnectorToolName connector, RoomNoticeLink notice,
+        List<SentParts.Part> parts, Long continuesMessageId, List<Long> goneAttachmentIds, String detailKind,
+        UUID detailConversationId, String shownDetail, String appliedSkillName) {
+        this(type, text, toolName, detail, conversationId, messageId, executionId, code, message, phase, durationMs, failed,
+            subagentId, goal, model, inputTokens, outputTokens, alreadyStreamed, streamedPrefixLength, interimId, delegation,
+            deliveredResults, steer, nativeResult, connector, notice, parts, continuesMessageId, goneAttachmentIds, detailKind,
+            detailConversationId, shownDetail, appliedSkillName, null);
+    }
 
     public ChatEvent(String type, String text, String toolName, String detail, UUID conversationId,
         Long messageId, Long executionId, String code, String message,
@@ -180,7 +195,7 @@ public record ChatEvent(
         return new ChatEvent(type, text, toolName, detail, conversationId, messageId, executionId, code, message, phase, durationMs,
             failed, subagentId, goal, model, inputTokens, outputTokens, alreadyStreamed, streamedPrefixLength, interimId, delegation,
             deliveredResults, steer, nativeResult, connector, notice, parts, continuesMessageId, goneAttachmentIds, detailKind,
-            detailConversationId, shownDetail, name);
+            detailConversationId, shownDetail, name, detailConversationTitle);
     }
 
 
@@ -198,14 +213,15 @@ public record ChatEvent(
 
 
     /** 이 {@code tool} 사건에 기다리는 까닭과 화면을 붙잡은 대화를 더한 새 사건이다. 까닭이 없으면 그대로다. */
-    public ChatEvent withDetailKind(String detailKind, UUID detailConversationId) {
+    public ChatEvent withDetailKind(String detailKind, UUID detailConversationId, String title) {
         if (detailKind == null) {
             return this;
         }
         return new ChatEvent(type, text, toolName, detail, conversationId, messageId, executionId, code, message, phase, durationMs,
             failed, subagentId, goal, model, inputTokens, outputTokens, alreadyStreamed, streamedPrefixLength, interimId, delegation,
             deliveredResults, steer, nativeResult, connector, notice, parts, continuesMessageId, goneAttachmentIds, detailKind,
-            detailConversationId, shownDetail, appliedSkillName);
+            detailConversationId, shownDetail, appliedSkillName,
+            detailConversationId == null ? null : title);
     }
 
 
@@ -244,7 +260,7 @@ public record ChatEvent(
         return new ChatEvent(type, text, toolName, detail, conversationId, messageId, executionId, code, message, phase, durationMs,
             failed, subagentId, goal, model, inputTokens, outputTokens, alreadyStreamed, streamedPrefixLength, interimId, delegation,
             deliveredResults, steer, nativeResult, connector, notice, parts, continuesMessageId, goneAttachmentIds, detailKind,
-            detailConversationId, shownDetail, appliedSkillName);
+            detailConversationId, shownDetail, appliedSkillName, detailConversationTitle);
     }
 
 

@@ -781,10 +781,13 @@ test("다른 작업이 확인을 기다리며 브라우저를 붙잡아 기다�
     phase: "completed",
     detailKind: "browser_held",
     detailConversationId: chat,
+    detailConversationTitle: "합성 제목",
   });
+
   assert.deepEqual(heldWaitOf(state.items), {
     key: state.items[0]!.key,
     conversationId: chat,
+    title: "합성 제목",
   });
 
   const next = applyChatEvent(state, {
@@ -808,5 +811,39 @@ test("다른 작업이 확인을 기다리며 브라우저를 붙잡아 기다�
   assert.deepEqual(heldWaitOf(hidden.items), {
     key: hidden.items[0]!.key,
     conversationId: null,
+    title: null,
   });
+});
+
+test("새 브라우저 기다림은 이전 자리의 제목을 재사용하지 않고 링크 없는 제목도 버린다", () => {
+  const toolName = "mcp__fos__browser_turn_wait";
+  const complete = (
+    state: ReturnType<typeof emptyActivity>,
+    conversationId: string | null,
+    title?: string,
+  ) =>
+    applyChatEvent(
+      applyChatEvent(state, { type: "tool", toolName, phase: "started" }),
+      {
+        type: "tool",
+        toolName,
+        phase: "completed",
+        detailKind: "browser_held",
+        detailConversationId: conversationId,
+        detailConversationTitle: title,
+      },
+    );
+  let state = complete(emptyActivity(0), "own-a", "합성 A");
+  assert.equal(heldWaitOf(state.items)?.title, "합성 A");
+  state = complete(state, "own-b");
+  assert.equal(heldWaitOf(state.items)?.conversationId, "own-b");
+  assert.equal(heldWaitOf(state.items)?.title, null);
+  state = complete(state, null, "숨겨진 합성 제목");
+  assert.equal(heldWaitOf(state.items)?.title, null);
+  state = applyChatEvent(state, {
+    type: "tool",
+    toolName: "browser_page_read",
+    phase: "started",
+  });
+  assert.equal(heldWaitOf(state.items), null);
 });
