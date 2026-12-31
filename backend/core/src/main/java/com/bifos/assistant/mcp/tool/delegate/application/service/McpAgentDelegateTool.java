@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.tool.delegate.application.service;
 
+import com.bifos.assistant.orchestration.delegation.domain.DelegationGuidance;
 import com.bifos.assistant.chat.attachment.application.dto.SentTextHandover;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.registry.application.dto.McpToolResult;
@@ -80,12 +81,18 @@ public class McpAgentDelegateTool implements McpTool<AgentDelegateArguments> {
         if (sent != null && !sent.accepted()) {
             return DelegationCalls.handoverFailure(sent);
         }
+        String prefix = sent == null ? "" : sent.prefix();
         DelegationKey key = DelegationCalls.keyOf(caller);
         if (works.kindOf(caller.originExecution()) != WorkOrigin.WORK) {
-            return singles.delegate(caller, key, arguments, sent == null ? "" : sent.prefix());
+            return singles.delegate(caller, key, arguments, prefix);
         }
-        WorkCreated created = works.createSingle(caller.user(), caller.originExecution(), DelegationCalls.workKey(key), arguments.agentCode(), arguments.task(), arguments.title(),
-            arguments.modelTier(), sent == null ? Map.of() : Map.of(arguments.agentCode(), sent.prefix()));
+        Map<String, String> handovers = prefix.isEmpty() ? Map.of() : Map.of(arguments.agentCode(), prefix);
+        DelegationGuidance guidance = arguments.guidance();
+        WorkCreated created = guidance == null
+            ? works.createSingle(caller.user(), caller.originExecution(), DelegationCalls.workKey(key), arguments.agentCode(), arguments.task(), arguments.title(),
+                arguments.modelTier(), handovers)
+            : works.createSingle(caller.user(), caller.originExecution(), DelegationCalls.workKey(key), arguments.agentCode(), arguments.task(), arguments.title(),
+                arguments.modelTier(), handovers, guidance);
         return created.accepted() ? delegated(caller, created, arguments.waitsForResult()) : DelegationCalls.refusal(created);
     }
 

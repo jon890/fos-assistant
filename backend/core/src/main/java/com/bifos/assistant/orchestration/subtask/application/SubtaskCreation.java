@@ -121,7 +121,7 @@ public class SubtaskCreation {
             DelegatedSubtask fresh = DelegatedSubtask.waiting(
                 rowWorkId, firstSeq + index, keyOf(createKey, index), userId, conversationId, originExecutionId, questionMessageId,
                 step.agentId(), step.name(), step.task(), dependsOn, RunSession.newSessionId(), workTitle, now)
-                .onAccount(scope, category).onTier(step.modelTier());
+                .onAccount(scope, category).onTier(step.modelTier()).withGuidance(step.guidance());
             if (purchaseQuestion != null && step.purchaseScope() != null) {
                 fresh.registerPurchase(purchaseQuestion, step.purchaseScope());
                 purchaseQuestion = null;

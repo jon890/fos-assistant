@@ -57,17 +57,18 @@ class AskedWorkPromotion {
         if (top.conversationId() == null || top.hermesSessionId() == null) {
             return AskOutcome.NOT_IN_WORK;
         }
+        var input = runs.promotionInputOf(top.id());
         if (!openAsk.getAsBoolean()) {
             return AskOutcome.ALREADY_ASKED;
         }
-        String task = runs.taskOf(top.id());
+        String task = input.task();
         String name = agents.findById(top.agentId()).map(Agent::name).orElse("맡은 에이전트");
         if (!task.isBlank()) {
             name = WorkViews.clip(name + " · " + SentTextHandover.withoutNotice(task).lines().findFirst().orElse(""), WorkStepOrder.NAME_MAX_CHARS);
         }
         QuotaScope evaluation = top.quotaScope() == QuotaScope.EVALUATION ? QuotaScope.EVALUATION : null;
         DelegatedSubtask row = subtasks.save(DelegatedSubtask.promoted(top.userId(), top.conversationId(), top.agentId(),
-            top.id(), name, task, top.hermesSessionId(), top.startedAt()).onAccount(evaluation, null).onTier(runs.pickedTierOf(top.id())));
+            top.id(), name, task, top.hermesSessionId(), top.startedAt()).onAccount(evaluation, null).onTier(input.tier()).withGuidance(input.guidance()));
         row.joinWork(row.id());
         texts.seal(row);
         List<Long> ids = DelegationRuns.idsUnder(top.id(), tree).stream().sorted().toList();

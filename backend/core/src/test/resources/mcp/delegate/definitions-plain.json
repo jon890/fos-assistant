@@ -67,6 +67,37 @@
             "EXTRA_HIGH",
             "PRO"
           ]
+        },
+        "brief": {
+          "type": "object",
+          "description": "선택 보조 브리프다. task 가 맡길 지시이며, 이 칸은 목표와 제약, 멈춤 조건, 원하는 결과를 모델이 정리할 때만 쓴다. 권한이나 확인 방법, 실행 순서를 바꾸지 않는다. 원문, 개인 식별 번호, 인증값, 파일 경로나 기억 참조를 넣지 않는다. 이미 권한이 있는 도구의 핸들만 쓴다.",
+          "properties": {
+            "goal": {
+              "type": "string",
+              "description": "이번 일의 목표다.",
+              "minLength": 1,
+              "maxLength": 512
+            },
+            "constraints": {
+              "type": "string",
+              "description": "이번 일에 이미 정해진 제약과 하지 않을 일이다.",
+              "minLength": 1,
+              "maxLength": 512
+            },
+            "stop_conditions": {
+              "type": "string",
+              "description": "더 진행하지 말고 판단하거나 알릴 조건이다.",
+              "minLength": 1,
+              "maxLength": 512
+            },
+            "expected_result": {
+              "type": "string",
+              "description": "기대하는 산출물과 결과의 형태다.",
+              "minLength": 1,
+              "maxLength": 512
+            }
+          },
+          "additionalProperties": false
         }
       },
       "required": [

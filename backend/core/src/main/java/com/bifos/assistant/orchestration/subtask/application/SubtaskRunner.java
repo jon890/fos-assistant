@@ -356,7 +356,7 @@ public class SubtaskRunner {
             List<String> parts = new ArrayList<>(List.of(roleHeader(set), first, retryNote(set, subtask, false), resumed, answered));
             // 첫 실행이 실패한 뒤 먼저 이어 간 손자의 결과다. 없으면 같은 일을 다시 맡긴다
             parts.addAll(grandchildResults(set, subtaskExecutions.findGrandchildResumesSince(subtask.id(), subtask.queuedAt())));
-            return new RunInput(texts.task(subtask), String.join("\n\n", parts.stream().filter(part -> !part.isBlank()).toList()));
+            return new RunInput(texts.task(subtask), String.join("\n\n", parts.stream().filter(part -> !part.isBlank()).toList())).guided(texts.guidance(subtask));
         }
         // 이어 가는 실행이 브라우저를 다시 부르지 않고 끝나도 또 브라우저 대기로 멈추지 않게 막힌 표시를 여기서 지운다
         boolean browserTurn = browserTurns.takeBlocked(subtask.userId(), BrowserTurnKeys.subtask(subtask.id()));

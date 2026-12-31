@@ -206,6 +206,22 @@ class RunTraceIntakeTest {
 
 
     @Test
+    @DisplayName("단일 위임의 실패 기록은 보조 브리프와 인자의 값 대신 선언한 이름과 오류 종류만 남긴다")
+    void hidesDelegationBriefFailure() {
+        String tool = "mcp__fos_assistant__agent_delegate";
+        when(toolFields.of(tool)).thenReturn(Set.of("agent_code", "task", "brief"));
+        intake.receive(PROFILE, List.of(new ToolTraceRecord("root-1", "root-1", "call_1", tool, 1_200L, true,
+            "tool_error", "합성 브리프 오류 원문", STARTED, null,
+            "{\"agent_code\":\"worker\",\"task\":\"합성 지시 원문\",\"brief\":{\"goal\":\"합성 브리프 원문\"},\"secret_field\":\"합성 값\"}", false)));
+
+        ToolTrace trace = captured();
+        assertThat(trace.failedArguments()).isEqualTo(ToolDetailRedactor.WITHHELD_ARGUMENTS_HIDDEN + " 칸: agent_code, task, brief 모르는 칸 1개");
+        assertThat(trace.errorSummary()).isEqualTo(ToolDetailRedactor.WITHHELD_ERROR_HIDDEN);
+        assertThat(trace.errorType()).isEqualTo("tool_error");
+    }
+
+
+    @Test
     @DisplayName("내용을 남기지 않는 도구의 선언을 찾지 못하면 칸 이름을 하나도 넘기지 않고 수만 넘긴다")
     void keepsNoNamesWhenWithheldToolIsNotFound() {
         String tool = "mcp__fos_assistant__browser_simple_auth_request";

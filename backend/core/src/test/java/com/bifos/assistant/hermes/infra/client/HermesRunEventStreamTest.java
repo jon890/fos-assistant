@@ -21,6 +21,18 @@ import tools.jackson.databind.json.JsonMapper;
  */
 class HermesRunEventStreamTest {
     @Test
+    @DisplayName("단일 위임의 완료 아닌 미지 도구 사건은 성공 표시가 있어도 변환에서 안내 원문을 가린다")
+    void unknownDelegateEventCannotExposeGuidance() {
+        var mapper = JsonMapper.builder().build();
+        var event = HermesRunEventStream.toRunEvent(mapper.readTree("""
+            {"event":"tool.progress","tool":"agent_delegate","error":false,"preview":"합성 비공개 안내","text":"합성 비공개 안내"}
+            """));
+        assertThat(event.detail()).isNull();
+        assertThat(event.text()).isNull();
+    }
+
+
+    @Test
     @DisplayName("검색어와 민감 제목은 일반 이름과 MCP 이름의 시작 완료 실패 사건에 남지 않는다")
     void hidesMemorySearchDetailInEveryEvent() {
         for (String tool : List.of("memory_search", "mcp__fos_assistant__memory_search")) {

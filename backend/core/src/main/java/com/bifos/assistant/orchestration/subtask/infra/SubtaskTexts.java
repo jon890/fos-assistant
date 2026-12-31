@@ -1,5 +1,6 @@
 package com.bifos.assistant.orchestration.subtask.infra;
 
+import com.bifos.assistant.orchestration.delegation.domain.DelegationGuidance;
 import com.bifos.assistant.crypto.domain.SealedText;
 import com.bifos.assistant.crypto.domain.TextCipher;
 import com.bifos.assistant.orchestration.subtask.domain.DelegatedSubtask;
@@ -12,7 +13,7 @@ import org.springframework.stereotype.Component;
  * 하위 작업의 이름과 지시를 저장할 때 암호화하고 읽을 때 푼다(ADR-20261008 / data-encryption).
  *
  * <p>AAD 는 {@code delegated_subtask:<줄 번호>:<칸>:user:<주인>} 이다. 줄을 저장해 번호가 생긴 뒤 암호화한다. 암호화가 꺼져 있으면 평문으로 둔다.
- * 일 이름({@code title})과 계획 JSON({@code work_plan_text})은 이름, 지시와 같은 key 로, 맡은 에이전트의 보고({@code report})는 따로 감싼다.
+ * 일 이름({@code title}), 계획 JSON({@code work_plan_text}), 선택 안내({@code delegation_guidance_text})는 이름, 지시와 같은 key 로, 맡은 에이전트의 보고({@code report})는 따로 감싼다.
  */
 @Component
 @RequiredArgsConstructor
@@ -23,6 +24,7 @@ public class SubtaskTexts {
     public static final String UNREADABLE = "읽을 수 없는 메시지입니다.";
     /** 계획 JSON 칸의 AAD 이름이다. */
     private static final String PLAN = "work_plan_text";
+    private static final String GUIDANCE = "delegation_guidance_text";
 
     private final TextCipher cipher;
 
@@ -36,6 +38,13 @@ public class SubtaskTexts {
         SealedText task = sealOne(subtask, "task", subtask.taskText());
         String title = subtask.workTitleText() == null ? null : sealOne(subtask, "title", subtask.workTitleText()).content();
         subtask.sealTexts(name.content(), task.content(), title, name.keyId());
+        if (subtask.delegationGuidanceText() != null) {
+            SealedText guidance = sealOne(subtask, GUIDANCE, subtask.delegationGuidanceText());
+            if (!name.keyId().equals(guidance.keyId())) {
+                throw new IllegalStateException("subtask guidance key changed");
+            }
+            subtask.sealGuidance(guidance.content());
+        }
         if (subtask.workPlanText() != null) {
             subtask.sealPlan(sealOne(subtask, PLAN, subtask.workPlanText()).content());
         }
@@ -111,6 +120,20 @@ public class SubtaskTexts {
 
     public String task(DelegatedSubtask subtask) {
         return open(subtask, "task", subtask.taskText());
+    }
+
+
+    /** 안내에 멈춤 조건이 있을 수 있으므로 풀지 못한 안내 없이 새 실행을 시작하지 않는다. */
+    public DelegationGuidance guidance(DelegatedSubtask subtask) {
+        String stored = subtask.delegationGuidanceText();
+        if (stored == null) {
+            return null;
+        }
+        if (subtask.textKeyId() == null) {
+            return new DelegationGuidance(stored);
+        }
+        return new DelegationGuidance(cipher.open(subtask.textKeyId(), subtask.userId(), aad(subtask, GUIDANCE), stored)
+            .orElseThrow(() -> new IllegalStateException("subtask guidance is unreadable")));
     }
 
 

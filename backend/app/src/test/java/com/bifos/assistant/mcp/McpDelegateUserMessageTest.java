@@ -244,6 +244,24 @@ class McpDelegateUserMessageTest {
     }
 
 
+    @Test
+    @DisplayName("HTTP 단일 위임의 선택 브리프는 대기하지 않고 원문을 넘길 권한도 얻지 않는다")
+    void optionalBriefThroughSignedHttpCall() throws Exception {
+        String root = McpCallSigner.newRoot();
+        AgentExecution parent = turn(root, "합성 사용자의 원문");
+        ObjectNode arguments = json.createObjectNode().put("agent_code", MINE).put("task", "합성 조회").put("wait", false);
+        arguments.putObject("brief").put("goal", "합성 목표").put("constraints", "외부 변경 금지");
+        JsonNode result = result(send(toolCall(arguments, root)));
+        assertThat(result.path("status").asString()).isIn("RUNNING", "SUCCEEDED");
+        assertThat(awaitReceived(1)).singleElement().satisfies(command -> assertThat(command.input())
+            .contains("합성 조회", "합성 목표", "외부 변경 금지").doesNotContain("사용자가 보낸 글의 원문 파일"));
+        assertThat(attachments.findByConversationIdOrderByIdAsc(parent.conversationId())).isEmpty();
+        ObjectNode invalid = json.createObjectNode().put("agent_code", MINE).put("task", "합성 조회");
+        invalid.putObject("brief").put("authorization", true);
+        assertThat(McpInvalidParams.is(json.readTree(send(toolCall(invalid, root)).body()))).isTrue();
+    }
+
+
     private Agent agent(String code, Long owner) {
         return Agent.of(code, code, "profile-of-" + code, "http://agent-runtime.test/p/" + code, CostMode.API,
             CredentialScope.DEDICATED, owner);

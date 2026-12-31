@@ -215,6 +215,12 @@ public class HermesRunEventStream {
             text = null;
             detail = null;
         }
+        if (toolEvent && WithheldToolContent.delegationBrief(toolName)
+            && (event != HermesRunEventType.TOOL_COMPLETED || !Boolean.FALSE.equals(failed(root, payload)))) {
+            // 브리프가 이름 없는 preview 나 오류 내용으로 올 수 있다. 성공이 확인된 완료의 결과와 상태만 기존 가림 규칙으로 보낸다.
+            detail = null;
+            text = null;
+        }
         if (toolEvent
             && toolName != null
             && WithheldToolContent.mediaObservation(toolName)) {

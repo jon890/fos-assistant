@@ -1,8 +1,16 @@
 package com.bifos.assistant.orchestration;
 
+import com.bifos.assistant.mcp.tool.delegate.application.dto.DelegationBrief;
+import com.bifos.assistant.crypto.domain.TextCipher;
+import com.bifos.assistant.context.application.ContextAssembler;
+import com.bifos.assistant.orchestration.delegation.domain.DelegationGuidance;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.times;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 
 import com.bifos.assistant.chat.attachment.application.dto.SentTextHandover;
 import com.bifos.assistant.chat.turn.application.dto.SkillCommand;
@@ -75,6 +83,14 @@ class DelegatedRunMemoryTest extends SubtaskTestSupport {
 
     @Autowired
     MemoryService memoryService;
+
+    @Autowired
+    ContextAssembler assembler;
+
+    @Autowired
+    TextCipher cipher;
+
+    private static final String GUIDE = "합성 브리프 안내";
 
     private final CountDownLatch finish = new CountDownLatch(1);
 
@@ -210,6 +226,69 @@ class DelegatedRunMemoryTest extends SubtaskTestSupport {
             assertRelatedBeforeTask(command.input());
             assertThat(command.input()).containsOnlyOnce(SKILL_INPUT);
         });
+    }
+
+
+    @Test
+    @DisplayName("선택 안내가 질문으로 일이 될 때 따로 암호화되고 실패한 일을 다시 해도 원래 검색 질문과 안내가 그대로다")
+    void promotedBriefPersistsAndRetriesWithCanonicalQuery() {
+        AgentExecution origin = originTurn();
+        stub().beforeAwait(() -> await(finish));
+        stub().willAnswer(command -> result(command.sessionId(),
+            command.input().contains(CONNECTION_NOTE) ? "failed" : "completed", "합성 결과"));
+        DelegationGuidance guidance = new DelegationBrief(GUIDE, "외부 변경 금지", "확인 후 알림", "요약").guidance();
+        DelegationKey key = DelegationKey.of(origin.profileName(), origin.hermesSessionId(), origin.hermesSessionId(), UUID.randomUUID().toString());
+        var delegated = delegations.delegate(dad, origin, key, worker.code(), HANDOVER + TASK, null, TASK, guidance);
+        assertThat(delegated.accepted()).isTrue();
+        assertThat(askOpening.ask(dad.id(), delegated.executionId(), question())).isEqualTo(AskOutcome.OPENED);
+        DelegatedSubtask work = subtasks.findAll().getFirst();
+        assertThat(texts.task(work)).isEqualTo(HANDOVER + TASK);
+        assertThat(texts.name(work)).endsWith(TASK).doesNotContain(GUIDE);
+        assertEncryptedGuidance(work, guidance);
+        finish.countDown();
+        eventually(() -> sentTask().size() == 2, "실패한 일을 한 번 더 한다");
+        assertThat(sentTask()).allSatisfy(command -> {
+            assertNoticeOutsideMemoryQuestion(command.input());
+            assertThat(command.input()).containsOnlyOnce(GUIDE);
+        });
+        verify(assembler, times(2)).assemble(eq(dad), eq(worker.id()), eq(TASK), anyBoolean());
+        eventually(() -> executions.findAll().stream().noneMatch(row -> row.status().name().equals("RUNNING")), "다시 한 실행이 끝난다");
+        scheduler.stopSubtask(dad.id(), work.conversationId(), work.workId(), work.id());
+    }
+
+
+    @Test
+    @DisplayName("서버 기동 때 훑는 대기 줄의 암호화 안내를 다시 읽어 시작하고 실패한 뒤에도 원래 검색 질문만 쓴다")
+    void savedBriefSurvivesStartupSweepAndRetry() {
+        AgentExecution origin = originTurn();
+        DelegationGuidance guidance = new DelegationBrief(GUIDE, "외부 변경 금지", "확인 후 알림", "요약").guidance();
+        var id = creation.save(dad.id(), origin.conversationId(), origin.id(), null, "brief-saved-" + UUID.randomUUID(),
+            List.of(new NewSubtask("합성 작업", worker.id(), HANDOVER + TASK, List.of(), List.of(), null, null, guidance)), null, null);
+        DelegatedSubtask saved = subtasks.findByWorkIdOrderBySeqAsc(id).getFirst();
+        assertThat(saved.status().name()).isEqualTo("WAITING");
+        assertThat(texts.task(saved)).isEqualTo(HANDOVER + TASK);
+        assertEncryptedGuidance(saved, guidance);
+        stub().willAnswer(command -> result(command.sessionId(),
+            command.input().contains(TASK) && sentTask().size() == 1 ? "failed" : "completed", "합성 결과"));
+        scheduler.sweepOnce();
+        eventually(() -> sentTask().size() == 2, "저장한 일을 시작하고 한 번 더 한다");
+        assertThat(sentTask()).allSatisfy(command -> {
+            assertNoticeOutsideMemoryQuestion(command.input());
+            assertThat(command.input()).containsOnlyOnce(GUIDE);
+        });
+        verify(assembler, times(2)).assemble(eq(dad), eq(worker.id()), eq(TASK), anyBoolean());
+    }
+
+
+    private void assertEncryptedGuidance(DelegatedSubtask row, DelegationGuidance guidance) {
+        assertThat(row.userId()).isEqualTo(dad.id());
+        assertThat(row.textKeyId()).isNotNull();
+        assertThat(row.delegationGuidanceText()).doesNotContain(GUIDE);
+        assertThat(row.taskText()).doesNotContain(TASK, GUIDE);
+        assertThat(texts.guidance(row)).isEqualTo(guidance);
+        String aad = "delegated_subtask:" + row.id() + ":delegation_guidance_text:user:" + row.userId();
+        assertThat(cipher.open(row.textKeyId(), -1L, aad, row.delegationGuidanceText())).isEmpty();
+        assertThat(cipher.open(row.textKeyId(), row.userId(), aad + "-other", row.delegationGuidanceText())).isEmpty();
     }
 
 
