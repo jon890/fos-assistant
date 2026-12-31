@@ -23,7 +23,6 @@ import com.bifos.assistant.shared.contract.common.MessageFile;
 import com.bifos.assistant.followup.application.dto.ClosedFollowUp;
 import com.bifos.assistant.followup.domain.type.FollowUpStatus;
 import com.bifos.assistant.worklog.application.dto.SettledWorkLog;
-import com.bifos.assistant.worklog.domain.type.WorkLogKind;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -238,7 +237,7 @@ final class FinishedItems {
         List<SettledWorkLog> latest = group.stream().filter(write -> latestRoot.equals(rootOf(write))).toList();
         SettledWorkLog last = latest.getLast();
         WriteTurn turn = turnOf(last);
-        FinishedState state = retryState(group, latest, latestRoot, turn);
+        FinishedState state = retryState(group, latest, turn);
         String title = turn.sentence();
         if (title == null || group.size() != latest.size() && state != FinishedState.DONE && turn.ask() != null) {
             title = turn.ask();
@@ -251,44 +250,15 @@ final class FinishedItems {
 
 
     /**
-     * 한 실행 안에서는 가장 나쁜 상태를 보존한다. 같은 질문의 재시도가 답까지 성공했고 이전 실패와 같은 종류·대상·동작의 성공 줄이 그 수만큼 있을 때만
-     * 이전 실패를 최종 상태에서 뺀다. 결과 모름은 효과를 확인하지 못했으므로 보존한다. 안 줄은 그대로 둔다.
+     * 같은 부탁에 묶인 쓰기는 모든 시도의 가장 나쁜 상태를 보존한다. 대상과 동작의 요약은 외부 효과의 동일성을 증명하지 않는다.
+     * 작업 기록에는 시도 사이의 효과를 확인한 근거가 없으므로 이전 실패나 결과 모름을 나중 성공으로 덮지 않는다.
      */
-    private FinishedState retryState(List<SettledWorkLog> group, List<SettledWorkLog> latest, Long latestRoot, WriteTurn turn) {
+    private FinishedState retryState(List<SettledWorkLog> group, List<SettledWorkLog> latest, WriteTurn turn) {
         FinishedState all = worst(group.stream().map(FinishedItems::stateOf).toList());
-        if (group.size() == latest.size()) {
-            return all;
+        if (group.size() != latest.size() && all == FinishedState.DONE && (!turn.succeeded() || turn.sentence() == null)) {
+            return FinishedState.UNKNOWN;
         }
-        if (!turn.succeeded() || turn.sentence() == null) {
-            return all == FinishedState.DONE ? FinishedState.UNKNOWN : all;
-        }
-        if (worst(latest.stream().map(FinishedItems::stateOf).toList()) != FinishedState.DONE || !coveredFailures(group, latest, latestRoot)) {
-            return all;
-        }
-        return group.stream().anyMatch(write -> stateOf(write) == FinishedState.UNKNOWN) ? FinishedState.UNKNOWN : FinishedState.DONE;
-    }
-
-
-    /** 같은 이름의 동작을 여러 번 실패했다면 성공 수도 그만큼 있어야 한다. 다른 대상과 동작의 실패는 지우지 않는다. */
-    private boolean coveredFailures(List<SettledWorkLog> group, List<SettledWorkLog> latest, Long latestRoot) {
-        Map<WriteEffect, Integer> done = new HashMap<>();
-        latest.forEach(write -> done.merge(WriteEffect.of(write), 1, Integer::sum));
-        for (SettledWorkLog write : group) {
-            if (!latestRoot.equals(rootOf(write)) && stateOf(write) == FinishedState.FAILED
-                && done.merge(WriteEffect.of(write), -1, Integer::sum) < 0) {
-                return false;
-            }
-        }
-        return true;
-    }
-
-
-    /** 감사 줄의 요약에서 비교할 수 있는 동작의 종류와 대상이다. */
-    private record WriteEffect(WorkLogKind kind, String target, String summary) {
-
-        private static WriteEffect of(SettledWorkLog write) {
-            return new WriteEffect(write.kind(), write.target(), write.summary());
-        }
+        return all;
     }
 
 

@@ -297,9 +297,9 @@ class FinishedWorkServiceTest {
 
         List<FinishedItem> items = service.list(owner, null).items();
         assertThat(items).extracting(FinishedItem::key, FinishedItem::title)
-            .containsExactly(tuple("log:" + otherWrite, "메일 확인해 줘"), tuple("logs:" + firstWrite, "메일을 확인했어요."));
+            .containsExactly(tuple("log:" + otherWrite, "메일 확인해 줘"), tuple("logs:" + firstWrite, "메일 확인해 줘"));
         assertThat(items.getLast().chat().executionId()).isEqualTo(retry.id());
-        assertThat(items.getLast().state()).isEqualTo(FinishedStateView.DONE);
+        assertThat(items.getLast().state()).isEqualTo(FinishedStateView.FAILED);
         assertThat(items.getLast().detail().lines()).extracting(FinishedLine::state)
             .containsExactly(FinishedStateView.FAILED, FinishedStateView.DONE);
     }

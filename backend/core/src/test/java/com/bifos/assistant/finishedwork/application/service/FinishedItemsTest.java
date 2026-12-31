@@ -67,9 +67,9 @@ class FinishedItemsTest {
 
         assertThat(found).extracting(FinishedItem::key, FinishedItem::title)
             .containsExactly(tuple("log:" + other.publicId(), ask),
-                tuple("logs:" + first.publicId(), "메일을 확인했어요."));
+                tuple("logs:" + first.publicId(), ask));
         FinishedItem grouped = found.getLast();
-        assertThat(grouped.state()).isEqualTo(FinishedStateView.DONE);
+        assertThat(grouped.state()).isEqualTo(FinishedStateView.FAILED);
         assertThat(grouped.chat().executionId()).isEqualTo(11L);
         assertThat(grouped.detail().ask()).isEqualTo(ask);
         assertThat(grouped.detail().lines()).extracting(FinishedLine::state)
@@ -120,7 +120,48 @@ class FinishedItemsTest {
 
 
     @Test
-    @DisplayName("앞 시도의 결과가 늦게 차도 나중 시도의 성공 답과 대화로 보이고 성공 답이 없으면 결과 모름이다")
+    @DisplayName("같은 사이트의 서로 다른 화면 동작이나 같은 서비스의 별개 기록 수정 성공으로 앞 실패를 덮지 않는다")
+    void retryCannotProveSameEffectFromSummary() {
+        UUID room = UUID.randomUUID();
+        FinishedItems items = retries(room, true);
+        for (WorkLogKind kind : List.of(WorkLogKind.BROWSER, WorkLogKind.WRITE, WorkLogKind.SEND)) {
+            // 같은 서비스에서 다른 항목 A와 B를 처리했다. 작업 기록의 요약에는 항목 번호가 없다.
+            SettledWorkLog failed = new SettledWorkLog(UUID.randomUUID(), 10L, room, kind, "대상 서비스", "대상 서비스에서 항목을 처리했다",
+                "synthetic-A:" + kind, WorkLogResult.FAILED, FROM.plusSeconds(10));
+            SettledWorkLog done = new SettledWorkLog(UUID.randomUUID(), 11L, room, kind, "대상 서비스", "대상 서비스에서 항목을 처리했다",
+                "synthetic-B:" + kind, WorkLogResult.DONE, FROM.plusSeconds(20));
+
+            assertThat(items.build(List.of(), List.of(), List.of(), List.of(failed, done))).singleElement().satisfies(item -> {
+                assertThat(item.state()).isEqualTo(FinishedStateView.FAILED);
+                assertThat(item.title()).isEqualTo("메일 제목 확인해 줘");
+                assertThat(item.chat().executionId()).isEqualTo(11L);
+                assertThat(item.detail().lines()).extracting(FinishedLine::state)
+                    .containsExactly(FinishedStateView.FAILED, FinishedStateView.DONE);
+            });
+        }
+    }
+
+
+    @Test
+    @DisplayName("같은 부탁의 모든 쓰기와 최신 답이 성공했으면 끝남으로 보이고 모든 시도를 안 줄에 남긴다")
+    void retryKeepsSuccessWhenAllWritesDone() {
+        UUID room = UUID.randomUUID();
+        FinishedItems items = retries(room, true);
+        SettledWorkLog first = write(room, 10L, 10, WorkLogResult.DONE);
+        SettledWorkLog retry = write(room, 11L, 20, WorkLogResult.DONE);
+
+        assertThat(items.build(List.of(), List.of(), List.of(), List.of(first, retry))).singleElement().satisfies(item -> {
+            assertThat(item.state()).isEqualTo(FinishedStateView.DONE);
+            assertThat(item.title()).isEqualTo("메일을 확인했어요.");
+            assertThat(item.chat().executionId()).isEqualTo(11L);
+            assertThat(item.detail().lines()).extracting(FinishedLine::state)
+                .containsExactly(FinishedStateView.DONE, FinishedStateView.DONE);
+        });
+    }
+
+
+    @Test
+    @DisplayName("앞 시도의 결과가 늦게 차도 최신 시도의 대화로 가고 실패는 보존한다. 모든 기록이 끝남이어도 성공 답이 없으면 결과 모름이다")
     void latestAttemptNotLatestReceipt() {
         UUID room = UUID.randomUUID();
         SettledWorkLog late = write(room, 10L, 30, WorkLogResult.FAILED);
@@ -128,8 +169,8 @@ class FinishedItemsTest {
 
         assertThat(retries(room, true).build(List.of(), List.of(), List.of(), List.of(late, retry))).singleElement().satisfies(item -> {
             assertThat(item.finishedAt()).isEqualTo(late.resultAt());
-            assertThat(item.state()).isEqualTo(FinishedStateView.DONE);
-            assertThat(item.title()).isEqualTo("메일을 확인했어요.");
+            assertThat(item.state()).isEqualTo(FinishedStateView.FAILED);
+            assertThat(item.title()).isEqualTo("메일 제목 확인해 줘");
             assertThat(item.chat().executionId()).isEqualTo(11L);
             assertThat(item.detail().lines()).extracting(FinishedLine::state)
                 .containsExactly(FinishedStateView.DONE, FinishedStateView.FAILED);
