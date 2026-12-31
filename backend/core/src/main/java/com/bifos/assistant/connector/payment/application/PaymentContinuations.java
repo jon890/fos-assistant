@@ -601,7 +601,7 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
                 busy = true;
             } else if (fresh != null && !(flow.resumed() && doubts.awaitsAnswerOrRecheck(subtaskId))) {
                 // 조회 지시만으로 다시 실행하지 않는다. 새 답이나 화면 반환이 오면 이어 갈 수 있도록 미보고 지시로 남긴다.
-                if (input == null && flow.resumed() && choices.awaitingOrderReport(fresh)) {
+                if (input == null && flow.resumed() && choices.chosenSelection(fresh).filter(choice -> awaitingOrderReport(first.userId(), subtaskId, choice)).isPresent()) {
                     input = "결제 전 주문 내역 확인 결과를 아직 보고하지 않았다. 결제를 다시 제출하지 않는다.";
                     delivered = true;
                 }
@@ -618,6 +618,18 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
             }
         }
         return roots.isEmpty() ? Optional.empty() : Optional.of(new State(roots, busy || deferred && !resumed, input, delivered, resumed));
+    }
+
+
+    /** 조회 번호를 받지 않았거나 이전 확인 뒤 화면을 다시 돌려받았어도, 새 확인 없이 성공으로 끝내지 않는다. */
+    private boolean awaitingOrderReport(Long userId, Long subtaskId, LastChoice choice) {
+        var check = choice.orderCheck();
+        if (check != null && !check.absent()) {
+            return !check.maybeOrdered();
+        }
+        return actions.findPlainHandoffs(userId, subtaskId, PaymentFlows.tabsOf(choice)).stream()
+            .map(row -> row.handoff().closedAt())
+            .anyMatch(at -> at != null && (choice.chosenAt() == null || !at.isBefore(choice.chosenAt())) && (check == null || !check.absentSince(at)));
     }
 
 

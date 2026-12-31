@@ -1058,13 +1058,9 @@ public class LastChoiceOffers implements PurchaseCandidates {
     }
 
 
-    /** 새 선택의 승인 뒤 시작한 주문 확인에 아직 판정이 없는가. */
-    public boolean awaitingOrderReport(ProductOffer row) {
-        if (row.status() != OfferStatus.CHOSEN) {
-            return false;
-        }
-        var check = cards.read(row).orderCheck();
-        return check != null && !check.absent() && !check.maybeOrdered();
+    /** 새 카드에서 고른 뒤 아직 결제에 쓰지 않은 선택을 읽는다. */
+    public Optional<LastChoice> chosenSelection(ProductOffer row) {
+        return row.status() == OfferStatus.CHOSEN ? Optional.of(cards.read(row)) : Optional.empty();
     }
 
 

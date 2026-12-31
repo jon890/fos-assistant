@@ -1443,6 +1443,35 @@ class ReturnedPaymentTodoTest extends FinancialConnectorTestBase {
     }
 
 
+    @ParameterizedTest(name = "반환 전 주문 없음 확인={0}")
+    @ValueSource(booleans = {false, true})
+    @DisplayName("재개한 구매에서 화면을 돌려받은 뒤 새 조회를 생략하면 성공이나 중복 실행 없이 기다린다")
+    void missingLookupAfterReturn(boolean earlier) throws Exception {
+        deferred(true);
+        var attempt = flow().choice().attempts().getFirst().id();
+        var caller = chosenAgain();
+        if (earlier) {
+            returnScreen(caller);
+            assertThat(checkedOrders(caller, List.of())).contains("주문 내역에 이 주문이 없다");
+        }
+        returnScreen(caller);
+        endRun("SUCCEEDED", null);
+        assertThat(subtaskStatus()).isEqualTo("RUNNING");
+        long before = runs();
+        endRun("SUCCEEDED", null);
+        scheduler.requestResume(user.id(), subtaskId);
+        background.awaitIdle(Duration.ofSeconds(20));
+        assertThat(subtaskStatus()).isEqualTo("PAUSED");
+        assertThat(runs()).isEqualTo(before);
+        assertThat(jdbc.queryForObject("select count(*) from agent_execution where subtask_id = ? and asked_at is not null", Long.class, subtaskId)).isZero();
+        assertThat(flow().choice().attempts()).extracting(row -> row.id()).containsExactly(attempt);
+        clock.advance(Duration.ofMinutes(31));
+        limits.closeOverdue(clock.instant());
+        assertThat(flow().phase()).isEqualTo(PaymentPhase.DEFERRED);
+        assertThat(todo().paymentResumable()).isTrue();
+    }
+
+
     @Test
     @DisplayName("재개 후 화면을 돌려받고 조회 번호를 받은 뒤 보고 없이 끝나도 성공으로 닫지 않는다")
     void missingReportAfterReturn() throws Exception {
