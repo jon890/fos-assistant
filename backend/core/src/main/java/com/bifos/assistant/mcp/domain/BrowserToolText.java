@@ -17,6 +17,7 @@ public enum BrowserToolText {
     UNREAD_FRAMES_LOADING("unread_frames.loading"),
     UNREAD_FRAMES_LIMIT("unread_frames.limit"),
     UNREAD_FRAMES_UNSUPPORTED("unread_frames.unsupported"),
+    UNREAD_FRAMES_OPEN_SHADOW("unread_frames.open_shadow"),
     NOTICE_PAGE("notice.page"),
     NOTICE_PAGE_AGAIN("notice.page_again"),
     NOTICE_SHOT("notice.shot"),
