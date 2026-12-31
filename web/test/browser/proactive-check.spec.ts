@@ -342,3 +342,63 @@ test("단추 하나로 살펴보기를 시작하면 에이전트 화면에 머�
     ),
   ).toBeVisible();
 });
+
+test("검사용 살펴보기의 네 후보 중 열린 세 제안만 결과 수와 카드로 보인다 @both", async ({
+  page,
+  hermes,
+  agentCode,
+}, testInfo) => {
+  const titles = [
+    "합성 제안 하나",
+    "합성 제안 둘",
+    "합성 제안 셋",
+    "합성 제안 넷",
+  ];
+  await hermes.setProactiveOutput(
+    proactiveOutput({
+      version: 3,
+      outcome: "NOTHING_NEW",
+      findings: [],
+      suggestions: titles.map((title, index) => ({
+        id: `synthetic-${index}`,
+        title,
+        reason: "검사용 합성 근거",
+        source: "검사용 합성 자료",
+        offer: "요청하면 검사용 자료를 정리해요.",
+        startText: "합성 자료를 정리해 줘",
+      })),
+    }),
+  );
+  await page.clock.install();
+  await page.goto(`/agents/${agentCode}`);
+  await startAndAwaitEnd(page, agentCode);
+  const response = await page.request.get("/api/follow-ups");
+  expect(response.ok(), await response.text()).toBeTruthy();
+  const rows = (await response.json()) as { title: string; status: string }[];
+  expect(
+    rows.filter((row) => row.status === "PROPOSED").map((row) => row.title),
+  ).toEqual(titles.slice(0, 3));
+  await page.goto("/");
+  const result = resultMessages(page, "할 일 3건을 제안했어요");
+  await expect(result).toHaveCount(1);
+  await expect(
+    result
+      .getByTestId("result-line")
+      .filter({ hasText: "할 일 3건을 제안했어요" }),
+  ).toBeVisible();
+  const cards = result.getByTestId("follow-up-card");
+  await expect(cards).toHaveCount(3);
+  await expect(page.getByTestId("follow-up-card")).toHaveCount(3);
+  for (const title of titles.slice(0, 3)) {
+    await expect(cards.filter({ hasText: title })).toBeVisible();
+  }
+  await expect(page.getByText(titles[3]!, { exact: true })).toHaveCount(0);
+  await testInfo.attach("synthetic-proposals-api.json", {
+    body: JSON.stringify(rows, null, 2),
+    contentType: "application/json",
+  });
+  await testInfo.attach("synthetic-proposals-room.png", {
+    body: await page.screenshot(),
+    contentType: "image/png",
+  });
+});
