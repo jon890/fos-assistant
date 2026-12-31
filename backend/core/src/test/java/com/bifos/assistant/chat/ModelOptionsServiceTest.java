@@ -575,6 +575,139 @@ class ModelOptionsServiceTest {
     }
 
 
+    @Test
+    @DisplayName("같은 profile 의 API 주소를 바꾸면 옛 목록 없이 읽고 돌아와도 옛 캐시를 다시 쓰지 않는다")
+    void changedRouteDiscardsPreviousScope() {
+        Agent agent = agentRepository.findByCode("dad").orElseThrow();
+        String first = agent.apiBaseUrl();
+        String second = "http://other-runtime.test/p/dad-profile";
+        when(hermes.readCatalog(first, agent.hermesProfile()))
+            .thenReturn(catalog("openai-codex", provider("openai-codex", "old-route")))
+            .thenReturn(catalog("openai-codex", provider("openai-codex", "fresh-on-return")));
+        when(hermes.readCatalog(second, agent.hermesProfile()))
+            .thenReturn(catalog("openai-codex", provider("openai-codex", "new-route")));
+        assertThat(service.optionsForAgent(agent).providers().getFirst().models()).containsExactly("old-route");
+
+        agent.changeApiBaseUrl(second);
+        assertThat(service.optionsForAgent(agent).providers().getFirst().models()).containsExactly("new-route");
+        agent.changeApiBaseUrl(first);
+        assertThat(service.optionsForAgent(agent).providers().getFirst().models()).containsExactly("fresh-on-return");
+        verify(hermes, times(2)).readCatalog(first, agent.hermesProfile());
+        verify(hermes).readCatalog(second, agent.hermesProfile());
+    }
+
+
+    @Test
+    @DisplayName("같은 profile 과 주소라도 다른 주인의 실패는 앞선 주인의 목록으로 넘기지 않는다")
+    void ownerChangeDoesNotUseHeldCatalog() {
+        Agent agent = agentRepository.findByCode("dad").orElseThrow();
+        Agent other = Agent.of("other", "other", agent.hermesProfile(), agent.apiBaseUrl(),
+            CostMode.SUBSCRIPTION, CredentialScope.SHARED_HOUSEHOLD, 2L);
+        when(hermes.readCatalog(agent.apiBaseUrl(), agent.hermesProfile()))
+            .thenReturn(catalog("openai-codex", provider("openai-codex", "private-catalog")))
+            .thenThrow(new ApiException(ErrorCode.HERMES_UNAVAILABLE, "down"));
+        service.optionsForAgent(agent);
+
+        assertThatThrownBy(() -> service.optionsForAgent(other))
+            .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.HERMES_UNAVAILABLE));
+        verify(hermes, times(2)).readCatalog(agent.apiBaseUrl(), agent.hermesProfile());
+    }
+
+
+    @Test
+    @DisplayName("같은 주인과 profile, 주소라도 다른 에이전트의 목록은 새로 읽는다")
+    void agentIdentityChangeDoesNotUseHeldCatalog() {
+        Agent first = mock(Agent.class);
+        Agent second = mock(Agent.class);
+        for (Agent agent : List.of(first, second)) {
+            when(agent.ownerUserId()).thenReturn(1L);
+            when(agent.hermesProfile()).thenReturn("same-profile");
+            when(agent.apiBaseUrl()).thenReturn("http://agent-runtime.test/p/same-profile");
+        }
+        when(first.id()).thenReturn(9L);
+        when(second.id()).thenReturn(10L);
+        when(hermes.readCatalog(first.apiBaseUrl(), first.hermesProfile()))
+            .thenReturn(catalog("openai-codex", provider("openai-codex", "old-agent")))
+            .thenReturn(catalog("openai-codex", provider("openai-codex", "new-agent")));
+        service.optionsForAgent(first);
+
+        assertThat(service.optionsForAgent(second).providers().getFirst().models()).containsExactly("new-agent");
+        verify(hermes, times(2)).readCatalog(first.apiBaseUrl(), first.hermesProfile());
+    }
+
+
+    @Test
+    @DisplayName("옛 주소의 새로고침이 늦게 끝나도 새 주소의 목록과 다시 읽기를 덮지 않는다")
+    void inFlightRefreshOfOldRouteDoesNotReplaceNewScope() {
+        Agent agent = agentRepository.findByCode("dad").orElseThrow();
+        String first = agent.apiBaseUrl();
+        String second = "http://other-runtime.test/p/dad-profile";
+        when(hermes.readCatalog(second, agent.hermesProfile(), true))
+            .thenReturn(catalog("openai-codex", provider("openai-codex", "new-route")));
+        when(hermes.readCatalog(first, agent.hermesProfile(), true)).thenAnswer(call -> {
+            agent.changeApiBaseUrl(second);
+            assertThat(service.refresh(agent).status()).isEqualTo(CatalogRefresh.Status.REFRESHED);
+            return catalog("openai-codex", provider("openai-codex", "old-route-late"));
+        });
+
+        assertThat(service.refresh(agent)).isEqualTo(new CatalogRefresh(CatalogRefresh.Status.FAILED, null));
+        assertThat(service.optionsForAgent(agent).providers().getFirst().models()).containsExactly("new-route");
+        assertThat(service.refresh(agent).status()).isEqualTo(CatalogRefresh.Status.REUSED);
+        verify(hermes).readCatalog(second, agent.hermesProfile(), true);
+    }
+
+
+    @Test
+    @DisplayName("자격 증명 반영 뒤 새 범위가 열리면 이전 진행 중 읽기는 새 범위를 덮지 않고 옛 목록도 돌려주지 않는다")
+    void invalidationDuringOrdinaryReadDiscardsOldResult() {
+        Agent agent = agentRepository.findByCode("dad").orElseThrow();
+        when(hermes.readCatalog(agent.apiBaseUrl(), agent.hermesProfile(), true))
+            .thenReturn(catalog("openai-codex", provider("openai-codex", "after-credential-change")));
+        when(hermes.readCatalog(agent.apiBaseUrl(), agent.hermesProfile())).thenAnswer(call -> {
+            assertThat(service.invalidate(agent).status()).isEqualTo(CatalogRefresh.Status.REFRESHED);
+            return catalog("openai-codex", provider("openai-codex", "before-credential-change"));
+        });
+
+        assertThatThrownBy(() -> service.optionsForAgent(agent))
+            .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.HERMES_UNAVAILABLE));
+        assertThat(service.optionsForAgent(agent).providers().getFirst().models()).containsExactly("after-credential-change");
+    }
+
+
+    @Test
+    @DisplayName("일반 목록 읽기가 늦게 끝나도 같은 범위의 먼저 끝난 명시적 새로고침을 덮지 않는다")
+    void lateOrdinaryReadDoesNotOverwriteRefresh() {
+        Agent agent = agentRepository.findByCode("dad").orElseThrow();
+        when(hermes.readCatalog(agent.apiBaseUrl(), agent.hermesProfile(), true))
+            .thenReturn(catalog("openai-codex", provider("openai-codex", "refresh")));
+        when(hermes.readCatalog(agent.apiBaseUrl(), agent.hermesProfile())).thenAnswer(call -> {
+            assertThat(service.refresh(agent).status()).isEqualTo(CatalogRefresh.Status.REFRESHED);
+            return catalog("openai-codex", provider("openai-codex", "old"));
+        });
+
+        assertThat(service.optionsForAgent(agent).providers().getFirst().models()).containsExactly("refresh");
+    }
+
+
+    @Test
+    @DisplayName("같은 범위에서 새로고침이 실패해 옛 목록으로 표시한 동안 일반 읽기가 성공하면 새 목록을 보인다")
+    void successfulOrdinaryReadCanReplaceConcurrentStaleCatalog() {
+        Agent agent = agentRepository.findByCode("dad").orElseThrow();
+        when(hermes.readCatalog(agent.apiBaseUrl(), agent.hermesProfile()))
+            .thenReturn(catalog("openai-codex", provider("openai-codex", "initial")));
+        service.optionsForAgent(agent);
+        clock.advance(TTL);
+        when(hermes.readCatalog(agent.apiBaseUrl(), agent.hermesProfile(), true))
+            .thenThrow(new ApiException(ErrorCode.HERMES_UNAVAILABLE, "down"));
+        when(hermes.readCatalog(agent.apiBaseUrl(), agent.hermesProfile())).thenAnswer(call -> {
+            assertThat(service.refresh(agent).status()).isEqualTo(CatalogRefresh.Status.FAILED);
+            return catalog("openai-codex", provider("openai-codex", "fresh"));
+        });
+
+        assertThat(service.optionsForAgent(agent).providers().getFirst().models()).containsExactly("fresh");
+    }
+
+
     /** 시각을 손으로 옮기는 시계다. */
     private static final class MutableClock extends Clock {
         private Instant now;
