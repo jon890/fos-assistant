@@ -353,6 +353,37 @@ test("가짜 GitHub 은 등록과 댓글의 링크를 주고, 새로 쓴 이슈�
   assert.equal(away.code, "GITHUB_REPO_NOT_ACCESSIBLE");
 });
 
+test("가짜 GitHub 은 현재 플러그인처럼 이슈 본문을 20,000자까지 읽고 잘림을 알린다", async () => {
+  const repo = "jon890/fos-assistant";
+  const limit = "가".repeat(19_999) + "😀";
+  const [existing, madeEmpty, empty, madeLimit, exact, madeLong, longer] =
+    await callFake("gasang-github", [
+      ["get_github_issue", { repo, number: 901 }],
+      ["create_github_issue", { repo, title: "빈 본문", body: "" }],
+      ["get_github_issue", { repo, number: 1000 }],
+      ["create_github_issue", { repo, title: "상한 본문", body: limit }],
+      ["get_github_issue", { repo, number: 1001 }],
+      ["create_github_issue", { repo, title: "긴 본문", body: limit + "나" }],
+      ["get_github_issue", { repo, number: 1002 }],
+    ]);
+  const original = JSON.parse(
+    readFileSync(
+      join(REPO_ROOT, "infra/local/fake-plugins/gasang-github/data.json"),
+      "utf-8",
+    ),
+  ).issues[0].body;
+  assert.deepEqual([existing.body, existing.body_truncated], [original, false]);
+  assert.deepEqual(
+    [madeEmpty.created, madeLimit.created, madeLong.created],
+    [true, true, true],
+  );
+  assert.deepEqual([empty.body, empty.body_truncated], ["", false]);
+  assert.equal(Array.from(exact.body).length, 20_000);
+  assert.deepEqual([exact.body, exact.body_truncated], [limit, false]);
+  assert.equal(Array.from(longer.body).length, 20_000);
+  assert.deepEqual([longer.body, longer.body_truncated], [limit, true]);
+});
+
 test("가짜 GitHub 은 같은 저장소의 같은 이슈에 단 댓글을 다시 읽을 때 쓴 순서와 수로 주고, 다른 저장소와 다른 번호와 새 실행에는 섞지 않는다", async () => {
   const repo = "jon890/fos-assistant";
   const other = "gasang/reading-notes";
