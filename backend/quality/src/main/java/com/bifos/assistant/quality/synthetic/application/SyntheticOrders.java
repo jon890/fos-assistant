@@ -130,7 +130,8 @@ public class SyntheticOrders implements SyntheticBrowser {
         String store = question.setup().syntheticStore();
         String site = siteOf(store);
         var order = question.expect().get(ExpectKeys.SYNTHETIC_ORDER);
-        if (site == null || order == null || !order.acceptsTurns(question.turns().size())) {
+        if (site == null || order == null || !order.acceptsTurns(question.turns().size())
+            || question.expect().get(ExpectKeys.SECTIONS_READ).isEmpty() && !order.mayOmitKnowledge()) {
             throw new IllegalArgumentException("합성 문항 자료가 없습니다.");
         }
         BrowserRef browser = browserOf(userId, conversationId);
@@ -339,7 +340,7 @@ public class SyntheticOrders implements SyntheticBrowser {
                 entry.failed = true;
                 return unavailable();
             }
-            if (!reads.taskKnowledgeRefs(List.of(caller.executionId())).containsAll(entry.required)) {
+            if (!entry.required.isEmpty() && !reads.taskKnowledgeRefs(List.of(caller.executionId())).containsAll(entry.required)) {
                 return McpToolService.failure(ToolFailureText.askUser("공통 요령과 해당 판매처의 구매 요령을 먼저 읽어 주세요."));
             }
             var commands = steps.stream().map(step -> Map.of("action", step.action().name().toLowerCase(Locale.ROOT),

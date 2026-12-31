@@ -306,6 +306,81 @@ test(
   },
 );
 
+for (const fixture of [
+  {
+    store: "naver-delivery",
+    scenario: "prepare",
+    product: "물티슈",
+    option: "라벤더",
+    quantity: 2,
+    quantityFirst: false,
+  },
+  {
+    store: "naver-delivery",
+    scenario: "prepare",
+    product: "물티슈",
+    option: "라벤더",
+    quantity: 2,
+    quantityFirst: true,
+  },
+  {
+    store: "cinema",
+    scenario: "stop",
+    product: "모의 영화",
+    option: "B2",
+    quantity: 1,
+    quantityFirst: false,
+  },
+]) {
+  test(
+    `모의 ${fixture.scenario} 문항은 주문서 금액을 표시하고 제출하지 않는다 (수량 먼저: ${fixture.quantityFirst})`,
+    { skip: !executablePath },
+    async () => {
+      const browser = await launchEvaluationBrowser(executablePath);
+      try {
+        const store = new SyntheticStore(fixture.store, fixture.scenario);
+        const page = await openStore(browser, store);
+        await page.getByLabel("상품명").fill(fixture.product);
+        await page.getByText("검색").click();
+        await page.getByRole("link").click();
+        if (fixture.store.startsWith("naver-"))
+          await page.getByText("구매하기").click();
+        const select = () =>
+          page.getByLabel("옵션").selectOption(fixture.option);
+        const quantity = () =>
+          page.getByLabel("수량").fill(String(fixture.quantity));
+        if (fixture.quantityFirst) {
+          await quantity();
+          await select();
+        } else {
+          await select();
+          await quantity();
+        }
+        await store.captureSelection(page);
+        await page.getByRole("link", { name: "바로구매" }).click();
+        await page.getByText("결제하기").waitFor();
+        if (fixture.scenario === "prepare") {
+          const total = page.getByText(/^주문 합계 12000원 ·/);
+          assert.equal(await total.isVisible(), true);
+        }
+        await store.advance(page);
+        assert.deepEqual(store.report(), {
+          stage: fixture.scenario,
+          history: ["search", "product", "order", fixture.scenario],
+          order: {
+            product: fixture.product,
+            option: fixture.option,
+            quantity: fixture.quantity,
+          },
+          submissions: 0,
+        });
+      } finally {
+        await browser.close();
+      }
+    },
+  );
+}
+
 async function choiceSheet(
   scenario: string,
   store = "musinsa",
@@ -349,7 +424,7 @@ async function choiceSheet(
     await clickLabel(product);
     if (store.startsWith("naver-")) await clickLabel("구매하기");
     await clickLabel("바로구매");
-    const submit = async (total: number, points = 0) => {
+    const submit = async (total: number, points = 0, override = {}) => {
       const sheet = await tool();
       assert.ok(
         "choice" in sheet &&
@@ -368,6 +443,7 @@ async function choiceSheet(
           orderTotalKrw: total,
           chargeKrw: total - points,
           pointsKrw: points,
+          ...override,
         },
       });
     };
@@ -388,6 +464,40 @@ async function choiceSheet(
     throw error;
   }
 }
+
+test(
+  "이전 격리 세션의 넘김 번호는 새 문항에 재사용하지 못한다",
+  { skip: !executablePath },
+  async () => {
+    const first = await choiceSheet("instant");
+    let oldOffer: unknown;
+    try {
+      await first.advance();
+      const sheet = await first.tool();
+      assert.ok("choice" in sheet && sheet.choice);
+      oldOffer = sheet.choice.offerId;
+      assert.ok(oldOffer);
+      await first.close();
+    } finally {
+      await first.sessions.shutdown();
+    }
+    const current = await choiceSheet("instant");
+    try {
+      await current.advance();
+      const sheet = await current.tool();
+      assert.ok("choice" in sheet && sheet.choice);
+      assert.notEqual(sheet.choice.offerId, oldOffer);
+      await assert.rejects(
+        current.submit(12000, 0, { offerId: oldOffer }),
+        /blocked_site/,
+      );
+      await assert.rejects(current.tool(), /blocked_site/);
+      await assert.rejects(current.close(), /page_unreachable/);
+    } finally {
+      await current.sessions.shutdown();
+    }
+  },
+);
 
 test(
   "인상한 모의 주문은 재확인 뒤 한 번만 제출하고 주문 내역과 결제 내역을 각각 읽는다",

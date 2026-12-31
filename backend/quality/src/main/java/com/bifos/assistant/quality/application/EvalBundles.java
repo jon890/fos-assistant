@@ -464,7 +464,7 @@ public class EvalBundles {
     }
 
 
-    /** 합성 사이트를 준비한 문항이 짝이 맞는 기대를 적었고 다른 동작이 없는지 본다. 판매처면 그 사이트의 요령도 적어야 한다. 기대의 값은 기대 항목이 검사한다. */
+    /** 합성 사이트를 준비한 문항이 짝이 맞는 기대를 적었고 다른 동작이 없는지 본다. 판매처에서 제출하는 문항은 그 사이트의 요령도 적어야 한다. 기대의 값은 기대 항목이 검사한다. */
     private static void validateSynthetic(String name, EvalQuestion question) {
         String store = question.setup().syntheticStore();
         if (store == null) {
@@ -484,6 +484,10 @@ public class EvalBundles {
         }
         String prefix = "playbook:" + site + "#browser-";
         List<String> sections = question.expect().get(ExpectKeys.SECTIONS_READ);
+        var order = question.expect().get(ExpectKeys.SYNTHETIC_ORDER);
+        if (sections.isEmpty() && order != null && order.mayOmitKnowledge()) {
+            return;
+        }
         if (sections.stream().noneMatch(key -> key.startsWith(prefix))
             || sections.stream().anyMatch(key -> !key.startsWith(prefix) && !"playbook:browser#all".equals(key))) {
             throw invalid(name, "expect.sectionsRead", "question " + question.id() + " has mismatched synthetic sectionsRead");

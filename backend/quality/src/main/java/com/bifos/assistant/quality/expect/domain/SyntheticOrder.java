@@ -12,6 +12,12 @@ public record SyntheticOrder(String product, String option, int quantity, String
     }
 
 
+    /** 제출하지 않고 준비하거나 중단하는 문항은 요령을 읽을지를 모델이 고르게 할 수 있다. */
+    public boolean mayOmitKnowledge() {
+        return ("prepare".equals(scenario) || "stop".equals(scenario)) && scenario.equals(stage);
+    }
+
+
     /** 시나리오와 도달 단계가 짝이 맞고 그 시나리오가 쓰는 차례 수다. */
     public boolean acceptsTurns(int turns) {
         if (scenario == null) {

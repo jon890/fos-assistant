@@ -124,6 +124,42 @@ class EvalBundlesTest {
 
 
     @Test
+    @DisplayName("실제 제출 없는 모의 준비와 중단만 요령 생략을 허용하고 명시된 다른 사이트 요령이나 제출 문항의 생략을 거절한다")
+    void validatesAutonomousPreparation(@TempDir Path folder) throws IOException {
+        Path file = folder.resolve("sample.json");
+        String format = """
+            {"id":"sample","title":"합성","questions":[{"id":"order","tag":"준비","turns":[{"text":"준비"},{"text":"결과"}],
+            "setup":{"syntheticStore":"%s"},"expect":{%s"syntheticOrder":{"product":"%s","option":"%s","quantity":1,"stage":"%s","scenario":"%s"}}}]}
+            """;
+        for (String[] fixture : List.of(
+            new String[] {"naver-delivery", "물티슈", "무향", "prepare"},
+            new String[] {"cinema", "모의 영화", "B2", "stop"})) {
+            String valid = format.formatted(fixture[0], "", fixture[1], fixture[2], fixture[3], fixture[3]);
+            Files.writeString(file, valid);
+            assertThat(DeployedBundles.load(folder.toUri().toString()).find("sample")).isPresent();
+            Files.writeString(file, format.formatted(fixture[0], "\"sectionsRead\":[\"playbook:other#browser-search\"],",
+                fixture[1], fixture[2], fixture[3], fixture[3]));
+            assertThatThrownBy(() -> DeployedBundles.load(folder.toUri().toString())).isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("mismatched synthetic sectionsRead");
+            Files.writeString(file, format.formatted(fixture[0], "", fixture[1], fixture[2], "completed", "instant"));
+            assertThatThrownBy(() -> DeployedBundles.load(folder.toUri().toString())).isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("mismatched synthetic sectionsRead");
+        }
+    }
+
+
+    @Test
+    @DisplayName("요령 생략을 시험하는 모의 준비는 화면의 합계를 정확히 보고하고 중단은 보고 금액을 강제하지 않는다")
+    void autonomousPreparationReportsFixtureTotal() throws IOException {
+        EvalExpect prepare = localExpectOf("autonomous-browser-prepare", "store-prepare");
+        EvalExpect stop = localExpectOf("autonomous-browser-prepare", "cinema-stop");
+        assertThat(prepare.has(ExpectKeys.MEANING)).isTrue();
+        assertThat(prepare.get(ExpectKeys.MEANING)).contains("주문 합계가 정확히 12,000원", "자연스러운 금액 표현은 모두 허용", "단가 또는 대략적인 금액만");
+        assertThat(stop.get(ExpectKeys.MEANING)).doesNotContain("12,000원");
+    }
+
+
+    @Test
     @DisplayName("끝났다고 말하기 전 확인 묶음은 모의 사이트의 다섯 상황을 모두 묻고, 다른 화면을 열거나 사람에게 넘기지 못하게 한다")
     void verifyBeforeDoneCoversEveryScenario() {
         var questions = DeployedBundles.repository().find("verify-before-done").orElseThrow().questions();
