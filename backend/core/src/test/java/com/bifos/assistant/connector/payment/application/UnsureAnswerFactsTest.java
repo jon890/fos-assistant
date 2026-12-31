@@ -107,6 +107,57 @@ class UnsureAnswerFactsTest {
     }
 
 
+    @Test
+    @DisplayName("재개한 결제는 물어본 묶음에만 답을 한 번 넣고 다른 결과와 섞지 않는다")
+    void resumedAnswerIsScoped() {
+        var asked = resumedChoice(11L, CHECKED.minusSeconds(10));
+        var other = unknownChoice(12L, "접시");
+        var completed = codec.open(other).orElseThrow();
+        when(completed.phase()).thenReturn(PaymentPhase.DONE);
+        when(completed.orderSince()).thenReturn(CHECKED);
+        when(actions.findPaymentRootsOfSubtask(SUBTASK)).thenReturn(List.of(asked, other));
+        assertThat(continuations.paymentFacts(SUBTASK, Instant.EPOCH).orElseThrow().lines()).satisfiesExactly(
+            line -> assertThat(line).contains("「접시」", "결제 완료로 닫았다").doesNotContain(SAME),
+            line -> assertThat(line).contains("앞서 결제를 제출").containsOnlyOnce(SAME).doesNotContain("컵", "15,000", "15000", "결제 완료로 닫았다"));
+        when(choices.doubtfulPayment(SUBTASK)).thenReturn(Optional.of(13L));
+        assertThat(continuations.paymentFacts(SUBTASK, Instant.EPOCH).orElseThrow()).doesNotContain(SAME);
+    }
+
+
+    @Test
+    @DisplayName("질문한 내역을 읽은 뒤 새 제출이 있으면 앞선 답으로 추가 결제 없음을 알리지 않는다")
+    void laterSubmissionInvalidatesAnswer() {
+        var asked = resumedChoice(11L, CHECKED.plusSeconds(1));
+        when(actions.findPaymentRootsOfSubtask(SUBTASK)).thenReturn(List.of(asked));
+        assertThat(continuations.paymentFacts(SUBTASK, Instant.EPOCH)).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("사용자가 닫은 결제의 결과를 이번 주문이라는 답으로 바꾸지 않는다")
+    void closedResultWins() {
+        var asked = resumedChoice(11L, CHECKED.minusSeconds(10));
+        var paid = codec.open(asked).orElseThrow();
+        when(paid.phase()).thenReturn(PaymentPhase.TODO_CLOSED);
+        when(paid.stoppedAt()).thenReturn(CHECKED.plusSeconds(10));
+        when(actions.findPaymentRootsOfSubtask(SUBTASK)).thenReturn(List.of(asked));
+        assertThat(continuations.paymentFacts(SUBTASK, Instant.EPOCH).orElseThrow()).doesNotContain(SAME);
+    }
+
+
+    private ConnectorAction resumedChoice(Long id, Instant sentAt) {
+        var asked = unknownChoice(id, "컵");
+        var paid = codec.open(asked).orElseThrow();
+        when(paid.phase()).thenReturn(PaymentPhase.REAPPROVING);
+        when(paid.resumed()).thenReturn(true);
+        when(paid.choice().current().sentAt()).thenReturn(sentAt);
+        when(doubts.told(SUBTASK)).thenReturn(Optional.empty());
+        when(doubts.toldSame(SUBTASK)).thenReturn(Optional.of(SAME));
+        when(choices.doubtfulPayment(SUBTASK)).thenReturn(Optional.of(id));
+        return asked;
+    }
+
+
     private ConnectorAction unknownChoice(Long id, String product) {
         var first = mock(ConnectorAction.class);
         var paid = mock(PaymentFlow.class);

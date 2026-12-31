@@ -1,5 +1,10 @@
 package com.bifos.assistant.connector.approval.application;
 
+import org.springframework.test.util.ReflectionTestUtils;
+import com.bifos.assistant.chat.delivery.application.dto.AutoTurnResult;
+import org.springframework.test.util.AopTestUtils;
+import com.bifos.assistant.orchestration.subtask.infra.repository.DelegatedSubtaskRepository;
+import com.bifos.assistant.orchestration.work.application.WorkResultSource;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -103,7 +108,6 @@ import com.bifos.assistant.testsupport.PendingQueueFixtures;
 
 /** 결제 할 일의 "지금 하기" 로 이어 간 실행이 실패했을 때 결제가 할 일로 돌아오고 다시 이어 갈 수 있는지 본다. */
 class ReturnedPaymentTodoTest extends FinancialConnectorTestBase {
-    private static final LastChoice.Selection CUP = new LastChoice.Selection("cup", List.of(), 1, 0, null);
     private static final String LISTING = """
         {"candidates":[{"id":"cup","title":"컵","store":"가게","url":"https://example.com/cup","priceKrw":18900,"available":true,"options":[]}]}
         """;
@@ -111,6 +115,12 @@ class ReturnedPaymentTodoTest extends FinancialConnectorTestBase {
     private static final AskContent ORDER_QUESTION = AskContent.of(List.of(new AskContent.Question("주문 확인", "내역의 주문이 이번 주문이 맞나요?", "비슷한 주문이 하나 보여요", false,
         List.of(new AskContent.Option("이번 주문이에요", null, null, true), new AskContent.Option("다른 주문이에요", null, null, false)), "상품이 같아요")));
     private static final String AGAIN = "할 일의 \"지금 하기\" 를 누르면 주문 내역부터 다시 확인해요.";
+
+    @Autowired
+    WorkResultSource workResults;
+
+    @Autowired
+    DelegatedSubtaskRepository summaryRows;
 
     @Autowired
     ProductOffers offers;
@@ -519,12 +529,50 @@ class ReturnedPaymentTodoTest extends FinancialConnectorTestBase {
     }
 
 
+    @ParameterizedTest(name = "접시로 변경={0}")
+    @ValueSource(booleans = {false, true})
+    @DisplayName("재개한 결제에서 이번 주문이라고 답하면 요약 지시에 사용자 답과 추가 결제 없음이 함께 남는다")
+    void summaryKeepsAnswer(boolean changed) throws Exception {
+        deferred(true);
+        askOnResumedPayment(changed);
+        assertThat(waits.paymentFacts(subtaskId, Instant.EPOCH).orElse("")).doesNotContain("이번 주문이라고 답했고");
+        deliverAnswer(false);
+        assertThat(flow().phase()).isEqualTo(PaymentPhase.REAPPROVING);
+        var row = summaryRows.findById(subtaskId).orElseThrow();
+        var target = AopTestUtils.getTargetObject(workResults);
+        AutoTurnResult result = ReflectionTestUtils.invokeMethod(target, "resultOf", row.workId(), List.of(row));
+        String facts = views.paymentFacts(row).orElseThrow();
+        assertThat(facts).containsOnlyOnce("이번 주문이라고 답했고");
+        if (changed) {
+            assertThat(facts).doesNotContain("컵", "18,900", "18900");
+        }
+        assertThat(flow().choice().attempts()).hasSize(1);
+        assertThat(actions.findPaymentRoots(user.id(), conversation)).hasSize(1);
+        assertThat(result.input()).containsOnlyOnce("이번 주문이라고 답했고").containsOnlyOnce("그 뒤 새로 결제하지 않았다")
+            .contains("결제 내역으로 확인한 것은 아니다", "이미 주문됐다고 알린다", "다시 사라고 권하거나 새 구매를 맡기지 않는다");
+    }
+
+
+    @ParameterizedTest
+    @EnumSource(value = OrderDoubt.Answer.class, names = {"OTHER", "UNSURE"})
+    @DisplayName("재개한 결제에서 다른 주문이나 모름을 고르면 이번 주문이라는 사실을 넣지 않는다")
+    void resumedOtherAnswers(OrderDoubt.Answer answer) throws Exception {
+        deferred(true);
+        AgentExecution caller = chosenAgain();
+        checkReturnedScreen(caller);
+        answersDoubt(caller, answer);
+        String facts = waits.paymentFacts(subtaskId, Instant.EPOCH).orElse("");
+        assertThat(facts).doesNotContain("이번 주문이라고 답했고");
+        assertThat(facts.contains("모르겠다고 답했고")).isEqualTo(answer == OrderDoubt.Answer.UNSURE);
+    }
+
+
     private void checkAnswerDelivery(boolean fail) throws Exception {
         deferred(true);
         UUID original = todo().publicId();
         var attempts = flow().choice().attempts();
         assertThat(attempts).hasSize(1);
-        UUID checkId = askOnResumedPayment();
+        UUID checkId = askOnResumedPayment(false);
         Long run = deliverAnswer(fail);
         if (fail) {
             assertThat(flow().phase()).isEqualTo(PaymentPhase.DEFERRED);
@@ -545,14 +593,15 @@ class ReturnedPaymentTodoTest extends FinancialConnectorTestBase {
     }
 
 
-    private UUID askOnResumedPayment() throws Exception {
+    private UUID askOnResumedPayment(boolean changed) throws Exception {
         var checkId = new AtomicReference<UUID>();
         transport.willAnswer(command -> {
             allowPurchase();
             AgentExecution caller = executions.findById(currentRun()).orElseThrow();
             flows.report(user.id(), conversation, caller.id(), flow().lookup().lookupId(), PaymentReports.read(true, List.of(), true, true));
-            choose(caller);
-            checkReturnedScreen(caller);
+            choose(caller, changed);
+            checkReturnedScreen(caller, changed);
+            assertThat(submissions.doubtfulOrders(caller).orElseThrow().orders()).singleElement().asString().contains(changed ? "접시" : "컵");
             checkId.set(openDoubt(caller));
             return completedDelivery(command, "확인 중입니다.");
         });
@@ -640,6 +689,11 @@ class ReturnedPaymentTodoTest extends FinancialConnectorTestBase {
 
 
     private Instant checkReturnedScreen(AgentExecution caller) {
+        return checkReturnedScreen(caller, false);
+    }
+
+
+    private Instant checkReturnedScreen(AgentExecution caller, boolean changed) {
         clock.advance(Duration.ofMinutes(1));
         screenApprovals.handOffScreen(user, caller.id(), "tab", HandoffNeed.UNEXPECTED_PAGE, "화면을 확인해 주세요", null, true);
         clock.advance(Duration.ofMinutes(1));
@@ -648,7 +702,9 @@ class ReturnedPaymentTodoTest extends FinancialConnectorTestBase {
         clock.advance(Duration.ofMinutes(1));
         Instant started = clock.instant();
         unsureJudged();
-        assertThat(checkedOrders(caller, List.of(seen(started)))).contains("ask_user 로 한 번 묻는다");
+        assertThat(checkedOrders(caller, List.of(changed
+            ? new PaymentHandoffs.Line("접시", 25000L, 1, started, null, "ORDERS", "CONFIRMED", "plate", List.of(), "ORDER_TOTAL")
+            : seen(started)))).contains("ask_user 로 한 번 묻는다");
         return started;
     }
 
@@ -672,6 +728,7 @@ class ReturnedPaymentTodoTest extends FinancialConnectorTestBase {
         AgentExecution caller = returnedAndResumed();
 
         assertThat(reportsAbsent(caller)).contains(disputed).doesNotContain("이미 주문됐다고 알리고 이 구매를 끝낸다");
+        assertThat(waits.paymentFacts(subtaskId, Instant.EPOCH).orElse("")).doesNotContain("이번 주문이라고 답했고");
         assertThat(candidates.receive(caller, JSON.readTree(LISTING))).as("다시 묻기 전").contains("새 카드를 만들지 않았다", disputed);
 
         answersDoubt(caller, again);
@@ -1234,11 +1291,18 @@ class ReturnedPaymentTodoTest extends FinancialConnectorTestBase {
 
 
     private void choose(AgentExecution caller) {
-        assertThat(candidates.receive(caller, JSON.readTree(LISTING))).contains("사람이 고를 카드");
+        choose(caller, false);
+    }
+
+
+    private void choose(AgentExecution caller, boolean changed) {
+        String listing = changed ? LISTING.replace("컵", "접시").replace("cup", "plate").replace("18900", "25000") : LISTING;
+        String item = changed ? "plate" : "cup";
+        assertThat(candidates.receive(caller, JSON.readTree(listing))).contains("사람이 고를 카드");
         UUID id = card().offerId();
-        assertThat(candidates.report(caller, JSON.valueToTree(preview(id)))).contains("조건을 카드에");
+        assertThat(candidates.report(caller, JSON.valueToTree(preview(id, item, changed ? 25000 : 18900)))).contains("조건을 카드에");
         var paid = card().lastChoice().conditions().cards().getFirst();
-        offers.commitChoice(user, id, 3, new LastChoice.Selection("cup", List.of(), 1, 0, paid.id()), ChoiceIntent.BUY);
+        offers.commitChoice(user, id, 3, new LastChoice.Selection(item, List.of(), 1, 0, paid.id()), ChoiceIntent.BUY);
     }
 
 
@@ -1252,12 +1316,12 @@ class ReturnedPaymentTodoTest extends FinancialConnectorTestBase {
     }
 
 
-    private CheckoutReport preview(UUID id) {
-        var view = offers.preview(user, id, 1L, CUP);
+    private CheckoutReport preview(UUID id, String item, long amount) {
+        var view = offers.preview(user, id, 1L, new LastChoice.Selection(item, List.of(), 1, 0, null));
         String input = waits.of(subtaskId, Instant.EPOCH).inputs().stream().filter(line -> line.contains("lookupId")).findFirst().orElseThrow();
         var data = JSON.readTree(input.substring(input.indexOf('{'), input.lastIndexOf('}') + 1));
-        return new CheckoutReport(id.toString(), data.path("lookupId").asString(), view.lastChoice().revision(), 0, 0, 18900, 18900, "집", 1,
-            true, 20000, 18900, true, true, true, List.of(), List.of(new ReportedCard("가족카드", "1234")), List.of(new PointCombination(0, 0, 18900)));
+        return new CheckoutReport(id.toString(), data.path("lookupId").asString(), view.lastChoice().revision(), 0, 0, amount, amount, "집", 1,
+            true, Math.max(20000, amount), amount, true, true, true, List.of(), List.of(new ReportedCard("가족카드", "1234")), List.of(new PointCombination(0, 0, amount)));
     }
 
 

@@ -673,7 +673,7 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
     @Override
     @Transactional(readOnly = true)
     public Optional<String> failureReason(Long subtaskId, Instant since) {
-        return results(subtaskId, since, (first, flow) -> reason(first, flow, true));
+        return results(subtaskId, since, false, (first, flow) -> reason(first, flow, true));
     }
 
 
@@ -715,7 +715,7 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
     @Override
     @Transactional(readOnly = true)
     public Optional<String> paymentFacts(Long subtaskId, Instant since) {
-        return results(subtaskId, since, (first, flow) -> switch (flow.phase()) {
+        return results(subtaskId, since, true, (first, flow) -> switch (flow.phase()) {
             case DONE, PAYMENT_CONFIRMED -> Reason.of(flow.orderSince(), flow, confirmedText(flow));
             case UNKNOWN -> reason(first, flow, true);
             case TODO_DONE, TODO_CLOSED, STOPPED -> Reason.of(flow.stoppedAt(), flow, endedText(flow));
@@ -727,24 +727,46 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
     /**
      * 결제마다의 결과에 사용자가 답한 사실을 더한다. 결제를 보내지 않고 끝나 묶음이 없는 구매도 같다.
      *
-     * <p>모르겠다고 답한 뒤에 결제를 확인했거나 사용자가 닫았으면 옛 사실이라 넣지 않는다. 결과 모름으로 닫힌 구매에서 이번 주문이라고 답했으면, 물었던 그 결제의 글에만 그 답을 넣는다.
+     * <p>모르겠다고 답한 뒤에 결제를 확인했거나 사용자가 닫았으면 옛 사실이라 넣지 않는다. 결과 모름으로 닫힌 구매나 재개 후 성공한 구매에서 이번 주문이라고 답했으면, 물었던 그 결제의 글에만 그 답을 넣는다.
      */
-    private Optional<String> results(Long subtaskId, Instant since, BiFunction<ConnectorAction, PaymentFlow, Optional<Reason>> reasonOf) {
+    private Optional<String> results(Long subtaskId, Instant since, boolean includeResumed, BiFunction<ConnectorAction, PaymentFlow, Optional<Reason>> reasonOf) {
         var same = doubts.toldSame(subtaskId);
         Long asked = same.flatMap(fact -> choices.doubtfulPayment(subtaskId)).orElse(null);
-        var payments = paymentReason(subtaskId, since, (first, flow) -> first.id().equals(asked) && flow.kind() == PaymentKind.LAST_CHOICE && flow.phase() == PaymentPhase.UNKNOWN
-            ? answeredSame(flow, same.orElseThrow()) : reasonOf.apply(first, flow));
+        var payments = paymentReason(subtaskId, since, (first, flow) -> {
+            if (first.id().equals(asked) && flow.kind() == PaymentKind.LAST_CHOICE) {
+                if (flow.phase() == PaymentPhase.UNKNOWN) {
+                    return answeredSame(flow, same.orElseThrow());
+                }
+                if (includeResumed && resumedAnswer(subtaskId, flow)) {
+                    // 재승인 때 상품이 바뀔 수 있어 이전 제출의 상품과 금액을 사용자 답에 붙이지 않는다.
+                    return Optional.of(new Reason(flow.choice().current().sentAt(), "재개 뒤 물어본 주문", null,
+                        flow.submitCountFact() + "앞서 결제를 제출했지만 그 결과는 확인하지 못했다. " + answerText(flow, same.orElseThrow())));
+                }
+            }
+            return reasonOf.apply(first, flow);
+        });
         var unsure = doubts.told(subtaskId).filter(fact -> choices.doubtful(subtaskId).filter(check -> settledSince(subtaskId, check.startedAt())).isEmpty());
         var parts = Stream.of(payments, unsure).flatMap(Optional::stream).toList();
         return parts.isEmpty() ? Optional.empty() : Optional.of(String.join("\n", parts));
     }
 
 
-    /** 결과 모름으로 닫힌 결제에서 이번 주문이라고 답한 사실이다. 두 번 이상 제출했으면 다른 시도도 주문됐을 수 있어 중복을 봐 달라는 말을 잇는다. */
+    /** 재개한 구매는 답을 전한 뒤에도 재승인 단계에 남는다. 질문한 내역을 읽은 뒤 다시 제출했으면 앞선 답으로 결과를 알리지 않는다. */
+    private boolean resumedAnswer(Long subtaskId, PaymentFlow flow) {
+        return flow.phase() == PaymentPhase.REAPPROVING && flow.resumed() && flow.choice() != null
+            && choices.doubtful(subtaskId).filter(check -> !flow.choice().current().sentAt().isAfter(check.startedAt())).isPresent();
+    }
+
+
+    /** 이번 주문이라고 답한 사실이다. 두 번 이상 제출했으면 다른 시도도 주문됐을 수 있어 중복을 봐 달라는 말을 잇는다. */
     private static Optional<Reason> answeredSame(PaymentFlow flow, String answer) {
-        String count = flow.submitCountFact();
         return Reason.of(flow.choice() == null ? flow.orderSince() : flow.choice().current().sentAt(), flow,
-            count + SUBMITTED + answer + (count.isEmpty() ? "" : " " + PaymentSettlement.Earlier.UNKNOWN.fact()));
+            flow.submitCountFact() + SUBMITTED + answerText(flow, answer));
+    }
+
+
+    private static String answerText(PaymentFlow flow, String answer) {
+        return answer + (flow.submitCountFact().isEmpty() ? "" : " " + PaymentSettlement.Earlier.UNKNOWN.fact());
     }
 
 
