@@ -64,6 +64,29 @@ public class AnswerTexts {
     }
 
 
+    /** 사용자와 대화 번호까지 확인할 수 있는, 직접 쓴 질문의 조각이다. */
+    public record TypedQuestion(Long conversationId, List<String> words) {
+    }
+
+
+    /** 이어 가기를 거슬러 찾은 질문을 원래 대화와 대조할 때 쓴다. 직접 쓴 글이 없는 번호는 맵에 없다. */
+    @Transactional(readOnly = true)
+    public Map<Long, TypedQuestion> typedQuestions(Long userId, Collection<Long> conversationIds, Collection<Long> messageIds) {
+        Map<Long, TypedQuestion> found = new HashMap<>();
+        if (!conversationIds.isEmpty() && !messageIds.isEmpty()) {
+            messages.findByConversationIdInAndIdIn(conversationIds, messageIds).stream()
+                .filter(message -> message.role() == MessageRole.USER && Objects.equals(userId, message.senderUserId()))
+                .forEach(message -> {
+                    List<String> words = message.typed();
+                    if (!words.isEmpty()) {
+                        found.put(message.id(), new TypedQuestion(message.conversationId(), words));
+                    }
+                });
+        }
+        return found;
+    }
+
+
     /**
      * 그 대화의 최근 비서 답 {@code limit} 개 가운데 그 글을 그대로 담은 답의 실행 번호다. 실행이 없는 답은 null 로 든다. 약관 안내를 이 대화에서 이미
      * 보였는지 볼 때 쓴다(docs/features/browser/login-keep/design.md 「약관 안내」).
