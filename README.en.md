@@ -193,6 +193,20 @@ See [code architecture](docs/code-architecture.md) for details.
 
 Versions of Java, Node.js, pnpm, Bun, and Python are set in [`.tool-versions`](.tool-versions). Run `mise install` to match them.
 
+**Develop in isolation.** Start with a fresh clone free of secrets and local configuration. For local development, run these commands from the repository root with Docker and the Dev Containers CLI.
+
+GitHub Codespaces uses the same [dev container configuration](.devcontainer/devcontainer.json) on that branch. Creating a codespace may incur charges.
+
+```bash
+# cwd: repository root
+devcontainer up --workspace-folder .
+devcontainer exec --workspace-folder . bash
+```
+
+The image build installs the tools from `.tool-versions`. Container creation installs web dependencies from the lockfile. Inside the container, run `pnpm --dir web typecheck`, then run the flow check below. The check populates temporary H2 databases inside the container with synthetic data only.
+
+Keep personal home directories and host sockets unmounted and disable secret forwarding. No production data or deployment configuration is needed. Run the full stack described below separately on the host.
+
 **Just see it flow.** You don't need Hermes for this. It runs sign-in, one conversation, and usage recording against a fake Hermes.
 
 ```bash

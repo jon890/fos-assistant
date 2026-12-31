@@ -189,6 +189,20 @@ flowchart LR
 
 Java, Node.js, pnpm, Bun, Python 의 버전은 [`.tool-versions`](.tool-versions) 가 정한다. `mise install` 로 맞춘다.
 
+**격리된 환경에서 개발하기.** 비밀값과 로컬 설정이 없는 새 복제본을 준비한다. 로컬에서는 Docker와 Dev Containers CLI로 저장소 루트에서 아래 명령을 실행한다.
+
+GitHub Codespaces에서는 같은 브랜치의 [개발 컨테이너 설정](.devcontainer/devcontainer.json)을 쓴다. Codespaces를 만들면 사용료가 발생할 수 있다.
+
+```bash
+# cwd: 저장소 root
+devcontainer up --workspace-folder .
+devcontainer exec --workspace-folder . bash
+```
+
+이미지를 만들 때 `.tool-versions`에 맞춰 도구를 설치하고, 컨테이너를 만들 때 웹 의존성을 잠금 파일에 맞춰 설치한다. 컨테이너 안에서 `pnpm --dir web typecheck`로 타입을 확인하고 아래 명령으로 흐름을 검사한다. 이 검사는 컨테이너의 임시 H2 데이터베이스에 테스트 데이터만 만든다.
+
+개인 홈 디렉터리나 호스트 소켓을 연결하지 않고, 비밀값을 전달하지 않는다. 운영 데이터나 배포 설정은 필요 없다. 아래의 전체 서비스 실행은 호스트에서 따로 한다.
+
 **흐름만 먼저 보기.** Hermes 를 설치하지 않아도 로그인부터 대화 한 번, 사용량 기록까지 가짜 Hermes 로 돌려 본다.
 
 ```bash
