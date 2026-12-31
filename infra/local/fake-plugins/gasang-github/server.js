@@ -77,9 +77,10 @@ const plain = (title) => title.trim().replace(/\s+/g, " ").toLowerCase();
 /** 연결한 계정이다. 새로 쓴 이슈와 댓글의 작성자가 된다. */
 const LOGIN = "gasang";
 /**
- * GitHub 플러그인이 이슈를 읽을 때 주는 최근 댓글 수와, 댓글 하나를 자르는 글자 수다.
- * `connectors/github` 의 `RECENT_COMMENTS`, `COMMENT_BODY_MAX_CHARS` 와 같다.
+ * GitHub 플러그인이 이슈를 읽을 때 본문과 댓글을 자르는 글자 수, 최근 댓글 수다.
+ * `connectors/github` 의 `ISSUE_BODY_MAX_CHARS`, `RECENT_COMMENTS`, `COMMENT_BODY_MAX_CHARS` 와 같다.
  */
+const ISSUE_BODY_MAX_CHARS = 20_000;
 const RECENT_COMMENTS = 30;
 const COMMENT_BODY_MAX_CHARS = 5_000;
 const written = [];
@@ -215,11 +216,12 @@ serve(
     get_github_issue: ({ repo, number }) => {
       const issue = find(repo, number);
       const comments = recentComments(issue);
+      const body = cut(issue.body, ISSUE_BODY_MAX_CHARS);
       return {
         ...view(issue),
         is_pull_request: false,
-        body: issue.body,
-        body_truncated: false,
+        body: body.text,
+        body_truncated: body.truncated,
         comments_total: postedOn(issue).length,
         comments_truncated: postedOn(issue).length > RECENT_COMMENTS,
         comments,
