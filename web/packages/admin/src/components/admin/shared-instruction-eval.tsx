@@ -7,10 +7,12 @@ import { Notice } from "@fos/shared/components/ui/notice.tsx";
 import { QualityEvalStart } from "./quality-eval-start.tsx";
 import {
   fetchEvalBundles,
+  fetchQualityEval,
   startQualityEval,
   type EvalBundle,
 } from "../../lib/quality-api.ts";
 import {
+  readEvalReceipt,
   startOutcome,
   type QualityEvalMessage,
 } from "../../lib/quality-eval-outcome.ts";
@@ -39,6 +41,9 @@ export function SharedInstructionEval({
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<QualityEvalMessage | null>(null);
+  const receipt = message?.receipt;
+  const blocked =
+    busy || message?.uncertain === true || receipt?.status === "RUNNING";
 
   async function openStart() {
     setMessage(null);
@@ -62,11 +67,36 @@ export function SharedInstructionEval({
 
   async function start(chosen: string[], tier: string | null) {
     setBusy(true);
-    setMessage(
-      await startOutcome(startQualityEval(chosen, tier), "품질 화면에"),
+    const outcome = await startOutcome(
+      startQualityEval(chosen, tier),
+      "품질 화면에",
     );
-    setBusy(false);
+    setMessage(outcome);
     setOpen(false);
+    if (outcome.receipt) {
+      const observed = await readEvalReceipt(
+        fetchQualityEval(outcome.receipt.publicId),
+        outcome.receipt.publicId,
+      );
+      if (observed) setMessage({ ...outcome, receipt: observed });
+    }
+    setBusy(false);
+  }
+
+  async function refreshReceipt() {
+    if (!receipt) return;
+    setBusy(true);
+    const observed = await readEvalReceipt(
+      fetchQualityEval(receipt.publicId),
+      receipt.publicId,
+    );
+    if (observed)
+      setMessage((current) =>
+        current?.receipt?.publicId === observed.publicId
+          ? { ...current, receipt: observed }
+          : current,
+      );
+    setBusy(false);
   }
 
   return (
@@ -87,7 +117,7 @@ export function SharedInstructionEval({
           <Button
             size="sm"
             variant="outline"
-            disabled={busy}
+            disabled={blocked}
             onClick={() => void openStart()}
           >
             평가 시작
@@ -99,7 +129,34 @@ export function SharedInstructionEval({
           variant={message.error ? "error" : "info"}
           role={message.error ? "alert" : "status"}
         >
-          {message.text} {QUALITY_LINK}
+          {receipt && receipt.status !== "RUNNING"
+            ? "접수된 평가가 끝났어요."
+            : message.text}{" "}
+          {receipt ? (
+            <Link
+              href={`/admin/quality/runs/${receipt.publicId}`}
+              prefetch={false}
+              className="underline underline-offset-4"
+            >
+              접수된 평가 보기
+            </Link>
+          ) : (
+            QUALITY_LINK
+          )}
+          {receipt ? (
+            <>
+              {" "}
+              {receipt.status === "RUNNING" ? "평가 진행 중" : "평가 종료"}
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={busy}
+                onClick={() => void refreshReceipt()}
+              >
+                기록 다시 확인
+              </Button>
+            </>
+          ) : null}
         </Notice>
       ) : null}
       {bundles !== null && open ? (
