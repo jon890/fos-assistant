@@ -1,0 +1,95 @@
+name: Dot ephemeral Docker smoke
+
+on:
+  push:
+    branches: [dot/stack-smoke-20261231]
+    paths: ['.github/workflows/dot-stack-smoke.yml']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dot-ephemeral-stack-smoke
+  cancel-in-progress: false
+
+jobs:
+  isolated-stack:
+    if: github.ref == 'refs/heads/dot/stack-smoke-20261231'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      FOS_LOCAL_SLOT: default
+      FOS_LOCAL_STACK_HOME: ${{ runner.temp }}/fos-dot-stack
+      FOS_LOCAL_ENV: ${{ runner.temp }}/fos-dot-user.env
+      FOS_LOCAL_WEB_PORT: '47300'
+      FOS_LOCAL_BACKEND_PORT: '47380'
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Verify exact baseline and sole workflow change
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = b1b1f1cc0a5f366e93ca261e71465d0393e8670f
+          test "$(git diff --name-only HEAD^ HEAD)" = '.github/workflows/dot-stack-smoke.yml'
+          git rev-parse HEAD
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version-file: .tool-versions
+          package-manager-cache: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version-file: .tool-versions
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7
+        with:
+          python-version-file: .tool-versions
+      - name: Check runner resources and install build tool
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker info --format 'Docker {{.ServerVersion}}; memory bytes={{.MemTotal}}'
+          docker compose version
+          df -h "$RUNNER_TEMP" /var/lib/docker
+          free -m
+          python -m pip install 'PyYAML==6.0.4'
+      - name: Start isolated local Docker stack
+        timeout-minutes: 65
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          printf '%s\n' 'ASSISTANT_FIRST_ADMIN_EMAIL=regress@quality.invalid' > "$FOS_LOCAL_ENV"
+          node infra/local/local-stack.ts up --no-reattach
+      - name: Verify running containers and loopback endpoints
+        timeout-minutes: 5
+        shell: bash
+        run: |
+          set -euo pipefail
+          for service in mysql docker-proxy hermes backend; do
+            state="$(docker inspect --format '{{.State.Status}} {{.State.Health.Status}}' "fos-local-$service")"
+            printf '%s: %s\n' "$service" "$state"
+            test "$state" = 'running healthy'
+          done
+          state="$(docker inspect --format '{{.State.Status}}' fos-local-web)"
+          printf 'web: %s\n' "$state"
+          test "$state" = running
+          curl -fsS --retry 6 --retry-delay 2 --retry-connrefused --max-time 10 http://127.0.0.1:47380/actuator/health \
+            | node -e 'let s="";process.stdin.on("data",d=>s+=d);process.stdin.on("end",()=>{if(JSON.parse(s).status!=="UP")process.exit(1);console.log("Control Plane: UP")})'
+          curl -fsS --retry 6 --retry-delay 2 --retry-connrefused --max-time 10 -o /dev/null http://127.0.0.1:47300/
+          echo 'Web: HTTP response successful'
+      - name: Check synthetic mock store in actual Chromium
+        timeout-minutes: 10
+        run: node infra/local/mock-store/check-data.ts --screens
+      - name: Stop only this ephemeral runner stack
+        if: always()
+        timeout-minutes: 5
+        shell: bash
+        run: |
+          set -euo pipefail
+          if test -f "$FOS_LOCAL_STACK_HOME/run/compose.env"; then
+            node infra/local/local-stack.ts down
+          fi
+
