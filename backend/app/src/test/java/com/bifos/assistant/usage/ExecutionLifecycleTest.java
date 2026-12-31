@@ -130,12 +130,13 @@ class ExecutionLifecycleTest {
     @ParameterizedTest
     @CsvSource({
         "run-provider, run-model, session-provider, session-model, run-provider, run-model, true",
-        "run-provider, , session-provider, session-model, session-provider, session-model, true",
+        "run-provider, , session-provider, session-model, run-provider, session-model, false",
+        "run-provider, , run-provider, session-model, run-provider, session-model, true",
         "run-provider, , , session-model, run-provider, session-model, false",
         " , run-model, , , anthropic, run-model, false",
         " , , , , anthropic, example-model-large, false"
     })
-    @DisplayName("실행이나 세션에서 확인한 짝만 실제 사용으로 표시하고 비용 계산용 값은 기존 순서로 채운다")
+    @DisplayName("실행 값을 우선해 빈칸만 채우고 실행 근거와 일치하는 온전한 짝만 실제 사용으로 표시한다")
     void preservesRuntimePairAndFallbackOrder(
         String runProvider, String runModel, String sessionProvider, String sessionModel,
         String expectedProvider, String expectedModel, boolean confirmed) {
