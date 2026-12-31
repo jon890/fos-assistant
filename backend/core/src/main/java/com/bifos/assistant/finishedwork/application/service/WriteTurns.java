@@ -3,12 +3,14 @@ package com.bifos.assistant.finishedwork.application.service;
 import com.bifos.assistant.chat.conversation.application.AnswerTexts;
 import com.bifos.assistant.chat.conversation.application.ConversationFacts;
 import com.bifos.assistant.chat.conversation.application.dto.ConversationFact;
+import com.bifos.assistant.chat.conversation.application.dto.TypedQuestion;
 import com.bifos.assistant.finishedwork.application.dto.WriteTurn;
 import com.bifos.assistant.finishedwork.domain.AskSummary;
 import com.bifos.assistant.finishedwork.domain.FirstSentence;
 import com.bifos.assistant.memory.userprofile.application.UserProfileService;
 import com.bifos.assistant.memory.userprofile.domain.UserProfileField;
 import com.bifos.assistant.usage.execution.application.ExecutionAgentQuery;
+import com.bifos.assistant.usage.execution.application.ExecutionQuestions;
 import com.bifos.assistant.usage.execution.application.dto.RootTurn;
 import java.util.Collection;
 import java.util.HashMap;
@@ -21,13 +23,14 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 /**
- * 트리 루트 실행마다 그 답의 첫 문장과 부탁한 말을 읽는다. 그 사용자의 지우지 않은 대화에 있는 메시지만 읽어 푼다. 루트 수와 상관없이 실행, 대화, 답, 질문을 한 번씩 읽는다
+ * 트리 루트 실행마다 그 답의 첫 문장과 부탁한 말을 읽는다. 그 사용자의 지우지 않은 대화에 있는 메시지만 읽어 푼다. 루트 수와 상관없이 실행, 대화, 답, 질문을 묶어 읽고, 질문 없이 이어 간 실행의 사슬도 한 층씩 읽는다
  * (todo-screen 설계 「비서가 한 일의 제목과 묶음」).
  */
 @Component
 @RequiredArgsConstructor
 class WriteTurns {
     private final ExecutionAgentQuery executions;
+    private final ExecutionQuestions questions;
     private final ConversationFacts conversations;
     private final AnswerTexts answers;
     private final UserProfileService profiles;
@@ -48,11 +51,25 @@ class WriteTurns {
         Map<Long, String> answerOf = answers.readableOfExecutions(kept, succeeded);
         Map<Long, List<String>> typedOf = answers.typedByUser(kept,
             roots.values().stream().map(RootTurn::questionMessageId).filter(Objects::nonNull).toList());
+        Map<Long, Long> continued = questions.continuedQuestionIds(userId, roots.entrySet().stream()
+            .filter(entry -> entry.getValue().questionMessageId() == null).map(Map.Entry::getKey).toList());
+        Map<Long, TypedQuestion> original = answers.typedQuestions(userId, kept, continued.values());
         String name = callName(userId);
         Map<Long, WriteTurn> found = new HashMap<>();
-        roots.forEach((id, root) -> found.put(id, new WriteTurn(FirstSentence.withoutCall(answerOf.get(id), name),
-            root.questionMessageId() == null ? null : AskSummary.of(typedOf.getOrDefault(root.questionMessageId(), List.of())),
-            root.questionMessageId(), root.succeeded())));
+        roots.forEach((id, root) -> {
+            Long question = root.questionMessageId();
+            List<String> words = question == null ? List.of() : typedOf.getOrDefault(question, List.of());
+            if (question == null) {
+                Long prior = continued.get(id);
+                TypedQuestion asked = prior == null ? null : original.get(prior);
+                if (asked != null && Objects.equals(root.conversationId(), asked.conversationId())) {
+                    question = prior;
+                    words = asked.words();
+                }
+            }
+            found.put(id, new WriteTurn(FirstSentence.withoutCall(answerOf.get(id), name),
+                question == null ? null : AskSummary.of(words), question, root.succeeded()));
+        });
         return found;
     }
 

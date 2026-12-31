@@ -44,3 +44,13 @@ export function HeldWaitNote({
 /** 도는 답의 기다리는 줄에 붙이는 안내 글이다. 하위 작업 줄은 서버가 준 같은 글을 줄에 이미 보인다 */
 export const HELD_WAIT_TEXT =
   "다른 작업이 확인을 기다리며 브라우저를 붙잡고 있어요";
+
+/** 같은 공개 번호를 가진 진행 중 대화 제목만 안내 글로 쓴다. */
+export function heldWaitText(
+  conversationId: string | null,
+  title?: string | null,
+): string {
+  return conversationId && title?.trim()
+    ? `‘${title}’ 대화의 작업이 확인을 기다리며 브라우저를 붙잡고 있어요`
+    : HELD_WAIT_TEXT;
+}

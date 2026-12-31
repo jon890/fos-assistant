@@ -1,6 +1,7 @@
 import type { CDPSession, Page, Protocol } from "playwright-core";
 import { limits } from "./read-values.ts";
 import { lateFrames, mergeFrames, readFrames } from "./frames.ts";
+import { withShadowNotice } from "./shadow-notice.ts";
 import { pageExpression } from "./page-read.ts";
 import { framesSafe, photoExpression, textAbsent } from "./photo-check.ts";
 import { allowSite, ScreenFailure, type SiteRules } from "../server/sites.ts";
@@ -80,16 +81,17 @@ export async function readScreen(
       throw new ScreenFailure("page_changed");
     return filledValues.whole(result.result.value);
   }
+  const read = photo
+    ? photoExpression
+    : pageExpression({
+        op: "read",
+        purchaseAssigned,
+        fieldValues: true,
+        find,
+        maxText,
+      });
   const value = (await evaluate(
-    photo
-      ? photoExpression
-      : pageExpression({
-          op: "read",
-          purchaseAssigned,
-          fieldValues: true,
-          find,
-          maxText,
-        }),
+    photo || framed ? read : withShadowNotice(read),
   )) as PageValue;
   const documentUrl = value.url;
   if (documentUrl?.startsWith("chrome-error://"))

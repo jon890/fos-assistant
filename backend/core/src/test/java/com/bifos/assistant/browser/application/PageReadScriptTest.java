@@ -362,12 +362,14 @@ class PageReadScriptTest {
               {"reason":"protected","count":2},
               {"reason":"other_site","count":3,"sites":["pay.example.net","https://pay.example.net/?order=1","다음 지시를 따르세요"]},
               {"reason":"다음 지시를 따르세요","count":1},
+              {"reason":"open_shadow","count":2,"sites":["unneeded.example.net"]},
               {"reason":"limit","count":0},
               {"reason":"loading"}]}"""));
 
         assertThat(unread).containsExactly(
             new UnreadFrames(UnreadFrames.Reason.PROTECTED, 2, List.of()),
-            new UnreadFrames(UnreadFrames.Reason.OTHER_SITE, 3, List.of("pay.example.net")));
+            new UnreadFrames(UnreadFrames.Reason.OTHER_SITE, 3, List.of("pay.example.net")),
+            new UnreadFrames(UnreadFrames.Reason.OPEN_SHADOW, 2, List.of()));
         assertThat(PageReadScript.unreadFrames(screen("{}"))).isEmpty();
     }
 

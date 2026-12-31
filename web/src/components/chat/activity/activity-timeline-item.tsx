@@ -14,7 +14,7 @@ import { formatSeconds } from "@/lib/format";
 import type { MemoryUse } from "@/lib/memory-use-api";
 import { Markdown } from "@/components/chat/markdown";
 import {
-  HELD_WAIT_TEXT,
+  heldWaitText,
   HeldWaitNote,
 } from "@/components/browser/held-wait-note";
 import { ActivityKindIcon } from "./activity-icon";
@@ -210,7 +210,10 @@ export function ActivityTimelineItem({
         ) : null}
         {heldConversationId !== undefined ? (
           <HeldWaitNote
-            text={HELD_WAIT_TEXT}
+            text={heldWaitText(
+              heldConversationId,
+              item.detailConversationTitle,
+            )}
             conversationId={heldConversationId}
           />
         ) : null}

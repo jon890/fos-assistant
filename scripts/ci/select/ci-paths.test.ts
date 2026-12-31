@@ -1747,8 +1747,8 @@ const BROWSER_SHARDS = Object.entries(SHARDS).flatMap(([project, length]) =>
 // browser 는 실패 이슈에 쓸 browser-pure 의 결과를 기다린다. 그것이 실패해도 shard 는 자기 판정 값으로 돈다.
 const startsWhen = (id: string) =>
   id === "browser"
-    ? "    needs: [changes, browser-pure]\n    if: ${{ !cancelled() && needs.changes.outputs.browser == 'true' }}\n"
-    : `    needs: changes\n    if: needs.changes.outputs.${id} == 'true'\n`;
+    ? "    needs: [changes, browser-pure]\n    if: ${{ !cancelled() && needs.changes.outputs.browser == 'true' && needs.changes.outputs.reuse-browser != 'true' }}\n"
+    : `    needs: changes\n    if: needs.changes.outputs.${id} == 'true'${CALLED.includes(id) ? ` && needs.changes.outputs.reuse-${id} != 'true'` : ""}\n`;
 
 test("PR 에서 고르지 않은 무거운 검사는 재사용 workflow 를 부르는 job 한 줄로 남고, 그 안의 job 은 스스로 건너뛰지 않는다", () => {
   const jobs = workflowJobs();
@@ -1820,6 +1820,25 @@ test("required 는 PR 의 모든 검사 job 을 기다려 판정하고, 무거�
   // 브라우저 shard 결과를 읽기만 하고, API 로 check run 을 만들지 않는다.
   assert.match(body, /actions: read/);
   assert.doesNotMatch(body, /checks: write|continue-on-error/);
+  // 앞 단계의 값이 증거가 아니다. 같은 base 의 판정기를 두 번 읽고, 새 권한 없이 현재 작업과 따로 대조한다.
+  const changes = jobs.get("changes")!;
+  assert.match(changes, /id: ready-reuse/);
+  assert.match(
+    changes,
+    /git show HEAD\^1:scripts\/ci\/run\/ci-ready-reuse\.mjs/,
+  );
+  assert.match(changes, /node "\$verifier" select/);
+  assert.doesNotMatch(changes, /actions: read|checks: write/);
+  assert.match(body, /git show HEAD\^1:scripts\/ci\/run\/ci-ready-reuse\.mjs/);
+  assert.match(body, /node "\$verifier" verify/);
+  assert.match(
+    body,
+    /VERIFIED_REUSE: \$\{\{ steps\.verified-reuse\.outputs\.verified-groups \}\}/,
+  );
+  assert.doesNotMatch(jobs.get("quality")!, /reuse-/);
+  assert.doesNotMatch(jobs.get("browser-pure")!, /reuse-/);
+  assert.doesNotMatch(jobs.get("browser-related")!, /reuse-/);
+
   for (const { flag, works } of REQUIRED) {
     if (!flag) continue;
     assert.ok([...JOBS, PURE_OUTPUT, "browser-related"].includes(flag), flag);

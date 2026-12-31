@@ -610,6 +610,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
                 case LOADING -> BrowserToolText.UNREAD_FRAMES_LOADING;
                 case LIMIT -> BrowserToolText.UNREAD_FRAMES_LIMIT;
                 case UNSUPPORTED -> BrowserToolText.UNREAD_FRAMES_UNSUPPORTED;
+                case OPEN_SHADOW -> BrowserToolText.UNREAD_FRAMES_OPEN_SHADOW;
             }));
         }
         return String.join(" ", notices);

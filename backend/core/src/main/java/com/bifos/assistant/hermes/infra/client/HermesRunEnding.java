@@ -12,11 +12,16 @@ record HermesRunEnding(
     String error,
     String pendingSteer,
     boolean pendingSteerKnown,
-    String servedModel,
-    String servedProvider) {
+    SessionRuntime runtime) {
 
-    /** 실제로 돈 provider 와 모델이다. 둘 다 모르면 null 이다. */
-    SessionRuntime runtime() {
-        return servedModel == null && servedProvider == null ? null : new SessionRuntime(servedModel, servedProvider);
+    HermesRunEnding(String status, String error, String pendingSteer, boolean pendingSteerKnown, String model, String provider) {
+        this(status, error, pendingSteer, pendingSteerKnown, new SessionRuntime(model, provider));
+    }
+
+
+    HermesRunEnding {
+        if (runtime != null && runtime.model() == null && runtime.provider() == null) {
+            runtime = null;
+        }
     }
 }

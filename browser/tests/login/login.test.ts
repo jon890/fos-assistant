@@ -57,9 +57,48 @@ const samples = [
   "ZP36RF",
   phone.slice(3),
 ];
+/** HTTPS 읽기의 요소와 양식 식별자는 브라우저 내부에서 만든 UUID v4 다. 일반 글과 이름표, 다른 칸은 그대로 검사한다. */
+function withoutPinnedIdentities(result: unknown): unknown {
+  const object = (value: unknown): value is Record<string, unknown> =>
+    value !== null && typeof value === "object" && !Array.isArray(value);
+  const generated = (value: unknown) =>
+    typeof value === "string" &&
+    /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(
+      value,
+    );
+  if (!object(result) || !Array.isArray(result.frames)) return result;
+  return {
+    ...result,
+    frames: result.frames.map((frame: unknown) => {
+      if (
+        !object(frame) ||
+        !object(frame.screen) ||
+        !Array.isArray(frame.screen.elements)
+      )
+        return frame;
+      return {
+        ...frame,
+        screen: {
+          ...frame.screen,
+          elements: frame.screen.elements.map((element: unknown) => {
+            if (!object(element)) return element;
+            return {
+              ...element,
+              ...(generated(element.identity) ? { identity: undefined } : {}),
+              ...(generated(element.formIdentity)
+                ? { formIdentity: undefined }
+                : {}),
+            };
+          }),
+        },
+      };
+    }),
+  };
+}
+
 /** 브라우저가 붙인 16진수 번호와 문서를 연 시각을 뺀 결과다. 숫자뿐인 입력값이 거기 우연히 들어 있을 수 있다. */
 const withoutBrowserNumbers = (result: unknown) =>
-  JSON.stringify(result, (key, value) =>
+  JSON.stringify(withoutPinnedIdentities(result), (key, value) =>
     key === "timeOrigin" ? undefined : value,
   ).replace(/(?<![0-9A-Za-z])[0-9A-Fa-f]{32,}(?![0-9A-Za-z])/g, "");
 const base = {
@@ -81,6 +120,41 @@ test("결과에서 입력값을 찾을 때 브라우저가 붙인 번호와 시�
     { code: Number(code) },
   ])
     assert.ok(withoutBrowserNumbers({ ...opened, ...left }).includes(code));
+});
+
+test("읽기 결과의 UUID 식별자에 입력값과 같은 숫자가 있어도 요소의 식별자만 빼고 일반 글과 잘못된 번호는 찾는다", () => {
+  const code = samples[1];
+  const uuid = `f1${code}-abcd-4abc-8abc-1234abcdef01`;
+  const element = { identity: uuid, formIdentity: uuid, label: "선택" };
+  const result = (extra: Record<string, unknown> = {}) => ({
+    frames: [{ screen: { elements: [{ ...element, ...extra }] } }],
+  });
+  assert.ok(!withoutBrowserNumbers(result()).includes(code));
+  for (const key of ["text", "label", "value", "name", "id"]) {
+    for (const value of [code, uuid, Number(code)])
+      assert.ok(withoutBrowserNumbers(result({ [key]: value })).includes(code));
+  }
+  for (const malformed of [
+    code,
+    uuid.replace("-4abc-", "-5abc-"),
+    uuid.replace("-8abc-", "-7abc-"),
+    uuid.toUpperCase(),
+    "x" + uuid,
+  ])
+    for (const key of ["identity", "formIdentity"])
+      assert.ok(
+        withoutBrowserNumbers(result({ [key]: malformed })).includes(code),
+      );
+  assert.ok(
+    withoutBrowserNumbers({ ...result(), identity: uuid }).includes(code),
+  );
+  // 기존 16진수 브라우저 번호 정규화와 별개로, 이 새 규칙은 하이픈 없는 잘못된 요소 번호를 지우지 않는다.
+  const malformed = uuid.replaceAll("-", "");
+  assert.ok(
+    JSON.stringify(
+      withoutPinnedIdentities(result({ identity: malformed })),
+    ).includes(code),
+  );
 });
 
 test("봉인은 컨테이너, 방향, 동작과 서명 머리가 맞아야 풀리고 태그를 바꾸면 거절한다", () => {
