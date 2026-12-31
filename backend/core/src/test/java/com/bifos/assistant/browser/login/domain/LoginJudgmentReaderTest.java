@@ -148,9 +148,9 @@ class LoginJudgmentReaderTest {
 
 
     @Test
-    @DisplayName("간편 로그인 단추로도 고른 번호는, 제공자 도메인이 등록 도메인이 아니라 그 줄을 버려도 스스로 누를 단추로 받지 않는다")
+    @DisplayName("간편 로그인 단추로도 고른 번호는, 제공자 주소가 잘못되어 그 줄을 버려도 스스로 누를 단추로 받지 않는다")
     void autoRefusesProviderWithWrongSite() {
-        for (String row : List.of("{\"n\": 3, \"site\": \"accounts.kakao.com\"}", "{\"n\": 3, \"site\": null}", "{\"n\": 3}", "3",
+        for (String row : List.of("{\"n\": 3, \"site\": \"https://accounts.kakao.com\"}", "{\"n\": 3, \"site\": null}", "{\"n\": 3}", "3",
             "{\"n\": \"3\", \"site\": \"kakao.com\"}")) {
             LoginJudgment judged = autoWithProviders(row);
 
@@ -159,6 +159,64 @@ class LoginJudgmentReaderTest {
             assertThat(judged.flow().autoDropped()).as(row).isTrue();
         }
         assertThat(autoWithProviders("{\"n\": 4, \"site\": \"accounts.kakao.com\"}").flow().auto()).as("다른 번호의 줄이면 그대로 받는다").isEqualTo(3);
+    }
+
+
+    @Test
+    @DisplayName("제공자 호스트를 등록 도메인으로 맞추지만 그 번호는 여전히 스스로 누르지 않는다")
+    void normalizesProviderHostWithoutAllowingAutoPress() {
+        LoginJudgment judged = autoWithProviders("{\"n\": 3, \"site\": \" Accounts.Kakao.COM \"}");
+
+        assertThat(judged.providers()).containsExactly(new LoginJudgment.Provider(3, "kakao.com"));
+        assertThat(judged.flow().auto()).isNull();
+        assertThat(judged.flow().autoDropped()).isTrue();
+    }
+
+
+    @Test
+    @DisplayName("공개 접미사와 사설 접미사를 기준으로 제공자의 실제 등록 도메인만 받는다")
+    void normalizesProvidersByPublicSuffix() {
+        LoginJudgment judged = read("""
+            {"login":true,"stage":"credentials","providers":[
+                {"n":3,"site":"sso.example.co.uk"},
+                {"n":4,"site":"login.tenant.github.io"},
+                {"n":5,"site":"accounts.google.com.example.com"},
+                {"n":7,"site":"login.bücher.de"}
+            ]}
+            """).orElseThrow();
+
+        assertThat(judged.providers()).containsExactly(new LoginJudgment.Provider(3, "example.co.uk"), new LoginJudgment.Provider(4, "tenant.github.io"),
+            new LoginJudgment.Provider(5, "example.com"), new LoginJudgment.Provider(7, "bücher.de"));
+    }
+
+
+    @ParameterizedTest
+    @ValueSource(strings = {"https://accounts.example.com", "accounts.example.com:443", "user@accounts.example.com", "accounts.example.com/next",
+        "accounts.example.com?x=1", "accounts.example.com#x", "accounts%2eexample.com", "127.0.0.1", "::1", "co.uk", "github.io", "example.invalid",
+        "localhost", "accounts..example.com", "accounts.example.com.", "_accounts.example.com", "-accounts.example.com", "accounts-.example.com",
+        "acc ounts.example.com", "accounts。example.com", "acc\u200dounts.example.com"})
+    @DisplayName("호스트 이름이 아니거나 등록 도메인을 계산할 수 없으면 제공자를 빼고 개수만 남긴다")
+    void dropsMalformedProviderSites(String site) {
+        LoginJudgmentReader.Reading answer = LoginJudgmentReader.reading("""
+            {"login":true,"stage":"credentials","providers":[{"n":4,"site":"%s"}]}
+            """.formatted(site), SCREEN);
+
+        assertThat(answer.judgment().providers()).isEmpty();
+        assertThat(answer.dropped()).containsExactly("providers.site=1");
+    }
+
+
+    @Test
+    @DisplayName("틀린 제공자 주소와 번호를 함께 빼도 같은 화면의 유효한 단추와 로그인 판단을 남긴다")
+    void countsOnlyProviderSiteDrops() {
+        LoginJudgmentReader.Reading answer = LoginJudgmentReader.reading("""
+            {"login":true,"stage":"credentials","providers":[
+                {"n":3,"site":null},{"n":4,"site":"sso.example.com"},{"n":7,"site":false},{"n":99,"site":"example.com"}
+            ]}
+            """, SCREEN);
+
+        assertThat(answer.judgment().providers()).containsExactly(new LoginJudgment.Provider(4, "example.com"));
+        assertThat(answer.dropped()).containsExactly("providers", "providers.site=2");
     }
 
 
@@ -363,14 +421,14 @@ class LoginJudgmentReaderTest {
 
 
     @Test
-    @DisplayName("등록 도메인이 아닌 제공자 단추만 빼고 판단은 받는다")
-    void dropsProvidersWhoseSiteIsNotARegisteredDomain() {
+    @DisplayName("등록 도메인으로 맞추지 못한 제공자 단추만 빼고 판단은 받는다")
+    void dropsProvidersWithoutRegistrableSite() {
         LoginJudgment judged = read("""
             {"login": true, "stage": "credentials", "providers": [
               {"n": 4, "site": "accounts.google.com"}, {"n": 4, "site": "com"}, {"n": 4}, {"n": 7, "site": "Kakao.com"}]}
             """).orElseThrow();
 
-        assertThat(judged.providers()).containsExactly(new LoginJudgment.Provider(7, "kakao.com"));
+        assertThat(judged.providers()).containsExactly(new LoginJudgment.Provider(4, "google.com"), new LoginJudgment.Provider(7, "kakao.com"));
     }
 
 

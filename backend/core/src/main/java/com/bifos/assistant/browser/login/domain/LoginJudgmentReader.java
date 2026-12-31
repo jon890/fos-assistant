@@ -3,6 +3,7 @@ package com.bifos.assistant.browser.login.domain;
 import com.bifos.assistant.browser.login.domain.type.ButtonUse;
 import com.bifos.assistant.browser.login.domain.type.JudgeStage;
 import com.bifos.assistant.shared.util.ModelAnswerJson;
+import java.net.IDN;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -12,6 +13,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
@@ -23,7 +25,7 @@ import tools.jackson.databind.JsonNode;
  * <p>모양이 맞지 않거나, 고른 번호가 요약에 없거나, 번호의 요소 종류가 맞지 않으면 판단 실패라 빈 값이다. 다만 사람에게 보이거나 누를 후보인 목록(단추,
  * 인증번호 요청, 계정, 간편 로그인, 안내 글)과 다시 보내기 단추는 맞지 않는 것만 뺀다. 자체 로그인 칸을 검증했으면 잘못된 제출 번호도 따로 뺀다.
  * 빠진 단추는 카드에 오르지도 눌리지도 않는다.
- * 값을 넣을 칸과 동의 화면은 하나라도 틀리면 판단 전체를 버린다. 간편 로그인 단추의 {@code site} 가 등록 도메인이 아니어도 그 단추만 뺀다. 단추의 쓰임이 목록({@link ButtonUse}) 밖이면 쓰임만 비운다. 고리의 답(넘어가는 중, 서비스, 끝, 스스로 누를 단추)과 화면 이름
+ * 값을 넣을 칸과 동의 화면은 하나라도 틀리면 판단 전체를 버린다. 간편 로그인 단추의 {@code site} 를 등록 도메인으로 바꾸지 못해도 그 단추만 뺀다. 단추의 쓰임이 목록({@link ButtonUse}) 밖이면 쓰임만 비운다. 고리의 답(넘어가는 중, 서비스, 끝, 스스로 누를 단추)과 화면 이름
  * 글은 모양이 틀려도 판단을 버리지 않고 그 칸만 비운다. 목록은 정한 개수에서 자르고, 남은 초는 0 부터 1800 까지만 받는다.
  * 답 글은 예외와 로그에 넣지 않는다.
  */
@@ -44,6 +46,7 @@ public final class LoginJudgmentReader {
     private static final Set<JudgeStage> SECOND_PASSWORD_STAGES = Set.of(JudgeStage.CREDENTIALS, JudgeStage.WRONG, JudgeStage.REJECTED, JudgeStage.HUMAN);
     private static final Set<String> TEXT_INPUTS = Set.of("", "text", "email", "tel");
     private static final Set<String> CODE_INPUTS = Set.of("", "text", "number", "tel");
+    private static final Pattern HOST_NAME = Pattern.compile("[\\p{L}\\p{M}\\p{N}.-]+");
     private static final Set<String> BUTTON_INPUTS = Set.of("submit", "button", "image");
     /** 유지 선택이 체크 상자나 스위치여야 하는 단계다. 로그인 칸 단계는 로그인 상태 유지, 인증 단계는 기기 기억이다. */
     private static final Set<JudgeStage> KEEP_CHECK_STAGES = Set.of(JudgeStage.CREDENTIALS, JudgeStage.WRONG, JudgeStage.REJECTED, JudgeStage.CODE,
@@ -75,7 +78,7 @@ public final class LoginJudgmentReader {
      *
      * @param judgment 확인을 지난 판단. 판단 실패면 null 이다
      * @param rejected 판단 실패의 까닭인 칸 이름. 이 클래스가 정한 이름이라 답 글이 섞이지 않는다. 실패가 아니면 null 이다
-     * @param dropped 판단은 받았지만 화면과 맞지 않는 번호를 뺀 후보 칸의 이름. 없으면 빈 목록이다
+     * @param dropped 판단은 받았지만 틀린 번호를 뺀 후보 칸의 이름과 틀린 제공자 주소의 개수. 없으면 빈 목록이다
      */
     public record Reading(LoginJudgment judgment, String rejected, List<String> dropped) {
 
@@ -122,10 +125,19 @@ public final class LoginJudgmentReader {
         // 2차 비밀번호 칸은 카드로 받지 않는다. 답이 로그인 칸 단계여도 사람이 화면에서 넣을 단계로 본다
         JudgeStage stage = secondPassword ? JudgeStage.HUMAN : stage(root.path("stage"));
         List<LoginJudgment.Provider> providers = new ArrayList<>();
+        int invalidProviderSites = 0;
         for (JsonNode row : array(root.path("providers"), "providers")) {
             if (screen.candidate(row.path("n"), "providers")) {
-                site(row.path("site")).ifPresent(site -> providers.add(new LoginJudgment.Provider(row.path("n").asInt(), site)));
+                Optional<String> providerSite = site(row.path("site"));
+                if (providerSite.isPresent()) {
+                    providers.add(new LoginJudgment.Provider(row.path("n").asInt(), providerSite.get()));
+                } else {
+                    invalidProviderSites++;
+                }
             }
+        }
+        if (invalidProviderSites > 0) {
+            screen.dropped.add("providers.site=" + invalidProviderSites);
         }
         JsonNode consent = root.path("consent");
         LoginJudgment.Consent shown = null;
@@ -328,13 +340,24 @@ public final class LoginJudgmentReader {
     }
 
 
-    /** 등록 도메인 그대로인 값만 받는다. {@code accounts.example.com} 처럼 그 아래 호스트나 등록 도메인이 아닌 글은 뺀다. */
+    /** 주소가 아닌 호스트 이름만 받고 그 호스트의 등록 도메인으로 맞춘다. 이 값은 제공자 이름표일 뿐 실제 화면 주소의 확인을 대신하지 않는다. */
     private static Optional<String> site(JsonNode value) {
         if (!value.isString()) {
             return Optional.empty();
         }
         String claimed = value.asString().strip().toLowerCase(Locale.ROOT);
-        return LoginSites.site(claimed).filter(claimed::equals);
+        if (!HOST_NAME.matcher(claimed).matches() || claimed.endsWith(".")) {
+            return Optional.empty();
+        }
+        try {
+            // IDN 은 호스트 이름의 모양과 길이 확인에만 쓴다. 등록 도메인 계산은 기존 공개 접미사 목록을 쓴다.
+            if (IDN.toASCII(claimed, IDN.USE_STD3_ASCII_RULES).length() > 253) {
+                return Optional.empty();
+            }
+        } catch (IllegalArgumentException ex) {
+            return Optional.empty();
+        }
+        return LoginSites.site(claimed).filter(site -> claimed.equals(site) || claimed.endsWith("." + site));
     }
 
 

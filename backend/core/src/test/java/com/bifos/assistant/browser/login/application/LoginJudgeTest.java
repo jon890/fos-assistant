@@ -311,6 +311,24 @@ class LoginJudgeTest {
 
 
     @Test
+    @DisplayName("버린 제공자 주소는 로깅에 개수만 남기고 모델이 적은 값을 남기지 않는다")
+    void logsProviderSiteDropCountOnly() {
+        try (LogCapture logs = LogCapture.of(LoginJudge.class, Level.INFO)) {
+            judge("""
+                {"login":true,"stage":"credentials","providers":[
+                    {"n":2,"site":"fos-test-untrusted.invalid"},
+                    {"n":2,"site":"user@fos-test-secret.example.com"},
+                    {"n":2,"site":"sso.example.com"}
+                ]}
+                """).judge(ask(11L, List.of()), SCREEN);
+
+            assertThat(logs.messages(Level.INFO).getFirst()).contains("dropped=providers.site=2,")
+                .doesNotContain("fos-test-untrusted", "fos-test-secret", "sso.example.com");
+        }
+    }
+
+
+    @Test
     @DisplayName("제출 뒤 사이트 거부 답(rejected 와 오류 글 번호)은 실제 판단 실행의 답 모양 그대로 읽어 단계와 번호를 돌려준다")
     void readsRejectedAnswer() {
         Optional<LoginJudgment> judged = judge("{\"login\": true, \"stage\": \"rejected\", \"error\": 0}").judge(ask(11L, List.of()), SCREEN);
