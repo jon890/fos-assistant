@@ -252,3 +252,69 @@ test("명령은 이름마다 판정을 모두 내고, 하나라도 틀리면 종
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("앞 실행을 독립적으로 다시 확인한 묶음만 생략을 통과로 본다", () => {
+  const needs: Needs = {
+    ...allRan,
+    changes: {
+      result: "success",
+      outputs: {
+        ...allRan.changes.outputs,
+        "reuse-run-id": "9",
+        "reuse-backend": "true",
+        "reuse-browser": "true",
+      },
+    },
+    backend: ran("skipped"),
+    browser: ran("skipped"),
+  };
+  const failed = judge(needs).filter((v) => !v.pass);
+  assert.deepEqual(
+    failed.map((v) => v.name),
+    ["backend", "browser-mobile", "browser-desktop"],
+  );
+  const verified = judge(needs, new Set(["backend", "browser"]));
+  assert.ok(verified.every((v) => v.pass));
+  assert.deepEqual(
+    verified.filter((v) => v.reused).map((v) => v.name),
+    ["backend", "browser-mobile", "browser-desktop"],
+  );
+  assert.ok(withShards(verified, needs, []).every((v) => v.pass));
+  // 출력만으로는 증거를 만들지 못하고, 앞 검사 실패를 다시 확인한 성공으로 바꾸지 않는다.
+  assert.equal(
+    judge({ ...needs, backend: ran("failure") }, new Set(["backend"])).find(
+      (v) => v.name === "backend",
+    )?.pass,
+    false,
+  );
+  assert.equal(
+    judge(
+      {
+        ...needs,
+        changes: { result: "failure", outputs: needs.changes.outputs },
+      },
+      new Set(["backend"]),
+    ).find((v) => v.name === "backend")?.pass,
+    false,
+  );
+});
+
+test("다시 확인한 결과도 quality 와 짧은 검사를 생략하지 않는다", () => {
+  const needs: Needs = {
+    ...allRan,
+    changes: {
+      result: "success",
+      outputs: {
+        ...allRan.changes.outputs,
+        "reuse-run-id": "9",
+        "reuse-quality": "true",
+        "reuse-browser-pure": "true",
+      },
+    },
+    quality: ran("skipped"),
+    "browser-pure": ran("skipped"),
+  };
+  const verdicts = judge(needs, new Set(["quality", "browser-pure"]));
+  for (const name of ["quality", "web", "browser-pure"])
+    assert.equal(verdicts.find((v) => v.name === name)?.pass, false, name);
+});
