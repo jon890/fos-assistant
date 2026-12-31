@@ -25,6 +25,7 @@ class PurchaseComparisonFacts {
     private final ProductOfferRepository offers;
     private final ChoiceCards cards;
 
+
     Optional<String> of(DelegatedSubtask task) {
         if (!PurchaseScope.orders(task.purchaseScope()) || task.purchaseQuestionId() == null || task.id() == null
             || task.userId() == null || task.conversationId() == null || task.workId() == null || task.queuedAt() == null
@@ -38,6 +39,7 @@ class PurchaseComparisonFacts {
             .filter(row -> Objects.equals(row.userId(), task.userId()) && Objects.equals(row.conversationId(), task.conversationId()))
             .flatMap(row -> read(row, task));
     }
+
 
     private Optional<String> read(ProductOffer row, DelegatedSubtask task) {
         try {
@@ -53,30 +55,31 @@ class PurchaseComparisonFacts {
         }
     }
 
+
     static Optional<String> receipt(Listing listing) {
         var data = JSON.createObjectNode().put("requestedQuantity", listing.quantity());
         var candidates = data.putArray("candidates");
         listing.candidates().stream().filter(candidate -> candidate.priced())
             .filter(candidate -> label(candidate.title()) != null || label(candidate.store()) != null).forEach(candidate -> {
-            var item = candidates.addObject().put("candidateId", label(candidate.id())).put("title", label(candidate.title()))
-                .put("store", label(candidate.store())).put("unitPriceKrw", candidate.priceKrw()).put("available", candidate.available());
-            if (candidate.shippingKrw() != null) {
-                item.put("shippingKrw", candidate.shippingKrw());
-            }
-        });
+                var item = candidates.addObject().put("candidateId", label(candidate.id())).put("title", label(candidate.title()))
+                    .put("store", label(candidate.store())).put("unitPriceKrw", candidate.priceKrw()).put("available", candidate.available());
+                if (candidate.shippingKrw() != null) {
+                    item.put("shippingKrw", candidate.shippingKrw());
+                }
+            });
         var comparisons = data.putArray("comparisons");
         listing.comparisons().stream().filter(comparison -> comparison.expectedTotalKrw() != null)
             .filter(comparison -> label(comparison.title()) != null || label(comparison.store()) != null).forEach(comparison -> {
-            var item = comparisons.addObject().put("title", label(comparison.title())).put("store", label(comparison.store()))
-                .put("configuration", label(comparison.configuration())).put("expectedTotalKrw", comparison.expectedTotalKrw())
-                .put("excluded", comparison.excludedReason() != null);
-            if (label(comparison.candidateId()) != null) {
-                item.put("candidateId", comparison.candidateId());
-            }
-            if (comparison.optionIds() != null && comparison.optionIds().stream().allMatch(id -> label(id) != null)) {
-                item.set("optionIds", JSON.valueToTree(comparison.optionIds()));
-            }
-        });
+                var item = comparisons.addObject().put("title", label(comparison.title())).put("store", label(comparison.store()))
+                    .put("configuration", label(comparison.configuration())).put("expectedTotalKrw", comparison.expectedTotalKrw())
+                    .put("excluded", comparison.excludedReason() != null);
+                if (label(comparison.candidateId()) != null) {
+                    item.put("candidateId", comparison.candidateId());
+                }
+                if (comparison.optionIds() != null && comparison.optionIds().stream().allMatch(id -> label(id) != null)) {
+                    item.set("optionIds", JSON.valueToTree(comparison.optionIds()));
+                }
+            });
         if (candidates.isEmpty() && comparisons.isEmpty()) {
             return Optional.empty();
         }
@@ -89,6 +92,7 @@ class PurchaseComparisonFacts {
             + "실제 결제 사실과 청구액은 서버의 결제 결과나 맡은 답의 확인된 사실을 따르고 후보 예상액으로 대체하지 않는다. "
             + "available=false 또는 excluded=true인 후보는 고를 수 있다고 하지 않는다. 이 기록이나 맡긴 답만으로 결제를 다시 하거나 새로 맡기지 않는다.\n" + ExternalData.wrap(body));
     }
+
 
     /** 화면에서 읽은 글에 주소가 섞인 경우 주소를 모델에 다시 싣지 않는다. 그 밖의 문장은 외부 데이터로 감싼다. */
     private static String label(String value) {

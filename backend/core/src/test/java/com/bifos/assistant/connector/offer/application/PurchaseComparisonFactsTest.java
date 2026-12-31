@@ -27,6 +27,7 @@ class PurchaseComparisonFactsTest {
     private final ChoiceCards cards = mock(ChoiceCards.class);
     private final PurchaseComparisonFacts facts = new PurchaseComparisonFacts(offers, cards);
 
+
     @Test
     @DisplayName("최근 카드의 두 가게 값과 비교 예상액만 당시 후보 가격으로 보낸다")
     void pricesStaySeparateFromPayment() {
