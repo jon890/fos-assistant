@@ -80,7 +80,7 @@ function observeSubmission(found, notify) {
 
 /**
  * 끼운 화면의 확정 단추를 누른 뒤 제출이 시작되지 않았을 때 그 화면의 이동 요청을 기다리는 상한이다. 누르기는 최상위 화면의 이동만 기다려,
- * 끼운 화면의 양식 요청은 누르기가 끝난 뒤에 시작한다. 제출이 시작됐으면 이 상한을 쓰지 않고 조작에 남은 시간까지 기다린다.
+ * 끼운 화면의 양식 요청은 누르기가 끝난 뒤에 시작한다. HTTP(S) 문서를 여는 제출만 조작에 남은 시간까지 기다린다.
  */
 const REQUEST_MS = 1000;
 
@@ -144,10 +144,10 @@ export function paymentNavigation(session: CDPSession, rules: SiteRules) {
               requested.promise,
               pause(Math.max(0, ms), undefined, { ref: false }),
             ]);
-          if (destination === undefined)
-            await within(Math.min(REQUEST_MS, left()));
-          // 보낼 주소를 받았으면 제출이 시작된 것이다. 요청이 끝내 오지 않아도 누른 것은 맞으므로 그대로 답한다
-          if (destination !== undefined) await within(left());
+          const opensDocument = () => /^https?:/.test(destination ?? "");
+          if (!opensDocument()) await within(Math.min(REQUEST_MS, left()));
+          // 문서를 여는 주소만 남은 시간까지 기다린다. 요청이 끝내 오지 않아도 누른 결과는 그대로 답한다
+          if (opensDocument()) await within(left());
         }
         return outcome;
       } finally {
