@@ -19,21 +19,21 @@ jobs:
     timeout-minutes: 90
     env:
       FOS_LOCAL_SLOT: default
-      FOS_LOCAL_STACK_HOME: ${{ runner.temp }}/fos-dot-stack
-      FOS_LOCAL_ENV: ${{ runner.temp }}/fos-dot-user.env
       FOS_LOCAL_WEB_PORT: '47300'
       FOS_LOCAL_BACKEND_PORT: '47380'
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           persist-credentials: false
-          fetch-depth: 2
-      - name: Verify exact baseline and sole workflow change
+          fetch-depth: 3
+      - name: Verify exact baseline and configure isolated paths
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD^)" = b1b1f1cc0a5f366e93ca261e71465d0393e8670f
-          test "$(git diff --name-only HEAD^ HEAD)" = '.github/workflows/dot-stack-smoke.yml'
+          test "$(git rev-parse HEAD^)" = 2a87f842f97e089770af5580118b9f37ebc7cb3e
+          test "$(git rev-parse HEAD^^)" = b1b1f1cc0a5f366e93ca261e71465d0393e8670f
+          test "$(git diff --name-only HEAD^^ HEAD)" = '.github/workflows/dot-stack-smoke.yml'
+          printf 'FOS_LOCAL_STACK_HOME=%s/fos-dot-stack\nFOS_LOCAL_ENV=%s/fos-dot-user.env\n' "$RUNNER_TEMP" "$RUNNER_TEMP" >> "$GITHUB_ENV"
           git rev-parse HEAD
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
@@ -89,7 +89,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          if test -f "$FOS_LOCAL_STACK_HOME/run/compose.env"; then
+          if test -n "${FOS_LOCAL_STACK_HOME:-}" && test -f "$FOS_LOCAL_STACK_HOME/run/compose.env"; then
             node infra/local/local-stack.ts down
           fi
 
