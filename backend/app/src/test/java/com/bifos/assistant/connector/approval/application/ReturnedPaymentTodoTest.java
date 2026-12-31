@@ -951,7 +951,7 @@ class ReturnedPaymentTodoTest extends FinancialConnectorTestBase {
             next -> new ScreenRead(next, after, null), (before, opened) -> Optional.empty()).refused();
         if (auth && sent) {
             // 누른 뒤의 화면이 사람 차례라고 비서가 읽고 넘긴다
-            submissions.handVerification(caller, "tab");
+            submissions.handVerification(caller, "tab", submissions.pendingClaim(caller));
         }
         return sent;
     }

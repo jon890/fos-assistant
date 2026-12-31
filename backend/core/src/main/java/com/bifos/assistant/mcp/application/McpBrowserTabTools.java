@@ -249,6 +249,9 @@ public class McpBrowserTabTools implements BrowserClickReplies {
             String expected = "current".equals(requested) ? null : requested;
             ScreenRead screen = handoffRead(caller, expected);
             if (screen == null || !purchase.handChoiceVerification(caller, screen)) {
+                if (purchase.awaitsVerification(caller)) {
+                    return new PaymentTabResult(null, null, unknownOrderScreen(caller));
+                }
                 return paymentTabRefused("결과를 기다리는 보낸 결제가 없어 넘기지 않았다. 결제와 무관한 본인 인증이면 browser_handoff 에 type identity 로 넘긴다.");
             }
             return new PaymentTabResult(screen.tabId(), null);

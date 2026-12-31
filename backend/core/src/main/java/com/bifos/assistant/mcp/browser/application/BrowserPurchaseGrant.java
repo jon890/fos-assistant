@@ -153,12 +153,19 @@ public class BrowserPurchaseGrant {
         if (!awaitsVerification(caller)) {
             return false;
         }
-        var sent = submitted(caller);
-        if (sent.isPresent() && sent.get().windows().popup() != null
-            && (!sent.get().windows().popup().equals(screen.tabId()) || tabs.screenSince(caller.browserKey()).filter(sent.get().since()::equals).isEmpty())) {
-            return false;
+        var first = submissions.pendingClaim(caller.originExecution());
+        if (first.isPresent()) {
+            var sent = submission(first.get());
+            if (sent == null || tabs.screenSince(caller.browserKey()).filter(sent.since()::equals).isEmpty()) {
+                return false;
+            }
+            var windows = sent.windows();
+            String expected = windows.popup() == null ? windows.sheet() : windows.popup();
+            if (!expected.equals(screen.tabId())) {
+                return false;
+            }
         }
-        return submissions.handVerification(caller.originExecution(), screen.tabId());
+        return submissions.handVerification(caller.originExecution(), screen.tabId(), first);
     }
 
 

@@ -168,7 +168,8 @@ public interface PurchaseSubmissions {
      * 보낸 결제 제출 뒤 비서가 결제 인증이라고 한 화면을 그 결제 묶음의 인증 넘기기로 사람에게 넘긴다(사용자 결정 2026-12-15, 2026-12-16 "결제 비밀번호,
      * 키패드, 인증번호만 사람에게 넘긴다").
      *
+     * @param first 최초 인계라면 창을 대조한 제출 시도다. 비어 있으면 같은 시도에서 이미 인계한 뒤의 추가 인증만 받는다.
      * @return 넘겼으면 참. 결과를 기다리는 제출이 없으면 거짓이다
      */
-    boolean handVerification(AgentExecution caller, String tab);
+    boolean handVerification(AgentExecution caller, String tab, Optional<Claim> first);
 }

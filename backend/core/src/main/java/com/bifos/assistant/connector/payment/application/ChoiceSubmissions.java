@@ -220,9 +220,14 @@ public class ChoiceSubmissions implements PurchaseSubmissions, HandedSheets {
         return offers.previousPayment(caller).flatMap(flows::peek)
             .filter(root -> root.first().userId().equals(caller.userId()) && root.flow().scope().equals(scope)
                 && AFTER_SENT.contains(root.flow().phase()) && root.flow().choice() != null)
-            .filter(root -> !PaymentContinuations.handedThisAttempt(root.flow(), actions.findByPaymentRootIdOrderByIdAsc(root.first().id()).stream()
-                .map(ConnectorAction::handoff).filter(Objects::nonNull).toList()))
-            .map(root -> new Claim(root.first().id(), root.flow().choice().current().id()));
+            .flatMap(this::firstVerification);
+    }
+
+
+    private Optional<Claim> firstVerification(PaymentRoot root) {
+        var hands = actions.findByPaymentRootIdOrderByIdAsc(root.first().id()).stream().map(ConnectorAction::handoff).filter(Objects::nonNull).toList();
+        return PaymentContinuations.handedThisAttempt(root.flow(), hands) ? Optional.empty()
+            : Optional.of(new Claim(root.first().id(), root.flow().choice().current().id()));
     }
 
 
@@ -287,12 +292,13 @@ public class ChoiceSubmissions implements PurchaseSubmissions, HandedSheets {
 
     @Override
     @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public boolean handVerification(AgentExecution caller, String tab) {
+    public boolean handVerification(AgentExecution caller, String tab, Optional<Claim> first) {
         var scope = new PaymentFlow.Scope(caller.subtaskId(), caller.conversationId());
         var locked = offers.previousPayment(caller).flatMap(flows::lockWithUser)
             .filter(root -> root.first().userId().equals(caller.userId()) && root.flow().scope().equals(scope) && AFTER_SENT.contains(root.flow().phase()))
             .orElse(null);
-        if (locked == null) {
+        // 창을 확인한 사이에 시도가 바뀌면 이전 결제의 화면을 새 시도에 연결하지 않는다.
+        if (locked == null || locked.flow().choice() == null || !firstVerification(locked).equals(first)) {
             return false;
         }
         Instant now = clock.instant();

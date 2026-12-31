@@ -245,6 +245,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
     /** 누르기가 새로 연 탭이다. 비우면 같은 탭이다. */
     String openedTab;
     BrowserPurchaseGrant submittedGrant;
+    BrowserTabControl submittedTabs;
     /** 누른 뒤 화면이 넘어가는 중이라 읽지 못하는 횟수다. */
     int movingReads;
     /** 누른 뒤 화면을 읽은 횟수다. */
@@ -500,6 +501,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         }
         var after = new PageRead(PageReadStatus.OK, "example.org", "결과", "", false, List.of(), false, "next", "", true);
         submittedGrant = gate;
+        submittedTabs = tabs;
         var outcome = gate.submit(actor, PageActScreen.seen(screen, List.of()), List.of(PageStep.click("e1")), mock(PageActLog.class), order,
             next -> {
                 if (reads.incrementAndGet() <= movingReads) {
@@ -517,7 +519,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         if (auth && !outcome.refused()) {
             // 누른 뒤의 화면이 사람 차례라고 비서가 읽고 넘긴다. 서버는 화면을 판정하지 않는다
             clock.advance(Duration.ofMillis(1));
-            submissions.handVerification(caller, screenTab);
+            submissions.handVerification(caller, screenTab, submissions.pendingClaim(caller));
         }
         return !outcome.refused();
     }
@@ -537,6 +539,10 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         assertThat(sent.windows().sheetUrl()).isEqualTo("https://example.org/checkout");
         var read = new PageRead(PageReadStatus.OK, "card.example", "인증", "", false, List.of(), false, "doc-auth");
         assertThat(submittedGrant.handChoiceVerification(actor, new ScreenRead("other", read, null))).isFalse();
+        when(submittedTabs.screenSince(actor.browserKey())).thenReturn(Optional.of(now.plusSeconds(1)));
+        assertThat(submittedGrant.handChoiceVerification(actor, new ScreenRead(openedTab, read, null))).as("같은 탭 번호라도 다른 브라우저는 거절한다").isFalse();
+        when(submittedTabs.screenSince(actor.browserKey())).thenReturn(Optional.of(now));
+        assertThat(submissions.handVerification(caller, openedTab, Optional.empty())).as("최초 인계를 추가 인증으로 처리하지 않는다").isFalse();
         assertThat(submittedGrant.handChoiceVerification(actor, new ScreenRead(openedTab, read, null))).isTrue();
         assertThat(submittedGrant.submitted(actor)).isEmpty();
         assertThat(clicks).hasValue(1);
@@ -544,7 +550,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
 
 
     @Test
-    @DisplayName("결제를 보낸 뒤에는 화면이 무엇이든 내역 확인을 시작하고, 결과를 기다리는 동안 비서가 결제 인증이라고 한 화면만 같은 결제 묶음의 인증 넘기기로 넘긴다")
+    @DisplayName("처음 인증을 넘길 때 제출 기록이 사라졌거나 다른 탭이면 중단하고 원래 브라우저의 같은 탭만 넘긴다")
     void lateVerificationAfterSubmit() {
         var gate = new BrowserPurchaseGrant(null, grants, mock(BrowserTabControl.class), mock(BrowserPageActs.class), new McpBrowserTabDefinitions(), null,
             submissions, new BrowserToolSites());
@@ -560,11 +566,15 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         assertThat(flow().phase()).isEqualTo(PaymentPhase.LOOKUP);
 
         assertThat(gate.awaitsVerification(actor)).as("결과를 기다리는 결제").isTrue();
-        assertThat(gate.handChoiceVerification(actor, auth)).isTrue();
+        assertThat(gate.handChoiceVerification(actor, auth)).as("다른 인스턴스에는 제출 창의 기록이 없다").isFalse();
+        assertThat(gate.handChoiceVerification(actor, assignedAuth)).as("번호가 같아도 기록을 잃으면 넘기지 않는다").isFalse();
+        assertThat(submittedGrant.handChoiceVerification(actor, auth)).as("다른 창으로 인계하지 않는다").isFalse();
+        assertThat(flow().phase()).isEqualTo(PaymentPhase.LOOKUP);
+        assertThat(submittedGrant.handChoiceVerification(actor, assignedAuth)).isTrue();
         assertThat(flow().phase()).isEqualTo(PaymentPhase.HANDED);
         var verify = handoff();
         assertThat(verify.handoff().need()).isEqualTo(HandoffNeed.PAYMENT);
-        assertThat(verify.handoff().tab()).isEqualTo("GRAND");
+        assertThat(verify.handoff().tab()).isEqualTo(screenTab);
         assertThat(clicks).hasValue(1);
     }
 
@@ -584,7 +594,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         assertThat(click(order("컵", 0, 18900, true), false)).isTrue();
         assertThat(flow().phase()).isEqualTo(PaymentPhase.LOOKUP);
 
-        assertThat(submissions.handVerification(caller, "LATE")).isTrue();
+        assertThat(submissions.handVerification(caller, "LATE", submissions.pendingClaim(caller))).isTrue();
         assertThat(handoffCards.open(user, conversationId())).singleElement().satisfies(card -> {
             assertThat(card.reopened()).isTrue();
             assertThat(card.paymentSent()).as("늦게 뜬 인증도 보낸 결제의 화면이다").isTrue();
@@ -594,7 +604,9 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         flows.finished(handoff(), true);
         doReturn(PaymentJudgement.of(PaymentJudgement.Screen.EXPIRED)).when(screens).judge(any(), any(), any(), any(), any());
         clock.advance(Duration.ofMinutes(1));
-        assertThat(submissions.handVerification(caller, "NEXT")).isTrue();
+        var actor = new McpCaller(user, caller, new McpCallContext(session, session, "follow-up"));
+        var next = new PageRead(PageReadStatus.OK, "card.example", "추가 인증", "", false, List.of(), false, "doc-next");
+        assertThat(submittedGrant.handChoiceVerification(actor, new ScreenRead("NEXT", next, null))).isTrue();
         assertThat(handoffCards.open(user, conversationId())).singleElement().satisfies(card -> assertThat(card.reopened()).isFalse());
     }
 
@@ -707,7 +719,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
             codec.seal(root, waiting, now);
             actions.saveAndFlush(root);
             assertThat(gate.handChoiceVerification(actor, auth)).as(waiting.phase().name()).isFalse();
-            assertThat(submissions.handVerification(caller, "OLD")).as(waiting.phase().name()).isFalse();
+            assertThat(submissions.handVerification(caller, "OLD", submissions.pendingClaim(caller))).as(waiting.phase().name()).isFalse();
             assertThat(flow().phase()).as("묶음 상태는 그대로다").isEqualTo(waiting.phase());
         }
         var root = actions.findPaymentRoots(user.id(), conversationId()).getFirst();
@@ -716,7 +728,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         flows.report(user.id(), conversationId(), caller.id(), sent.lookup().lookupId(), PaymentReports.read(false, List.of(), true, false));
         assertThat(flow().phase().ended()).as("결과가 나왔다").isTrue();
         assertThat(gate.handChoiceVerification(actor, auth)).as("결과가 나온 뒤의 인증은 일반 넘기기다").isFalse();
-        assertThat(submissions.handVerification(caller, "OLD")).isFalse();
+        assertThat(submissions.handVerification(caller, "OLD", submissions.pendingClaim(caller))).isFalse();
     }
 
 
@@ -4341,7 +4353,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         flows.finished(handoff(), done);
         assertThat(flow().lookup().entry()).isEqualTo(PaymentEntry.FINISH);
         clock.advance(Duration.ofMinutes(1));
-        assertThat(submissions.handVerification(caller, "NEXT")).isTrue();
+        assertThat(submissions.handVerification(caller, "NEXT", submissions.pendingClaim(caller))).isTrue();
 
         empty(expired());
 
@@ -4359,7 +4371,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         click(order("컵", 0, 18900, true), true);
         flows.finished(handoff(), done);
         clock.advance(Duration.ofMinutes(1));
-        assertThat(submissions.handVerification(caller, "NEXT")).isTrue();
+        assertThat(submissions.handVerification(caller, "NEXT", submissions.pendingClaim(caller))).isTrue();
         // 이 상태를 만드는 길은 막았으므로 제출 직전 검사만 보려고 상태를 직접 적는다
         var offerId = flow().choice().current().offerId();
         tx().executeWithoutResult(status -> {
@@ -4383,7 +4395,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         click(order("컵", 0, 18900, true), true);
         flows.finished(handoff(), true);
         clock.advance(Duration.ofMinutes(1));
-        assertThat(submissions.handVerification(caller, "NEXT")).isTrue();
+        assertThat(submissions.handVerification(caller, "NEXT", submissions.pendingClaim(caller))).isTrue();
         // 새 인증 카드를 열지 않아 할 일로 내려갔고, 사람이 지금 하기로 직접 다시 시작했다
         reminders.remind(clock.instant().plusSeconds(90));
         reminders.remind(clock.instant().plusSeconds(1800));
@@ -4435,7 +4447,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         click(order("컵", 0, 18900, true), true);
         flows.finished(handoff(), done);
         clock.advance(Duration.ofMinutes(1));
-        assertThat(submissions.handVerification(caller, "NEXT")).isTrue();
+        assertThat(submissions.handVerification(caller, "NEXT", submissions.pendingClaim(caller))).isTrue();
         clock.advance(Duration.ofMinutes(30));
 
         empty(expired());

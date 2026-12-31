@@ -975,12 +975,12 @@ class BrowserPurchaseGrantTest {
         var execution = mock(AgentExecution.class);
         var caller = clickCaller(execution);
         var submissions = mock(PurchaseSubmissions.class);
-        when(submissions.handVerification(execution, "T1")).thenReturn(true);
+        when(submissions.handVerification(execution, "T1", Optional.empty())).thenReturn(true);
         var gate = boundGate(execution, mock(BrowserPageActs.class), submissions, new BrowserToolSites(), UUID.randomUUID());
         var screen = clickScreen(Map.of("ref", "e1", "kind", "button", "label", "1"));
 
         assertThat(gate.handChoiceVerification(caller, screen)).isFalse();
-        verify(submissions, never()).handVerification(any(), any());
+        verify(submissions, never()).handVerification(any(), any(), any());
         when(submissions.awaitingResult(execution)).thenReturn(true);
         assertThat(gate.handChoiceVerification(caller, screen)).isTrue();
     }
