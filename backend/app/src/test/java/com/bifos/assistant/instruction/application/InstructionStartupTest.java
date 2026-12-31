@@ -423,7 +423,7 @@ class InstructionStartupTest {
         InstructionTestSupport.clear(jdbc);
         InstructionDeclaration now = InstructionCatalog.MEMORY;
         InstructionDeclaration first = new InstructionDeclaration(now.id().withContract(2), now.title(), Set.of(), now.slots(),
-            now.names().stream().filter(name -> !Set.of("account_save", "account_list", "asked", "user_said").contains(name)).collect(Collectors.toSet()));
+            now.names().stream().filter(name -> !Set.of("account_save", "account_list", "asked", "user_said", "memory_undo").contains(name)).collect(Collectors.toSet()));
         Image previous = realImage(replaced(now, first));
         previous.start();
         documents.save(first, previous.sets.current().body(first) + "\n관리자가 더한 문장.", 1, 7L, InstructionConfirmation.NONE);
@@ -442,7 +442,8 @@ class InstructionStartupTest {
         InstructionSets sets = realImage(InstructionCatalog.current()).sets;
         assertThat(sets.current().part(InstructionCatalog.MEMORY, "account")).contains("account_save", "account_list");
         assertThat(sets.current().part(InstructionCatalog.MEMORY, "common")).startsWith("기억은 사용자에게 승인받지 않고 바로 저장된다.")
-            .contains("요청해도 기억에 남기지 않는다.").doesNotContain("account_");
+            .contains("요청해도 기억에 남기지 않는다.", "지운 뒤 24시간 동안 답 아래 되돌리기나 사용자의 요청에 따라 memory_undo 로 되돌릴 수 있다", "다음 메시지를 보내도 끝나지 않는다.")
+            .doesNotContain("account_", "지운 뒤 다음 메시지를 보내기 전까지");
     }
 
 
