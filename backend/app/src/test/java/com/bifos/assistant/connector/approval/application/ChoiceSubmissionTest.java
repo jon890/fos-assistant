@@ -122,6 +122,7 @@ import com.bifos.assistant.usage.execution.domain.type.ExecutionEventType;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.usage.execution.infra.ExecutionEventRepository;
+import jakarta.persistence.EntityManager;
 import java.sql.Timestamp;
 import com.bifos.assistant.mcp.application.dto.McpCallContext;
 import java.time.Instant;
@@ -186,6 +187,8 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
     WorkViews views;
     @Autowired
     WorkStates workStates;
+    @Autowired
+    EntityManager entityManager;
     @Autowired
     SubtaskScheduler scheduler;
     @Autowired
@@ -3971,6 +3974,121 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
 
     void empty(UUID lookup) {
         flows.report(user.id(), conversationId(), caller.id(), lookup, PaymentReports.read(true, List.of(), true, true));
+    }
+
+
+    /** 테스트의 JDBC 시각과 서버의 UTC 시각이 어긋나지 않도록 결제와 비교하는 시각은 제품과 같은 JPA로 적는다. */
+    private void prepareReopening() {
+        Instant queuedAt = clock.instant();
+        choose(0);
+        click(order("컵", 0, 18900, true), true);
+        empty(expired());
+        assertThat(flow().phase()).isEqualTo(PaymentPhase.REOPENING);
+        assertThat(waits.of(subtaskId, Instant.EPOCH).inputs()).as("상품 카드에서 재준비 지시를 한 번만 받는다")
+            .singleElement().asString().contains(id.toString());
+        clock.advance(Duration.ofSeconds(1));
+        Instant startedAt = clock.instant();
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+            entityManager.createQuery("update DelegatedSubtask s set s.queuedAt = :queued, s.updatedAt = :queued where s.id = :id")
+                .setParameter("queued", queuedAt).setParameter("id", subtaskId).executeUpdate();
+            entityManager.createQuery("update AgentExecution e set e.startedAt = :started, e.finishedAt = :started, e.status = :done where e.id = :id")
+                .setParameter("started", startedAt).setParameter("done", ExecutionStatus.SUCCEEDED).setParameter("id", caller.id()).executeUpdate();
+        });
+        assertThat(waits.of(subtaskId, startedAt).inputs()).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("주문서를 다시 준비하지 않고 답만 하면 새 입력 전까지 기다리고 기한이 지나면 재구매 없이 실패로 닫는다")
+    void waitsForReopeningUntilTimeout() throws Exception {
+        prepareReopening();
+        scheduler.onDelegationFinished(new DelegationFinished(conversationId(), caller.id()));
+        background.awaitIdle(Duration.ofSeconds(20));
+        assertThat(subtaskStatus()).isEqualTo("PAUSED");
+        assertNoRepurchase();
+        scheduler.requestResume(user.id(), subtaskId);
+        assertThat(subtaskStatus()).isEqualTo("PAUSED");
+        assertNoRepurchase();
+
+        clock.advance(Duration.ofMinutes(11));
+        limits.closeOverdue(clock.instant());
+        assertThat(flow().phase()).isEqualTo(PaymentPhase.UNKNOWN);
+        scheduler.requestResume(user.id(), subtaskId);
+        scheduler.requestResume(user.id(), subtaskId);
+
+        assertThat(subtaskStatus()).isEqualTo("FAILED");
+        assertNoRepurchase();
+    }
+
+
+    @MysqlCase(MysqlCase.Reason.ROW_LOCK)
+    @Test
+    @DisplayName("기한을 넘겨 결제를 닫는 동안 도착한 재개 요청은 닫힌 결과를 읽고 재구매하지 않는다")
+    void resumesAfterTimeoutCommit() throws Exception {
+        prepareReopening();
+        // 종료 판정과 독립적으로 이미 멈춘 작업의 복귀 경합을 본다.
+        jdbc.update("update delegated_subtask set status = 'PAUSED' where id = ?", subtaskId);
+        clock.advance(Duration.ofMinutes(11));
+        var closed = new CountDownLatch(1);
+        var commit = new CountDownLatch(1);
+        try (var pool = Executors.newFixedThreadPool(2)) {
+            try {
+                var closing = pool.submit(() -> new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+                    limits.closeOverdue(clock.instant());
+                    assertThat(flow().phase()).isEqualTo(PaymentPhase.UNKNOWN);
+                    closed.countDown();
+                    await(commit);
+                }));
+                assertThat(closed.await(10, TimeUnit.SECONDS)).isTrue();
+                var resuming = pool.submit(() -> scheduler.requestResume(user.id(), subtaskId));
+                assertThatThrownBy(() -> resuming.get(700, TimeUnit.MILLISECONDS)).isInstanceOf(TimeoutException.class);
+                commit.countDown();
+                closing.get(10, TimeUnit.SECONDS);
+                resuming.get(10, TimeUnit.SECONDS);
+            } finally {
+                commit.countDown();
+            }
+        }
+        assertThat(subtaskStatus()).isEqualTo("FAILED");
+        assertNoRepurchase();
+    }
+
+
+    @Test
+    @DisplayName("더 최근에 끝난 결제가 많아도 오래된 재준비를 찾고 닫힌 뒤에도 결과 모름을 놓치지 않는다")
+    void keepsOlderPaymentWhenNewerPaymentsEnded() {
+        prepareReopening();
+        Long rootId = actions.findPaymentRoots(user.id(), conversationId()).getFirst().id();
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+            for (int i = 0; i < 20; i++) {
+                var row = actions.saveAndFlush(ConnectorAction.decided(user.id(), "other-shop", caller.agentId(), caller, "mcp__other-shop__sheet", "sheet",
+                    new ToolPolicyDecision(ActionDecision.ALLOWED, null, ToolRisk.WRITE, ToolApproval.NONE), true, UUID.randomUUID().toString(), "b".repeat(64), clock.instant()));
+                row.joinPayment(row.id());
+                var sheet = PaymentFlow.orderSheet(new PaymentFlow.Scope(null, conversationId()), clock.instant(), null);
+                codec.seal(row, sheet.withPhase(PaymentPhase.DONE), null);
+            }
+        });
+
+        assertThat(continuations.of(subtaskId, null)).hasValueSatisfying(state -> assertThat(state.roots()).containsExactly(rootId));
+        clock.advance(Duration.ofMinutes(11));
+        limits.closeOverdue(clock.instant());
+        assertThat(continuations.of(subtaskId, null)).isEmpty();
+        jdbc.update("update delegated_subtask set status = 'PAUSED', paused_at = ? where id = ?", Timestamp.from(clock.instant()), subtaskId);
+        scheduler.requestResume(user.id(), subtaskId);
+        assertThat(subtaskStatus()).isEqualTo("FAILED");
+        assertNoRepurchase();
+    }
+
+
+    private void assertNoRepurchase() {
+        assertThat(clicks).as("처음 결제할 때만 눌렀다").hasValue(1);
+        Long root = productOffers.findByPublicIdAndUserId(id, user.id()).orElseThrow().actionId();
+        var payment = codec.open(actions.findById(root).orElseThrow()).orElseThrow();
+        assertThat(payment.choice().attempts()).as("최초 제출 이후 새 결제 시도가 없다").hasSize(1);
+        assertThat(jdbc.queryForObject("select retry_count from delegated_subtask where id = ?", Integer.class, subtaskId))
+            .as("일반 재시도에 넣지 않았다").isZero();
+        assertThat(jdbc.queryForObject("select count(*) from agent_execution where subtask_id = ?", Long.class, subtaskId))
+            .as("재구매를 맡는 실행을 새로 만들지 않았다").isOne();
     }
 
 

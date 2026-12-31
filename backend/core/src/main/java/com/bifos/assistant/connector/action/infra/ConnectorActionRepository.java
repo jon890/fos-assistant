@@ -263,7 +263,7 @@ public interface ConnectorActionRepository extends JpaRepository<ConnectorAction
     List<ConnectorAction> findByPaymentRootIdOrderByIdAsc(Long paymentRootId);
 
 
-    /** 그 하위 작업이 연 결제 묶음 첫 줄을 최근 것부터 읽는다. 하위 작업 기다림 판정이 쓴다. */
+    /** 하위 작업이 연 최근 결제 묶음의 첫 줄을 읽는다. 종료와 재개 판정에는 쓰지 않는다. */
     @Query(value = """
             select a.* from connector_action a
             where a.payment_root_id = a.id and a.payment_flow is not null
@@ -272,6 +272,25 @@ public interface ConnectorActionRepository extends JpaRepository<ConnectorAction
             limit 20
             """, nativeQuery = true)
     List<ConnectorAction> findPaymentRootsOfSubtask(@Param("subtaskId") Long subtaskId);
+
+
+    /** 입력 수집은 기다림 시각이 있는 묶음만 읽는다. 닫힌 결과 모름까지 보는 종료 판정과 구분한다. */
+    @Query("""
+            select a from ConnectorAction a
+            where a.paymentWaitSince is not null and a.paymentRootId = a.id and a.paymentFlow is not null
+              and a.originExecutionId in (select e.id from AgentExecution e where e.subtaskId = :subtaskId)
+            order by a.id desc
+            """)
+    List<ConnectorAction> findWaitingPaymentRootsOfSubtask(@Param("subtaskId") Long subtaskId);
+
+
+    /** 작업 종료와 재개 때는 오래된 결제도 빠뜨리지 않는다. */
+    @Query("""
+            select a from ConnectorAction a
+            where a.paymentRootId = a.id and a.paymentFlow is not null
+              and a.originExecutionId in (select e.id from AgentExecution e where e.subtaskId = :subtaskId)
+            """)
+    List<ConnectorAction> findPaymentRootsForSettlement(@Param("subtaskId") Long subtaskId);
 
 
     /** 그 사용자의 결제 묶음 가운데 서버나 비서를 기다리는 첫 줄이다. 묶음 상태는 암호문이라 부르는 쪽이 열어 본다. */

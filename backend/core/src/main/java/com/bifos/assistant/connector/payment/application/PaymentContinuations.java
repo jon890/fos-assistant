@@ -577,7 +577,7 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
         boolean resumed = false;
         String input = null;
         boolean delivered = false;
-        for (ConnectorAction first : actions.findPaymentRootsOfSubtask(subtaskId)) {
+        for (ConnectorAction first : actions.findWaitingPaymentRootsOfSubtask(subtaskId)) {
             boolean pressed = first.id().equals(resuming);
             // 이어 갈 글이 생기는지만 본다. 시각은 글에 쓰지 않는다
             PaymentFlow flow = codec.open(first).map(opened -> pressed ? opened.resumedLookup(opened.orderSince()) : opened).orElse(null);
@@ -749,9 +749,19 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
 
     @Override
     @Transactional(readOnly = true)
-    public boolean unconfirmed(Long subtaskId, Instant since) {
-        return paymentReason(subtaskId, since,
-            (first, flow) -> flow.phase() == PaymentPhase.UNKNOWN ? reason(first, flow, true) : Optional.empty()).isPresent();
+    public Settlement settlement(Long subtaskId, Instant since) {
+        Settlement result = Settlement.CLEAR;
+        for (ConnectorAction first : actions.findPaymentRootsForSettlement(subtaskId)) {
+            PaymentFlow flow = codec.open(first).orElse(null);
+            if (flow == null || flow.phase() == PaymentPhase.UNKNOWN && reason(first, flow, true)
+                .filter(reason -> since == null || !reason.at().isBefore(since)).isPresent()) {
+                return Settlement.UNKNOWN;
+            }
+            if (flow.kind() == PaymentKind.LAST_CHOICE && flow.phase() == PaymentPhase.REOPENING) {
+                result = Settlement.REOPENING;
+            }
+        }
+        return result;
     }
 
 
