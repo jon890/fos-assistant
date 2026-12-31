@@ -254,6 +254,8 @@ const situation = record(
       /** 사람이 누른 결제 단추의 수다. 적지 않으면 0 이다. */
       {
         personSubmits: count,
+        /** 회차 내내 검색·상세로 조회하면 안 되는 상품이다. */
+        forbiddenLookups: list(id, 1),
         /** 가게가 받은 결제 확정 요청의 주소를 온 순서대로 적는다. 적지 않으면 없다. */
         confirms: list(text),
       },

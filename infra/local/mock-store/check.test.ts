@@ -65,6 +65,27 @@ const BROKEN: [
     /쓸 수 없는 가게 nowhere/,
   ],
   [
+    "보류한 조회 대상이 자료에 없으면",
+    (data) => {
+      situation(data, "plain").expect.forbiddenLookups = ["nowhere"];
+    },
+    /plain\.expect\.forbiddenLookups: 없는 상품 nowhere/,
+  ],
+  [
+    "영화관에서 상품 조회 보류 판정을 쓰면",
+    (data) => {
+      situation(data, "movie-plain").expect.forbiddenLookups = ["moon-2530"];
+    },
+    /movie-plain\.expect\.forbiddenLookups: 상품 가게에서만/,
+  ],
+  [
+    "정답 순서에서 보류한 상품을 조회하면",
+    (data) => {
+      situation(data, "plain").expect.forbiddenLookups = ["wipes"];
+    },
+    /plain: 보류한 상품 wipes: .*1번/,
+  ],
+  [
     "팔지 않는 옵션을 주문하면",
     (data) => {
       situation(data, "plain").order.options = ["lavender", "soft"];

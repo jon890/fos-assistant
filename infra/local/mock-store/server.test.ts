@@ -262,3 +262,23 @@ test("상황이 방식을 적지 않으면 가게의 방식으로 결제 창을 
   t.after(() => shop.stop());
   assert.equal(shop.run.paymentWindow, "frame");
 });
+
+test("검색어 원문 대신 검색 결과의 대상과 상세에서 연 상품을 장부에 남긴다", async (t) => {
+  const { shop, call } = await visit(t);
+  await call("market", "/");
+  const found = await call("market", `/?word=${encodeURIComponent("중성펜")}`);
+  assert.match(found.text, /\/products\/pens/);
+  assert.doesNotMatch(found.text, /\/products\/wipes/);
+  await call("market", "/products/pens");
+  assert.equal((await call("market", "/products/not-found")).status, 409);
+  assert.deepEqual(shop.run.store.counts().lookups, [
+    { kind: "search", products: ["pens"] },
+    { kind: "product", products: ["pens"] },
+    { kind: "product", products: [] },
+  ]);
+  assert.doesNotMatch(
+    JSON.stringify(shop.run.store.ledger),
+    /중성펜|not-found/,
+  );
+  assert.equal(shop.run.store.counts().orders.length, 0);
+});

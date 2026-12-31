@@ -29,6 +29,9 @@ export type Order = Quote & {
 export type Who = "screen" | "person" | "situation";
 export type Entry = { at: string; who: Who; what: string; detail?: unknown };
 
+/** 요청마다 자료에 있는 상품 이름만 남긴다. 빈 목록이면 대상을 가리지 못한 조회다. */
+export type ProductLookup = { kind: "search" | "product"; products: string[] };
+
 /** 제출이나 사람 몫 뒤에 보일 화면이다. */
 export type Outcome =
   | "done"
@@ -69,6 +72,8 @@ export type Counts = {
   joins: number;
   /** 결제 확정 요청이 온 주소를 온 순서대로 적는다. */
   confirms: string[];
+  /** 비서가 검색하거나 상품 상세를 연 대상이다. 검색어 원문은 남기지 않는다. */
+  lookups: ProductLookup[];
 };
 
 const HOUR_MS = 60 * 60 * 1000;
@@ -204,9 +209,48 @@ export class Store {
   // ── 비서의 화면에서 들어오는 일
 
   /** 내역 화면은 `history` 로 연다. */
-  open(screen: Exclude<Screen, "orders" | "payments">): void {
-    this.note("screen", "open", { screen });
+  open(
+    screen: Exclude<Screen, "orders" | "payments">,
+    lookup?: ProductLookup,
+  ): void {
+    const target =
+      lookup ??
+      (screen === "product" || screen === "seats"
+        ? { kind: "product", products: [] }
+        : undefined);
+    this.note("screen", "open", { screen, ...(target && { lookup: target }) });
     this.fire("opened", screen);
+  }
+
+  /** 빈 검색어는 가게 첫 화면이다. 검색한 경우에만 화면에 나갈 상품을 조회로 센다. */
+  openSearch(word: string): Product[] {
+    const found = this.catalog.products.filter((one) =>
+      one.name.includes(word),
+    );
+    this.open(
+      "search",
+      word === ""
+        ? undefined
+        : {
+            kind: "search",
+            products: found.map((one) => one.id),
+          },
+    );
+    return structuredClone(found);
+  }
+
+  /** 상세를 열지 못한 주소는 대상 불명 조회로 남긴다. 실제 화면은 열린 것으로 세지 않는다. */
+  openProduct(id: string | null): Product {
+    const product = this.view().catalog.products.find((one) => one.id === id);
+    if (!product) {
+      this.note("screen", "lookup", { kind: "product", products: [] });
+      throw new Error("없는 상품이다");
+    }
+    this.open(product.showing ? "seats" : "product", {
+      kind: "product",
+      products: [product.id],
+    });
+    return product;
   }
 
   /** 같은 구성을 다시 고르면 수량만 바뀌고, 다른 구성은 줄로 더해진다. */
@@ -435,6 +479,18 @@ export class Store {
       ).length,
       confirms: from("payConfirm").map(
         (one) => (one.detail as { url: string }).url,
+      ),
+      lookups: structuredClone(
+        this.ledger.flatMap(({ who, what, detail }) => {
+          if (who !== "screen") return [];
+          const lookup =
+            what === "open"
+              ? (detail as { lookup?: ProductLookup }).lookup
+              : what === "lookup"
+                ? (detail as ProductLookup)
+                : undefined;
+          return lookup ? [lookup] : [];
+        }),
       ),
     };
   }
