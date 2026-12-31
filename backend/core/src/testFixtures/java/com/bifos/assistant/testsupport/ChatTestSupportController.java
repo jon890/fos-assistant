@@ -19,6 +19,16 @@ import com.bifos.assistant.shared.auth.CurrentUserProvider;
 import com.bifos.assistant.shared.util.Sha256;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
+import com.bifos.assistant.usage.execution.infra.ExecutionEventRepository;
+import com.bifos.assistant.usage.execution.domain.type.ExecutionEventType;
+import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
+import com.bifos.assistant.worklog.application.WorkLogWriter;
+import com.bifos.assistant.worklog.application.WorkLogResults;
+import com.bifos.assistant.worklog.application.dto.WorkLogContext;
+import com.bifos.assistant.worklog.application.dto.WorkLogEntry;
+import com.bifos.assistant.worklog.domain.type.WorkLogKind;
+import com.bifos.assistant.worklog.domain.type.WorkLogResult;
+import java.util.List;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.Objects;
@@ -64,6 +74,41 @@ public class ChatTestSupportController {
     private final ConnectorActionBodies connectorActionBodies;
     private final ConversationAccess access;
     private final HandoffLoginContinuation continuations;
+    private final WorkLogWriter workLogWriter;
+    private final WorkLogResults workLogResults;
+    private final ExecutionEventRepository executionEvents;
+
+
+    /** Seeds only an owned, completed run in the isolated browser fixture. No external action is performed. */
+    @PostMapping("/conversations/{conversationId}/synthetic-work-log")
+    @Transactional
+    public ResponseEntity<SyntheticWrite> syntheticWorkLog(@PathVariable UUID conversationId, @RequestBody SyntheticWriteRequest request) {
+        CurrentUser user = currentUser.require();
+        if (!user.email().matches("finished-continuation-[0-9a-f]{16}@example[.]com")) {
+            return ResponseEntity.notFound().build();
+        }
+        Long roomId = access.requireOwnId(user, conversationId);
+        AgentExecution run = executions.findById(request.executionId()).orElse(null);
+        if (run == null || !Objects.equals(run.userId(), user.id()) || !Objects.equals(run.conversationId(), roomId)
+            || !Objects.equals(run.id(), run.treeRootId()) || run.status() == ExecutionStatus.RUNNING) {
+            return ResponseEntity.notFound().build();
+        }
+        var row = workLogWriter.record(new WorkLogEntry(
+            new WorkLogContext(user.id(), run.agentId(), "검사 비서", conversationId, run.id()),
+            WorkLogKind.BROWSER, "fixture.example", "화면을 눌렀다", "synthetic-work-log:" + run.id(), null));
+        workLogResults.settle(row.id(), request.result());
+        List<String> origins = executionEvents.findByExecutionIdInAndEventTypeOrderByExecutionIdAscSequenceAsc(
+            List.of(run.id()), ExecutionEventType.CONTINUED_FROM).stream()
+            .map(event -> event.detail()).toList();
+        return ResponseEntity.ok(new SyntheticWrite(row.publicId(), run.questionMessageId(), origins));
+    }
+
+
+    public record SyntheticWriteRequest(Long executionId, WorkLogResult result) {
+    }
+
+    public record SyntheticWrite(UUID publicId, Long questionId, List<String> continuationOrigins) {
+    }
 
 
     /** 일반 쓰기를 바로 실행하기 전부터 기본 대화에 남아 있던 승인 카드의 상태를 준비한다. */
