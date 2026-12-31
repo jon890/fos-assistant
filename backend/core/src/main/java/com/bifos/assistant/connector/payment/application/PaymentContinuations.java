@@ -589,6 +589,8 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
             }
             roots.add(first.id());
             boolean told = !pressed && delivered(subtaskId, first) && !(reopensAfterAnswer(flow) && succeededSince(subtaskId, first) < REOPEN_INPUTS);
+            var fresh = flow.kind() == PaymentKind.LAST_CHOICE && flow.phase() == PaymentPhase.REAPPROVING
+                ? choices.freshSelection(subtaskId, first.id()).orElse(null) : null;
             // 할 일로 내린 묶음은 할 일이 닫히거나 "지금 하기" 를 누를 때까지 하위 작업을 끝내지 않고 붙잡는다(설계 「다시 알림 시계와 할 일로 내리기(REQ7, REQ8, PR2)」)
             if (flow.phase() == PaymentPhase.CHECKING || flow.phase() == PaymentPhase.RESUBMITTING || held(first, flow)) {
                 busy = true;
@@ -597,9 +599,12 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
             } else if (flow.phase() == PaymentPhase.WRAPPING && told) {
                 // 정리는 한 번만 시킨다. 그 실행이 끝나면 서버가 화면을 판단해 완료나 내역 읽기로 넘긴다
                 busy = true;
-            } else if (flow.kind() == PaymentKind.LAST_CHOICE && flow.phase() == PaymentPhase.REAPPROVING
-                && choices.freshSelection(subtaskId, first.id()).isPresent() && !(flow.resumed() && doubts.awaitsRecheck(subtaskId))) {
-                // 새 카드가 붙으면 해당 카드의 사람 대기와 재개 입력을 따른다. 바뀐 답 뒤에 내역을 새로 확인할 할 일은 하위 작업이 끝나면 이어 갈 수 없어 붙잡는다
+            } else if (fresh != null && !(flow.resumed() && doubts.awaitsAnswerOrRecheck(subtaskId))) {
+                // 조회 지시만으로 다시 실행하지 않는다. 새 답이나 화면 반환이 오면 이어 갈 수 있도록 미보고 지시로 남긴다.
+                if (input == null && flow.resumed() && choices.awaitingOrderReport(fresh)) {
+                    input = "결제 전 주문 내역 확인 결과를 아직 보고하지 않았다. 결제를 다시 제출하지 않는다.";
+                    delivered = true;
+                }
                 continue;
             } else if (input == null || delivered) {
                 // 아직 시키지 않은 묶음이 있으면 그것부터 시킨다. 보고 없이 끝난 일은 다시 시키지 않고 시간 제한이 닫는다

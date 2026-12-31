@@ -192,9 +192,10 @@ public class OrderDoubts {
     }
 
 
-    /** 이번 주문이라고 했다가 다른 주문이라고 바꿔, 내역을 새로 확인해야 이어 갈 수 있는가. */
-    public boolean awaitsRecheck(Long subtaskId) {
-        return offers.doubtful(subtaskId).filter(check -> changed(subtaskId, check)).isPresent();
+    /** 첫 답이 없거나 답이 바뀌어 내역을 다시 확인해야 하면 재개한 할 일을 끝내지 않는다. */
+    public boolean awaitsAnswerOrRecheck(Long subtaskId) {
+        return offers.doubtful(subtaskId)
+            .filter(check -> asks.pickedDoubt(subtaskId, check.lookupId()).isEmpty() || changed(subtaskId, check)).isPresent();
     }
 
 

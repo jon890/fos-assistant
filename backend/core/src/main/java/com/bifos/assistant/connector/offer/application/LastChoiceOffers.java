@@ -1058,6 +1058,16 @@ public class LastChoiceOffers implements PurchaseCandidates {
     }
 
 
+    /** 새 선택의 승인 뒤 시작한 주문 확인에 아직 판정이 없는가. */
+    public boolean awaitingOrderReport(ProductOffer row) {
+        if (row.status() != OfferStatus.CHOSEN) {
+            return false;
+        }
+        var check = cards.read(row).orderCheck();
+        return check != null && !check.absent() && !check.maybeOrdered();
+    }
+
+
     /** 다시 받은 카드가 아직 살아 있는가. 열린 카드는 선택 기한을, 고른 카드는 봉인한 선택의 기한을 본다. */
     @Transactional(readOnly = true)
     public boolean freshSelectionLive(Long subtaskId, Long rootId, Instant now) {
