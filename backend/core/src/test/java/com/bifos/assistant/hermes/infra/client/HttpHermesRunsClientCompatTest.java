@@ -349,6 +349,61 @@ class HttpHermesRunsClientCompatTest {
     }
 
 
+    @Test
+    @DisplayName("실행 조회에 빈 문자열이 오면 끝 사건의 실제 모델과 제공자를 함께 확인한다")
+    void blankRuntimeUsesTerminalPair() {
+        on("GET /v1/runs/run-1", 200, """
+            {"status":"completed","model":"requested","provider":"requested-provider","runtime":{"model":"","provider":" "}}
+            """);
+        terminals.record("dad", "run-1", new HermesRunTerminal(HermesRunEventType.RUN_COMPLETED, null, null, false, "served", "actual"));
+        var runtime = client.lookupRun(baseUrl, "dad", "run-1").result().runtime();
+        assertThat(runtime.confirmed()).isTrue();
+        assertThat(runtime.model()).isEqualTo("served");
+        assertThat(runtime.provider()).isEqualTo("actual");
+    }
+
+
+    @Test
+    @DisplayName("조회와 끝 사건이 서로 다른 칸만 주면 실제로 쓴 짝으로 확정하지 않는다")
+    void partialSourcesDoNotConfirmPair() {
+        on("GET /v1/runs/run-1", 200, """
+            {"status":"completed","runtime":{"model":"first"}}
+            """);
+        terminals.record("dad", "run-1", new HermesRunTerminal(HermesRunEventType.RUN_COMPLETED, null, null, false, null, "second"));
+        var runtime = client.lookupRun(baseUrl, "dad", "run-1").result().runtime();
+        assertThat(runtime.confirmed()).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("실행 조회와 끝 사건에 실제 사용 근거가 없으면 요청한 짝을 확인값으로 쓰지 않는다")
+    void requestedPairIsNotProof() {
+        on("GET /v1/runs/run-1", 200, """
+            {"status":"completed","model":"requested","provider":"requested-provider","runtime":{"model":"","provider":"","requested":{"model":"requested","provider":"requested-provider"}}}
+            """);
+        terminals.record("dad", "run-1", terminal(HermesRunEventType.RUN_COMPLETED, null, false));
+        var runtime = client.lookupRun(baseUrl, "dad", "run-1").result().runtime();
+        assertThat(runtime == null || !runtime.confirmed()).isTrue();
+    }
+
+
+    @Test
+    @DisplayName("보관한 종료 사건이 제공자만 알려 주면 정산용으로 남기되 조회 모델과 합쳐 확정하지 않는다")
+    void replayKeepsProviderWithoutConfirmation() {
+        on("GET /v1/runs/run-1", 200, """
+            {"status":"completed","runtime":{"model":"M","provider":" "}}
+            """);
+        on("GET /v1/runs/run-1/events", 200, """
+            data: {"event":"run.completed","data":{"runtime":{"provider":"B"}}}
+
+            """);
+        var runtime = client.lookupRun(baseUrl, "dad", "run-1").result().runtime();
+        assertThat(runtime.model()).isEqualTo("M");
+        assertThat(runtime.provider()).isEqualTo("B");
+        assertThat(runtime.confirmed()).isFalse();
+    }
+
+
     private static HermesRunTerminal terminal(HermesRunEventType event, String error, boolean withPending) {
         return new HermesRunTerminal(event, error, withPending ? "넘어간 글" : null, withPending, null, null);
     }

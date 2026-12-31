@@ -46,6 +46,10 @@
     "id": "anthropic",
     "name": "Anthropic",
     "models": {
+      "example-model": {
+        "id": "example-model",
+        "cost": { "input": 15, "output": 75 }
+      },
       "example-model-large": {
         "id": "example-model-large",
         "cost": { "input": 15, "output": 75, "cache_read": 1.5 }

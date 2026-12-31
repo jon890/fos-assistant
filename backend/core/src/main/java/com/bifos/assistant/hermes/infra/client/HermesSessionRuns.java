@@ -3,6 +3,7 @@ package com.bifos.assistant.hermes.infra.client;
 import com.bifos.assistant.hermes.application.dto.HermesRunStatus;
 import com.bifos.assistant.hermes.config.HermesProperties;
 import com.bifos.assistant.hermes.infra.HermesCallFailure;
+import com.bifos.assistant.runtime.application.dto.SessionRuntime;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.fasterxml.jackson.annotation.JsonProperty;
@@ -136,7 +137,7 @@ final class HermesSessionRuns {
      * 끝난 session 대기열 실행의 응답에 빠진 값을 끝 사건으로 채운다.
      *
      * <p>끝 사건은 사건 스트림이 남긴 것을 먼저 쓰고, 없으면 보관분을 한 번 다시 읽는다. {@code cancelled} 는 끝 사건과 이 프로세스의 중지
-     * 기록으로 사용자 중지와 정상 종료로 끊긴 실행을 나눈다. 조회 응답에 있는 값은 그대로 둔다.
+     * 기록으로 사용자 중지와 정상 종료로 끊긴 실행을 나눈다. 모델과 제공자는 같은 응답에 함께 온 짝만 확인값으로 쓴다.
      */
     HermesRunEnding complete(String apiBaseUrl, String profileName, String runId, HermesRunEnding read) {
         Optional<HermesRunTerminal> terminal = terminals.take(profileName, runId);
@@ -150,15 +151,15 @@ final class HermesSessionRuns {
             status = (stoppedByUs ? HermesRunStatus.CANCELLED : HermesRunStatus.INTERRUPTED).word();
         }
         if (terminal.isEmpty()) {
-            return new HermesRunEnding(status, read.error(), read.pendingSteer(), false, read.servedModel(), read.servedProvider());
+            return new HermesRunEnding(status, read.error(), read.pendingSteer(), false, read.runtime());
         }
         HermesRunTerminal found = terminal.get();
+        SessionRuntime ended = new SessionRuntime(found.servedModel(), found.servedProvider());
         return new HermesRunEnding(
             status,
             read.error() == null ? found.error() : read.error(),
             read.pendingSteer() == null ? found.pendingSteer() : read.pendingSteer(),
             !found.interrupted(),
-            read.servedModel() == null ? found.servedModel() : read.servedModel(),
-            read.servedProvider() == null ? found.servedProvider() : read.servedProvider());
+            read.runtime() == null ? ended : read.runtime().supplement(ended));
     }
 }
