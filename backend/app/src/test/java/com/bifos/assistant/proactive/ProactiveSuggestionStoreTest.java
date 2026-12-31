@@ -99,6 +99,34 @@ class ProactiveSuggestionStoreTest extends ProactiveTestSupport {
 
 
     @Test
+    @DisplayName("결과 블록도 열린 제안 셋의 상한을 지키고 다른 에이전트와 만료·수락한 제안은 세지 않는다")
+    void resultBlockSharesOpenProposalLimit() throws InterruptedException {
+        CurrentUser user = owner();
+        Agent agent = newAgent(user);
+        startManual(user, agent, suggestionOutput("첫 제안", "둘째 제안", "셋째 제안", "넷째 제안"));
+
+        assertThat(rowsOf(user)).extracting(FollowUp::title).containsExactlyInAnyOrder("첫 제안", "둘째 제안", "셋째 제안");
+        Long executionId = rowsOf(user).getFirst().proposedByExecutionId();
+        assertThat(followUps.proposeSuggestion(executionId, List.of(new SuggestedItem("s4", "넷째 제안", TEXT))))
+            .containsExactly(SuggestionOutcome.TOO_MANY_PROPOSALS);
+
+        startManual(user, agent, singleSuggestionOutput("같은 에이전트의 다음 제안"));
+        assertThat(rowsOf(user)).hasSize(3);
+        startManual(user, newAgent(user), singleSuggestionOutput("다른 에이전트의 제안"));
+        assertThat(rowsOf(user)).extracting(FollowUp::title).contains("다른 에이전트의 제안");
+
+        followUps.accept(user, rowsOf(user).stream().filter(row -> row.title().equals("첫 제안")).findFirst().orElseThrow().publicId());
+        assertThat(followUps.proposeSuggestion(executionId, List.of(new SuggestedItem("s4", "넷째 제안", TEXT))))
+            .containsExactly(SuggestionOutcome.CREATED);
+        clock.set(clock.instant().plus(Duration.ofDays(8)));
+        assertThat(followUps.proposeSuggestion(executionId, List.of(new SuggestedItem("s5", "다섯째 제안", TEXT))))
+            .containsExactly(SuggestionOutcome.CREATED);
+        assertThat(followUps.proposeSuggestion(executionId, List.of(new SuggestedItem("s6", "여섯째 제안", TEXT))))
+            .containsExactly(SuggestionOutcome.TOO_MANY_IN_RUN);
+    }
+
+
+    @Test
     @DisplayName("같은 실행의 같은 결과를 두 번 넘기면 제안이 하나이고 둘째는 DUPLICATE 다")
     void sameResponseTwiceKeepsOneSuggestion() throws InterruptedException {
         CurrentUser user = owner();
@@ -315,11 +343,17 @@ class ProactiveSuggestionStoreTest extends ProactiveTestSupport {
 
     /** 발견 하나와 제안 둘을 담은 결과 블록이다. */
     private String suggestionOutput() {
-        return candidateOutput()
-            .replace(
-                "\"report\":{",
-                "\"suggestions\":[{\"id\":\"s1\",\"title\":\"예시 제안 하나\"," + TEXT_JSON
-                    + "},{\"id\":\"s2\",\"title\":\"예시 제안 둘\"," + TEXT_JSON + "}],\"report\":{");
+        return suggestionOutput("예시 제안 하나", "예시 제안 둘");
+    }
+
+
+    private String suggestionOutput(String... titles) {
+        StringBuilder items = new StringBuilder();
+        for (int i = 0; i < titles.length; i++) {
+            items.append(i == 0 ? "" : ",").append("{\"id\":\"s").append(i + 1).append("\",\"title\":\"").append(titles[i])
+                .append("\",").append(TEXT_JSON).append("}");
+        }
+        return candidateOutput().replace("\"report\":{", "\"suggestions\":[" + items + "],\"report\":{");
     }
 
 

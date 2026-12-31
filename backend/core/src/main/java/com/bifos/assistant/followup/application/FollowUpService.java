@@ -241,7 +241,7 @@ public class FollowUpService {
                 if (!askedByUser && homes.declinedBefore(owner.id(), home, key, now.minus(REJECTED_COOLDOWN))) {
                     return FollowUpProposalOutcome.DECLINED_BEFORE;
                 }
-                if (!askedByUser && homes.openCount(owner, home, now) >= MAX_OPEN_PROPOSALS_PER_CONVERSATION) {
+                if (!askedByUser && homes.openCount(owner.id(), home, now) >= MAX_OPEN_PROPOSALS_PER_CONVERSATION) {
                     return FollowUpProposalOutcome.TOO_MANY_PROPOSALS;
                 }
                 if (followUps.countByProposedByExecutionId(executionId) >= MAX_PROPOSALS_PER_EXECUTION) {

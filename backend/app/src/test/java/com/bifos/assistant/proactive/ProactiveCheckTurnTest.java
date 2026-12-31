@@ -11,6 +11,8 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.followup.domain.ProposalText;
+import com.bifos.assistant.followup.application.dto.SuggestedItem;
+import com.bifos.assistant.followup.application.dto.SuggestionOutcome;
 import com.bifos.assistant.context.application.TurnDate;
 import com.bifos.assistant.context.domain.UnattendedInstructions;
 import com.bifos.assistant.chat.room.application.RoomConversations;
@@ -660,12 +662,17 @@ class ProactiveCheckTurnTest {
     @DisplayName("다음 살펴보기 입력은 같은 에이전트 살펴보기의 거절한 제안과 반응을 싣고 만료한 제안과 살펴보기가 내지 않은 제안은 싣지 않는다")
     void carriesRecentSuggestionsWithStatusAndReaction() {
         primaries.make(owner, agent);
-        stub().willAnswer(command -> answer(suggestionsBlock("거절할 제안", "그대로 둘 제안", "만료될 제안", "옮길 제안")));
+        stub().willAnswer(command -> answer(suggestionsBlock("거절할 제안", "그대로 둘 제안", "만료될 제안")));
         runCheck();
         assertThat(suggestion("거절할 제안").conversationId())
             .as("살펴보기 제안은 기본 대화에 둔다")
             .isEqualTo(rooms.find(owner.id()).orElseThrow().id());
         followUps.reject(owner, suggestion("거절할 제안").publicId());
+        // 열린 제안 상한을 넘기지 않은 채 네 가지 이력 상태를 준비한다.
+        Long executionId = suggestion("그대로 둘 제안").proposedByExecutionId();
+        assertThat(followUps.proposeSuggestion(executionId, List.of(
+            new SuggestedItem("s3", "옮길 제안", new ProposalText("까닭", "Gmail", "다시 알려 드려요", "다시 알려 줘")))))
+                .containsExactly(SuggestionOutcome.CREATED);
         jdbc.update(
             "UPDATE follow_up SET expires_at = ? WHERE id = ?",
             Timestamp.from(Instant.now().minusSeconds(1)),
