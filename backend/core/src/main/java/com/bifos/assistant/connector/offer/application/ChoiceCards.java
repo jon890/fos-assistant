@@ -219,6 +219,17 @@ class ChoiceCards {
     }
 
 
+    /** 기한과 사람의 응답 대기는 재개 입력을 만들기 전에 stage에서 확인한다. */
+    private static String purchaseStart(ProductOffer row, LastChoice choice) {
+        if (choice.reopening() && row.status() == OfferStatus.CHOSEN && row.actionId() != null && choice.approvedAt() != null
+            && choice.orderCheck() != null && choice.orderCheck().absent()) {
+            return "주문 내역과 결제 내역에 이 주문이 없음을 확인했다. 이번 실행에서는 현재 화면을 먼저 읽고 기존 승인으로 같은 주문서를 다시 준비한다. "
+                + "승인한 주문과 조건이 같은지 확인한다. 진행할 수 없으면 제출하지 말고 막힌 이유를 agent_report로 보고한다. ";
+        }
+        return "사람이 마지막 선택을 마쳤다. ";
+    }
+
+
     String resume(ProductOffer row, LastChoice choice) {
         var item = choice.selection();
         var listing = listing(row);
@@ -270,7 +281,7 @@ class ChoiceCards {
                 data.put("unread", Objects.requireNonNullElse(choice.terms().failureReason(), ""));
             }
             instruction = purchaseChosen(row, choice)
-                ? "사람이 마지막 선택을 마쳤다. 상품과 판매처, 옵션, 수량, 배송지, 카드와 포인트를 주문서와 비교한다. "
+                ? purchaseStart(row, choice) + "상품과 판매처, 옵션, 수량, 배송지, 카드와 포인트를 주문서와 비교한다. "
                     + "표기가 달라도 같은 주문이면 진행한다. 명백히 다른 상품이나 옵션이면 제출하지 말고 사람에게 다시 묻는다. "
                     + "submission의 quantity는 실제 주문 수량, options는 화면 표기, matchedOptions는 실제 확인한 옵션을 받은 options 이름에 대응시킨 목록이다. "
                     + "선택한 조건에 맞추고 포인트는 새 합계까지만 쓴다. 금액이 바뀌면 알린다. 주문 합계나 청구액이 고른 금액보다 오르면 서버가 제출하지 않고 사람에게 다시 묻는다. 그때는 다시 누르지 않고 답을 기다린다. "
