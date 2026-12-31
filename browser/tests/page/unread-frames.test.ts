@@ -39,6 +39,9 @@ const pointed = (label: string) => `<div style="cursor:pointer">${label}</div>`;
 const shadowed = (body: string, style = "height:900px") =>
   `<div style="${style}"><template shadowrootmode="open">${body}</template></div>`;
 const inner = "<p>안쪽 글</p><button>안쪽</button>";
+const shadow = (body: string, mode = "open", style = "") =>
+  `<div style="${style}"><template shadowrootmode="${mode}">${body}</template></div>`;
+
 const PAY = `<h1>결제하기</h1><p>총 12,000원</p><button>결제하기</button>`;
 const ORDER = "<button>주문하기</button>";
 /** 표준 고르기 칸이 아니라 페이지가 만든 고르는 칸이다. */
@@ -311,7 +314,7 @@ test("보이는데 읽지 못한 끼워진 화면을 알린다", { skip }, async
       shadowed(inner) + frame(NEAR) + frame(APART),
       { [NEAR]: shadowed(inner), [APART]: alone(inner) },
       ["바깥", "안쪽"],
-      [{ reason: "unsupported", count: 2 }],
+      [{ reason: "open_shadow", count: 2 }],
     ],
     [
       "겹친 웹 컴포넌트는 하나로 세고, 다른 까닭과 함께 알린다",
@@ -320,30 +323,30 @@ test("보이는데 읽지 못한 끼워진 화면을 알린다", { skip }, async
       ["바깥"],
       [
         { reason: "other_site", count: 1, sites: ["pay.example.net"] },
-        { reason: "unsupported", count: 1 },
+        { reason: "open_shadow", count: 1 },
       ],
     ],
     [
-      "작은 부품이나 바깥의 글을 받아 그리기만 하는 웹 컴포넌트는 알리지 않는다",
+      "작은 부품의 글도 알리되 바깥의 글만 받아 그리는 컴포넌트는 빼고 센다",
       shadowed("아이콘", "width:80px;height:30px") +
         `<div style="height:900px"><template shadowrootmode="open"><style>p{color:red}</style><main><slot></slot></main></template><p>본문</p></div>`,
       {},
       ["바깥"],
-      [],
+      [{ reason: "open_shadow", count: 1 }],
     ],
     [
-      "짧은 머리글만 안에 그리고 본문은 바깥에서 받는 웹 컴포넌트는 알리지 않는다",
+      "본문을 바깥에서 받아도 안에 그린 짧은 머리글은 알린다",
       `<div style="height:900px"><template shadowrootmode="open"><h1>머리글</h1><slot></slot></template><p>${"바깥에서 받은 본문입니다. ".repeat(5)}</p></div>`,
       {},
       ["바깥"],
-      [],
+      [{ reason: "open_shadow", count: 1 }],
     ],
     [
       "열린 웹 컴포넌트 루트 바로 아래의 본문은 읽지 못했다고 알린다",
       `<div style="height:900px"><template shadowrootmode="open">${"안내 문장입니다. ".repeat(8)}</template></div>`,
       {},
       ["바깥"],
-      [{ reason: "unsupported", count: 1 }],
+      [{ reason: "open_shadow", count: 1 }],
     ],
     [
       "상자가 없는 요소에 직접 그린 본문은 읽지 못했다고 알린다",
@@ -352,14 +355,14 @@ test("보이는데 읽지 못한 끼워진 화면을 알린다", { skip }, async
       ),
       {},
       ["바깥"],
-      [{ reason: "unsupported", count: 1 }],
+      [{ reason: "open_shadow", count: 1 }],
     ],
     [
       "slot 에 직접 적은 기본 본문은 읽지 못했다고 알린다",
       shadowed(`<slot>${"지급 명세 본문입니다. ".repeat(8)}</slot>`),
       {},
       ["바깥"],
-      [{ reason: "unsupported", count: 1 }],
+      [{ reason: "open_shadow", count: 1 }],
     ],
     [
       "숨긴 slot 의 기본 글은 알리지 않는다",
@@ -384,7 +387,7 @@ test("보이는데 읽지 못한 끼워진 화면을 알린다", { skip }, async
       ),
       {},
       ["바깥"],
-      [{ reason: "unsupported", count: 1 }],
+      [{ reason: "open_shadow", count: 1 }],
     ],
     [
       "숨김을 물려받은 slot 기본 글은 알리지 않는다",
@@ -451,6 +454,86 @@ test("보이는데 읽지 못한 끼워진 화면을 알린다", { skip }, async
       [],
     ],
     [
+      "열린 웹 컴포넌트의 보이는 글 또는 칸을 관측한다",
+      shadow(
+        "<p>합성 내부 문장</p><input type=password value=synthetic-hidden-secret>",
+      ) + shadow("<input type=text value=synthetic-hidden-value>"),
+      {},
+      ["바깥"],
+      [{ reason: "open_shadow", count: 2 }],
+    ],
+    [
+      "겹친 열린 컴포넌트는 그 영역을 한 번만 센다",
+      shadow(shadow("<p>합성 내부 문장</p>")),
+      {},
+      ["바깥"],
+      [{ reason: "open_shadow", count: 1 }],
+    ],
+    [
+      "빈 영역, 숨긴 글, 닫힌 컴포넌트, 바깥 글만 그리는 slot 은 관측하지 못한다",
+      shadow("") +
+        shadow("<p>숨긴 합성 글</p>", "open", "display:none") +
+        shadow("<p style=visibility:hidden>숨긴 합성 글</p>") +
+        shadow("<p style=opacity:0>숨긴 합성 글</p>") +
+        shadow("<p>닫힌 글</p>", "closed") +
+        "<div><template shadowrootmode=open><slot>쓰지 않는 글</slot></template><p>바깥 글</p></div>",
+      {},
+      ["바깥"],
+      [],
+    ],
+    [
+      "화면 밖에 둔 영역이나 잘라 숨긴 영역은 관측하지 않는다",
+      shadow(
+        "<button>화면 밖 합성 칸</button>",
+        "open",
+        "position:absolute;left:-9999px",
+      ) +
+        '<div style="height:0;overflow:hidden">' +
+        shadow("<button>잘린 합성 칸</button>") +
+        "</div>",
+      {},
+      ["바깥"],
+      [],
+    ],
+    [
+      "상자가 없는 요소와 slot 의 실제 보이는 기본 글도 관측한다",
+      shadow("<div style=display:contents>합성 글</div>") +
+        shadow("<slot>합성 기본 글</slot>"),
+      {},
+      ["바깥"],
+      [{ reason: "open_shadow", count: 2 }],
+    ],
+    [
+      "읽은 같은 사이트 끼운 화면만 열린 컴포넌트 관측 수에 더한다",
+      shadow("<p>합성 바깥 글</p>") + frame(NEAR) + frame(APART) + frame(OTHER),
+      {
+        [NEAR]: shadow("<p>합성 안쪽 글</p>"),
+        [APART]: alone(shadow("<button>합성 안쪽 칸</button>")),
+        [OTHER]: shadow("<p>읽지 않는 다른 사이트 글</p>"),
+      },
+      ["바깥"],
+      [
+        { reason: "other_site", count: 1, sites: ["pay.example.net"] },
+        { reason: "open_shadow", count: 3 },
+      ],
+    ],
+    [
+      "보호된 끼운 화면의 웹 컴포넌트는 관측 수에 넣지 않는다",
+      frame(NEAR),
+      { [NEAR]: PAY + shadow("<p>보호 화면 합성 글</p>") },
+      ["바깥"],
+      [{ reason: "protected", count: 1 }],
+    ],
+    [
+      "관측 영역 상한에서 멈춘다",
+      Array.from({ length: 70 }, () =>
+        shadow("<button>합성 칸</button>", "open", "display:inline-block"),
+      ).join(""),
+      {},
+      ["바깥"],
+      [{ reason: "open_shadow", count: 64 }],
+    ],
+    [
       "작거나 보이지 않는 화면은 세지 않는다",
       `<iframe src="${OTHER}" width="1" height="1"></iframe>
        <iframe src="${OTHER}" width="300" height="20"></iframe>
@@ -479,6 +562,29 @@ test("보이는데 읽지 못한 끼워진 화면을 알린다", { skip }, async
       }, 3_000).catch(() => {});
       assert.deepEqual(await told(), want);
     });
+
+  await t.test(
+    "열린 영역의 수만 주고 이름, 글, 비밀 칸, 주소는 옮기지 않는다",
+    async () => {
+      await open(
+        shadow(
+          '<p>synthetic-shadow-body-marker</p><button aria-label="synthetic-shadow-label">합성 단추</button><input type=password value="synthetic-shadow-pass">',
+        ),
+      );
+      const value = await read();
+      assert.deepEqual(value.unread_frames, [
+        { reason: "open_shadow", count: 1 },
+      ]);
+      assert.doesNotMatch(
+        JSON.stringify(value),
+        /synthetic-shadow-(body-marker|label|pass)/,
+      );
+      assert.deepEqual(
+        value.elements.map(({ label }) => label),
+        ["바깥"],
+      );
+    },
+  );
 
   await t.test("구매를 맡긴 탭에서는 빼고 알린다", async () => {
     await open(frame(APART), { [APART]: alone(inner) });
@@ -1049,17 +1155,26 @@ for (const framed of [true, false])
       const { pages, site, enter, look, press, paid, asked, refused } =
         await service(t);
       const body = framed ? "안쪽 본문" : "본문";
+      // 문서를 여는 시간도 누른 뒤의 지연에 포함한다. 요청 자체도 화면이 잠잠하다고 보는 300ms보다 오래 둔다.
+      let replyAt = 0;
+      const delayed = (body: string, headers?: Record<string, string>) => ({
+        body,
+        headers,
+        get wait() {
+          return Math.max(400, replyAt - performance.now());
+        },
+      });
       const urls = {
         "ads.example.net/a": {
           body: `${TRIED}<script>${TRY}</script>`,
           wait: 200,
         },
         "ads.example.net/b": { body: `${TRIED}<script src="/b.js"></script>` },
-        "ads.example.net/b.js": { headers: SCRIPT, body: TRY, wait: 1_200 },
+        "ads.example.net/b.js": delayed(TRY, SCRIPT),
         "ads.example.net/c": {
           body: `${TRIED}<script>fetch('/c.txt').then((r)=>r.text()).then(()=>{${TRY}})</script>`,
         },
-        "ads.example.net/c.txt": { body: "", wait: 1_200 },
+        "ads.example.net/c.txt": delayed(""),
         // 누르기에 답한 뒤에 보낸다
         "ads.example.net/d": { body: `${TRIED}<script src="/d.js"></script>` },
         "ads.example.net/d.js": { headers: SCRIPT, body: TRY, wait: 4_500 },
@@ -1107,7 +1222,9 @@ for (const framed of [true, false])
       );
       for (const label of [...labels, "바로"]) {
         await enter();
-        const { loading } = await press(await look(body), label, framed);
+        const seen = await look(body);
+        replyAt = performance.now() + 1_200;
+        const { loading } = await press(seen, label, framed);
         assert.equal(loading, undefined, label);
         await refused(label);
       }

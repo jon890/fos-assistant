@@ -87,6 +87,12 @@ export type EvalView = {
     keep: boolean;
     tag?: string | null;
     usage?: ItemUsage | null;
+    usageByModel?: {
+      provider: string | null;
+      model: string | null;
+      executions: number;
+      judge: boolean;
+    }[];
   }[];
 };
 

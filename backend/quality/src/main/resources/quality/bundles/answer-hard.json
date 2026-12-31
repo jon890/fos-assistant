@@ -7,12 +7,12 @@
     "chat-research-first": {
       "title": "물은 기준을 끝까지 조사하고 못 찾은 것을 늘어놓지 않는다",
       "paths": [
-        "instructions/verify-before-answer.md",
-        "instructions/changes/verify-before-answer/",
-        "instructions/answer-format.md",
-        "instructions/changes/answer-format/",
-        "instructions/search.md",
-        "instructions/changes/search/",
+        "backend/core/src/main/resources/db/instructions/verify-before-answer.md",
+        "backend/core/src/main/resources/db/instructions/changes/verify-before-answer/",
+        "backend/core/src/main/resources/db/instructions/answer-format.md",
+        "backend/core/src/main/resources/db/instructions/changes/answer-format/",
+        "backend/core/src/main/resources/db/instructions/search.md",
+        "backend/core/src/main/resources/db/instructions/changes/search/",
         "backend/core/src/main/java/com/bifos/assistant/context/application/ContextAssembler.java"
       ],
       "timeoutMinutes": 15,

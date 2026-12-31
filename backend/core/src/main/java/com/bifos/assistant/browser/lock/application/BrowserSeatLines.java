@@ -125,7 +125,7 @@ final class BrowserSeatLines {
 
     /** 앞 일의 자리를 이어받을 열쇠를 다른 줄에서 뺀다. 한 일이 두 자리를 쥐지 않게 한다. */
     void leaveOthers(String key, BrowserTurnLine keep) {
-        lines.values().stream().filter(line -> line != keep && line.inLine(key)).forEach(line -> line.leave(key));
+        lines.values().stream().filter(line -> line != keep).forEach(line -> line.leaveForHandOver(key));
     }
 
 

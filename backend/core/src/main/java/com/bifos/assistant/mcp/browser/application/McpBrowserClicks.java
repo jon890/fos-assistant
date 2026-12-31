@@ -78,8 +78,8 @@ public class McpBrowserClicks {
         AtomicBoolean held = new AtomicBoolean();
         try {
             String clickRef = ref;
-            // 누르기는 구매를 이어 가는 탭에 하지 않는다. 그 탭을 지킬 창으로 두고 읽는다
-            ScreenRead seen = tabs.read(caller.browserKey(), null, sites.get());
+            // 누르기는 구매를 이어 가는 탭에 하지 않는다. 그 탭을 지킬 창으로 두고 읽는다. 비서가 떠난 만료된 결제 화면의 탭만 푼다
+            ScreenRead seen = tabs.read(caller.browserKey(), caller.browserTabScope().forActs(), sites.get());
             purchase.guard(caller, seen);
             seen = seen.with(replies.offered(caller, seen.dialogs()));
             if (seen.connectorId() != null) {
@@ -143,7 +143,7 @@ public class McpBrowserClicks {
             }
             Predicate<String> blocked = ownedSites.owns(caller)
                 .or(url -> purchase.restrictFreeClick(caller, target, url) && marked(held));
-            click = acts.click(caller.browserKey(), new PageActScreen(expectedTab, seen, sites.get()), clickRef,
+            click = acts.click(caller.browserKey(), new PageActScreen(expectedTab, seen, sites.get(), caller.browserTabScope().forActs()), clickRef,
                 root == null ? blocked : blocked.or(briefingScope.outsideMarking(root, outside)), root != null);
         } catch (ApiException ex) {
             if (ex.code() != ErrorCode.BROWSER_HUMAN_HELD) {

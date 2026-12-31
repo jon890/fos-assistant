@@ -342,7 +342,7 @@ public class SubtaskRunner {
     /**
      * 이번 시도의 입력이다. 하위 작업 자신의 성공한 실행이 있으면 멈췄다 이어 가는 것이라 같은 session 에 끝난 기다림의 글, 답한 질문의 글, 그 뒤 손자가 답을 받아
      * 이어 간 결과만 보낸다(설계 DECISION4, docs/features/agent/delegated-ask/design.md 의 「멈춤과 이어 가기」, 「손자의 질문」).
-     * 없으면 처음 시작이라 지시와 앞 결과를 보낸다.
+     * 없으면 처음 시작이라 지시와 앞 결과를 보낸다. 첫 실행이 실패해 다시 하는 것이면 그 사이 받은 답과 손자가 이어 간 결과도 붙인다.
      */
     private RunInput inputOf(InstructionSet set, DelegatedSubtask subtask, Agent agent) {
         Instant since = attempts.resumeSince(subtask);
@@ -353,7 +353,10 @@ public class SubtaskRunner {
             // 기본 재시도 상한은 한 번이다. 앞서 성공한 실행이 없으므로 첫 시도에서 받은 답을 함께 넘긴다.
             String answered = subtask.retryCount() == 0 ? "" : resumes.resumeInput(subtask, null);
             // 앞 결과와 보고 안내, 원문 파일 안내는 관련 기억을 고르는 질문에 넣지 않는다
-            return new RunInput(texts.task(subtask), String.join("\n\n", List.of(roleHeader(set), first, retryNote(set, subtask, false), resumed, answered).stream().filter(part -> !part.isBlank()).toList()));
+            List<String> parts = new ArrayList<>(List.of(roleHeader(set), first, retryNote(set, subtask, false), resumed, answered));
+            // 첫 실행이 실패한 뒤 먼저 이어 간 손자의 결과다. 없으면 같은 일을 다시 맡긴다
+            parts.addAll(grandchildResults(set, subtaskExecutions.findGrandchildResumesSince(subtask.id(), subtask.queuedAt())));
+            return new RunInput(texts.task(subtask), String.join("\n\n", parts.stream().filter(part -> !part.isBlank()).toList()));
         }
         // 이어 가는 실행이 브라우저를 다시 부르지 않고 끝나도 또 브라우저 대기로 멈추지 않게 막힌 표시를 여기서 지운다
         boolean browserTurn = browserTurns.takeBlocked(subtask.userId(), BrowserTurnKeys.subtask(subtask.id()));
@@ -363,21 +366,29 @@ public class SubtaskRunner {
         String retry = retryNote(set, subtask, !waited.isBlank() || !answered.isBlank() || !grandchildren.isEmpty());
         List<String> parts = new ArrayList<>(List.of(retry.isBlank() ? "" : roleHeader(set), retry, waited, answered,
             resumes.unansweredInput(subtask, since, () -> waits.of(subtask.id(), since).purchaseChosenAt())));
-        // 손자 결과를 모두 합쳐도 앞 결과 한 개의 상한을 넘지 않게 나눠 자른다.
-        int maxChars = Math.max(1, properties.current().stepInputMaxChars() / Math.max(1, grandchildren.size()));
-        for (AgentExecution resumed : grandchildren) {
-            String name = agents.findById(resumed.agentId()).map(Agent::name).orElse("맡은 에이전트");
-            String output = nonNull(outputs.open(resumed));
-            String excerpt = output.isBlank() ? "" : "\n" + ExternalData.wrap(WorkViews.clip(output, maxChars));
-            parts.add(resumed.status() == ExecutionStatus.SUCCEEDED
-                ? GRANDCHILD_RESULT.formatted(name) + excerpt
-                : set.part(InstructionCatalog.SUBTASK_INPUT, "grandchild-failed",
-                    Map.of("agent", name, "cause", DelegationFailureText.of(resumed.errorCode()))) + excerpt);
-        }
+        parts.addAll(grandchildResults(set, grandchildren));
         String input = String.join("\n\n", parts.stream().filter(part -> !part.isBlank()).toList());
         // 끝난 기다림의 글이 없어도 같은 session 이라 맡은 에이전트가 앞 맥락을 안다
         String resume = input.isBlank() ? (browserTurn ? browserTurnResume(set) : set.part(InstructionCatalog.SUBTASK_INPUT, "resume")) : input;
         return RunInput.of(browserTurns.resumeNote(new BrowserKey(subtask.userId(), BrowserTurnKeys.subtask(subtask.id())), since).map(note -> resume + "\n\n" + note).orElse(resume));
+    }
+
+
+    /** 답을 받아 이어 간 손자마다의 결과 글이다. 모두 합쳐도 앞 결과 한 개의 상한을 넘지 않게 나눠 자른다. */
+    private List<String> grandchildResults(InstructionSet set, List<AgentExecution> grandchildren) {
+        if (grandchildren.isEmpty()) {
+            return List.of();
+        }
+        int maxChars = Math.max(1, properties.current().stepInputMaxChars() / grandchildren.size());
+        return grandchildren.stream().map(resumed -> {
+            String name = agents.findById(resumed.agentId()).map(Agent::name).orElse("맡은 에이전트");
+            String output = nonNull(outputs.open(resumed));
+            String excerpt = output.isBlank() ? "" : "\n" + ExternalData.wrap(WorkViews.clip(output, maxChars));
+            return resumed.status() == ExecutionStatus.SUCCEEDED
+                ? GRANDCHILD_RESULT.formatted(name) + excerpt
+                : set.part(InstructionCatalog.SUBTASK_INPUT, "grandchild-failed",
+                    Map.of("agent", name, "cause", DelegationFailureText.of(resumed.errorCode()))) + excerpt;
+        }).toList();
     }
 
 

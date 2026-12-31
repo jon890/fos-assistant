@@ -36,7 +36,9 @@ export function stableUuid(value: string): string {
   return `${compact.slice(0, 8)}-${compact.slice(8, 12)}-${compact.slice(12, 16)}-${compact.slice(16, 20)}-${compact.slice(20)}`;
 }
 
-export function positionIdentity(posting: PostingCandidate): string {
+export function positionIdentity(
+  posting: Pick<PostingCandidate, "source" | "identityHash" | "url">,
+): string {
   const identity = posting.identityHash ?? new URL(posting.url).href;
   return `${posting.source}:${identity}`;
 }

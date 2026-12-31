@@ -13,6 +13,7 @@ import type { TaskView } from "@/lib/task";
  *
  * <p>비서가 적은 지시를 사용자가 아직 확인하지 않았으면 확인을 받는다(scheduled-write-permission 설계 「사용자가 정한 지시」). 그때는
  * 마크다운으로 그리지 않고 원문 전체를 보인다. 주석이나 링크 주소처럼 그리면 사라지는 글까지 보고 확인하게 하려는 것이다.
+ * 묻지 않고 줄을 더하는 시트를 정한 작업이면 지시와 함께 보여, 지시를 확인할 때 그 시트가 맞는지도 보게 한다.
  * 사용자가 대화에서 직접 쓴 글이 근거로 있으면 부탁한 일은 이미 하므로, 경고하지 않고 작은 글씨로 알린다.
  */
 export function TaskInstruction({
@@ -39,6 +40,7 @@ export function TaskInstruction({
           type: task.schedule.type,
           cron: task.schedule.cron ?? undefined,
           fireAt: task.schedule.fireAt ?? undefined,
+          endDate: task.schedule.endDate,
         },
         conversationMode: task.conversationMode,
         missedPolicy: task.missedPolicy,
@@ -89,6 +91,33 @@ export function TaskInstruction({
           <Markdown density="compact">{task.instruction}</Markdown>
         )}
       </div>
+      {task.writeTarget ? (
+        <dl
+          data-testid="task-write-target"
+          className="mt-2 rounded-lg border border-border bg-card px-4 py-3 text-sm wrap-anywhere"
+        >
+          <dt className="font-medium">묻지 않고 줄을 더하는 시트</dt>
+          <dd className="mt-1">
+            {task.writeTarget.title} · {task.writeTarget.tab} 탭
+          </dd>
+          <dd className="mt-1 text-xs text-muted-foreground">
+            시트 번호 {task.writeTarget.id}. 이 번호가 아닌 시트에는 쓰지
+            않아요. 바꾸려면 대화에서 말해 주세요.
+          </dd>
+          {task.writeTarget.link ? (
+            <dd className="mt-1">
+              <a
+                href={task.writeTarget.link}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="underline underline-offset-4"
+              >
+                시트 열어서 확인하기
+              </a>
+            </dd>
+          ) : null}
+        </dl>
+      ) : null}
       {task.instructionFromRequest ? (
         <div data-testid="task-instruction-confirm-hint" className="mt-2">
           <p className="text-xs text-muted-foreground">

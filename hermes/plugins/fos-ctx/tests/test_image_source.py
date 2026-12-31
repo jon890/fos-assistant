@@ -312,7 +312,7 @@ class LinkTest(ImageSourceFixture):
                      "link:a.example.com/2: 이 링크에서 쓸 수 있는 사진을 찾지 못했다. 같은 인물의 다음 장면을",
                      "  다음 방법: 상품, 사물, 장소처럼 찾을 수 있는 대상이면 검색·읽기 결과에 나온 다른 사진",
                      "link:a.example.com/3: 사진이 너무 크다",
-                     "link:a.example.com/4: 링크를 열지 못했다",
+                     "link:a.example.com/4: 링크에서 사진을 받지 못했다",
                      "link:a.example.com/5: 이 대화에 보낸 사진, 링크나 이 대화에서 만든 그림이 아니다"):
             self.assertIn(line, decision["message"])
         # 줄마다 끝 줄이 붙고 글 전체는 마지막 문제의 끝 줄로 끝난다(tool-fallback 스펙 REQ3)
@@ -326,7 +326,9 @@ class LinkTest(ImageSourceFixture):
             message = self.call(None, ["link:shop.example.com/goods/1"])["message"]
             for part in ("다른 사진(다른 판매처의 같은 상품)으로 link: 를 바꿔 image_generate 를 다시 부른다",
                          "그림 한 장에 다른 사진 3장까지다",
-                         "보낸 링크 대신 찾은 사진을 썼다고 답에 적는다",
+                         "모델·색상 등 부탁한 조건이 같은 상품으로 확인된 경우만 쓴다",
+                         "원본 사진을 받지 못한 까닭과 보낸 링크 대신 찾은 사진을 썼다고 답에 적는다",
+                         "실제로 받은 사진의 출처를 밝힌다",
                          "실존 인물의 얼굴, 로고, 캐릭터 자체를 참고하려던 것이면 찾지 않는다",
                          "설명만으로 비슷하게 그려 넣지 말고"):
                 self.assertIn(part, message, code)
@@ -360,7 +362,9 @@ class LinkTest(ImageSourceFixture):
         second = self.call(None, ["link:https://img.example.com/p.jpg"], call="call_2")
 
         self.assertEqual(first["action"], "block")
+        self.assertEqual(self.remembered_links("call_1"), [])
         self.assertEqual(second["action"], "modify")
+        self.assertEqual(self.remembered_links("call_2"), ["https://img.example.com/p.jpg"])
         self.assertEqual(pathlib.Path(second["args"]["reference_image_urls"][0]).read_bytes(),
                          PHOTOS["link:https://img.example.com/p.jpg"][1])
         self.assertEqual(self.remembered_found("call_2"), ["https://img.example.com/p.jpg"])
@@ -403,6 +407,26 @@ class LinkTest(ImageSourceFixture):
         self.assertEqual((len(self.remembered_links()), self.remembered_found(), self.preview_note()), (1, [], ""))
 
         self.call("attachment:11")
+        self.assertEqual((self.remembered_links(), self.remembered_found(), self.preview_note()), ([], [], ""))
+
+    def test_reused_call_with_invalid_source_releases_previous_receipt_and_copy(self):
+        source = "link:shop.example.com/goods/1"
+        self.found = {source}
+        self.previews = {source: "json-ld"}
+        first = self.call(source)
+        old_path = pathlib.Path(first["args"]["image_url"])
+        self.assertTrue(old_path.is_file())
+        self.assertEqual(self.call("/not-a-reference")["action"], "block")
+        self.assertEqual((self.remembered_links(), self.remembered_found(), self.preview_note()), ([], [], ""))
+        self.assertFalse(old_path.exists())
+
+    def test_reused_call_failed_fetch_clears_previous_receipt(self):
+        source = "link:shop.example.com/goods/1"
+        self.call(source)
+        self.answers[source] = (502, "IMAGE_SOURCE_LINK_FAILED")
+        result = self.call(source)
+        self.assertEqual(result["action"], "block")
+        self.assertIn("같은 주소를 다른 도구나 브라우저로 다시 열지 않는다", result["message"])
         self.assertEqual((self.remembered_links(), self.remembered_found(), self.preview_note()), ([], [], ""))
 
     def test_representative_missing_or_unknown_candidate_has_no_note(self):
@@ -501,7 +525,8 @@ class PromptFrameTest(ImageSourceFixture):
             session_id=base.VECTOR_SESSION, tool_call_id="call_1")
 
         self.assertEqual(decision["action"], "block")
-        self.assertIn("link:shop.example.com/goods/1: 링크를 열지 못했다. 쇼핑몰이 막았을 수 있다. "
+        self.assertIn("link:shop.example.com/goods/1: 링크에서 사진을 받지 못했다. 판매처의 제한 여부는 확인되지 않았다. "
+                      "같은 주소를 다른 도구나 브라우저로 다시 열지 않는다. "
                       "같은 인물의 다음 장면을 그리던 중이고 앞 그림(generated:)은 쓸 수 있으면 이 링크를 빼고 앞 그림만 참고로 "
                       "image_generate 를 다시 부르고", decision["message"])
         self.assertNotIn("generated:공원의 가족:", decision["message"])

@@ -12,10 +12,12 @@ import java.util.List;
  * @param watch 조건 지켜보기로 만드는가. 고치기에서는 늘 거짓이다
  * @param requestQuotes 지켜보기의 처음 부탁이나 바뀐 조건을 그대로 인용한 글. 빈 목록이면 서버가 사용자의 이번 글을 붙인다
  * @param dropRequestIds 고치기에서 저장한 부탁 가운데 뺄 메시지 번호. 없으면 빈 목록
- * @param baseHash 고치기에서 {@code task_read} 로 읽은 작업의 지문. 지시문을 바꿀 때 꼭 있어야 한다
+ * @param baseHash 고치기에서 {@code task_read} 로 읽은 작업의 지문. 지시문이나 쓸 곳을 바꿀 때 꼭 있어야 한다
+ * @param endDate {@code 2027-01-10} 꼴의 종료일. 고칠 때 빈 글이면 지우고, null 이면 그대로 둔다
+ * @param writeTarget 묻지 않고 써도 되는 곳. 없으면 null 이고 고칠 때는 그대로 둔다
  */
 public record TaskToolInput(String title, String instruction, String cron, String fireAt, String notifyPolicy, String startText, boolean watch,
-    List<String> requestQuotes, List<Long> dropRequestIds, String baseHash) {
+    List<String> requestQuotes, List<Long> dropRequestIds, String baseHash, String endDate, TaskWriteTarget writeTarget) {
 
 
     /** 이름 글자 수 상한이다. 화면의 작업 이름과 같다. */
@@ -29,14 +31,24 @@ public record TaskToolInput(String title, String instruction, String cron, Strin
     /** 할 일의 시작 글 글자 수 상한이다. */
     public static final int START_TEXT_MAX = 300;
 
+    /** 종료일의 꼴이다. */
+    public static final String DATE = "^\\d{4}-\\d{2}-\\d{2}$";
+
     public TaskToolInput {
         requestQuotes = List.copyOf(requestQuotes);
         dropRequestIds = List.copyOf(dropRequestIds);
     }
 
 
+    /** 쓸 곳을 정하지 않은 칸이다. */
+    public TaskToolInput(String title, String instruction, String cron, String fireAt, String notifyPolicy, String startText, boolean watch,
+        List<String> requestQuotes, List<Long> dropRequestIds, String baseHash, String endDate) {
+        this(title, instruction, cron, fireAt, notifyPolicy, startText, watch, requestQuotes, dropRequestIds, baseHash, endDate, null);
+    }
+
+
     /** 조건 지켜보기가 아닌 작업의 칸이다. */
     public TaskToolInput(String title, String instruction, String cron, String fireAt, String notifyPolicy, String startText) {
-        this(title, instruction, cron, fireAt, notifyPolicy, startText, false, List.of(), List.of(), null);
+        this(title, instruction, cron, fireAt, notifyPolicy, startText, false, List.of(), List.of(), null, null);
     }
 }

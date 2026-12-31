@@ -27,6 +27,7 @@ import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
 import com.bifos.assistant.mcp.application.AgentTokenService;
 import com.bifos.assistant.mcp.infra.AgentTokenRepository;
+import com.bifos.assistant.mcp.tool.task.application.dto.TaskWriteTarget;
 import com.bifos.assistant.orchestration.trace.domain.entity.HermesSessionBinding;
 import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
 import com.bifos.assistant.proactive.check.domain.type.CheckTrigger;
@@ -190,6 +191,10 @@ class McpTaskToolsTest {
         assertThat(McpInvalidParams.is(call("task_create", both))).isTrue();
         assertThat(McpInvalidParams.is(call("task_update", model))).isTrue();
         assertThat(McpInvalidParams.is(call("task_set_state", state))).isTrue();
+
+        assertThat(McpInvalidParams.is(call("task_create", create("약 먹기", "0 7 * * *").put("end_date", "1월 10일")))).as("날짜 꼴이 아니다").isTrue();
+        ObjectNode onceUntil = json.createObjectNode().put("title", "약 먹기").put("instruction", "알린다").put("fire_at", "2099-01-02T09:00").put("end_date", "2099-01-10");
+        assertThat(McpInvalidParams.is(call("task_create", onceUntil))).as("한 번 도는 작업에는 종료일이 없다").isTrue();
 
         JsonNode invalid = call("task_create", create("틀린 시각", "0 25 * * *"));
         assertThat(isError(invalid)).isTrue();
@@ -479,6 +484,24 @@ class McpTaskToolsTest {
 
 
     @Test
+    @DisplayName("도구로 준 종료일은 결과에 나오고, 빈 end_date 를 주면 지워져 칸이 없으며, 읽지 못한 날은 종료일을 짚어 거절한다")
+    void clearsEndDateWithEmptyText() throws Exception {
+        JsonNode created = call("task_create", create("약 먹기", "0 7 * * *").put("end_date", "2099-01-10"));
+        assertThat(json.readTree(text(created)).path("task").path("end_date").asString()).isEqualTo("2099-01-10");
+
+        for (String unreadable : List.of("2099-02-30", "1월 10일")) {
+            JsonNode refused = call("task_update", update("약 먹기").put("end_date", unreadable));
+            assertThat(isError(refused)).isTrue();
+            assertThat(text(refused)).contains("end_date 가 달력에 없는 날").doesNotContain("15분");
+        }
+
+        JsonNode cleared = call("task_update", update("약 먹기").put("end_date", ""));
+        assertThat(isError(cleared)).as(text(cleared)).isFalse();
+        assertThat(json.readTree(text(cleared)).path("task").has("end_date")).isFalse();
+    }
+
+
+    @Test
     @DisplayName("시작 글이 300자를 넘거나 만들 때 비어 있으면 인자 오류다")
     void rejectsStartTextLength() throws Exception {
         askedByPerson();
@@ -486,6 +509,47 @@ class McpTaskToolsTest {
         assertThat(isError(call("task_create", create("300자", "0 7 * * *").put("start_text", "가".repeat(300))))).isFalse();
         assertThat(McpInvalidParams.is(call("task_create", create("301자", "0 7 * * *").put("start_text", "가".repeat(301))))).isTrue();
         assertThat(McpInvalidParams.is(call("task_create", create("빈 글", "0 7 * * *").put("start_text", " ")))).isTrue();
+    }
+
+
+    @Test
+    @DisplayName("예약에 종료일과 쓸 시트를 함께 정하면 종료일만 바꿔도 시트 번호가 그대로 남는다")
+    void keepsSheetWhenChangingEndDate() throws Exception {
+        askedByPerson();
+        ObjectNode input = create("장부 적기", "0 7 * * *").put("end_date", "2099-01-10");
+        input.set("write_target", json.valueToTree(sheet("가상 장부")));
+
+        JsonNode created = json.readTree(text(call("task_create", input))).path("task");
+        assertThat(created.path("end_date").asString()).isEqualTo("2099-01-10");
+        assertThat(created.path("write_target").path("id").asString()).isEqualTo("sheet-made-up-1");
+
+        JsonNode updated = json.readTree(text(call("task_update", update("장부 적기").put("end_date", "2099-01-20")))).path("task");
+        assertThat(updated.path("end_date").asString()).isEqualTo("2099-01-20");
+        assertThat(tasks.findAll()).singleElement().satisfies(task -> assertThat(task.writeTarget().id()).isEqualTo("sheet-made-up-1"));
+    }
+
+
+    @Test
+    @DisplayName("쓸 시트의 이름은 1000자까지 저장하고 비서가 읽는 결과에 바깥 글로 감싸 그대로 보이며, 더 길거나 두 줄이면 인자 오류다")
+    void keepsLongSheetTitle() throws Exception {
+        askedByPerson();
+        String title = "가상 장부 " + "가".repeat(994);
+
+        JsonNode created = call("task_create", create("장부 적기", "0 7 * * *").set("write_target", json.valueToTree(sheet(title))));
+
+        assertThat(isError(created)).as(text(created)).isFalse();
+        assertThat(tasks.findAll()).singleElement().satisfies(task -> assertThat(task.writeTarget().title()).isEqualTo(title));
+        JsonNode shown = json.readTree(text(call("task_read", update("장부 적기")))).path("task").path("write_target");
+        assertThat(shown.path("id").asString()).isEqualTo("sheet-made-up-1");
+        assertThat(shown.path("tab").asString()).contains("<external-data>\n기록\n</external-data>");
+        assertThat(shown.path("title").asString()).contains("<external-data>\n" + title + "\n</external-data>");
+        assertThat(McpInvalidParams.is(call("task_create", create("1001자", "0 7 * * *").set("write_target", json.valueToTree(sheet(title + "가")))))).isTrue();
+        assertThat(McpInvalidParams.is(call("task_create", create("두 줄", "0 7 * * *").set("write_target", json.valueToTree(sheet("가상\n장부")))))).isTrue();
+    }
+
+
+    private static TaskWriteTarget sheet(String title) {
+        return new TaskWriteTarget("sheet-made-up-1", "기록", title);
     }
 
 

@@ -1,6 +1,8 @@
 package com.bifos.assistant.chat.modelchoice.application;
 
 import com.bifos.assistant.chat.modelchoice.application.dto.CatalogRefresh;
+import com.bifos.assistant.chat.modelchoice.application.dto.CatalogSnapshot;
+import com.bifos.assistant.chat.modelchoice.application.dto.CatalogSnapshot.ReadState;
 import com.bifos.assistant.chat.modelchoice.application.dto.HiddenModels;
 import com.bifos.assistant.chat.modelchoice.application.dto.ModelOptions;
 import com.bifos.assistant.agent.domain.Agent;
@@ -9,6 +11,7 @@ import com.bifos.assistant.hermes.application.dto.HermesModelCatalog;
 import com.bifos.assistant.hermes.application.dto.ReasoningCapability;
 import com.bifos.assistant.model.domain.ModelChoice;
 import com.bifos.assistant.shared.error.ApiException;
+import com.bifos.assistant.shared.error.ErrorCode;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -27,9 +30,9 @@ import org.springframework.stereotype.Service;
 /**
  * 대화가 고를 수 있는 모델 목록을 Hermes 에 물어 돌려준다.
  *
- * <p>목록은 저장하지 않고 profile 마다 메모리에 {@code ttl} 동안 들고 있는다. 이 목록은 실행 직전의 숨김
+ * <p>목록은 저장하지 않고 같은 에이전트와 주인, profile, API 주소의 범위에서만 메모리에 {@code ttl} 동안 들고 있는다. 이 목록은 실행 직전의 숨김
  * 판정에도 쓰인다. 시간이 지나 다시 읽다가 실패하면 실패의 종류와 관계없이 들고 있던 옛 목록을 돌려주고,
- * 다음 다시 읽기를 {@link #RETRY_DELAY} 만큼 미룬다. 그 profile 의 목록을 한 번도 읽지 못했다면 읽기의
+ * 다음 다시 읽기를 {@link #RETRY_DELAY} 만큼 미룬다. 그 범위의 목록을 한 번도 읽지 못했다면 읽기의
  * 예외가 그대로 나간다. Hermes 가 답하지 않을 때는 {@code HERMES_UNAVAILABLE} 이다. 동시에 여러 요청이 와도
  * Hermes 를 한 번만 부르도록 막지 않는다. 가족 몇 명이 쓰는 규모라 같은 조회가 겹쳐도 비용이 작다.
  *
@@ -60,12 +63,53 @@ public class ModelOptionsService {
     private final ModelVisibilityService visibility;
     private final Duration ttl;
     private final Clock clock;
-    private final Map<String, Cached> cache = new ConcurrentHashMap<>();
-    private final Map<String, RefreshState> refreshes = new ConcurrentHashMap<>();
+    private final Map<String, ScopedCatalog> scopes = new ConcurrentHashMap<>();
+
+
+    /** profile 이름이 같아도 다른 에이전트, 주인, API 주소의 목록을 섞지 않는다. 이 값은 응답과 로그에 넣지 않는다. */
+    private record CatalogScope(Long agentId, Long ownerId, String profile, String apiBaseUrl) {
+
+        static CatalogScope of(Agent agent) {
+            return new CatalogScope(agent.id(), agent.ownerUserId(), agent.hermesProfile(), agent.apiBaseUrl());
+        }
+    }
+
+    /**
+     * 한 profile 에 마지막으로 요청한 범위다. 요청이 들고 온 에이전트 정보로 구분하며 현재 DB 행 또는 실제 계정의 재검증은 아니다.
+     * 범위가 바뀌거나 Control Plane 이 자격 증명의 반영을 알려 무효화하면 새 객체로 교체한다.
+     */
+    private static final class ScopedCatalog {
+        private final CatalogScope scope;
+        private Cached cached;
+        private RefreshState refresh;
+
+
+        private ScopedCatalog(CatalogScope scope) {
+            this.scope = scope;
+        }
+    }
+
+
+    private ScopedCatalog scoped(Agent agent) {
+        CatalogScope scope = CatalogScope.of(agent);
+        return scopes.compute(scope.profile(), (profile, previous) -> previous != null && previous.scope.equals(scope) ? previous : new ScopedCatalog(scope));
+    }
+
+
+    private boolean current(ScopedCatalog scoped) {
+        return scopes.get(scoped.scope.profile()) == scoped;
+    }
+
+
+    private void requireCurrent(ScopedCatalog scoped) {
+        if (!current(scoped)) {
+            throw new ApiException(ErrorCode.HERMES_UNAVAILABLE, "model catalog scope changed");
+        }
+    }
 
 
     /** 다음에 다시 읽을 시각과 마지막으로 읽은 목록이다. */
-    private record Cached(Instant rereadAt, HermesModelCatalog catalog) {
+    private record Cached(Instant rereadAt, HermesModelCatalog catalog, ReadState state) {
     }
 
     /**
@@ -120,8 +164,9 @@ public class ModelOptionsService {
      * 원인도 아니므로 호출한 쪽은 원래 목록으로 판정한 것과 같은 결과를 받는다.
      */
     public ModelOptions refreshedOptionsForAgent(Agent agent) {
-        refresh(agent);
-        return optionsForAgent(agent);
+        ScopedCatalog scoped = scoped(agent);
+        refresh(scoped);
+        return optionsOf(cachedFor(scoped).catalog(), visibility.hidden());
     }
 
 
@@ -136,25 +181,51 @@ public class ModelOptionsService {
      * 부른 쪽이 옛 목록을 방금 읽은 것으로 안다.
      */
     public CatalogRefresh refresh(Agent agent) {
-        String profile = agent.hermesProfile();
+        return refresh(scoped(agent));
+    }
+
+
+    private CatalogRefresh refresh(ScopedCatalog scoped) {
         Instant now = clock.instant();
-        RefreshState before = refreshes.get(profile);
-        if (before != null && now.isBefore(before.attemptedAt().plus(MIN_REFRESH_INTERVAL))) {
-            boolean failed = !before.inFlight() && before.failed();
-            return new CatalogRefresh(
-                failed ? CatalogRefresh.Status.FAILED : CatalogRefresh.Status.REUSED, before.succeededAt());
+        RefreshState requested;
+        Cached previous;
+        synchronized (scoped) {
+            if (!current(scoped)) {
+                return new CatalogRefresh(CatalogRefresh.Status.FAILED, null);
+            }
+            RefreshState before = scoped.refresh;
+            if (before != null && now.isBefore(before.attemptedAt().plus(MIN_REFRESH_INTERVAL))) {
+                boolean failed = !before.inFlight() && before.failed();
+                return new CatalogRefresh(
+                    failed ? CatalogRefresh.Status.FAILED : CatalogRefresh.Status.REUSED, before.succeededAt());
+            }
+            Instant lastSuccess = before == null ? null : before.succeededAt();
+            previous = scoped.cached;
+            requested = new RefreshState(now, lastSuccess, false, true);
+            scoped.refresh = requested;
         }
-        Instant lastSuccess = before == null ? null : before.succeededAt();
-        refreshes.put(profile, new RefreshState(now, lastSuccess, false, true));
         try {
-            HermesModelCatalog fresh = hermes.readCatalog(agent.apiBaseUrl(), profile, true);
-            cache.put(profile, new Cached(now.plus(ttl), fresh));
-            refreshes.put(profile, new RefreshState(now, now, false, false));
+            HermesModelCatalog fresh = hermes.readCatalog(scoped.scope.apiBaseUrl(), scoped.scope.profile(), true);
+            synchronized (scoped) {
+                if (!current(scoped) || scoped.refresh != requested) {
+                    return new CatalogRefresh(CatalogRefresh.Status.FAILED, null);
+                }
+                scoped.cached = new Cached(now.plus(ttl), fresh, ReadState.REFRESH_REPLY);
+                scoped.refresh = new RefreshState(now, now, false, false);
+            }
             return new CatalogRefresh(CatalogRefresh.Status.REFRESHED, now);
         } catch (ApiException ex) {
-            log.warn("모델 목록을 건너뛰고 다시 읽지 못해 들고 있던 목록을 쓴다 profile={} code={}", profile, ex.code());
-            refreshes.put(profile, new RefreshState(now, lastSuccess, true, false));
-            return new CatalogRefresh(CatalogRefresh.Status.FAILED, lastSuccess);
+            log.warn("모델 목록을 건너뛰고 다시 읽지 못했다 code={}", ex.code());
+            synchronized (scoped) {
+                if (!current(scoped) || scoped.refresh != requested) {
+                    return new CatalogRefresh(CatalogRefresh.Status.FAILED, null);
+                }
+                if (previous != null && scoped.cached == previous) {
+                    scoped.cached = new Cached(previous.rereadAt(), previous.catalog(), ReadState.STALE);
+                }
+                scoped.refresh = new RefreshState(now, requested.succeededAt(), true, false);
+            }
+            return new CatalogRefresh(CatalogRefresh.Status.FAILED, requested.succeededAt());
         }
     }
 
@@ -164,9 +235,10 @@ public class ModelOptionsService {
      * 예외를 내지 않는다. 다시 읽다 실패하면 캐시가 비어 있어 다음 읽기가 Hermes 에 다시 묻는다.
      */
     public CatalogRefresh invalidate(Agent agent) {
-        cache.remove(agent.hermesProfile());
-        refreshes.remove(agent.hermesProfile());
-        return refresh(agent);
+        CatalogScope scope = CatalogScope.of(agent);
+        ScopedCatalog fresh = new ScopedCatalog(scope);
+        scopes.put(scope.profile(), fresh);
+        return refresh(fresh);
     }
 
 
@@ -185,25 +257,59 @@ public class ModelOptionsService {
     }
 
 
+    /** 관리자 목록의 원인을 확인할 때만 숨김 전 목록과 인증 상태를 함께 읽는다. */
+    public CatalogSnapshot snapshotForAgent(Agent agent) {
+        Cached read = cachedFor(agent);
+        return new CatalogSnapshot(optionsOf(read.catalog(), visibility.hidden()), optionsOf(read.catalog(), HiddenModels.none()),
+            read.catalog().unauthenticatedProviders(), read.state());
+    }
+
+
     private HermesModelCatalog catalogFor(Agent agent) {
-        String profile = agent.hermesProfile();
+        return cachedFor(agent).catalog();
+    }
+
+
+    private Cached cachedFor(Agent agent) {
+        return cachedFor(scoped(agent));
+    }
+
+
+    private Cached cachedFor(ScopedCatalog scoped) {
         Instant now = clock.instant();
-        Cached cached = cache.get(profile);
-        if (cached != null && now.isBefore(cached.rereadAt())) {
-            return cached.catalog();
+        Cached cached;
+        synchronized (scoped) {
+            requireCurrent(scoped);
+            cached = scoped.cached;
+            if (cached != null && now.isBefore(cached.rereadAt())) {
+                return cached;
+            }
         }
         try {
-            HermesModelCatalog fresh = hermes.readCatalog(agent.apiBaseUrl(), profile);
-            cache.put(profile, new Cached(now.plus(ttl), fresh));
-            return fresh;
-        } catch (ApiException ex) {
-            if (cached == null) {
-                throw ex;
+            HermesModelCatalog fresh = hermes.readCatalog(scoped.scope.apiBaseUrl(), scoped.scope.profile());
+            synchronized (scoped) {
+                requireCurrent(scoped);
+                // 먼저 끝난 같은 범위의 조회 또는 명시적 새로 읽기를 늦은 응답으로 덮지 않는다.
+                if (scoped.cached != null && scoped.cached != cached && scoped.cached.state() != ReadState.STALE) {
+                    return scoped.cached;
+                }
+                scoped.cached = new Cached(now.plus(ttl), fresh, ReadState.CACHE_READ);
+                return scoped.cached;
             }
-            log.warn("모델 목록을 다시 읽지 못해 들고 있던 목록을 돌려준다 profile={} code={}", profile, ex.code());
-            // 목록은 그대로 두고 다시 읽을 시각만 미룬다.
-            cache.put(profile, new Cached(now.plus(RETRY_DELAY), cached.catalog()));
-            return cached.catalog();
+        } catch (ApiException ex) {
+            synchronized (scoped) {
+                requireCurrent(scoped);
+                if (scoped.cached != null && scoped.cached != cached) {
+                    return scoped.cached;
+                }
+                if (cached == null) {
+                    throw ex;
+                }
+                log.warn("모델 목록을 다시 읽지 못해 들고 있던 목록을 돌려준다 code={}", ex.code());
+                // 같은 범위의 목록만 그대로 두고 다시 읽을 시각을 미룬다.
+                scoped.cached = new Cached(now.plus(RETRY_DELAY), cached.catalog(), ReadState.STALE);
+                return scoped.cached;
+            }
         }
     }
 

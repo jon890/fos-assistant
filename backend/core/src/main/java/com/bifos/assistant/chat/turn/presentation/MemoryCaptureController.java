@@ -2,6 +2,7 @@ package com.bifos.assistant.chat.turn.presentation;
 
 import com.bifos.assistant.chat.conversation.application.ConversationAccess;
 import com.bifos.assistant.chat.turn.application.DelegationLines;
+import com.bifos.assistant.chat.turn.presentation.ChatDtos.MemoryCaptureChangesView;
 import com.bifos.assistant.chat.turn.presentation.ChatDtos.MemoryCaptureView;
 import com.bifos.assistant.memory.application.MemoryCaptureService;
 import com.bifos.assistant.memory.application.dto.CapturedMemory;
@@ -44,6 +45,13 @@ public class MemoryCaptureController {
             .filter(entry -> answers.containsKey(entry.capture().executionId()))
             .map(entry -> MemoryCaptureView.from(entry, answers.get(entry.capture().executionId())))
             .toList();
+    }
+
+
+    /** 고친 기록의 고치기 전과 뒤의 본문이다. 목록에는 싣지 않고 화면이 바뀐 곳을 펼칠 때만 읽는다. */
+    @GetMapping("/memory-captures/{id}/changes")
+    public MemoryCaptureChangesView changes(@PathVariable Long id) {
+        return MemoryCaptureChangesView.from(captures.changesOf(currentUser.require(), id));
     }
 
 

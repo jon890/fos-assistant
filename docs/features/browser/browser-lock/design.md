@@ -345,7 +345,7 @@ BrowserTurnGranted("action:..", "offer:..") 를 BrowserQueuedApprovals 가 듣�
 | API | 바뀌는 것 |
 | --- | --- |
 | 화면 사건(`GET /api/v1/browser/screen`) | 새 사건 `owner`: `{owner: "AGENT" \| "APPROVED" \| "HUMAN" \| "NONE", human: "TAKEN" \| "HANDED" \| null, work: {label, conversationId, handoffId} \| null, more: 숫자}`. `handoffId` 는 `HANDED` 일 때 띠에 보이는 카드다. 아래 "띠의 일 이름". 처음 붙을 때, 탭 확인마다 바뀌었으면, `BrowserOwnerChanged` 를 받으면 보낸다. 옛 `hold` 사건과 `tabs` 의 `agent` 는 한 배포 동안 남겨 오래 열린 옛 웹이 띠를 잃지 않게 하고, 그다음 브라우저 PR 이 지운다. `tabs` 는 [화면 하나 설계](../browser-single-screen/design.md) 의 다음 브라우저 PR 이 지웠고, `hold` 는 웹이 읽지 않게 된 뒤 2026-12-16 에 지웠다 |
-| 실행의 도구 줄 | `browser_turn_wait` 의 줄에 `detailKind`(`browser_human`, `browser_other`, `browser_held`, `browser_gave_up`)를 더한다. `browser_held` 는 붙잡은 일의 대화 번호(`detailConversationId`)를 함께 싣는다([브라우저 화면 하나 설계](../browser-single-screen/design.md) 의 "PR2 화면과 API"). `BrowserToolSites.record` 가 사유와 함께 적는다. 진행 중 답의 끝 사건에만 싣고 저장하지 않는다. `browser_tab_keep` 줄의 탭 번호는 PR2 에서 구현하지 않았다(브라우저 화면 하나 스펙이 대신한다) |
+| 실행의 도구 줄 | `browser_turn_wait` 의 줄에 `detailKind`(`browser_human`, `browser_other`, `browser_held`, `browser_gave_up`)를 더한다. `browser_held` 는 붙잡은 일의 대화 번호(`detailConversationId`)를 함께 싣는다([브라우저 화면 하나 설계](../browser-single-screen/design.md) 의 "PR2 화면과 API"). `BrowserToolSites.record` 가 사유와 함께 적는다. 진행 중 답의 끝 사건에만 싣고 저장하지 않는다. 요청자가 열 수 있는 대화는 같은 조회에서 읽은 제목(`detailConversationTitle`)도 선택적으로 싣는다. 제목이 비었거나 지운 대화, 점검 대화, 다른 사용자의 대화면 이름을 지어내지 않는다. 제목도 실행 기록에 저장하지 않는다. `browser_tab_keep` 줄의 탭 번호는 PR2 에서 구현하지 않았다(브라우저 화면 하나 스펙이 대신한다) |
 | 맡긴 일 카드의 줄 | `progress.browserWait: {reason: "HUMAN" \| "OTHER" \| "HELD", ahead, conversationId}`. `conversationId` 는 `HELD` 일 때 붙잡은 일의 대화이고 열 수 없으면 비어 있다, 시간 지남 줄의 `timedOut: "BROWSER"` |
 | 승인 줄 응답 | `browserQueue: {state: "QUEUED" \| "GAVE_UP", ahead}` |
 | `POST /api/v1/handoffs/{handoffId}/finish`(새 API, `connector` 의 넘기기 화면 API) | 띠의 "다 했어요". 대화 번호 없이 요청자와 카드 번호로 카드를 찾는다. 남의 카드나 없는 카드는 없는 카드와 같은 응답이다. 처리는 아래 "돌려주기와 이어 가기" 의 카드마다 1번부터 3번(넘어간 대화의 답 판정, 카드의 "다 했어요" 길로 닫고 이어 가기, 맡아 둔 자리)을 이 카드 하나에만 돌린다. `human_held_at` 은 건드리지 않는다. 돌려주기와 같은 `BrowserGiveBackResumer` 의 카드 처리 하나를 함께 쓴다 |
@@ -549,6 +549,8 @@ PR1 은 모델 도구 안내를 바꾸므로 구현 PR 에 `검사:전체` 라�
 - 이름에는 바깥 글이 섞일 수 있다(대화 제목, 사이트 이름). 모델에 주는 이름은 다른 도구가 바깥 글을 감싸는 방법으로 감싼다.
 
 모델 안내 글(`BrowserTurnRequests`, `McpBrowserTurnWaitTool`, Hermes 도구 설명)은 "기다릴지, 브라우저 없이 할 수 있는 일을 먼저 할지, 쥔 일의 이름과 단추를 알리고 끝낼지 네가 정한다" 로 바꾼다. 몇 번 기다리라는 횟수는 적지 않는다.
+
+하위 작업 줄의 확인 대기(HELD)는 현재 자리의 대화 번호를 이미 받아 링크를 만든다. 그 대화를 요청자가 열 수 있고 제목을 읽을 수 있으면 줄의 안내에 대화 제목을 함께 표시한다. 대화 제목이라고 명시하며 정확한 하위 작업 이름을 추측하지 않고, 읽지 못하거나 다른 사람의 대화이면 기존 안내를 유지한다. 대화 링크와 제목을 한 읽기로 고르고, 카드 응답에서 브라우저를 부르거나 차례를 바꾸지 않는다.
 
 ### 자리를 놓고 돌아오기(REQ14, REQ15)
 

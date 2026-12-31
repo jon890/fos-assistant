@@ -172,13 +172,15 @@ class ScenarioRunnerTest {
     /** 작업 단계의 답마다 그 실행 트리에서 끝난 도구다. */
     private final List<ToolObservation> taskTools = new ArrayList<>();
     private ScenarioRunner runner;
+    private ScenarioMeaningJudge meaningJudge;
 
 
     @BeforeEach
     void setUp() {
+        meaningJudge = new ScenarioMeaningJudge(runs, executions, runtimes, TestModelAskRuns.of(runtimes, mock(UserExecutionLimiter.class), executions), modelTiers,
+            new ModelExecutionStart(TestAgentProfileChanges.lockedOn(primary), credentialFailures, TestSharedQuotaGate.withQuotaLeft()), personalFailures);
         runner = new ScenarioRunner(runs, rows, cleaner, conversations, observer, driver, evaluationUsers, users, chat, followUps,
-            new ScenarioMeaningJudge(runs, executions, runtimes, TestModelAskRuns.of(runtimes, mock(UserExecutionLimiter.class), executions), modelTiers,
-                new ModelExecutionStart(TestAgentProfileChanges.lockedOn(primary), credentialFailures, TestSharedQuotaGate.withQuotaLeft()), personalFailures),
+            meaningJudge,
             mock(LiveQualityRuns.class), rooms, briefings, briefingNews,
             new ScenarioUnattended(briefings, toolOutcomes, notifications, chat, actionRoots, workLogs, bindingLookup, driver, observer, followUps,
                 skillDelegations, suggestions, clock),
@@ -736,6 +738,25 @@ class ScenarioRunnerTest {
         order.verify(briefings).pauseEvaluation(7L);
         order.verify(driver).stopConversation(any(), eq(ROOM));
         assertThat(briefingNews.lines(7L)).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("고정한 채점 모델의 실행 가능 여부를 확인하고 제공자와 모델, 요청 강도를 런타임에 그대로 보낸다")
+    void submitsPinnedJudgeModel() {
+        CurrentUser evaluation = EvaluationUserService.asCurrentUser(users.findById(7L).orElseThrow());
+        ModelChoice pinned = new ModelChoice("provider", "model", "high");
+
+        assertThat(meaningJudge.matches(RUN, evaluation, primary, pinned, MEANING, "답", id -> {
+        })).isPresent();
+
+        verify(modelTiers, never()).ownerDetachedChoice(any(), any());
+        verify(modelTiers).requireRunnable(primary, pinned);
+        ArgumentCaptor<RunCommand> command = ArgumentCaptor.forClass(RunCommand.class);
+        verify(runtime).submit(command.capture());
+        assertThat(command.getValue().provider()).isEqualTo(pinned.provider());
+        assertThat(command.getValue().model()).isEqualTo(pinned.model());
+        assertThat(command.getValue().reasoningEffort()).isEqualTo(pinned.reasoningEffort());
     }
 
 

@@ -123,10 +123,13 @@ public class FinishedWorkService {
             .filter(Objects::nonNull)
             .collect(Collectors.toSet());
         Map<String, ResultAnswer> answerOf = resultAnswers(cards, from, to);
+        Map<String, String> resultTexts = results(user.id(), cards);
+        Set<Long> turnRoots = writeRoots(writes, roots, from);
+        turnRoots.addAll(unnamedCardRoots(cards, roots, resultTexts, from, to));
         FinishedItems items = new FinishedItems(zone, from, to, roots, executions.attendedRoots(Set.copyOf(roots.values())),
             conversations.of(user.id(), conversationIds),
             conversations.byPublicIds(user.id(), writes.stream().map(SettledWorkLog::conversationPublicId).toList()),
-            results(user.id(), cards), files(user, answerOf), writeTurns.of(user.id(), writeRoots(writes, roots, from)));
+            resultTexts, files(user, answerOf), writeTurns.of(user.id(), turnRoots));
         FinishedWorkView view = new FinishedWorkView(today, firstDay, end.minusDays(1), earlier(user, from),
             items.build(cards, closed, ended, writes));
         return new FinishedRange(view, answerOf);
@@ -138,6 +141,20 @@ public class FinishedWorkService {
         return writes.stream()
             .filter(write -> write.executionId() != null && !write.resultAt().isBefore(from) && !FinishedItems.throughCard(write))
             .map(write -> roots.get(write.executionId()))
+            .filter(Objects::nonNull)
+            .collect(Collectors.toSet());
+    }
+
+
+    /** 이름도 결과 문장도 없는 완료 카드가 원래 부탁을 제목으로 볼 루트다. 기존 쓰기의 답 조회와 함께 읽는다. */
+    private static Set<Long> unnamedCardRoots(List<FinishedTaskCard> cards, Map<Long, Long> roots, Map<String, String> resultTexts, Instant from,
+        Instant to) {
+        return cards.stream()
+            .filter(card -> card.finishedAt() != null && !card.finishedAt().isBefore(from) && card.finishedAt().isBefore(to))
+            .filter(card -> FinishedItems.storedTitle(card) == null && !resultTexts.containsKey(card.key()))
+            .map(FinishedTaskCard::anchorExecutionId)
+            .filter(Objects::nonNull)
+            .map(roots::get)
             .filter(Objects::nonNull)
             .collect(Collectors.toSet());
     }

@@ -1,13 +1,13 @@
 # Hermes 계약: profile 생성
 
 profile 을 대시보드 HTTP 로 만들고 키와 listener 를 넣는 길, Control Plane 이 부르는 대시보드 plugin 경로의 동작을 갖는다.
-동작은 v1.0.8 소스로 확인했다. 버전을 적지 않은 실측은 v0.21.0 에서 쟀다. v1.0.8 로 쟀다고 적은 것 말고는 v1.0.8 에서는 다시 재지 않았다.
+동작은 v1.1.2 소스로 확인했다. 버전을 적지 않은 실측은 v0.21.0 에서 쟀다.
 
 ## profile 생성
 
 ### profile 을 HTTP 로 만드는 길
 
-대시보드 웹서버에 profile 관리 API 가 있다([profiles.py](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/hermes_cli/web_routers/profiles.py#L1028)).
+대시보드 웹서버에 profile 관리 API 가 있다([profiles.py](https://github.com/NousResearch/hermes-agent/blob/v1.1.2/hermes_cli/web_routers/profiles.py#L1221)).
 
 | 메서드와 경로 | 하는 일 |
 | --- | --- |
@@ -24,7 +24,7 @@ profile 을 대시보드 HTTP 로 만들고 키와 listener 를 넣는 길, Cont
 
 #### 기계용 인증 자리가 따로 있다
 
-[token_auth.py](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/hermes_cli/dashboard_auth/token_auth.py#L31) 가 그 자리다.
+[token_auth.py](https://github.com/NousResearch/hermes-agent/blob/v1.1.2/hermes_cli/dashboard_auth/token_auth.py#L31) 가 그 자리다.
 `register_token_route(path)` 로 등록한 경로만 `Authorization: Bearer` 를 받고,
 등록하지 않은 경로는 이 미들웨어가 그대로 통과시켜 쿠키 검사로 넘긴다.
 
@@ -39,12 +39,12 @@ provider 가 검증에 쓰는 저장소에 접속하지 못하면 503 이다. �
 
 #### plugin 이 token provider 를 붙일 수 있다
 
-[`ctx.register_dashboard_auth_provider(provider)`](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/hermes_cli/plugins_context.py#L656) 가 그 입구다.
+[`ctx.register_dashboard_auth_provider(provider)`](https://github.com/NousResearch/hermes-agent/blob/v1.1.2/hermes_cli/plugins_context.py#L925) 가 그 입구다.
 대시보드를 띄운 profile 의 plugin 만 등록할 수 있고, 다른 profile 의 plugin 이 부르면 경고만 남기고 무시한다.
 provider 는 `DashboardAuthProvider` 를 상속하고 `supports_token` 을 True 로 두고
 `verify_token` 을 구현한다. `supports_session` 은 False 로 둔다.
 `verify_session` 과 `revoke_session` 은 `None` 을 돌려주고, 나머지 로그인과 세션 메서드는 `NotImplementedError` 로 둔다.
-[drain plugin](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/plugins/dashboard_auth/drain/__init__.py#L89) 이 그 형태를 보여 준다.
+[drain plugin](https://github.com/NousResearch/hermes-agent/blob/v1.1.2/plugins/dashboard_auth/drain/__init__.py#L89) 이 그 형태를 보여 준다.
 
 provider 는 프로세스 전역 등록부에 들어가고, profile 별 plugin manager 가 내려가도 남는다.
 token provider 가 여럿이면 등록 순서대로 물어보고 하나가 principal 을 돌려주면 거기서 끝난다.
@@ -65,7 +65,7 @@ plugin 디렉터리 하나와 `plugins.enabled` 한 줄이 전부다.
 
 #### 경로는 문자열이 정확히 같아야 한다
 
-[is_token_route](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/hermes_cli/dashboard_auth/token_auth.py#L37) 는 등록한 집합에 그 경로 문자열이 있는지만 본다.
+[is_token_route](https://github.com/NousResearch/hermes-agent/blob/v1.1.2/hermes_cli/dashboard_auth/token_auth.py#L37) 는 등록한 집합에 그 경로 문자열이 있는지만 본다.
 `/api/profiles/{name}` 처럼 자리표시자를 담은 문자열은 어떤 요청과도 맞지 않는다.
 
 | 경로 | plugin 이 열 수 있는가 |
@@ -93,8 +93,8 @@ API server 쪽에는 `register_platform_handler("api_server", factory)` 가 있�
 
 | 경로 | 본문 | 응답 |
 | --- | --- | --- |
-| [GET /api/profiles/{name}/soul](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/hermes_cli/web_routers/profiles.py#L1195) | 없다 | `content` 와 `exists` |
-| [PUT /api/profiles/{name}/soul](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/hermes_cli/web_routers/profiles.py#L1210) | `content` 하나. 문자열이고 필수다 | `ok` |
+| [GET /api/profiles/{name}/soul](https://github.com/NousResearch/hermes-agent/blob/v1.1.2/hermes_cli/web_routers/profiles.py#L1388) | 없다 | `content` 와 `exists` |
+| [PUT /api/profiles/{name}/soul](https://github.com/NousResearch/hermes-agent/blob/v1.1.2/hermes_cli/web_routers/profiles.py#L1403) | `content` 하나. 문자열이고 필수다 | `ok` |
 
 `GET` 은 파일이 없으면 `content` 를 빈 문자열로 두고 `exists` 를 거짓으로 돌려준다.
 읽다가 실패하면 500 이고, 그때는 빈 본문이 아니라 오류가 온다.
@@ -104,9 +104,9 @@ API server 쪽에는 `register_platform_handler("api_server", factory)` 가 있�
 
 #### `POST /api/profiles` 가 실제로 만드는 것
 
-본문은 `name` 하나가 필수이고 나머지는 선택이다. 받는 칸은 [ProfileCreate](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/hermes_cli/web_models.py#L530) 가 갖는다.
+본문은 `name` 하나가 필수이고 나머지는 선택이다. 받는 칸은 [ProfileCreate](https://github.com/NousResearch/hermes-agent/blob/v1.1.2/hermes_cli/web_models.py#L532) 가 갖는다.
 이름은 정규화 뒤 `[a-z0-9][a-z0-9_-]{0,63}` 에 맞아야 하고 예약 이름은 거절한다. profile 개수 상한은 없다.
-처리기는 [provision_profile](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/hermes_cli/profile_provision.py#L225) 을 부르고, 그 안에서 [create_profile](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/hermes_cli/profiles.py#L1335) 이 디렉터리를 만든다.
+처리기는 [provision_profile](https://github.com/NousResearch/hermes-agent/blob/v1.1.2/hermes_cli/profile_provision.py#L225) 을 부르고, 그 안에서 [create_profile](https://github.com/NousResearch/hermes-agent/blob/v1.1.2/hermes_cli/profiles.py#L1335) 이 디렉터리를 만든다.
 
 `clone_from` 없이 만들면 아래를 한다.
 
@@ -155,7 +155,7 @@ API 로 만들면 wrapper 가 함께 생긴다.
 
 #### 틀 없이 만든 profile 은 API 도구가 넓게 열린다
 
-만들기는 대시보드를 띄운 profile 의 모델과 음성 설정만 `config.yaml` 에 쓴다([_seed_model_config](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/hermes_cli/profiles.py#L740)).
+만들기는 대시보드를 띄운 profile 의 모델과 음성 설정만 `config.yaml` 에 쓴다([_seed_model_config](https://github.com/NousResearch/hermes-agent/blob/v1.1.2/hermes_cli/profiles.py#L740)).
 `platform_toolsets.api_server` 와 `agent.disabled_toolsets` 는 생성되지 않는다.
 따라서 ["toolset 의 목록과 접근 범위"](settings-api.md#toolset-의-목록과-접근-범위) 의 `hermes-api-server` 기본 목록이 적용되어
 `terminal`, `file`, `memory`, `delegation` 등을 포함한 도구가 열린다.
@@ -166,7 +166,8 @@ API 로 만들면 wrapper 가 함께 생긴다.
 
 profile 생성 뒤의 공식 plugin hook 은 없다.
 그래서 대시보드 plugin `dashboard-profile-api` 는 `hermes_cli/dashboard_auth/token_auth.py` 의 `token_auth_middleware` 를 모듈 속성으로 감싼다.
-[_token_auth_seam](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/hermes_cli/web_server.py#L519) 이 요청마다 이 이름을 다시 import 하므로, 감싼 다음 요청부터 토큰으로 부른 `POST /api/profiles` 의 생성 처리 앞뒤에 코드가 붙는다.
+[_token_auth_seam](https://github.com/NousResearch/hermes-agent/blob/v1.1.2/hermes_cli/web_server.py#L595) 이 요청마다 이 이름을 다시 import 하므로, 감싼 다음 요청부터 토큰으로 부른 `POST /api/profiles` 의 생성 처리 앞뒤에 코드가 붙는다.
+일반 서비스 토큰 요청에는 native 전용 헤더가 없고 peer 경로에도 해당하지 않으므로 같은 인증 함수까지 온다.
 이 방식을 유지하는 까닭은 [ADR-088](../adr/ADR-088-대시보드-plugin-은-감싸는-경로의-바꿔-끼우기를-두고-기대는-hermes-내부-지점을-계약-테스트로-확인한다.md) 이 갖는다.
 
 | 필요한 동작 | 쓰는 Hermes 지점 |
@@ -174,18 +175,20 @@ profile 생성 뒤의 공식 plugin hook 은 없다.
 | 생성된 profile 판별 | `hermes_cli.profiles.list_profile_names` 의 생성 전후 차이 |
 | profile 문맥 선택 | `hermes_constants.set_hermes_home_override` 와 `reset_hermes_home_override`. 대시보드 `_profile_scope` 와 같은 방식 |
 | 설정 저장 | `hermes_cli.config.save_config`. 기본 모델을 포함해 template 을 그대로 쓴다 |
-| 실제 API 도구 계산 | `hermes_cli.tools_config._get_platform_tools(config, "api_server")`. 정의는 [tools/toolsets.py](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/tools/toolsets.py#L985) 로 옮겨졌고 이 이름으로도 부를 수 있다 |
+| 실제 API 도구 계산 | `hermes_cli.tools_config._get_platform_tools(config, "api_server")`. 정의는 [tools/toolsets.py](https://github.com/NousResearch/hermes-agent/blob/v1.1.2/tools/toolsets.py#L1009) 로 옮겨졌고 이 이름으로도 부를 수 있다 |
 | 실패한 생성 정리 | `hermes_cli.profiles.delete_profile(name, yes=True)` |
 
 처리 순서는 다음과 같다.
 단계별 세부와 금지 toolset 목록은 `hermes/plugins/dashboard-profile-api/profiles.py` 가 갖는다.
 
 1. 생성 전 목록을 읽는다. 읽지 못하면 생성 처리기를 부르지 않고 500 을 돌려준다.
-2. 본문에 `mirror_credentials: false` 를 넣고 기존 생성 처리기를 호출한다. 400 이상이면 응답을 그대로 돌려준다.
+2. 본문에 `mirror_credentials: false` 를 넣고 기존 생성 처리기를 호출한다. 응답은 바로 내보내지 않고 모아 둔다([응답을 본 뒤에 하는 일](upgrade.md#응답을-본-뒤에-하는-일)). 400 이상이면 모은 응답을 그대로 돌려준다.
+   처리기가 예외나 취소로 끝나거나 5xx로 답하면 요청 이름과 값을 로그에 남기지 않고 목록 차이만 진단한다.
+   다른 프로세스가 같은 이름을 만들 수 있고 실패 응답에는 생성 주체를 확인할 근거가 없어 이때는 지우지 않는다.
 3. 새 이름이 정확히 하나이고 그 profile 에 복사된 key 나 로그인 파일이 없는지 확인한다.
 4. 그 profile 문맥에서 본문의 MCP 토큰을 `.env` 에 쓴 뒤 설정 template 과 `.no-bundled-skills` 표식, profile plugin 을 쓴다.
 5. `_get_platform_tools` 로 계산해 금지 toolset 이 없는지 확인한 뒤 관리 표식을 쓴다.
-6. 3~5 에서 하나라도 실패하면 새로 생긴 profile 을 모두 지우고 500 을 돌려준다.
+6. 3~5 에서 하나라도 실패하면 새로 생긴 profile 을 모두 지우고 500 을 돌려준다. 처리기의 성공 응답은 나가지 않는다.
 7. 공유 gateway 에 그 profile 의 plugin 을 다시 읽게 한다. 이것이 실패해도 생성은 성공이다.
 8. 검증이 끝난 뒤 Control Plane 이 별도 `PUT /api/env` 요청으로 listener key 와 모델 이름을 넣는다.
 
@@ -217,7 +220,7 @@ plugin 로딩은 기동 때 이뤄져 plugin 변경에는 대시보드 재시작
 
 #### `clone_from` 은 원본의 `.env` 를 복사한다
 
-[strip_channel_env_file](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/hermes_cli/profile_channels.py#L368) 이 메시징 채널의 토큰과 `API_SERVER_KEY` 를 빼고, 나머지 값은 새 profile 에 그대로 남는다.
+[strip_channel_env_file](https://github.com/NousResearch/hermes-agent/blob/v1.1.2/hermes_cli/profile_channels.py#L368) 이 메시징 채널의 토큰과 `API_SERVER_KEY` 를 빼고, 나머지 값은 새 profile 에 그대로 남는다.
 2026-12-24 에 v1.0.8 소스를 가짜 값으로 돌려 확인했다.
 `clone_channels` 를 true 로 주면 `API_SERVER_KEY` 까지 복사되어 key 하나로 두 profile 이 열리고, key 가 profile 을 구분하지 못한다.
 
@@ -226,7 +229,7 @@ plugin 로딩은 기동 때 이뤄져 plugin 변경에는 대시보드 재시작
 #### `API_SERVER_KEY` 는 `PUT /api/env` 로 넣는다
 
 본문에 `profile` 과 `key` 와 `value` 를 준다.
-[쓰기 금지 목록](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/hermes_cli/config.py#L110)에 `API_SERVER_` 로 시작하는 이름이 없다.
+[쓰기 금지 목록](https://github.com/NousResearch/hermes-agent/blob/v1.1.2/hermes_cli/config.py#L113)에 `API_SERVER_` 로 시작하는 이름이 없다.
 그 목록이 막는 것은 `PATH` 와 `PYTHONPATH` 처럼 하위 프로세스 실행에 영향을 주는 이름과
 `HERMES_HOME` 처럼 Hermes 의 위치와 보안 정책을 정하는 이름이다. 화면에 보이는 가려진 값을 그대로 보내면 400 이다.
 
@@ -236,7 +239,7 @@ plugin 로딩은 기동 때 이뤄져 plugin 변경에는 대시보드 재시작
 
 `.env` 에는 `API_SERVER_MODEL_NAME` 과 `API_SERVER_KEY` 를 넣고,
 `API_SERVER_ENABLED`, `API_SERVER_HOST`, `API_SERVER_PORT` 는 넣지 않는다.
-공유 gateway 는 기본이 아닌 profile 에 `API_SERVER_KEY` 가 있어도 두 번째 API server 를 켜지 않는다([_enable_from_env](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/gateway/config_env.py#L94)).
+공유 gateway 는 기본이 아닌 profile 에 `API_SERVER_KEY` 가 있어도 두 번째 API server 를 켜지 않는다([_enable_from_env](https://github.com/NousResearch/hermes-agent/blob/v1.1.2/gateway/config_env.py#L101)).
 기본 profile 의 listener 가 `/p/<profile>/` 로 이미 받기 때문이다.
 접두 라우팅은 adapter 목록이 아니라 profile 디렉터리 목록으로 정한다.
 
@@ -253,7 +256,7 @@ key 를 넣고 gateway 를 다시 띄우지 않은 채로 불렀다.
 | 방금 넣은 key 로 `/p/<profile>/v1/capabilities` | 200 |
 | 틀린 key 로 같은 경로 | 401 |
 
-공유 listener 가 요청마다 [profile 디렉터리를 훑고](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/gateway/platforms/api_server_profile_prefix.py#L56) 그 profile 의 [key 를 읽기](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/gateway/platforms/api_server.py#L1359) 때문이다.
+공유 listener 가 요청마다 [profile 디렉터리를 훑고](https://github.com/NousResearch/hermes-agent/blob/v1.1.2/gateway/platforms/api_server_profile_prefix.py#L56) 그 profile 의 [key 를 읽기](https://github.com/NousResearch/hermes-agent/blob/v1.1.2/gateway/platforms/api_server.py#L1344) 때문이다.
 
 #### 파일로만 되는 것이 남는다
 
@@ -263,7 +266,7 @@ Control Plane 이 읽는 key 파일은 Hermes 밖의 파일이고 Hermes 의 API
 
 #### 대시보드 인증이 켜지는 조건
 
-대시보드가 loopback 이 아닌 주소에 붙거나 `dashboard.public_url` 의 호스트가 loopback 이 아니면 인증이 켜진다([should_require_auth](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/hermes_cli/web_server_boundary.py#L222), `public_hosts_engage_gate`).
+대시보드가 loopback 이 아닌 주소에 붙거나 `dashboard.public_url` 의 호스트가 loopback 이 아니면 인증이 켜진다([should_require_auth](https://github.com/NousResearch/hermes-agent/blob/v1.1.2/hermes_cli/web_server_boundary.py#L222), `public_hosts_engage_gate`).
 `--insecure` 로도 끄지 못한다. 데스크톱 앱이 loopback 에 띄운 대시보드만 예외다.
 켜진 상태에서 등록된 auth provider 가 하나도 없으면 대시보드가 기동을 거부한다. token provider 하나만 있어도 이 조건을 채운다.
 측정용 대시보드를 loopback 에 붙이고 `dashboard.public_url` 만 넣어 인증을 켠 채로 확인했다.
@@ -289,7 +292,7 @@ Hermes 대시보드 앞에는 우리 대시보드 plugin 이 있다. plugin 은 
 #### 다시 읽기는 gateway 가 그 profile 을 받은 뒤에야 듣는다
 
 공유 gateway 는 새 profile 디렉터리를 보면 곧바로 plugin 을 한 번 찾고, 그 profile 을 받은 목록에 넣는 것은 조금 뒤다.
-그 사이에 온 `reload-plugins` 는 `{"reloaded": false, "error": "home is not served by this gateway"}` 로 거절된다([reload_plugins_verb](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/gateway/run_plugin_rewire.py#L121)).
+그 사이에 온 `reload-plugins` 는 `{"reloaded": false, "error": "home is not served by this gateway"}` 로 거절된다([reload_plugins_verb](https://github.com/NousResearch/hermes-agent/blob/v1.1.2/gateway/run_plugin_rewire.py#L124)).
 먼저 찾은 목록은 틀이 `fos-ctx` 를 복사하기 전의 것이라, 거절된 채로 두면 첫 대화의 Control Plane 도구 호출이 `_fos_ctx` 서명 없이 나가 모두 거절된다.
 2026-12-16 로컬 실측에서 새 profile 6번 중 1번 이렇게 됐다. 그래서 대시보드 plugin 은 이 답을 받으면 잠깐 쉬고 다시 묻는다.
 

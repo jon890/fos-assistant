@@ -12,7 +12,14 @@ import java.util.Map;
  * @param defaultModel 그 profile 의 기본 모델. Hermes 가 주지 않으면 null
  * @param providers 고를 수 있는 provider. Hermes 가 준 차례 그대로다
  */
-public record HermesModelCatalog(String defaultProvider, String defaultModel, List<Provider> providers) {
+public record HermesModelCatalog(
+    String defaultProvider, String defaultModel, List<Provider> providers, List<String> unauthenticatedProviders) {
+
+    /** 고를 수 있는 목록만 받은 경우의 생성자다. 인증 안 됨을 밝히지 않은 제공사를 추정하지 않는다. */
+    public HermesModelCatalog(String defaultProvider, String defaultModel, List<Provider> providers) {
+        this(defaultProvider, defaultModel, providers, List.of());
+    }
+
 
     /**
      * @param slug Hermes 가 부르는 provider 이름

@@ -403,6 +403,10 @@ public enum ErrorCode {
     TASK_INSTRUCTION_HIDDEN_CHARACTERS(HttpStatus.BAD_REQUEST),
     /** 예약 작업의 시각을 읽지 못했거나, 다음 시각이 없거나, 최소 간격보다 짧거나, 이미 지났다(ADR-079). */
     TASK_SCHEDULE_INVALID(HttpStatus.BAD_REQUEST),
+    /** 되풀이하는 예약 작업의 종료일이 이미 지난 날이다. */
+    TASK_END_DATE_PAST(HttpStatus.BAD_REQUEST),
+    /** 되풀이하는 예약 작업이 종료일까지 한 번도 실행되지 않는다. */
+    TASK_END_DATE_NO_RUN(HttpStatus.BAD_REQUEST),
     /** 아침 브리핑 줄의 서비스 지침 칸을 풀지 못해 고칠 수 없다(briefing-personalization 설계 「저장」). */
     BRIEFING_ITEMS_UNREADABLE(HttpStatus.CONFLICT),
     /** 아침 브리핑에 더하려는 웹 서비스의 「무엇을 읽을지」 가 비었다(briefing-personalization 설계 「웹 서비스 항목」). */

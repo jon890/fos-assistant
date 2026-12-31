@@ -33,10 +33,18 @@ function splitTime(time: string): { hour: number; minute: number } {
   return { hour: Number(hour), minute: Number(minute) };
 }
 
-/** 화면에서 고른 시각을 서버가 받는 모양으로 바꾼다. */
-export function scheduleRequestOf(choice: ScheduleChoice): ScheduleRequest {
+/**
+ * 화면에서 고른 시각을 서버가 받는 모양으로 바꾼다.
+ *
+ * @param endDate 되풀이를 끝내는 날이다. 비었으면 끝없이 되풀이하고, 한 번 하는 작업에는 싣지 않는다
+ */
+export function scheduleRequestOf(
+  choice: ScheduleChoice,
+  endDate = "",
+): ScheduleRequest {
+  const until = endDate === "" ? {} : { endDate };
   if (choice.kind === "cron") {
-    return { type: "CRON", cron: choice.cron.trim() };
+    return { type: "CRON", cron: choice.cron.trim(), ...until };
   }
   if (choice.kind === "once") {
     return { type: "ONCE", fireAt: `${choice.date}T${choice.time}` };
@@ -52,6 +60,7 @@ export function scheduleRequestOf(choice: ScheduleChoice): ScheduleRequest {
   return {
     type: "CRON",
     cron: `${minute} ${hour} ${day} * ${weekday}`,
+    ...until,
   };
 }
 
@@ -105,6 +114,34 @@ export function choiceOf(schedule: ScheduleView): ScheduleChoice {
     }
   }
   return { kind: "cron", cron };
+}
+
+/** 종료일을 「1월 10일까지」 로 적는다. 오늘에서 반년 넘게 떨어진 날은 해를 헷갈리지 않게 해도 적는다. */
+export function describeEndDate(endDate: string, now = new Date()): string {
+  const [year, month, day] = endDate.split("-").map(Number);
+  const far = Math.abs(Date.parse(endDate) - now.getTime()) > 183 * 86_400_000;
+  return `${far ? `${year}년 ` : ""}${month}월 ${day}일까지`;
+}
+
+/** 목록과 상세의 시각 줄 뒤에 붙이는 종료일이다. 끝이 없으면 빈 글이다 */
+export function endDateSuffix(schedule: ScheduleView): string {
+  return schedule.endDate ? ` · ${describeEndDate(schedule.endDate)}` : "";
+}
+
+/** 그 실행이 종료일까지의 마지막 실행인가. 놓쳐서 건너뛴 회차와 끝난 뒤 누른 「지금 실행」 은 아니다 */
+export function isLastRun(task: TaskView, run: TaskRunView): boolean {
+  return (
+    task.ended &&
+    run.status !== "SKIPPED" &&
+    task.lastFiredAt !== null &&
+    Date.parse(run.scheduledFor) === Date.parse(task.lastFiredAt)
+  );
+}
+
+/** 작업의 상태 배지다. 켜져 있고 끝나지 않았으면 null 이다 */
+export function stateLabel(task: TaskView): string | null {
+  if (task.ended) return "끝남";
+  return task.state === "ACTIVE" ? null : "멈춤";
 }
 
 /** 시각을 사람 말로 적는다. */

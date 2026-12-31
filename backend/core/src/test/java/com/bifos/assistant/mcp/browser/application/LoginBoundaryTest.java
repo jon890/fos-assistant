@@ -84,10 +84,14 @@ class LoginBoundaryTest {
 
 
     @Test
-    @DisplayName("승인 요청 주소는 주소로 직접 열지 않고, 화면의 간편 로그인 단추를 누르게 한다")
+    @DisplayName("승인 요청 주소는 직접 열지 않고 로그인 화면을 읽어 카드로 넘기게 한다")
     void refusesAuthorizeAddress() {
-        assertThat(LoginBoundary.oauth("https://accounts.example.com/oauth/authorize?client_id=a&response_type=code", RESOURCES).orElseThrow().toString())
-            .contains("login_screen", "간편 로그인 단추를 누른다");
+        var refused = LoginBoundary.oauth("https://accounts.example.com/oauth/authorize?client_id=a&response_type=code", RESOURCES).orElseThrow();
+        assertThat(refused).containsEntry("isError", true);
+        assertThat(refused.toString())
+            .contains("login_screen", "로그인 제공자의 승인 주소라 주소로 직접 열지 않았다", "그 사이트의 로그인 화면을 열고 browser_page_read 로 읽는다",
+                "간편 로그인 제공자 단추는 직접 누르지 않고 url 없이 browser_login_needed 로 지금 화면을 알린다")
+            .doesNotContain("간편 로그인 단추를 누른다");
         assertThat(LoginBoundary.oauth("https://accounts.example.com/login", RESOURCES)).isEmpty();
     }
 

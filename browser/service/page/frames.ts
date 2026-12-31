@@ -19,6 +19,7 @@ import { pageExpression } from "./page-read.ts";
 import { sha256Hex } from "../server/protocol.ts";
 import { limits } from "./read-values.ts";
 import { screenParts } from "./screen-parts.ts";
+import { withShadowNotice } from "./shadow-notice.ts";
 import { allowSite, type SiteRules } from "../server/sites.ts";
 
 type Point = { x: number; y: number } | null;
@@ -50,8 +51,8 @@ type PageValue = {
  * - other_site: 등록 도메인이 다르다
  * - loading: 아직 뜨는 중이거나 읽는 사이 바뀌었다
  * - limit: 함께 읽는 수를 넘었다
- * - unsupported: 읽지 않는 방식으로 끼웠거나(srcdoc, object, http, 출처를 버린 sandbox), 열지 못했거나, 플러그인이 맡는 사이트다.
- *   웹 컴포넌트(shadow DOM) 안에 그린 본문도 읽지 못해 여기에 센다
+ * - unsupported: 읽지 않는 방식으로 끼웠거나(srcdoc, object, http, 출처를 버린 sandbox), 열지 못했거나, 플러그인이 맡는 사이트다
+ * - open_shadow: 열린 웹 컴포넌트 안에서 읽지 못한 글 또는 조작 칸의 모양을 관측했다. 보지 못한 것 전부라는 뜻은 아니다
  */
 export interface UnreadFrames {
   reason: (typeof REASONS)[number];
@@ -65,6 +66,7 @@ const REASONS = [
   "loading",
   "limit",
   "unsupported",
+  "open_shadow",
 ] as const;
 
 /** 읽은 끼워진 화면 하나다. rows 는 상한으로 자르기 전의 요소라 선택자 엔진이 세는 수와 같다. */
@@ -236,81 +238,6 @@ function shownOwner(
     return null;
   return { src: String(this.src ?? ""), lazy: this.loading === "lazy" };
 }
-/**
- * 웹 컴포넌트(shadow DOM) 안에 글을 그려 읽기에서 빠진 큰 영역의 수다. 버튼이나 아이콘 같은 작은 부품은 세지 않는다. 겹친 것은 바깥 하나만
- * 센다. 바깥의 글을 slot 으로 받아 그리는 것은 그 글을 읽으므로, 안에만 있는 글이 더 길 때만 센다. 열린 shadow root 바로
- * 아래의 글, 상자가 없는 요소에 직접 그린 글, 바깥에서 받지 않아 화면에 보이는 slot 의 기본 글도 센다. slot 자신의
- * 계산된 visibility 가 hidden 이거나, slot 이나 조상의 display 가 none 이면 기본 글을 세지 않는다. visibility 는
- * 물려받은 뒤 자식이 visible 로 다시 정할 수 있어 조상 값을 그대로 쓰지 않는다. 닫힌(closed) shadow root 는 알아볼 수 없다.
- */
-function shadowedAreas(): { count: number } {
-  // @ts-expect-error 이 자리에 공통 판정 함수의 글을 끼워 넣는다
-  const { dom, visible } = SCREEN_PARTS();
-  const large = (el: Element) => {
-    const { width, height } = dom.box(el);
-    return width * height * 4 >= innerWidth * innerHeight && visible(el);
-  };
-  const length = (node: Node) => dom.content(node).trim().length;
-  const ownText = (node: Node) =>
-    Array.from(dom.get(node, "childNodes") as NodeListOf<Node>)
-      .filter((child) => dom.type(child) === 3)
-      .reduce((sum, child) => sum + length(child), 0);
-  // display:none 은 자식이 다시 정해도 그려지지 않는다. visibility 는 요소의 계산값이 상속과 재지정을 이미 반영한다.
-  const hiddenUp = (el: Element) => {
-    for (let up = dom.parent(el); up; up = dom.parent(up)) {
-      if (getComputedStyle(up).display === "none") return true;
-    }
-    return false;
-  };
-  const fallbackText = (el: Element) => {
-    const method = Object.getOwnPropertyDescriptor(
-      HTMLSlotElement.prototype,
-      "assignedNodes",
-    )?.value;
-    if (typeof method !== "function" || method.call(el).length) return 0;
-    const style = getComputedStyle(el);
-    if (
-      style.display === "none" ||
-      style.visibility === "hidden" ||
-      hiddenUp(el)
-    )
-      return 0;
-    // display:contents 는 상자가 없어도 기본 글이 그려진다
-    if (style.display !== "contents" && !visible(el)) return 0;
-    return ownText(el);
-  };
-  const contentsText = (el: Element) => {
-    const style = getComputedStyle(el);
-    if (
-      style.display !== "contents" ||
-      style.visibility === "hidden" ||
-      hiddenUp(el)
-    )
-      return 0;
-    return ownText(el);
-  };
-  const written = (root: ShadowRoot): number =>
-    ownText(root) +
-    Array.from(root.querySelectorAll("*")).reduce((sum, el) => {
-      const inner = dom.shadow(el) ? written(dom.shadow(el)) : 0;
-      if (dom.matches(el, "style,script,template")) return sum + inner;
-      if (dom.matches(el, "slot")) return sum + inner + fallbackText(el);
-      if (!visible(el)) return sum + inner + contentsText(el);
-      return sum + inner + ownText(el);
-    }, 0);
-  const hosts = Array.from(document.querySelectorAll("*")).filter(
-    (el) => dom.shadow(el) && large(el) && written(dom.shadow(el)) > length(el),
-  );
-  const outer = hosts.filter(
-    (el) => !hosts.some((other) => other !== el && dom.contains(other, el)),
-  );
-  return { count: outer.length };
-}
-const SHADOWED = `(() => {
-  const SCREEN_PARTS = ${screenParts.toString()};
-  return (${shadowedAreas.toString()})();
-})()`;
-
 const parentSource = (
   work: (...args: never[]) => unknown,
 ) => `function (points) {
@@ -645,29 +572,6 @@ export async function readFrames(
   return { facts, inner };
 }
 
-/** 읽은 화면들에서 웹 컴포넌트 안에 그려 읽지 못한 큰 영역을 unread_frames 에 더한다. */
-export async function noteShadowed(
-  session: CDPSession,
-  frameId: string,
-  inner: InnerFrame[],
-  value: Pick<PageValue, "unread_frames">,
-): Promise<void> {
-  const counts = await Promise.all(
-    [{ session, id: frameId }, ...inner].map((each) =>
-      evaluateIn(each.session, each.id, SHADOWED).then(
-        ({ count }) => Number(count),
-        () => 0,
-      ),
-    ),
-  );
-  const count = counts.reduce((sum, each) => sum + each, 0);
-  if (!count) return;
-  const unread = (value.unread_frames ??= []);
-  const same = unread.find(({ reason }) => reason === "unsupported");
-  if (same) same.count += count;
-  else unread.push({ reason: "unsupported", count });
-}
-
 /**
  * 최상위 화면의 읽기 값에 끼워진 화면의 글과 요소를 더한다. 어느 화면이든 결제, 주문, 이체, 인증 신호가 있거나 읽지 못한 같은 사이트의 화면이 있으면
  * 더하지 않는다. 바깥에 이체 금액이 있고 안쪽에 확인 단추만 있는 화면을 나눠 판정하면 잠글 단추를 놓치기 때문이다. maxText 는 합친 글의 상한이다.
@@ -702,10 +606,11 @@ export async function mergeFrames(
     if (seen.lost) blocked ??= "loading";
     for (const { tree, chain } of blocked ? [] : found) {
       const { id, loaderId } = tree.frame;
+      const expression = pageExpression({ op: "read", inner: true, maxText });
       const read = (await evaluateIn(
         tree.session,
         id,
-        `Object.assign(${pageExpression({ op: "read", inner: true, maxText })}, { parsing: document.readyState === "loading" })`,
+        `Object.assign(${report ? withShadowNotice(expression) : expression}, { parsing: document.readyState === "loading" })`,
       )) as PageValue & { parsing: boolean };
       // 글이 다 오지 않은 화면은 온 데까지 주고 뜨는 중이라고 함께 알린다
       if (read.parsing)
@@ -752,9 +657,17 @@ export async function mergeFrames(
           session: tree.session,
         });
     }
-    const unread = top
+    const unread: UnreadFrames[] = top
       ? await unreadFrames(top, skipped)
       : [{ reason: "loading" as const, count: 1 }];
+    // 같은 읽기 식에서 관측한 열린 웹 컴포넌트를 센다. 보호되거나 읽기에 실패한 안쪽 화면은 세지 않는다.
+    const shadowed = [
+      ...(value.unread_frames ?? []),
+      ...(blocked ? [] : reads.flatMap(({ page }) => page.unread_frames ?? [])),
+    ]
+      .filter(({ reason }) => reason === "open_shadow")
+      .reduce((sum, { count }) => sum + count, 0);
+    if (shadowed) unread.push({ reason: "open_shadow", count: shadowed });
     if (unread.length) value.unread_frames = unread;
   }
   if (blocked) return inner;

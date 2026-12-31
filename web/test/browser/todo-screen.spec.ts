@@ -123,6 +123,47 @@ async function routeFinished(page: Page, items: unknown[]) {
   );
 }
 
+test("실패한 카드가 접혀 있어도 원래 부탁과 확인된 실패 까닭이 보인다", async ({
+  page,
+  context,
+}, testInfo) => {
+  await setSession(context, isolatedUser(testInfo, "todo-failed-goal"));
+  await routeFinished(page, [
+    finished("task:failed", "TASK", "2026-12-04", {
+      title: "청구서 세 건을 조회해 줘",
+      state: "FAILED",
+      agent: SHOPPING,
+      detail: detail({
+        errorCode: "HERMES_RUN_TIMEOUT",
+        lines: [
+          {
+            kind: "AGENT",
+            title: "누르기",
+            target: "example.com",
+            state: "FAILED",
+            finishedAt: "2026-12-04T03:00:00Z",
+          },
+        ],
+      }),
+    }),
+  ]);
+  await page.goto("/todo");
+  const row = finishedSection(page).getByTestId("finished-row");
+  await expect(row).toContainText("청구서 세 건을 조회해 줘");
+  await expect(row.getByTestId("finished-state")).toHaveText("실패");
+  await expect(row.getByTestId("finished-failure-reason")).toHaveText(
+    "응답을 기다리다 시간이 다 됐어요",
+  );
+  await expect(row).not.toContainText("누르기");
+  await row.getByRole("button").click();
+  await expect(row.getByTestId("finished-detail")).toContainText(
+    "응답을 기다리다 시간이 다 됐어요",
+  );
+  await expect(row.getByTestId("finished-lines")).toHaveText(
+    "example.com · 누르기 · 실패했어요",
+  );
+});
+
 test("할 일이 생기고 끝나거나 그만두면 점과 묶음이 바뀌고 다른 사용자의 할 일은 보이지도 바뀌지도 않는다 @both", async ({
   page,
   context,
@@ -323,6 +364,17 @@ test("할 일 보드의 세 열은 넓은 화면은 나란히, 휴대폰은 위�
     finished("task:10004", "TASK", "2026-12-04", {
       title: null,
       agent: SHOPPING,
+      detail: detail({
+        lines: [
+          {
+            kind: "AGENT",
+            title: "누르기",
+            target: "example.com",
+            state: "DONE",
+            finishedAt: "2026-12-04T03:00:00Z",
+          },
+        ],
+      }),
       chat: {
         conversationId,
         executionId: 9004,
@@ -391,7 +443,14 @@ test("할 일 보드의 세 열은 넓은 화면은 나란히, 휴대폰은 위�
   }
 
   const task = finishedSection(page).locator('[data-kind="TASK"]');
+  await expect(task).not.toContainText("누르기");
   await task.getByRole("button").click();
+  await expect(task.getByTestId("finished-lines")).toHaveText(
+    "example.com · 누르기 · 했어요",
+  );
+  await expect(
+    task.getByRole("link", { name: "작업 기록 보기" }),
+  ).toHaveAttribute("href", "/settings/work-log");
   await task.getByRole("link", { name: "대화에서 보기" }).click();
   await expect(page).toHaveURL(new RegExp(`/chat/${conversationId}$`));
   await expect(

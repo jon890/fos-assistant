@@ -4,7 +4,6 @@ import com.bifos.assistant.browser.login.domain.type.AutoPressResult;
 import com.bifos.assistant.browser.login.domain.type.KeepPress;
 import com.bifos.assistant.browser.login.application.dto.LoginJudgeAsk;
 import com.bifos.assistant.browser.login.application.dto.OfferedProvider;
-import com.bifos.assistant.browser.login.domain.ConsentWords;
 import com.bifos.assistant.browser.login.domain.JudgeKeys;
 import com.bifos.assistant.browser.login.domain.JudgeSlot;
 import com.bifos.assistant.browser.login.domain.type.JudgeQuestion;
@@ -33,7 +32,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.function.Predicate;
 import java.util.function.Function;
 import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
@@ -47,7 +45,7 @@ import org.springframework.stereotype.Service;
  * 때까지 그 카드를 그대로 돌려 입력하던 칸이 사라지지 않게 한다(rule-61). 판단 실패와 호출 상한은 {@code UNKNOWN} 과 큰 화면 단추다. 다음 칸은
  * 판단의 상태({@link JudgeStatus})로만 고른다. 로그인이 끝났는지도 판단만 정하고, 주소나 입력 칸 수로 다시 판정하지 않는다(docs/features/browser/
  * in-chat-login/flow.md 의 「로그인 고리」). 뒤 따라가기({@link #cardNow})는 앞서 시작한 판단의 답을 지금 화면에 적용할지만 정한다. 탭이나 문서가 바뀌었거나
- * 로그인에 쓰는 칸이 새로 생겼으면 답을 버리고 다시 판단한다. 나머지 버리는 조건과 끝이라는 답을 한 번 더 확인하는 조건은 design.md 의 "뒤 따라가기" 표가
+ * 입력 칸이 새로 생겼으면 답을 버리고 다시 판단한다. 나머지 버리는 조건과 끝이라는 답을 한 번 더 확인하는 조건은 design.md 의 "뒤 따라가기" 표가
  * 갖는다({@link #applyFollowed}). 판단을 부를 실행을 모르거나 화면 요약을 읽지 못하면 판정 식 카드를 그대로 둔다. 진행 기록의 잠금을 쥔 쪽이 부른다.
  */
 @Slf4j
@@ -204,12 +202,12 @@ public class LoginJudging {
 
 
     /**
-     * 카드에 보인 판단이 지금 화면에도 맞는가. 같은 탭의 같은 문서이고 로그인에 쓰는 칸과 판단이 고른 칸, 누를 곳이 그대로일 때다. 참이면 글과 광고만 바뀐 것이라
+     * 카드에 보인 판단이 지금 화면에도 맞는가. 같은 탭의 같은 문서이고 새 입력 칸이 없으며 판단이 고른 칸과 누를 곳이 그대로일 때다. 참이면 글과 광고만 바뀐 것이라
      * 지문이 1초 그대로일 때만 다시 판단한다. 넘어가는 중이라는 답은 다시 물어야 하므로 {@link #MOVING_LIMIT} 이 지난 뒤에만, 판단 실패는 정한 횟수를 다 쓴 뒤에만 맞는 것으로 본다.
      */
     private boolean shownFits(LoginEntry entry, LoginScreenDigest digest, String tab) {
         JudgeSlot.Result shown = entry.shown;
-        if (shown == null || !tab.equals(entry.shownTab) || !sameDocument(shown.digest(), digest) || digest.hasNewLoginInput(shown.digest())) {
+        if (shown == null || !tab.equals(entry.shownTab) || !sameDocument(shown.digest(), digest) || digest.hasNewInput(shown.digest())) {
             return false;
         }
         LoginJudgment judgment = shown.judgment();
@@ -224,13 +222,13 @@ public class LoginJudging {
 
 
     /**
-     * 카드에 보인 판단이 같은 탭의 같은 문서의 것이고 그 문서의 로그인에 쓰는 칸이 그대로인가. {@link #shownFits} 와 달리 누를 곳의 번호가 밀린 것은 보지 않는다.
+     * 카드에 보인 판단이 같은 탭의 같은 문서의 것이고 그 문서에 새 입력 칸이 없고 판단이 고른 칸이 그대로인가. {@link #shownFits} 와 달리 누를 곳의 번호가 밀린 것은 보지 않는다.
      * 판단이 없거나 넘어가는 중인 카드는 거짓이다.
      */
     private static boolean shownSame(LoginEntry entry, LoginScreenDigest digest, String tab) {
         JudgeSlot.Result shown = entry.shown;
         return shown != null && shown.judgment() != null && tab.equals(entry.shownTab) && sameDocument(shown.digest(), digest)
-            && LoginJudgment.statusOf(shown.judgment(), mayEnd(entry)) != JudgeStatus.MOVING && !digest.hasNewLoginInput(shown.digest())
+            && LoginJudgment.statusOf(shown.judgment(), mayEnd(entry)) != JudgeStatus.MOVING && !digest.hasNewInput(shown.digest())
             && digest.keepsInputs(shown.digest(), chosenInputs(shown.judgment()));
     }
 
@@ -311,7 +309,7 @@ public class LoginJudging {
         LoginScreenDigest judged = result.digest();
         String doneBefore = entry.doneDocument;
         entry.doneDocument = null;
-        if (now.hasNewLoginInput(judged)) {
+        if (now.hasNewInput(judged)) {
             return discard(entry, print, formState);
         }
         if (LoginJudgment.statusOf(judgment, mayEnd(entry)) != JudgeStatus.DONE) {
@@ -972,12 +970,11 @@ public class LoginJudging {
      * 같은 문서의 같은 단추를 한 번만 다시 판단해 누르고, 눌렸는지 모르면 누른 것으로 세어 다시 누르지 않는다(인증번호 요청은 요청한 것으로 적는다). 던지지 않는다.
      *
      * <ul>
-     * <li>쓰임이 이어 가기이거나, 인증번호 화면의 하나뿐인 요청 단추다(판단 읽기가 본다. 다시 보내기는 받지 않는다). 동의 안내가 함께 있는 화면은 누르는 것이 동의일 수 있어 누르지 않는다</li>
-     * <li>단추의 글과 단추 안의 글에 동의 낱말({@link ConsentWords})이 없다. 판단이 동의 화면을 다른 단계로 잘못 봐도 동의 단추가 눌리지 않는다(스펙
+     * <li>쓰임이 이어 가기이거나, 인증번호 화면의 하나뿐인 요청 단추다(판단 읽기가 본다. 다시 보내기는 받지 않는다). 판단이 동의 화면이라고 답했거나 동의 안내를 함께 골랐으면 누르지 않는다. 누르는 것이 동의가 되는지는 판단의 답만 쓰고 단추의 글을 다시 보지 않는다(스펙
      * DECISION80)</li>
-     * <li>제공자 화면이면 유지 질문, 전에 고른 계정, 인증번호 요청만이다. 그 밖의 "계속" 은 단추 밖에만 동의 글이 있는 동의 화면일 수 있어 카드로 묻는다(스펙
+     * <li>판단이 원래 사이트의 화면이라고 답했다. 그 밖의 화면이면 유지 질문, 전에 고른 계정, 인증번호 요청만 누르고 나머지는 카드로 묻는다(스펙
      * DECISION80)</li>
-     * <li>쓸 수 있는 단추이거나 같은 호스트로 가는 링크이고, 그 문서에서 같은 단추를 처음 누른다</li>
+     * <li>쓸 수 있는 단추이거나 같은 호스트로 가는 링크(로그인 입구는 다른 호스트로 가는 링크도 된다)이고, 그 문서에서 같은 단추를 처음 누른다</li>
      * <li>사람이 브라우저를 가져갔거나 원격 화면을 쥔 동안이 아니다(login-keep 스펙 REQ4)</li>
      * <li>유지 질문이면 판단이 고른 유지 단추이고, 이 흐름에서 우리가 값을 제출한 뒤이거나 「다 했어요」 뒤다.</li>
      * <li>계정 고르기면 사용자가 전에 고른 계정이고, 판단한 뒤 글이 바뀌지 않았다(스펙 DECISION81)</li>
@@ -1120,8 +1117,9 @@ public class LoginJudging {
         if (keepAsk && (!auto.equals(judgment.keep()) || (!afterScreen && !entry.submittedInFlow()))) {
             return "keep_ask";
         }
-        if (!keepAsk && judgment.stage() != JudgeStage.ACCOUNT && !codeRequest(judgment) && providerScreen(entry, judgment, digest)) {
-            return "provider_screen";
+        if (!keepAsk && judgment.stage() != JudgeStage.ACCOUNT && !codeRequest(judgment) && !judgment.flow().onSite()) {
+            // 어느 서비스의 화면인지는 판단이 정한다. 원래 사이트라고 답하지 않은 화면의 "계속" 은 동의일 수 있다
+            return "not_site";
         }
         if (judgment.stage() == JudgeStage.ACCOUNT && picks.remembered(entry, digest).filter(auto::equals).isEmpty()) {
             // 처음 쓰는 조합이거나 다른 계정이다. 사용자가 카드에서 고른다
@@ -1134,50 +1132,22 @@ public class LoginJudging {
             // 이미 들어가지 못한 입구다. 처음 화면의 간편 로그인을 카드에 그대로 보인다
             return "entrance_left";
         }
-        if (judgment.entrance() && !LoginSites.belongs(digest.host(), entry.site)) {
-            // 카드의 사이트를 벗어난 화면이다. 다른 등록 도메인의 로그인 입구로 들어가지 않는다
-            return "other_site";
-        }
-        if (!LoginEntry.pressable(element, digest) && !(judgment.entrance() && sameSiteLink(element, digest))) {
+        if (!LoginEntry.pressable(element, digest) && !(judgment.entrance() && entranceLink(element, digest))) {
             return "not_pressable";
-        }
-        if (mentionsConsent(digest, element, judgment.entrance())) {
-            return "consent_words";
         }
         return codeRequest(judgment) ? requestBlock(entry, tab.tab(), digest, element) : null;
     }
 
 
-    /** 로그인 입구인 링크가 같은 등록 도메인으로 가는가. 로그인 화면은 다른 하위 호스트에 있는 일이 많다. */
-    private static boolean sameSiteLink(LoginScreenDigest.Element element, LoginScreenDigest digest) {
-        return !element.disabled() && element.link() && digest.docOf(element).isPresent()
-            && LoginSites.site(element.href()).filter(site -> LoginSites.belongs(digest.hostOf(element), site)).isPresent();
-    }
-
-
-    /**
-     * 간편 로그인 제공자의 화면인가. 판단이 제공자라고 했거나, 간편 로그인 중인데 화면이 원래 사이트의 등록 도메인과 이름표의 서비스 도메인
-     * ({@link LoginSites#cookieDomain}) 밖이면 제공자로 본다. 판단이 어느 서비스의 화면인지 잘못 봐도 제공자의 동의 단추가 눌리지 않게 하려는 것이다.
-     */
-    private static boolean providerScreen(LoginEntry entry, LoginJudgment judgment, LoginScreenDigest digest) {
-        return judgment.flow().service() == LoginJudgment.Service.PROVIDER
-            || (entry.provider != null && !entry.provider.sameSite && !LoginSites.cookieDomain(entry.site, digest.host()));
+    /** 누를 수 있는 로그인 입구 링크인가. 로그인 화면은 다른 호스트에 있는 일이 많아, 그 사이트의 로그인으로 가는지는 링크의 호스트를 받은 판단이 정한다. */
+    private static boolean entranceLink(LoginScreenDigest.Element element, LoginScreenDigest digest) {
+        return !element.disabled() && element.link() && digest.docOf(element).isPresent();
     }
 
 
     /** 스스로 누를 단추가 인증번호 요청인가. 인증번호 화면의 단추는 판단이 요청으로 적지 않았어도 모두 요청으로 본다. */
     private static boolean codeRequest(LoginJudgment judgment) {
         return judgment.stage() == JudgeStage.CODE || judgment.codeRequests().contains(judgment.flow().auto());
-    }
-
-
-    /**
-     * 그 단추의 글이나 단추 안의 글 덩어리에 동의 낱말이 들었는가. 누르는 것이 곧 동의가 되는 글이다. 로그인 입구({@code entrance})에서는 "광고 닫기" 처럼 가린
-     * 안내 창을 닫는 글이면 창의 이름일 뿐인 낱말을 보지 않는다.
-     */
-    private static boolean mentionsConsent(LoginScreenDigest digest, LoginScreenDigest.Element element, boolean entrance) {
-        Predicate<String> mentions = entrance ? ConsentWords::mentionsUnlessClosing : ConsentWords::mentions;
-        return mentions.test(element.label()) || digest.texts().stream().anyMatch(text -> text.within() == element.n() && mentions.test(text.text()));
     }
 
 
@@ -1418,6 +1388,7 @@ public class LoginJudging {
     /**
      * 제공자의 정보 제공 동의 화면의 카드다(설계 「PR9 동의와 계정 고르기」). 항목 글과 허용 단추 번호를 보이고, 허용 단추는 사람이 "동의하고 계속" 을 누를 때
      * {@code action} 입구로만 누른다. 서버가 저절로 누르는 길은 없다. 값을 넣을 탭이 아니거나 누를 수 있는 허용 단추가 없으면 카드로 할 수 없는 화면이다.
+     * 선택 항목이 이미 켜져 있어 판단이 허용 단추를 고르지 않았으면, 단추 없이 동의하게 되는 항목 글만 보여 사람이 화면에서 정하게 한다.
      * 웹이 동의 카드를 그리기 전까지 "화면 열기" 를 크게 보이도록 화면 단추는 {@code primary} 다.
      */
     private LoginCardState consent(LoginEntry entry, String tab, JudgeSlot.Result result, LoginCardState formState) {
@@ -1425,10 +1396,14 @@ public class LoginJudging {
         LoginScreenDigest digest = result.digest();
         Optional<LoginScreenDigest.Element> allow = consent == null ? Optional.empty()
             : digest.element(consent.allow()).filter(element -> LoginEntry.pressable(element, digest) && !element.label().isEmpty());
-        if (allow.isEmpty() || !onWorkingTab(entry, tab)) {
+        boolean informed = consent != null && consent.allow() == null && !consent.items().isEmpty();
+        if ((allow.isEmpty() && !informed) || !onWorkingTab(entry, tab)) {
             return unknown(entry, formState);
         }
         LoginCardState state = step(entry, formState, LoginStep.CONSENT, List.of(), null, null).withScreen(LoginCardState.PRIMARY);
+        if (allow.isEmpty()) {
+            return state.withConsent(new LoginCardState.Consent(consentItems(digest, consent), null), List.of());
+        }
         LoginScreenDigest.Element button = allow.get();
         String id = entry.elementId("consent-allow", tab, digest.timeOrigin(), button.n(), button.label());
         entry.actions.put(id, new LoginEntry.Pick(button, digest.docOf(button).orElseThrow(), false));

@@ -1,8 +1,10 @@
 package com.bifos.assistant.connector.payment.application;
 
+import com.bifos.assistant.browser.login.application.dto.LoginJudgeAnswer;
 import com.bifos.assistant.browser.login.application.dto.LoginJudgeRun;
 import com.bifos.assistant.browser.login.application.port.LoginJudgeRuns;
 import com.bifos.assistant.connector.payment.application.dto.PaymentOrderVerdict;
+import com.bifos.assistant.connector.payment.application.support.OriginStops;
 import com.bifos.assistant.connector.payment.domain.PaymentOrderMatch;
 import com.bifos.assistant.connector.payment.domain.PaymentOrderReport;
 import com.bifos.assistant.shared.util.ModelAnswerJson;
@@ -19,11 +21,12 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * 비서가 보고한 내역 줄에 이 결제의 주문이 있는지 판정 모델에게 한 번 묻는다(docs/features/connectors/payment-handoff/design.md 의 「내역 대조와 날짜만
+ * 비서가 보고한 내역 줄에 이 결제의 주문이 있는지 판정 모델에게 묻는다(docs/features/connectors/payment-handoff/design.md 의 「내역 대조와 날짜만
  * 보이는 주문」). 상품 이름의 표기, 금액의 할인, 시각의 앞뒤를 모델이 함께 본다. 서버는 답을 다시 판정하지 않고, 판정이 실패하거나 답의 모양이 틀리면
  * 다시 누르지 않는 쪽인 애매로 본다.
  *
- * <p>판정 실행은 로그인 판단과 같은 짧은 실행이라 도구를 부르지 못하고 20초 상한을 받는다. 내역 줄과 답은 로그와 예외에 넣지 않는다. 트랜잭션 밖에서 부른다.
+ * <p>답을 받지 못했으면(시간 초과, 실행 실패) 한 번만 다시 묻는다. 받은 답이 애매하거나 모양이 틀렸으면 다시 묻지 않는다. 답이 나올 때까지 되물으면 애매한 줄이 우연히 없음이
+ * 될 수 있기 때문이다. 판정 실행은 로그인 판단과 같은 짧은 실행이라 도구를 부르지 못하고 20초 상한을 받는다. 두 번 물어도 보고 도구의 제한 시간(300초) 안이다. 내역 줄과 답은 로그와 예외에 넣지 않는다. 트랜잭션 밖에서 부른다.
  */
 @Slf4j
 @Service
@@ -47,7 +50,7 @@ public class PaymentOrderJudge {
         - `since`: 이번 결제를 처음 보낸 시각. 이보다 하루 넘게 앞선 주문은 이번 결제가 아니다.
         - `orders`: 이번 결제로 들어갔을 수 있는 주문들(승인값이나 제출한 시도). `order` 가 번호이고 나머지는 상품, 옵션, 수량, 금액이다. 이 가운데 하나가 내역에 있으면 결제가 들어간 것이다. `kind` 가 `LAST_CHOICE` 면 `sentAt` 은 그 시도의 결제 단추를 누른 시각이고 `site` 는 누른 사이트다. `approvedEstimateKrw` 는 주문 합계를 모르는 시도에서 사용자가 카드에서 보고 승인한 금액이다. 배송비 따위로 실제 금액과 다를 수 있어, 아래 "같은 상품의 시도가 여럿일 때" 어느 시도인지 고르는 데만 쓰고 `verdict` 를 정하는 데는 쓰지 않는다. 주문은 단추를 누른 뒤에 생기므로 `latest` 는 `sentAt` 보다 앞서지 않는다.
         내역 줄의 `line` 은 번호이고 `source` 는 읽은 곳이다. `ORDERS` 는 주문이나 예매 내역, `PAYMENTS` 는 결제 내역이다. `site` 는 그 줄을 읽은 사이트이고, 없으면 어디서 읽었는지 모르는 것이다. `orderedAt` 은 시각, `orderedOn` 은 날짜만 보인 경우다. `latest` 는 그 줄이 가장 늦게 주문됐을 수 있는 시각이다. 초까지 보이면 그 초의 끝, 분까지만 보이면 그 분의 끝, 날짜만 보이면 그날의 끝이다. `timeZoneShown` 은 화면에 `orderedAt` 의 시간대가 적혀 있었는지다. false 면 화면의 시각을 한국 시각으로 읽은 값이라 다른 나라 시각일 수 있다. 주문 시각을 `since` 나 `sentAt` 과 비교할 때는 `latest` 로 비교한다.
-        `asked` 는 읽으라고 한 내역이다. `emptyHistories` 는 줄이 없다고 보고한 내역의 근거다. `seenText` 는 그 화면이 보인 글, `viewedRange` 는 본 기간과 걸러 보는 조건, `site` 는 그 내역을 읽은 사이트다.
+        `asked` 는 읽으라고 한 내역이다. 줄을 읽었지만 그 줄이 모두 사용자가 다른 주문이라고 답한 것이면 줄과 함께 여기서도 뺀다. `asked` 에 없는 내역은 비었는지 따지지 않는다. `otherOrders` 는 내역에서 읽었지만 사용자가 다른 주문이라고 답해 서버가 뺀 줄의 수다. 그래서 남은 줄이 없으면 내역을 읽지 못한 것이 아니다. 이 칸이 없으면 뺀 줄이 없다. `emptyHistories` 는 줄이 없다고 보고한 내역의 근거다. `seenText` 는 그 화면이 보인 글, `viewedRange` 는 본 기간과 걸러 보는 조건, `site` 는 그 내역을 읽은 사이트다.
 
         답의 모양은 이렇다. 모든 칸을 이 순서로 쓴다. `reason` 에서 먼저 따져 보고, 나머지 칸은 그 결론과 똑같이 쓴다.
 
@@ -57,7 +60,7 @@ public class PaymentOrderJudge {
         - `verdict`
           - `FOUND`: `since` 뒤에 주문된 줄 가운데 이번 결제와 같은 주문이고, 주문이 들어갔다고 보이는 주문이 한 건 있다.
           - `PAYMENT_FOUND`: LAST_CHOICE에서 `ordersRead` 가 false 라 주문 상세를 확인하지 못했지만 이번 상품, 보이는 구성, 금액, 결제 시각과 일치하는 결제완료 줄을 PAYMENTS에서 한 건 확인했다. 주문 성립 확인과는 구분한다.
-          - `NONE`: 이번 상품의 줄이 하나도 없거나, 있어도 모두 `since` 보다 앞섰다고 확신한다. 시각이 보이면 날짜가 달라도 하루 넘게 앞서야 하고, 날짜만 보이면 `since` 의 전날보다 앞서야 한다. 이보다 덜 앞선 줄은, 시각이 5분 넘게 앞섰거나 날짜가 `since` 에서 5분을 뺀 시각의 날짜보다 앞섰고 금액이 보이며 기대값의 어느 금액과도 다를 때만 앞섰다고 본다. `timeZoneShown` 이 false 인 줄은 금액이 달라도 하루 넘게 앞서야 한다. `asked` 가운데 줄이 하나도 없는 내역이나 사이트는 아래 "빈 내역을 보는 법" 도 지나야 한다.
+          - `NONE`: 이번 상품의 줄이 하나도 없거나, 있어도 모두 `since` 보다 앞섰다고 확신한다. 시각이 보이면 날짜가 달라도 하루 넘게 앞서야 하고, 날짜만 보이면 `since` 의 전날보다 앞서야 한다. 이보다 덜 앞선 줄은, 시각이 5분 넘게 앞섰거나 날짜가 `since` 에서 5분을 뺀 시각의 날짜보다 앞섰고 금액이 보이며 기대값의 어느 금액과도 다를 때만 앞섰다고 본다. `timeZoneShown` 이 false 인 줄은 금액이 달라도 하루 넘게 앞서야 한다. `asked` 가운데 줄이 하나도 없는 내역이나 사이트는 아래 "빈 내역을 보는 법" 도 지나야 한다. `otherOrders` 가 있고 `lines` 와 `asked` 가 모두 비었으면, 읽은 줄이 모두 다른 주문이라고 사용자가 확인한 것이므로 `asked` 와 `emptyHistories` 에 근거가 없어도 `NONE` 이다. `lines` 에 줄이 남았으면 `otherOrders` 를 까닭으로 쓰지 않고 남은 줄로 정한다.
           - `UNSURE`: 그 밖의 모든 경우. 조금이라도 의심되면 `UNSURE` 다. 아래에서 같은 주문이라고 정한 경우는 의심으로 보지 않는다.
         - `matchedLine`: `FOUND` 또는 `PAYMENT_FOUND` 일 때 이번 결제의 주문이라고 고른 줄의 `line`. 같은 주문이 `ORDERS` 와 `PAYMENTS` 에 모두 보이면 `ORDERS` 줄을 고른다. `FOUND` 와 `PAYMENT_FOUND` 가 아니면 null.
         - `matchedOrder`: `FOUND` 또는 `PAYMENT_FOUND` 일 때 그 줄과 같은 주문인 `orders` 의 `order`. `FOUND` 와 `PAYMENT_FOUND` 가 아니면 null.
@@ -100,10 +103,11 @@ public class PaymentOrderJudge {
         """;
 
     private final LoginJudgeRuns runs;
+    private final OriginStops stops;
 
 
     /**
-     * 판정 모델에게 한 번 묻는다. 실패하면 애매다.
+     * 판정 모델에게 묻는다. 시간 초과나 연결 실패로 결과를 받지 못한 때만 한 번 더 묻고, 그래도 받지 못하면 애매다.
      *
      * @param executionId 그 보고를 한 실행. 그 실행의 에이전트 profile 로 판단하고 사용자 한도의 자식 자리로 센다
      * @param expected {@link PaymentOrderMatch#expected} 가 만든 기대값
@@ -111,21 +115,41 @@ public class PaymentOrderJudge {
     public PaymentOrderVerdict judge(Long userId, Long executionId, Map<String, Object> expected, PaymentOrderReport report, ZoneId zone) {
         long started = System.nanoTime();
         PaymentOrderVerdict verdict;
+        boolean unanswered = false;
         try {
             Optional<String> input = input(expected, report, zone);
             if (input.isEmpty()) {
                 log.warn("결제 내역 판정 실패: failure=too_large");
                 return PaymentOrderVerdict.unsure();
             }
-            verdict = runs.run(new LoginJudgeRun(userId, executionId, true, INSTRUCTIONS, input.get())).map(PaymentOrderJudge::parse)
-                .orElseGet(PaymentOrderVerdict::unsure);
+            var run = new LoginJudgeRun(userId, executionId, true, INSTRUCTIONS, input.get());
+            LoginJudgeAnswer answer = runs.ask(run);
+            unanswered = answer.text() == null;
+            if (answer.unanswered()) {
+                answer = askAgain(run);
+            }
+            verdict = Optional.ofNullable(answer.text()).map(PaymentOrderJudge::parse).orElseGet(PaymentOrderVerdict::unsure);
         } catch (RuntimeException ex) {
             // 예외 글에는 내역 글이 들 수 있어 종류만 남긴다
             log.warn("결제 내역 판정 실패: failure={}", ex.getClass().getSimpleName());
             verdict = PaymentOrderVerdict.unsure();
         }
         log.info("결제 내역 판정: verdict={}, ms={}", verdict.result(), (System.nanoTime() - started) / 1_000_000);
-        return verdict;
+        return unanswered ? verdict.afterUnanswered() : verdict;
+    }
+
+
+    /**
+     * 첫 물음의 결과를 받지 못한 때만 같은 입력으로 한 번 더 묻는다. 잠깐 느렸을 뿐인데 사용자가 주문 내역을 직접 확인하지 않게 한다. 사람이 그사이 일을 멈췄으면 다시 묻지
+     * 않는다.
+     */
+    private LoginJudgeAnswer askAgain(LoginJudgeRun run) {
+        if (stops.stopped(run.originExecutionId())) {
+            log.info("결제 내역 판정이 답을 받지 못했지만 사람이 일을 멈춰 다시 묻지 않는다 userId={} executionId={}", run.userId(), run.originExecutionId());
+            return LoginJudgeAnswer.NONE;
+        }
+        log.info("결제 내역 판정이 답을 받지 못해 한 번 더 묻는다 userId={} executionId={}", run.userId(), run.originExecutionId());
+        return runs.ask(run);
     }
 
 
@@ -170,6 +194,9 @@ public class PaymentOrderJudge {
             history.put("paymentsRead", report.paymentsReadable());
         }
         history.put("asked", report.asked().stream().sorted().map(Enum::name).toList());
+        if (report.otherOrders() > 0) {
+            history.put("otherOrders", report.otherOrders());
+        }
         // 읽으라고 하지 않은 내역의 근거까지 주면 그 내역이 덜 열렸다는 글 때문에 모름이 될 수 있다
         var empties = report.emptyHistories().stream().filter(empty -> report.asked().contains(empty.source())).map(PaymentOrderJudge::empty).toList();
         if (!empties.isEmpty()) {

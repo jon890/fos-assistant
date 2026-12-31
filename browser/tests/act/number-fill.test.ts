@@ -62,6 +62,7 @@ test("계좌번호는 칸 하나에 숫자 7자리부터 14자리만 받고, 제
     { submit: button },
     { keep: button },
     { account: "tester" },
+    { unattended: true },
     { fields: [field, { ...field, ref: "e2" }] },
     { fields: [field, { ...button, secret: "password" }] },
   ])
@@ -123,6 +124,22 @@ test("계좌번호가 아닌 번호와 금액, 날짜, 뒤 네 자리는 그대�
   assert.equal(values.isNumber("907361825453"), false);
   assert.equal(values.isNumber(`메모 ${SPLIT}`), false);
   assert.equal(values.isNumber(` ${SPLIT} `), true);
+});
+
+test("겹친 번호는 한 번에 가리고 맞닿은 번호는 따로 가리며 바깥 구분 기호는 남긴다", () => {
+  const values = new FilledValues();
+  values.noteNumber("1111111");
+  const text = "-1-1 1+1.1-1-1-1- / 11111112222222-";
+  values.noteNumber("2222222");
+  const masked = values.mask({
+    text,
+    htmlBase64: Buffer.from(text).toString("base64"),
+  });
+  assert.equal(masked.text, "-[가린 값]- / [가린 값][가린 값]-");
+  assert.equal(
+    Buffer.from(masked.htmlBase64, "base64").toString(),
+    "-hidden-value- / hidden-valuehidden-value-",
+  );
 });
 
 test("숫자와 붙임표가 길게 이어진 글에서도 가리는 일이 멈추지 않는다", () => {

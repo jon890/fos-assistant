@@ -10,12 +10,12 @@
         "connectors/career/agent-skills/",
         "connectors/career/src/",
         "connectors/career/assistant.json",
-        "instructions/relogin.md",
-        "instructions/changes/relogin/",
-        "instructions/task-knowledge.md",
-        "instructions/changes/task-knowledge/",
-        "instructions/browser-guide.md",
-        "instructions/changes/browser-guide/"
+        "backend/core/src/main/resources/db/instructions/relogin.md",
+        "backend/core/src/main/resources/db/instructions/changes/relogin/",
+        "backend/core/src/main/resources/db/instructions/task-knowledge.md",
+        "backend/core/src/main/resources/db/instructions/changes/task-knowledge/",
+        "backend/core/src/main/resources/db/instructions/browser-guide.md",
+        "backend/core/src/main/resources/db/instructions/changes/browser-guide/"
       ]
     }
   },

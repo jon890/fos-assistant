@@ -56,6 +56,8 @@ export type FillRequest = {
   account?: string;
   /** 저장한 아이디가 비밀번호와 같은 값이다. 아이디만 넣을 때도 비밀번호로 보고 가린다. */
   accountIsPassword?: true;
+  /** 사용자가 없는 실행이다. 비밀번호만 묻는 화면에는 같은 일에서 바로 앞에 그 아이디를 냈을 때만 넣는다. */
+  unattended?: true;
 };
 
 export type FillStatus =
@@ -129,6 +131,7 @@ export function validateFill(caller: string, r: FillRequest) {
         !r.keep &&
         r.account === undefined &&
         r.accountIsPassword === undefined &&
+        r.unattended === undefined &&
         Object.keys(r.values).length === 1 &&
         typeof r.values[NUMBER] === "string" &&
         /^\d{7,14}$/.test(r.values[NUMBER]),
@@ -138,7 +141,8 @@ export function validateFill(caller: string, r: FillRequest) {
   requireLogin(
     typeof r.account === "string" &&
       r.account.trim().length > 0 &&
-      (r.accountIsPassword === undefined || r.accountIsPassword === true),
+      (r.accountIsPassword === undefined || r.accountIsPassword === true) &&
+      (r.unattended === undefined || r.unattended === true),
   );
   const kinds = r.fields.map((field) => field.secret as (typeof KINDS)[number]);
   const refs = targetsOf(r).map((each) => each.ref);
@@ -498,6 +502,8 @@ async function allowedScreen(
   // 비밀번호만 묻는 화면은 저장한 아이디가 글자까지 그대로 보이면 넣는다. 계정이 안 보이거나 일부만 보이면
   // 바로 앞 화면에 그 아이디를 직접 넣어 제출했고 다른 계정이 보이지 않을 때만 넣는다(사용자 결정 2026-12-26).
   // 직접 넣지 않았으면 저장한 아이디가 보여도 고른 계정은 함께 보이는 다른 계정일 수 있다
+  // 사용자가 없으면 저장한 아이디가 보여도 바로 앞에 내지 않았으면 넣지 않는다. 로그인이 아니라 중요한 일의 본인 확인일 수 있다
+  if (r.unattended && !justEntered) throw new Refused("other_account");
   const account = plain(r.account!);
   let mine = false;
   let other = false;

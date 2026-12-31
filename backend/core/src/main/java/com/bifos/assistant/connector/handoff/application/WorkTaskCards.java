@@ -45,6 +45,7 @@ import com.bifos.assistant.usage.execution.application.dto.SubtaskStepTally;
 import com.bifos.assistant.usage.execution.application.port.ConnectorToolNames;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.chat.conversation.application.ConversationAccess;
+import com.bifos.assistant.chat.conversation.application.dto.OpenableConversationLabel;
 import com.bifos.assistant.browser.lock.application.dto.BrowserHeldBy;
 import java.time.Duration;
 import java.time.Instant;
@@ -233,9 +234,11 @@ class WorkTaskCards {
             // 다른 일이 확인을 기다리며 화면을 붙잡았으면 그 대화의 링크를 보인다(browser-single-screen 스펙 DECISION24)
             Optional<BrowserHeldBy> held = seats.heldBy(userId, key);
             if (held.isPresent()) {
-                UUID conversation = Optional.ofNullable(held.get().conversationId())
-                    .flatMap(id -> conversations.openablePublicId(userId, id)).orElse(null);
-                lines.put(subtaskId, new TaskCardProgress(HELD_TEXT, null, null,
+                Optional<OpenableConversationLabel> label = conversations.openableLabel(userId, held.get().conversationId());
+                UUID conversation = label.map(OpenableConversationLabel::publicId).orElse(null);
+                String text = label.map(OpenableConversationLabel::title)
+                    .map(title -> "‘" + title + "’ 대화의 작업이 확인을 기다리며 브라우저를 붙잡고 있어요").orElse(HELD_TEXT);
+                lines.put(subtaskId, new TaskCardProgress(text, null, null,
                     new TaskCardProgress.BrowserWait(TaskCardProgress.BrowserWait.HELD, 0, conversation)));
                 return;
             }

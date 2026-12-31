@@ -19,6 +19,7 @@ import com.bifos.assistant.task.application.dto.TaskOverview;
 import com.bifos.assistant.task.domain.Task;
 import com.bifos.assistant.task.domain.type.TaskKind;
 import com.bifos.assistant.task.domain.TaskRun;
+import com.bifos.assistant.task.domain.WriteTarget;
 import com.bifos.assistant.task.domain.type.ConversationMode;
 import com.bifos.assistant.task.domain.type.MissedPolicy;
 import com.bifos.assistant.task.domain.type.NotifyPolicy;
@@ -31,6 +32,7 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.List;
@@ -213,12 +215,13 @@ public final class TaskDtos {
      * 작업의 시각이다. {@code CRON} 은 {@code cron} 을, {@code ONCE} 는 {@code fireAt} 을 채운다.
      *
      * @param fireAt 서비스 시간대의 날짜와 시각
+     * @param endDate {@code CRON} 을 끝내는 날. 비우면 끝없이 되풀이한다
      * @param timeZone 옛 화면의 호환을 위해 받는 시간대 이름
      */
-    public record ScheduleRequest(@NotNull TriggerType type, String cron, LocalDateTime fireAt, String timeZone) {
+    public record ScheduleRequest(@NotNull TriggerType type, String cron, LocalDateTime fireAt, LocalDate endDate, String timeZone) {
 
         ScheduleInput toInput() {
-            return new ScheduleInput(type, cron, fireAt, timeZone);
+            return new ScheduleInput(type, cron, fireAt, endDate, timeZone);
         }
     }
 
@@ -226,14 +229,16 @@ public final class TaskDtos {
      * 저장된 시각을 서비스 시간대로 표시한다.
      *
      * @param fireAt 저장한 UTC 시각을 서비스 시간대로 바꾼 값. {@code CRON} 이면 null
+     * @param endDate {@code CRON} 을 끝내는 날. 끝이 없으면 null
      */
-    public record ScheduleView(TriggerType type, String cron, LocalDateTime fireAt) {
+    public record ScheduleView(TriggerType type, String cron, LocalDateTime fireAt, LocalDate endDate) {
 
         static ScheduleView from(Task task, ZoneId zone) {
             return new ScheduleView(
                 task.type(),
                 task.cronExpr(),
-                task.fireAt() == null ? null : LocalDateTime.ofInstant(task.fireAt(), zone));
+                task.fireAt() == null ? null : LocalDateTime.ofInstant(task.fireAt(), zone),
+                task.endDate());
         }
     }
 
@@ -260,12 +265,26 @@ public final class TaskDtos {
     }
 
     /**
+     * 작업이 묻지 않고 써도 되는 곳이다. 비서가 대화에서 정하고 화면은 보이기만 한다.
+     *
+     * @param id 문서 번호. 서버는 이 번호와 같은 곳에만 쓴다
+     * @param link 그 문서를 여는 주소. 만들지 못했으면 null
+     */
+    public record WriteTargetView(String id, String tab, String title, String link) {
+
+        static WriteTargetView from(WriteTarget target) {
+            return target == null ? null : new WriteTargetView(target.id(), target.tab(), target.title(), target.link());
+        }
+    }
+
+    /**
      * 작업 한 줄이다.
      *
      * @param id 작업의 공개 식별자
      * @param agentCode 에이전트 행이 없으면 null
      * @param agentName 에이전트 행이 없으면 null
-     * @param nextFireAt 다음 예정 시각. 없으면 null
+     * @param ended 종료일까지 다 돌아 더 실행하지 않는가
+     * @param nextFireAt 다음 예정 시각. 없거나 끝났으면 null
      * @param lastFiredAt 마지막으로 처리한 예정 시각. 없으면 null
      * @param notifyPolicy JSON 이름은 {@code notify} 다
      * @param modelTier 발화하는 대화를 고를 모델 단계. 비었으면 null
@@ -275,6 +294,7 @@ public final class TaskDtos {
      * @param lastCheck 지켜보기의 마지막 확인. 보통 작업이거나 아직 확인하지 않았으면 null
      * @param instructionUnconfirmed 비서가 적은 지시를 사용자가 화면에서 아직 확인하지 않았고, 확인하면 지시대로 바깥 서비스에 쓸 수 있는 작업인가. 사용자가 대화에서 쓴 글을 근거로 이미 열린 작업도 참이다
      * @param instructionFromRequest {@code instructionUnconfirmed} 인 작업에 사용자가 대화에서 직접 쓴 글이 근거로 있는가. 그 글이 시킨 일은 확인하기 전에도 한다
+     * @param writeTarget 묻지 않고 써도 되는 곳. 정하지 않았으면 null
      */
     public record TaskView(
         UUID id,
@@ -284,6 +304,7 @@ public final class TaskDtos {
         String instruction,
         TaskState state,
         ScheduleView schedule,
+        boolean ended,
         Instant nextFireAt,
         Instant lastFiredAt,
         ConversationMode conversationMode,
@@ -296,7 +317,8 @@ public final class TaskDtos {
         Integer dailyRuns,
         WatchCheckView lastCheck,
         boolean instructionUnconfirmed,
-        boolean instructionFromRequest) {
+        boolean instructionFromRequest,
+        WriteTargetView writeTarget) {
 
         public static TaskView from(TaskDetail detail, ZoneId zone) {
             Task task = detail.task();
@@ -311,7 +333,8 @@ public final class TaskDtos {
                 task.instruction(),
                 task.state(),
                 ScheduleView.from(task, zone),
-                task.nextFireAt(),
+                detail.ended(),
+                detail.ended() ? null : task.nextFireAt(),
                 task.lastFiredAt(),
                 task.conversationMode(),
                 task.missedPolicy(),
@@ -323,7 +346,8 @@ public final class TaskDtos {
                 detail.dailyRuns(),
                 seen == null ? null : new WatchCheckView(seen.at(), seen.state(), seen.blocked()),
                 scope.awaitsConfirmation(),
-                scope.directedByRequest());
+                scope.directedByRequest(),
+                WriteTargetView.from(task.writeTarget()));
         }
     }
 

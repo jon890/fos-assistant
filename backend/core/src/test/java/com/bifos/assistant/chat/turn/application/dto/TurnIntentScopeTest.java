@@ -53,11 +53,11 @@ class TurnIntentScopeTest {
 
 
     @Test
-    @DisplayName("이미 정한 값을 다시 묻지 말라는 글은 다음 행동 제안과 값이 없어 하지 못한 일의 질문을 막지 않는다")
+    @DisplayName("다음 행동 제안과 필요한 질문을 먼저 허용한 뒤 이미 정한 조건만 다시 묻지 않게 한다")
     void settledChoiceRuleKeepsOtherQuestions() {
         assertThat(TurnIntent.SETTLED_CHOICE_RULE)
-            .contains("스스로 정했거나 정하지 않고 둔 조건은", "다음 행동을 제안하는 카드", "값이 없어 부탁한 일을 하지 못했을 때", "결제, 보내기, 지우기")
-            .contains("막지 않는다");
+            .containsSubsequence("다음 행동을 제안하는 카드", "값이 없어 부탁한 일을 하지 못했을 때", "결제, 보내기, 지우기", "막지 않는다",
+                "스스로 정했거나 정하지 않고 둔 조건은", "선택 카드로도 묻지 않는다");
     }
 
 

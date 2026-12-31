@@ -1,5 +1,9 @@
 package com.bifos.assistant.quality.application;
 
+import com.bifos.assistant.agent.application.AgentService;
+import com.bifos.assistant.runtime.application.AgentRuntimes;
+import com.bifos.assistant.runtime.application.dto.SessionRuntime;
+import com.bifos.assistant.runtime.domain.RuntimeTarget;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -18,6 +22,14 @@ import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import com.bifos.assistant.usage.execution.infra.ExecutionEventRepository;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.never;
+import com.bifos.assistant.agent.domain.Agent;
+import com.bifos.assistant.runtime.application.port.AgentRuntime;
+import com.bifos.assistant.runtime.domain.type.RuntimeKind;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -26,6 +38,93 @@ import org.junit.jupiter.api.Test;
 class EvalUsageReaderTest {
 
     private static final PinnedModel PINNED = new PinnedModel("openrouter", "vendor/model:free", null);
+
+
+    @ParameterizedTest(name = "기록한 모델 {0}, 확인 {1}의 고정 평가 결과는 {2}")
+    @CsvSource({"vendor/model:free,false,RUN_FAILED", "other,false,MODEL_MISMATCH", "other,true,MODEL_MISMATCH"})
+    @DisplayName("모델 불일치는 확인 누락보다 먼저 보고 일치해도 미확인이면 통과시키지 않는다")
+    void rejectsContradictoryEvidence(String model, boolean confirmed, String reason) {
+        AgentExecution answer = execution(PINNED.provider(), model, ExecutionStatus.SUCCEEDED, null, 10L, 2L, 7L, null);
+        when(answer.id()).thenReturn(11L);
+        when(answer.modelConfirmed()).thenReturn(confirmed);
+        DeployCheckObserver observer = mock(DeployCheckObserver.class);
+        when(observer.roots(31L)).thenReturn(List.of(answer));
+        EvalUsageReader reader = new EvalUsageReader(observer, mock(ExecutionEventRepository.class), mock(AgentService.class), mock(AgentRuntimes.class));
+        QuestionUsage usage = reader.read(List.of(), 31L, List.of(), true);
+        assertThat(EvalUsageReader.unjudgedReason(EvalItemStatus.PASSED, null, List.of(answer), PINNED, usage, id -> false)).isEqualTo(reason);
+    }
+
+
+    @ParameterizedTest
+    @CsvSource({
+        "RUNNING, vendor/model:free,",
+        "RUNNING, other, MODEL_MISMATCH",
+        "RUNNING, , RUN_FAILED",
+        "SUCCEEDED, other,"
+    })
+    @DisplayName("로그인 대기 중인 위임은 실행에서 확인한 모델만 쓰고 완료한 위임은 저장한 모델을 쓴다")
+    void checksOpenDelegation(ExecutionStatus status, String liveModel, String expectedReason) {
+        AgentExecution root = execution(PINNED.provider(), PINNED.model(), ExecutionStatus.SUCCEEDED, null, 10L, 2L, 7L, null);
+        when(root.id()).thenReturn(11L);
+        when(root.modelConfirmed()).thenReturn(true);
+        AgentExecution child = execution(PINNED.provider(), PINNED.model(), status, null, 5L, 1L, 3L, null);
+        when(child.id()).thenReturn(12L);
+        when(child.parentExecutionId()).thenReturn(11L);
+        when(child.hermesRunId()).thenReturn("child");
+        when(child.runtime()).thenReturn(RuntimeKind.HERMES);
+        when(child.profileName()).thenReturn("eval-child");
+        when(child.modelConfirmed()).thenReturn(status == ExecutionStatus.SUCCEEDED);
+        DeployCheckObserver observer = mock(DeployCheckObserver.class);
+        when(observer.roots(31L)).thenReturn(List.of(root));
+        when(observer.descendants(List.of(11L))).thenReturn(List.of(child));
+        AgentService agents = mock(AgentService.class);
+        Agent agent = mock(Agent.class);
+        when(agents.findById(1L)).thenReturn(Optional.of(agent));
+        RuntimeTarget target = new RuntimeTarget(RuntimeKind.HERMES, null, "eval-child");
+        when(agent.runtimeTargetOf(RuntimeKind.HERMES, "eval-child")).thenReturn(target);
+        AgentRuntimes runtimes = mock(AgentRuntimes.class);
+        AgentRuntime runtime = mock(AgentRuntime.class);
+        when(runtimes.of(target)).thenReturn(runtime);
+        when(runtime.readRunRuntime(target, "child")).thenReturn(new SessionRuntime(liveModel, PINNED.provider()));
+        EvalUsageReader reader = new EvalUsageReader(observer, mock(ExecutionEventRepository.class), agents, runtimes);
+
+        QuestionUsage read = reader.read(List.of(), 31L, List.of(), true);
+
+        assertThat(EvalUsageReader.unjudgedReason(EvalItemStatus.PASSED, null, List.of(root), PINNED, read, id -> false)).isEqualTo(expectedReason);
+        assertThat(read.usage().costMicros()).isEqualTo(10L);
+        if (status == ExecutionStatus.RUNNING) {
+            verify(runtime).readRunRuntime(target, "child");
+            assertThat(read.byModel()).extracting(ModelUsage::model).contains(liveModel);
+        } else {
+            verify(runtime, never()).readRunRuntime(target, "child");
+        }
+    }
+
+
+    @Test
+    @DisplayName("요청값과 기록이 같아도 답변이나 채점의 실제 모델을 확인하지 못하면 고정 평가만 미판정으로 남긴다")
+    void requiresConfirmedModelsForPinnedEvaluation() {
+        AgentExecution answer = execution(PINNED.provider(), PINNED.model(), ExecutionStatus.SUCCEEDED, null, 10L, 2L, 7L, null);
+        AgentExecution judge = execution(PINNED.provider(), PINNED.model(), ExecutionStatus.SUCCEEDED, null, 5L, 1L, 3L, null);
+        when(answer.id()).thenReturn(11L);
+        DeployCheckObserver observer = mock(DeployCheckObserver.class);
+        when(observer.roots(31L)).thenReturn(List.of(answer));
+        when(observer.executions(List.of(77L))).thenReturn(List.of(judge));
+        EvalUsageReader reader = new EvalUsageReader(observer, mock(ExecutionEventRepository.class), mock(AgentService.class), mock(AgentRuntimes.class));
+
+        QuestionUsage unknown = reader.read(List.of(), 31L, List.of(77L), true);
+        assertThat(unknown.usage().costMicros()).isEqualTo(7L);
+        assertThat(EvalUsageReader.unjudgedReason(EvalItemStatus.PASSED, null, List.of(answer), PINNED, unknown, id -> false))
+            .isEqualTo(EvalRunner.RUN_FAILED);
+        assertThat(EvalUsageReader.unjudgedReason(EvalItemStatus.PASSED, null, List.of(answer), null, unknown, id -> false)).isNull();
+        when(answer.modelConfirmed()).thenReturn(true);
+        QuestionUsage answerOnly = reader.read(List.of(), 31L, List.of(77L), true);
+        assertThat(EvalUsageReader.unjudgedReason(EvalItemStatus.PASSED, null, List.of(answer), PINNED, answerOnly, id -> false)).isNull();
+        assertThat(EvalUsageReader.judgeFailure(PINNED, answerOnly, 1)).isEqualTo(EvalRunner.JUDGE_FAILED);
+
+        when(judge.modelConfirmed()).thenReturn(true);
+        assertThat(EvalUsageReader.judgeFailure(PINNED, reader.read(List.of(), 31L, List.of(77L), true), 1)).isNull();
+    }
 
 
     @Test
@@ -80,7 +179,7 @@ class EvalUsageReaderTest {
         when(observer.judgeIds(List.of(10L, 11L))).thenReturn(Set.of(11L));
         when(events.findByExecutionIdInOrderByExecutionIdAscSequenceAsc(List.of(10L, 11L))).thenReturn(found);
 
-        ItemUsage usage = new EvalUsageReader(observer, events).read(List.of(), 31L, List.of()).usage();
+        ItemUsage usage = new EvalUsageReader(observer, events, mock(AgentService.class), mock(AgentRuntimes.class)).read(List.of(), 31L, List.of(), true).usage();
 
         assertThat(usage.executions()).isEqualTo(2);
         assertThat(usage.toolCalls()).isEqualTo(2);
@@ -88,7 +187,7 @@ class EvalUsageReaderTest {
         assertThat(usage.outputTokens()).isEqualTo(12);
         assertThat(usage.costMicros()).isEqualTo(10L);
         assertThat(usage.served()).containsExactly(new ServedModel("openrouter", "vendor/model:free", null));
-        assertThat(EvalUsageReader.unjudgedReason(EvalItemStatus.PASSED, null, List.of(root), PINNED, usage, id -> false)).isNull();
+        assertThat(EvalUsageReader.unjudgedReason(EvalItemStatus.PASSED, null, List.of(root), PINNED, new QuestionUsage(usage, List.of(), true, true), id -> false)).isNull();
     }
 
 
@@ -109,7 +208,7 @@ class EvalUsageReaderTest {
         when(observer.descendants(List.of(10L, 12L))).thenReturn(List.of(child, unresolved));
         when(observer.executions(List.of(77L))).thenReturn(List.of(meaning));
 
-        QuestionUsage read = new EvalUsageReader(observer, mock(ExecutionEventRepository.class)).read(List.of(), 31L, List.of(77L));
+        QuestionUsage read = new EvalUsageReader(observer, mock(ExecutionEventRepository.class), mock(AgentService.class), mock(AgentRuntimes.class)).read(List.of(), 31L, List.of(77L), true);
 
         assertThat(read.byModel()).containsExactly(
             new ModelUsage("openrouter", "vendor/model:free", 2, 140, 14, 8L, false),
@@ -134,11 +233,11 @@ class EvalUsageReaderTest {
         DeployCheckObserver observer = mock(DeployCheckObserver.class);
         when(observer.roots(31L)).thenReturn(List.of(settled));
         when(observer.executions(List.of(77L))).thenReturn(List.of(awaiting));
-        EvalUsageReader reader = new EvalUsageReader(observer, mock(ExecutionEventRepository.class));
+        EvalUsageReader reader = new EvalUsageReader(observer, mock(ExecutionEventRepository.class), mock(AgentService.class), mock(AgentRuntimes.class));
 
         assertThat(reader.costSettled(List.of(), 31L, List.of())).isTrue();
         assertThat(reader.costSettled(List.of(), 31L, List.of(77L))).isFalse();
-        assertThat(reader.read(List.of(), 31L, List.of(77L)).byModel()).extracting(ModelUsage::costMicros).containsExactly(7L, null);
+        assertThat(reader.read(List.of(), 31L, List.of(77L), true).byModel()).extracting(ModelUsage::costMicros).containsExactly(7L, null);
     }
 
 
@@ -157,7 +256,7 @@ class EvalUsageReaderTest {
 
         assertThat(usage.served()).containsExactly(
             new ServedModel("openrouter", "vendor/model:free", null), new ServedModel("judge-provider", "judge-model", null));
-        assertThat(EvalUsageReader.unjudgedReason(EvalItemStatus.PASSED, null, List.of(root), PINNED, usage, id -> false))
+        assertThat(EvalUsageReader.unjudgedReason(EvalItemStatus.PASSED, null, List.of(root), PINNED, new QuestionUsage(usage, List.of(), true, true), id -> false))
             .isEqualTo(EvalUsageReader.MODEL_MISMATCH);
     }
 

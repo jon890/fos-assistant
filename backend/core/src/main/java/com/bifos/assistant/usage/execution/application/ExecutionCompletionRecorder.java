@@ -201,6 +201,7 @@ public class ExecutionCompletionRecorder {
                 execution.settled(locked.costBasis(), locked.tokens(), locked.cost());
             });
             mark.run();
+            execution.recordModelConfirmation(served.confirmed());
             return together.apply(executions.save(execution));
         });
         finished(execution);
@@ -210,7 +211,7 @@ public class ExecutionCompletionRecorder {
 
     /** 결과를 받지 못한 실행의 모델이다. 실행 줄에 이미 적힌 값을 쓴다. */
     private static SessionRuntime requestedModel(AgentExecution execution) {
-        return new SessionRuntime(execution.model(), execution.provider());
+        return new SessionRuntime(execution.model(), execution.provider(), false);
     }
 
 
@@ -230,36 +231,31 @@ public class ExecutionCompletionRecorder {
     /**
      * 기록할 provider 와 모델의 짝을 고른다.
      *
-     * <p>v0.21.5 실행 조회의 {@code runtime} 에 둘 다 있으면 그 짝을 통째로 쓴다. 출처가 다른 두 값을 한 짝으로
-     * 적으면 금액도 틀린 짝으로 계산된다. 없으면 세션 조회, {@code runtime}, 대화가 고른 값 순서로 칸마다 채운다.
+     * <p>실행에서 확인한 짝을 우선한다. 미확인이면 실행의 빈 칸만 세션 조회와 요청값 순서로 채운다. 충돌은 세션 조회로 지우지 않는다.
      *
-     * <p>모델을 부르기 전에 끝난 실행은 고른 짝을 그대로 쓴다. 세션에는 앞 실행의 모델이 남아 있어, 칸마다 채우면 고른 제공자와 앞 실행의
-     * 모델이 한 줄에 섞인다.
+     * <p>실패·취소 때 전체 사용량이 없어도 개별 호출이 늦게 올 수 있어 실행 근거를 정산에 남긴다.
+     * 이전 실행의 모델이 섞이지 않도록 세션은 읽지 않는다.
      *
      * <p>세션 조회는 Hermes 를 부른다. 실행 줄을 잠그기 전에 부른다.
      */
     public SessionRuntime served(AgentExecution execution, Agent agent, RunResult result, ModelChoice requested) {
         SessionRuntime runtime = result.runtime();
-        if (runtime != null && !isBlank(runtime.provider()) && !isBlank(runtime.model())) {
+        if (runtime != null && runtime.confirmed()) {
             return runtime;
         }
-        if (!result.succeeded() && usedNoTokens(result.usage())
-            && requested != null && !isBlank(requested.provider()) && !isBlank(requested.model())) {
-            return new SessionRuntime(requested.model(), requested.provider());
+        boolean skipSession = !result.succeeded() && usedNoTokens(result.usage());
+        SessionRuntime actual = skipSession ? null : readActualRuntime(execution, agent, result);
+        SessionRuntime evidence = runtime == null ? actual : runtime.supplement(actual);
+        if (requested == null) {
+            return evidence == null ? new SessionRuntime(null, null) : evidence;
         }
-        SessionRuntime actual = readActualRuntime(execution, agent, result);
-        String provider = firstNonBlank(
-            actual == null ? null : actual.provider(),
-            firstNonBlank(
-                runtime == null ? null : runtime.provider(), requested == null ? null : requested.provider()));
-        String model = firstNonBlank(
-            actual == null ? null : actual.model(),
-            firstNonBlank(runtime == null ? null : runtime.model(), requested == null ? null : requested.model()));
-        return new SessionRuntime(model, provider);
+        String provider = firstNonBlank(evidence == null ? null : evidence.provider(), requested.provider());
+        String model = firstNonBlank(evidence == null ? null : evidence.model(), requested.model());
+        return new SessionRuntime(model, provider, evidence != null && evidence.confirmed(), evidence != null && evidence.conflicting());
     }
 
 
-    /** 모델을 부르지 못하고 끝났는가. Hermes 는 부르지 않은 실행의 토큰을 비우거나 0 으로 준다. */
+    /** 실행 전체의 사용량이 비었거나 0인가. 개별 호출의 유무는 알 수 없다. */
     private static boolean usedNoTokens(TokenUsage usage) {
         return usage == null || isZero(usage.inputTokens()) && isZero(usage.outputTokens()) && isZero(usage.totalTokens());
     }
@@ -267,11 +263,6 @@ public class ExecutionCompletionRecorder {
 
     private static boolean isZero(Long tokens) {
         return tokens == null || tokens == 0;
-    }
-
-
-    private static boolean isBlank(String value) {
-        return value == null || value.isBlank();
     }
 
 

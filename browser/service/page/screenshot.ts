@@ -1,6 +1,7 @@
 import type { CDPSession, Page, Protocol } from "playwright-core";
 import { limits } from "./read-values.ts";
-import { lateFrames, mergeFrames, noteShadowed, readFrames } from "./frames.ts";
+import { lateFrames, mergeFrames, readFrames } from "./frames.ts";
+import { withShadowNotice } from "./shadow-notice.ts";
 import { pageExpression } from "./page-read.ts";
 import { framesSafe, photoExpression, textAbsent } from "./photo-check.ts";
 import { allowSite, ScreenFailure, type SiteRules } from "../server/sites.ts";
@@ -80,16 +81,17 @@ export async function readScreen(
       throw new ScreenFailure("page_changed");
     return filledValues.whole(result.result.value);
   }
+  const read = photo
+    ? photoExpression
+    : pageExpression({
+        op: "read",
+        purchaseAssigned,
+        fieldValues: true,
+        find,
+        maxText,
+      });
   const value = (await evaluate(
-    photo
-      ? photoExpression
-      : pageExpression({
-          op: "read",
-          purchaseAssigned,
-          fieldValues: true,
-          find,
-          maxText,
-        }),
+    photo || framed ? read : withShadowNotice(read),
   )) as PageValue;
   const documentUrl = value.url;
   if (documentUrl?.startsWith("chrome-error://"))
@@ -105,18 +107,8 @@ export async function readScreen(
       value.frames = (
         await readFrames(session, frameTree, urls, purchaseAssigned)
       ).facts;
-    } else {
-      const inner = await mergeFrames(
-        page,
-        session,
-        frameTree,
-        value,
-        rules,
-        maxText,
-        true,
-      );
-      await noteShadowed(session, frameTree.frame.id, inner, value);
-    }
+    } else
+      await mergeFrames(page, session, frameTree, value, rules, maxText, true);
     const partial = filledValues.leftPartial(frameTree);
     for (const row of value.elements) {
       // 넣은 계좌번호나 그 일부가 든 칸은 값 대신 채워졌다는 것만 알린다

@@ -10,6 +10,7 @@ import com.bifos.assistant.chat.conversation.domain.SentParts;
 import com.bifos.assistant.chat.conversation.domain.type.TextSource;
 import java.time.Instant;
 import java.util.Optional;
+import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -42,6 +43,31 @@ class SkillScopeTest {
             .contains(new SkillCommand("weekly-plan", "/shopping 단추\n\n/shopping 이어 하기\n\n영수증  정리")));
         assertThat(SkillScope.ofQuestion(queue.questionText(), queue.questionParts())).as("다시 시도").isEqualTo(queued);
         assertThat(SkillScope.ofQuestion("경계와 다른 본문", queue.questionParts())).as("본문과 경계가 맞지 않음").isEqualTo(SkillScope.none());
+    }
+
+
+    @Test
+    @DisplayName("다르게 하기에 직접 적은 스킬은 처음과 다시 시도에서 같고 할 일의 제목이나 단추가 만든 글은 적용하지 않는다")
+    void directionCallsOnlyUserWrittenSkill() {
+        UUID id = UUID.randomUUID();
+        for (ResumeRef subject : new ResumeRef[] {ResumeRef.followUp(id), ResumeRef.proposal(id)}) {
+            PendingMessages queue = PendingMessages.EMPTY
+                .append("/shopping 시작 글", NOW, null, subject)
+                .append("/weekly-plan 정리", NOW, null, ResumeRef.direction(id));
+            SkillScope queued = SkillScope.ofQueue(queue);
+            SkillScope retried = SkillScope.ofQuestion(queue.questionText(), SentParts.decode(queue.questionParts().encode()));
+
+            assertThat(calledIn(queue.merged(), queued)).as("처음").contains("weekly-plan");
+            assertThat(calledIn(queue.questionText(), retried)).as("다시 시도").contains("weekly-plan");
+            assertThat(queued).isEqualTo(retried);
+        }
+        for (TextSource source : new TextSource[] {TextSource.BUTTON, TextSource.CARD}) {
+            PendingMessages queue = PendingMessages.EMPTY
+                .append("/shopping 시작 글", NOW, null, ResumeRef.proposal(id))
+                .append("/weekly-plan 단추", NOW, null, ResumeRef.direction(id), PlanEdit.NONE, source, null, false);
+            assertThat(SkillScope.ofQueue(queue)).isEqualTo(SkillScope.none());
+            assertThat(SkillScope.ofQuestion(queue.questionText(), queue.questionParts())).isEqualTo(SkillScope.none());
+        }
     }
 
 

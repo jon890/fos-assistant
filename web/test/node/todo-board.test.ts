@@ -405,7 +405,7 @@ test("완료한 일을 누르면 종류에 맞는 결과와 안의 줄을 펼치
     "운동화 세 켤레를 찾았어요.맡긴 일",
     "메일 보내기승인한 일",
     "원고 저장승인한 일 · 결과 모름",
-    "쇼핑 담당에게 맡긴 일실패",
+    "쇼핑 담당에게 맡긴 일실패끝내지 못했어요. 원인을 확인하지 못했어요",
     "허니플로를 간식으로 바꿨어비서가 한 일 · 결과 모름",
     "약 챙기기할 일 · 하지 않음",
   ]);
@@ -436,7 +436,14 @@ test("완료한 일을 누르면 종류에 맞는 결과와 안의 줄을 펼치
   assert.match(unknown.text, /원고 저장, 네이버 블로그/);
   assert.match(unknown.text, /결과를 모르겠어요/);
   assert.ok(!unknown.text.includes("직접 확인"));
-  assert.match((await open(3)).text, /끝내지 못했어요/);
+  assert.equal(
+    rows[3]!.one("finished-failure-reason").text,
+    "끝내지 못했어요. 원인을 확인하지 못했어요",
+  );
+  assert.match(
+    (await open(3)).text,
+    /끝내지 못했어요\. 원인을 확인하지 못했어요/,
+  );
   const written = await open(4);
   assert.match(written.text, /^부탁한 말: 허니플로는 케이크 전문점이야/);
   assert.deepEqual(inner(written), [
@@ -445,6 +452,45 @@ test("완료한 일을 누르면 종류에 맞는 결과와 안의 줄을 펼치
   ]);
   await open(5);
   assert.equal(column("finished").links("대화에서 보기").length, 0);
+});
+
+test("실패한 맡긴 일은 접힌 카드에서도 목표와 확인된 까닭을 보여 주고 동작은 펼친 안에 둔다", async (t) => {
+  const { column } = await board(t, {
+    finished: [
+      finished("task:timeout", "TASK", "2026-12-04", {
+        title: "청구서 세 건을 조회해 줘",
+        state: "FAILED",
+        agent: SHOPPING,
+        detail: detailOf({
+          errorCode: "HERMES_RUN_TIMEOUT",
+          lines: [
+            {
+              kind: "AGENT",
+              title: "누르기",
+              target: "example.com",
+              state: "FAILED",
+              finishedAt: "2026-12-04T03:00:00Z",
+            },
+          ],
+        }),
+      }),
+    ],
+  });
+  const row = column("finished").one("finished-row");
+  assert.match(row.text, /청구서 세 건을 조회해 줘/);
+  assert.equal(row.one("finished-state").text, "실패");
+  assert.equal(
+    row.one("finished-failure-reason").text,
+    "응답을 기다리다 시간이 다 됐어요",
+  );
+  assert.doesNotMatch(row.text, /누르기/);
+  await row.click(/청구서 세 건/);
+  const detail = row.one("finished-detail");
+  assert.match(detail.text, /응답을 기다리다 시간이 다 됐어요/);
+  assert.equal(
+    detail.one("finished-lines").text,
+    "example.com · 누르기 · 실패했어요",
+  );
 });
 
 test("완료한 맡긴 일의 결과물은 종류마다 다른 주소로 열고 지운 파일은 링크가 없다", async (t) => {
@@ -930,6 +976,28 @@ test("진행 중인 할 일을 자동으로 다시 읽다 실패해도 카드를
   assert.equal(screen.one("todo-waiting").all("follow-up-card").length, 2);
 });
 
+test("빈 할 일 목록을 다시 읽지 못하면 빈 문구를 숨기고 다시 읽기가 성공하면 새 수를 보인다", async (t) => {
+  const { server, screen, column } = await board(t);
+  assert.match(column("waiting").text, /기다리는 일이 없어요/);
+  assert.match(column("running").text, /진행 중인 일이 없어요/);
+
+  server.followUps = [followUp("new", "새 할 일")];
+  server.first = (request) =>
+    isList(request) ? refused(503, "SERVICE_UPDATING") : undefined;
+  await announce("attention-changed");
+
+  assert.equal(column("waiting").buttons("다시 읽기").length, 1);
+  assert.doesNotMatch(column("waiting").text, /기다리는 일이 없어요/);
+  assert.doesNotMatch(column("running").text, /진행 중인 일이 없어요/);
+  assert.equal(screen.all("todo-waiting-count").length, 0);
+
+  server.first = undefined;
+  await column("waiting").click("다시 읽기");
+  assert.match(column("waiting").one("follow-up-card").text, /새 할 일/);
+  assert.equal(screen.one("todo-waiting-count").text, "대기 1건");
+  assert.match(column("running").text, /진행 중인 일이 없어요/);
+});
+
 test("하지 않기가 성공한 뒤 목록을 읽지 못하면 다시 읽기로 닫힌 할 일을 반영한다", async (t) => {
   const row = followUp("waiting", "수리 문의");
   let unavailable = false;
@@ -949,6 +1017,8 @@ test("하지 않기가 성공한 뒤 목록을 읽지 못하면 다시 읽기로
   const waiting = screen.one("todo-waiting");
   await waiting.one("follow-up-card").click("하지 않기");
   assert.equal(waiting.buttons("다시 읽기").length, 1);
+  assert.equal(waiting.all("column-count").length, 0);
+  assert.equal(screen.all("todo-waiting-count").length, 0);
   assert.equal(
     waiting.one("follow-up-card").buttons("하지 않기")[0]!.disabled,
     true,
@@ -958,5 +1028,6 @@ test("하지 않기가 성공한 뒤 목록을 읽지 못하면 다시 읽기로
   await waiting.click("다시 읽기");
 
   assert.equal(waiting.all("follow-up-card").length, 0);
+  assert.match(waiting.text, /기다리는 일이 없어요/);
   assert.equal(waiting.buttons("다시 읽기").length, 0);
 });

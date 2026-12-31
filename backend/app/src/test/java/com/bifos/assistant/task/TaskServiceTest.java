@@ -35,6 +35,7 @@ import com.bifos.assistant.testsupport.TestClock;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
@@ -444,6 +445,123 @@ class TaskServiceTest {
         Task stored = tasks.findById(task.id()).orElseThrow();
         assertThat(stored.conversationId()).isEqualTo(conversation.id());
         assertThat(stored.title()).isEqualTo("고친 이름");
+    }
+
+
+    @Test
+    @DisplayName("월 중간에 끝나는 매일 작업은 종료일을 저장하고, 종료일이 지나면 켜진 채 끝난 것으로 읽히며 하루 합계에서 빠진다")
+    void endsInTheMiddleOfTheMonth() {
+        CurrentUser owner = member();
+        agentOf(owner);
+        TaskDetail created = service.create(owner, until("0 9 * * *", "2026-10-15"));
+        UUID id = created.task().publicId();
+
+        assertThat(created.ended()).isFalse();
+        assertThat(service.get(owner, id).task().endDate()).isEqualTo(LocalDate.parse("2026-10-15"));
+        assertThat(service.overview(owner).dailyUsed()).isEqualTo(1);
+
+        clock.set(Instant.parse("2026-10-15T15:00:00Z"));
+
+        TaskDetail after = service.get(owner, id);
+        assertThat(after.ended()).isTrue();
+        assertThat(after.task().state()).isEqualTo(TaskState.ACTIVE);
+        assertThat(service.overview(owner).dailyUsed()).as("끝난 작업은 하루 합계에 세지 않는다").isZero();
+    }
+
+
+    @Test
+    @DisplayName("지난 종료일은 TASK_END_DATE_PAST, 종료일까지 한 번도 돌지 않으면 TASK_END_DATE_NO_RUN, 한 번 도는 작업의 종료일은 TASK_SCHEDULE_INVALID 다")
+    void rejectsUselessEndDates() {
+        CurrentUser owner = member();
+        agentOf(owner);
+
+        assertCode(() -> service.create(owner, until("0 9 * * *", "2026-10-03")), ErrorCode.TASK_END_DATE_PAST);
+        assertCode(() -> service.create(owner, until("0 9 1 * *", "2026-10-31")), ErrorCode.TASK_END_DATE_NO_RUN);
+        assertCode(() -> service.create(owner, until("0 8 * * *", "2026-10-04")), ErrorCode.TASK_END_DATE_NO_RUN);
+        TaskInput once = scheduled(new ScheduleInput(TriggerType.ONCE, null, LocalDateTime.parse("2026-10-05T09:00"), LocalDate.parse("2026-10-06"), null));
+        assertCode(() -> service.create(owner, once), ErrorCode.TASK_SCHEDULE_INVALID);
+        assertCode(() -> service.create(owner, scheduled(new ScheduleInput(TriggerType.CRON, "0 9 * * *", null, LocalDate.of(10000, 1, 1), null))),
+            ErrorCode.TASK_SCHEDULE_INVALID);
+        assertThat(tasks.count()).isZero();
+    }
+
+
+    @Test
+    @DisplayName("끝난 작업은 같은 종료일로 이름을 고칠 수 있고, 종료일을 뒤로 미루거나 비우면 다시 돈다")
+    void extendsOrClearsEndDateAfterEnd() {
+        CurrentUser owner = member();
+        agentOf(owner);
+        UUID id = service.create(owner, until("0 9 * * *", "2026-10-15")).task().publicId();
+        clock.set(Instant.parse("2026-10-20T03:00:00Z"));
+        Task ended = tasks.findByPublicIdAndOwnerUserIdAndKind(id, owner.id(), TaskKind.TURN).orElseThrow();
+        ended.moveNext(null);
+        tasks.save(ended);
+
+        TaskInput same = until("0 9 * * *", "2026-10-15");
+        TaskInput rename = new TaskInput("새 이름", same.instruction(), same.schedule(), null, null, null, null);
+        TaskDetail renamed = service.update(owner, id, rename, ended.contentHash());
+        assertThat(renamed.ended()).as("이름만 고쳤다").isTrue();
+        assertCode(() -> service.update(owner, id, until("0 9 * * *", "2026-10-19"), renamed.task().contentHash()), ErrorCode.TASK_END_DATE_PAST);
+
+        TaskDetail extended = service.update(owner, id, until("0 9 * * *", "2026-10-22"), service.get(owner, id).task().contentHash());
+        assertThat(extended.ended()).isFalse();
+        assertThat(extended.task().nextFireAt()).isEqualTo(Instant.parse("2026-10-21T00:00:00Z"));
+
+        TaskDetail cleared = service.update(owner, id, until("0 9 * * *", null), extended.task().contentHash());
+        assertThat(cleared.task().endDate()).isNull();
+        clock.set(Instant.parse("2026-12-01T00:00:00Z"));
+        assertThat(service.get(owner, id).ended()).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("오늘 9시 회차가 돈 뒤 10시에 오늘까지로 바꾸면 그 자리에서 끝나고, 어제로 바꾸거나 시각까지 바꿔 남은 회차가 없으면 거절한다")
+    void endsTodayAfterTodaysRun() {
+        CurrentUser owner = member();
+        agentOf(owner);
+        UUID id = service.create(owner, until("0 9 * * *", null)).task().publicId();
+        clock.set(Instant.parse("2026-10-05T01:00:00Z"));
+        String hash = service.get(owner, id).task().contentHash();
+
+        assertCode(() -> service.update(owner, id, until("0 9 * * *", "2026-10-04"), hash), ErrorCode.TASK_END_DATE_PAST);
+        assertCode(() -> service.update(owner, id, until("0 8 * * *", "2026-10-05"), hash), ErrorCode.TASK_END_DATE_NO_RUN);
+
+        TaskDetail ended = service.update(owner, id, until("0 9 * * *", "2026-10-05"), hash);
+        assertThat(ended.ended()).isTrue();
+        assertThat(ended.task().nextFireAt()).isNull();
+        assertThat(ended.task().state()).isEqualTo(TaskState.ACTIVE);
+        assertThat(service.get(owner, id).task().nextFireAt()).as("저장된 다음 시각").isNull();
+    }
+
+
+    @Test
+    @DisplayName("멈춘 작업은 종료일을 미뤄도 멈춘 채이고, 종료일이 지난 뒤 다시 켜면 다음 시각 없이 끝난 것이다")
+    void resumingEndedTaskDoesNotRun() {
+        CurrentUser owner = member();
+        agentOf(owner);
+        UUID id = service.create(owner, until("0 9 * * *", "2026-10-15")).task().publicId();
+        service.pause(owner, id);
+        clock.set(Instant.parse("2026-10-20T03:00:00Z"));
+
+        TaskDetail extended = service.update(owner, id, until("0 9 * * *", "2026-10-21"), service.get(owner, id).task().contentHash());
+        assertThat(extended.task().state()).isEqualTo(TaskState.PAUSED);
+        assertThat(extended.ended()).isFalse();
+
+        clock.set(Instant.parse("2026-10-25T03:00:00Z"));
+        TaskDetail resumed = service.resume(owner, id);
+        assertThat(resumed.task().state()).isEqualTo(TaskState.ACTIVE);
+        assertThat(resumed.task().nextFireAt()).isNull();
+        assertThat(resumed.ended()).isTrue();
+    }
+
+
+    private static TaskInput until(String cron, String endDate) {
+        return scheduled(new ScheduleInput(TriggerType.CRON, cron, null, endDate == null ? null : LocalDate.parse(endDate), null));
+    }
+
+
+    private static TaskInput scheduled(ScheduleInput schedule) {
+        return new TaskInput("약 먹기", "약 먹을 때라고 알려 줘", schedule, null, null, null, null);
     }
 
 

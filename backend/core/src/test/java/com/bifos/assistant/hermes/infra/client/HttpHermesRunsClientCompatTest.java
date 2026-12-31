@@ -9,6 +9,7 @@ import com.bifos.assistant.hermes.application.dto.HermesRunCommand;
 import com.bifos.assistant.hermes.application.dto.HermesRunEventType;
 import com.bifos.assistant.hermes.application.dto.HermesRunLookup;
 import com.bifos.assistant.hermes.application.dto.HermesRunResult;
+import com.bifos.assistant.hermes.application.port.HermesRequestRejected;
 import com.bifos.assistant.hermes.config.HermesProperties;
 import com.bifos.assistant.hermes.infra.HermesProfileKeyStore;
 import com.bifos.assistant.runtime.application.dto.SubagentSessionLookup;
@@ -88,6 +89,22 @@ class HttpHermesRunsClientCompatTest {
     void stop() {
         server.stop(0);
         executor.shutdownNow();
+    }
+
+
+    @Test
+    @DisplayName("제출을 4xx 로 거절하면 거절로, 5xx 면 닿지 못한 것으로 올리고, 돌던 실행의 404 는 거절로 보지 않는다")
+    void distinguishesRejectedRun() {
+        var runnable = new HermesRunCommand("dad", baseUrl, "안녕", null, null, "provider", "model", null);
+        for (int status : List.of(400, 401, 409)) {
+            on("POST /v1/runs", status, "{}");
+            assertThatThrownBy(() -> client.submit(runnable)).as("제출 " + status).isInstanceOfSatisfying(HermesRequestRejected.class,
+                rejected -> assertThat(rejected.code()).isEqualTo(ErrorCode.HERMES_UNAVAILABLE));
+        }
+        on("POST /v1/runs", 503, "{}");
+        assertThatThrownBy(() -> client.submit(runnable)).isInstanceOf(ApiException.class).isNotInstanceOf(HermesRequestRejected.class);
+        on("GET /v1/runs/run-1", 404, "{}");
+        assertThatThrownBy(() -> client.awaitCompletion(command(), "run-1")).isInstanceOf(ApiException.class).isNotInstanceOf(HermesRequestRejected.class);
     }
 
 
@@ -329,6 +346,61 @@ class HttpHermesRunsClientCompatTest {
             "POST /v1/runs/run-1/resolve-unknown {\"admission_id\":\"adm-1\",\"execution_generation\":3}",
             "GET /v1/runs/run-2 ",
             "GET /v1/runs/run-3 ");
+    }
+
+
+    @Test
+    @DisplayName("실행 조회에 빈 문자열이 오면 끝 사건의 실제 모델과 제공자를 함께 확인한다")
+    void blankRuntimeUsesTerminalPair() {
+        on("GET /v1/runs/run-1", 200, """
+            {"status":"completed","model":"requested","provider":"requested-provider","runtime":{"model":"","provider":" "}}
+            """);
+        terminals.record("dad", "run-1", new HermesRunTerminal(HermesRunEventType.RUN_COMPLETED, null, null, false, "served", "actual"));
+        var runtime = client.lookupRun(baseUrl, "dad", "run-1").result().runtime();
+        assertThat(runtime.confirmed()).isTrue();
+        assertThat(runtime.model()).isEqualTo("served");
+        assertThat(runtime.provider()).isEqualTo("actual");
+    }
+
+
+    @Test
+    @DisplayName("조회와 끝 사건이 서로 다른 칸만 주면 실제로 쓴 짝으로 확정하지 않는다")
+    void partialSourcesDoNotConfirmPair() {
+        on("GET /v1/runs/run-1", 200, """
+            {"status":"completed","runtime":{"model":"first"}}
+            """);
+        terminals.record("dad", "run-1", new HermesRunTerminal(HermesRunEventType.RUN_COMPLETED, null, null, false, null, "second"));
+        var runtime = client.lookupRun(baseUrl, "dad", "run-1").result().runtime();
+        assertThat(runtime.confirmed()).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("실행 조회와 끝 사건에 실제 사용 근거가 없으면 요청한 짝을 확인값으로 쓰지 않는다")
+    void requestedPairIsNotProof() {
+        on("GET /v1/runs/run-1", 200, """
+            {"status":"completed","model":"requested","provider":"requested-provider","runtime":{"model":"","provider":"","requested":{"model":"requested","provider":"requested-provider"}}}
+            """);
+        terminals.record("dad", "run-1", terminal(HermesRunEventType.RUN_COMPLETED, null, false));
+        var runtime = client.lookupRun(baseUrl, "dad", "run-1").result().runtime();
+        assertThat(runtime == null || !runtime.confirmed()).isTrue();
+    }
+
+
+    @Test
+    @DisplayName("보관한 종료 사건이 제공자만 알려 주면 정산용으로 남기되 조회 모델과 합쳐 확정하지 않는다")
+    void replayKeepsProviderWithoutConfirmation() {
+        on("GET /v1/runs/run-1", 200, """
+            {"status":"completed","runtime":{"model":"M","provider":" "}}
+            """);
+        on("GET /v1/runs/run-1/events", 200, """
+            data: {"event":"run.completed","data":{"runtime":{"provider":"B"}}}
+
+            """);
+        var runtime = client.lookupRun(baseUrl, "dad", "run-1").result().runtime();
+        assertThat(runtime.model()).isEqualTo("M");
+        assertThat(runtime.provider()).isEqualTo("B");
+        assertThat(runtime.confirmed()).isFalse();
     }
 
 

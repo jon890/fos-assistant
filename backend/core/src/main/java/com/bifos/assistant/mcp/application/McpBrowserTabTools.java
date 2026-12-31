@@ -463,8 +463,8 @@ public class McpBrowserTabTools implements BrowserClickReplies {
             body.put("unread_frames_notice", unreadNotice(screen.unreadFrames()));
         }
         purchase.remember(caller, screen);
-        loginResults.viewed(caller, screen);
-        loginResults.hint(caller, screen.documentUrl()).ifPresent(hint -> body.put("login", hint));
+        loginResults.viewed(caller, screen, tab -> closed(caller, tab, screen.tabId()));
+        loginResults.hint(caller, screen.documentUrl(), root != null && root.briefing()).ifPresent(hint -> body.put("login", hint));
         boolean canUsePurchase = root == null && !access.writeBlocked(caller) && actPlan.paymentHeld(caller).isEmpty();
         boolean available = canUsePurchase && purchase.available(caller, screen);
         if (canUsePurchase && purchase.paymentAuthentication(caller, screen)) {
@@ -504,29 +504,63 @@ public class McpBrowserTabTools implements BrowserClickReplies {
     public SecretFillScreen fillSecret(McpCaller caller, List<String> refs, List<PageStep> presses, MoneyPress money,
         Function<ScreenRead, ValueFillStatus> fill) {
         AtomicReference<ValueFillStatus> filled = new AtomicReference<>();
-        Map<String, Object> result = runTool(caller, ACT, () -> moneyGate.secretRefusal(caller, presses, money)
+        AtomicReference<String> opener = new AtomicReference<>();
+        // 브리핑 루트는 보기만 해서 화면 조작을 받지 않는다. 로그인에 필요한 값 넣기만 누르기처럼 이번에 연 화면에서 받는다
+        String rule = briefing(caller) ? CLICK : ACT;
+        Map<String, Object> result = runTool(caller, rule, () -> scoped(caller, true, root -> moneyGate.secretRefusal(caller, presses, money)
             .orElseGet(() -> onScreen(caller, resources.text(BrowserToolText.DONE_NOT_DONE), () -> {
                 Map<String, Object> failure = new LinkedHashMap<>();
-                ScreenRead screen = readPage(caller, null, failure, false, null, Asked.NONE);
+                ScreenRead screen = readPage(caller, null, failure, false, root, Asked.NONE);
                 if (screen == null) {
                     return failure;
                 }
                 ValueFillStatus status = fillRefusal(caller, refs, screen);
                 if (status == null) {
                     var checked = moneyGate.check(new MoneyPressAsk(caller, screen, presses, false, money),
-                        unread -> readPage(caller, screen.tabId(), unread, false, null, Asked.NONE));
+                        unread -> readPage(caller, screen.tabId(), unread, false, root, Asked.NONE));
                     if (checked.refusal() != null) {
                         return checked.refusal();
                     }
+                    // 간편 로그인 창은 값을 내자마자 닫힐 수 있어 연 탭을 먼저 알아 둔다
+                    opener.set(root == null ? null : openerOf(caller, screen.tabId()));
                     status = fill.apply(checked.screen());
                 }
                 filled.set(status);
                 if (status == ValueFillStatus.SUBMITTED || status == ValueFillStatus.SUBMITTED_UNKNOWN) {
-                    loginResults.submitted(caller, screen);
+                    loginResults.filled(caller, screen, opener.get());
                 }
-                return readPage(caller, null, null, Asked.NONE);
-            })));
+                Map<String, Object> after = readPage(caller, null, root, Asked.NONE);
+                if (status == ValueFillStatus.FILLED && root != null) {
+                    // 브리핑이 단추를 직접 눌러 들어갈 수 있다. 방금 읽은 화면은 아직 내기 전이라 결과로 받지 않는다
+                    loginResults.filled(caller, screen, opener.get());
+                }
+                return after;
+            }))));
         return new SecretFillScreen(filled.get(), BrowserToolAccess.typed(loginBoundary.withoutIdentity(caller, result)));
+    }
+
+
+    /** 그 창을 연 탭이다. 새 창이 아니거나 확인하지 못하면 null 이다. */
+    private String openerOf(McpCaller caller, String tab) {
+        try {
+            return tabs.windows(caller.browserKey()).stream().flatMap(found -> found.windows().stream()).filter(window -> window.id().equals(tab))
+                .map(BrowserWindow::openerTabId).filter(id -> !id.isBlank()).findFirst().orElse(null);
+        } catch (RuntimeException ex) {
+            log.warn("login window opener check failed kind={}", ex.getClass().getSimpleName());
+            return null;
+        }
+    }
+
+
+    /** 지금 화면은 열려 있고 그 탭은 닫혔는가. 확인하지 못하면 거짓이다. */
+    private boolean closed(McpCaller caller, String tab, String now) {
+        try {
+            Set<String> open = tabs.openIds(caller.browserKey());
+            return open.contains(now) && !open.contains(tab);
+        } catch (RuntimeException ex) {
+            log.warn("login window check failed kind={}", ex.getClass().getSimpleName());
+            return false;
+        }
     }
 
 
@@ -539,6 +573,13 @@ public class McpBrowserTabTools implements BrowserClickReplies {
             return ValueFillStatus.NOT_ALLOWED_PAGE;
         }
         return purchase.stale(caller, screen, refs) ? ValueFillStatus.PAGE_CHANGED : null;
+    }
+
+
+    /** 아침 브리핑의 루트 실행인가. 사용자가 없을 때 저장한 로그인 값을 넣을 수 있는 유일한 실행이다. */
+    public boolean briefing(McpCaller caller) {
+        BrowserScopeRoot root = briefingScope.access(caller).root();
+        return root != null && root.briefing();
     }
 
 
@@ -568,6 +609,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
                 case LOADING -> BrowserToolText.UNREAD_FRAMES_LOADING;
                 case LIMIT -> BrowserToolText.UNREAD_FRAMES_LIMIT;
                 case UNSUPPORTED -> BrowserToolText.UNREAD_FRAMES_UNSUPPORTED;
+                case OPEN_SHADOW -> BrowserToolText.UNREAD_FRAMES_OPEN_SHADOW;
             }));
         }
         return String.join(" ", notices);
@@ -832,7 +874,9 @@ public class McpBrowserTabTools implements BrowserClickReplies {
                 return purchase.checkingOrders(caller).map(checking -> actPlan.purchaseResult(requests, caller, tabId, checking)).orElse(checked.refusal());
             }
             // 방금 읽은 결과를 조작에 넘겨 다시 읽지 않게 한다. 구매 단추를 판단했으면 그 뒤에 다시 읽은 화면이다
-            PageActScreen view = PageActScreen.seen(checked.screen(), sites.get());
+            PageActScreen seen = PageActScreen.seen(checked.screen(), sites.get());
+            // 비서가 떠난 만료된 결제 화면의 탭에서도 구매 단추는 탭 보호에 막히게 둔다
+            PageActScreen view = MoneyPressGate.buys(steps, handoff, money) ? seen : seen.by(caller.browserTabScope());
             // 승인한 주문서 채우기가 비서를 기다리는 탭이면 구매 탭 허락으로 카드 없이 한다(purchase-flow 설계 「PR1 구매 탭 허락」)
             var actLog = actLog(caller);
             if (order != null) {

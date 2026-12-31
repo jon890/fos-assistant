@@ -17,7 +17,13 @@ import { gate } from "../select/ci-paths.mjs";
 
 type Need = { result?: string; outputs?: Record<string, string> };
 export type Needs = Record<string, Need>;
-export type Verdict = { name: string; pass: boolean; reason: string };
+export type Verdict = {
+  name: string;
+  pass: boolean;
+  reason: string;
+  reused?: true;
+};
+const REUSABLE = ["backend", "hermes", "browser", "e2e"];
 
 type Required = {
   name: string;
@@ -80,7 +86,10 @@ export function combined(needs: Needs, works: string[]): string | undefined {
 }
 
 /** shard 조회 없이 이름마다 통과를 정한다. shard 를 봐야 하는 이름은 withShards 가 마저 본다. */
-export function judge(needs: Needs): Verdict[] {
+export function judge(
+  needs: Needs,
+  verifiedReuse: ReadonlySet<string> = new Set(),
+): Verdict[] {
   const changes = needs.changes?.result;
   return REQUIRED.map((required) => {
     if (required.requires && needs[required.requires]?.result !== "success") {
@@ -96,6 +105,25 @@ export function judge(needs: Needs): Verdict[] {
     const result = required.result
       ? required.result(needs)
       : combined(needs, required.works);
+    const work = required.works[0];
+    // 현재 선택 값은 그대로다. 재검증된 검사 한 묶음의 실제 생략만 예외로 인정한다.
+    if (
+      changes === "success" &&
+      run === "true" &&
+      result === "skipped" &&
+      required.works.length === 1 &&
+      REUSABLE.includes(work) &&
+      verifiedReuse.has(work) &&
+      needs.changes?.outputs?.[`reuse-${work}`] === "true" &&
+      needs.changes?.outputs?.["reuse-run-id"]
+    ) {
+      return {
+        name: required.name,
+        pass: true,
+        reason: "같은 PR 의 merge 에서 성공한 작업을 다시 확인했다",
+        reused: true,
+      };
+    }
     const verdict = gate({ changes, run, result });
     if (verdict.pass || changes !== "success")
       return { name: required.name, ...verdict };
@@ -117,7 +145,7 @@ function needsShards(verdict: Verdict, needs: Needs): string | undefined {
   const required = REQUIRED.find((entry) => entry.name === verdict.name);
   const ran =
     required?.flag && needs.changes?.outputs?.[required.flag] === "true";
-  return verdict.pass && ran ? required?.shards : undefined;
+  return verdict.pass && !verdict.reused && ran ? required?.shards : undefined;
 }
 
 /** 판정을 통과한 브라우저 이름의 폭별 shard 가 모두 한 번씩 성공했는지 본다. 실패한 shard 가 취소로 숨지 않게 한다. */
@@ -173,7 +201,19 @@ export async function settledShards(
 
 async function main(): Promise<void> {
   const needs = JSON.parse(process.env.NEEDS ?? "{}") as Needs;
-  let verdicts = judge(needs);
+  // GitHub 에서 다시 확인한 base 판정기의 출력만 받는다. 없거나 잘못된 출력은 생략을 통과시키지 않는다.
+  let verifiedReuse = new Set<string>();
+  try {
+    const groups = JSON.parse(process.env.VERIFIED_REUSE ?? "[]");
+    if (
+      Array.isArray(groups) &&
+      groups.every((group) => REUSABLE.includes(group))
+    )
+      verifiedReuse = new Set(groups);
+  } catch {
+    /* 확인되지 않은 생략은 실패다 */
+  }
+  let verdicts = judge(needs, verifiedReuse);
   const projects = verdicts.flatMap(
     (verdict) => needsShards(verdict, needs) ?? [],
   );

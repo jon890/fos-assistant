@@ -139,9 +139,9 @@ public class ConnectorBindingLookup implements AgentConnectorBindings, CheckPlug
             .map(catalog::find)
             .flatMap(Optional::stream)
             .flatMap(manifest -> manifest.tools().stream()
-                .filter(tool -> ConnectorToolPolicies.find(manifest, tool.name()).filter(ToolPolicy::opensForDirectedRun).isPresent())
-                .map(tool -> new ScheduledWriteTool(HermesToolName.of(manifest.mcpServer(), tool.name()), tool.title(),
-                    tool.summary() == null ? tool.description() : tool.summary())))
+                .flatMap(tool -> ConnectorToolPolicies.find(manifest, tool.name()).filter(ToolPolicy::opensForDirectedRun).stream()
+                    .map(policy -> new ScheduledWriteTool(HermesToolName.of(manifest.mcpServer(), tool.name()), tool.title(),
+                        tool.summary() == null ? tool.description() : tool.summary(), policy.scheduledWrite()))))
             .toList();
     }
 

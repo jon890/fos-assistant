@@ -92,7 +92,10 @@ export function wanted(value: string): Wanted {
 export const wantedNumber = (value: string): Wanted => ({
   tokens: Array.from(
     value,
-    (digit) => (letter) => letter.normalize("NFKC") === digit,
+    (digit) => (letter) =>
+      letter.length === 1 && letter.charCodeAt(0) < 128
+        ? letter === digit
+        : letter.normalize("NFKC") === digit,
   ),
   first: 0,
   last: value.length,
@@ -397,11 +400,20 @@ function one(
   /** 자리마다 "맞춘 글자 수" 와 그 시작이다. 같은 수면 앞에서 시작한 것만 남긴다. */
   const waiting = new Map<number, Map<number, number>>();
   const reach = (count: number, at: number, from: number) => {
-    if (count >= last && !(whole && joinedAfter(text, at)))
-      ranges.push([from, at]);
+    if (count >= last && !(whole && joinedAfter(text, at))) {
+      // 같은 숫자가 이어지면 거의 매 자리에서 겹친다. 바로 앞 구간과 겹치는 것은 정렬 전에 합친다.
+      const previous = separated && ranges.at(-1);
+      if (previous && from < previous[1] && previous[0] < at) {
+        previous[0] = Math.min(previous[0], from);
+        previous[1] = Math.max(previous[1], at);
+      } else ranges.push([from, at]);
+    }
     if (count === size && tokens[size - 1] !== "blank") return;
-    const states = waiting.get(at) ?? new Map<number, number>();
-    waiting.set(at, states);
+    let states = waiting.get(at);
+    if (!states) {
+      states = new Map<number, number>();
+      waiting.set(at, states);
+    }
     if (!(states.get(count)! <= from)) states.set(count, from);
   };
   // 숫자뿐인 값은 앞에 이어진 번호가 없을 때만 찾는다. 푼 글자로 본다. 원래 글로 보면 바꿔 적은 따옴표(%22)의 끝 숫자를 번호로 안다
@@ -416,6 +428,8 @@ function one(
       before[end] |= after.apart;
   };
   let inLetter = 0;
+  // 앞에서부터 읽으므로 닫는 꺾쇠를 지날 때까지 다음 태그 후보도 같은 곳에서 끝난다.
+  let tagEnd = -1;
   for (let at = 0; at < text.length; at++) {
     const code = text.charCodeAt(at);
     const states = waiting.get(at);
@@ -428,11 +442,25 @@ function one(
     if (whole && !(before[at] & after.apart)) start = false;
     if (!start && !states) continue;
     waiting.delete(at);
+    // ASCII 구분 기호는 숫자로 풀리지 않는다. 다음 자리에 다른 경로가 없으면 번호 후보를 그대로 넘긴다.
+    if (
+      separated &&
+      states &&
+      code < 128 &&
+      isSeparator(text[at]) &&
+      !waiting.has(at + 1)
+    ) {
+      waiting.set(at + 1, states);
+      continue;
+    }
     // 원문은 번호를 태그로 나눠 적기도 한다
     if (separated && bytes && states && code === 0x3c) {
-      const close = text.slice(at, at + MAX_TAG).indexOf(">");
-      if (close > 0)
-        for (const [count, from] of states) reach(count, at + close + 1, from);
+      if (tagEnd < at) {
+        const close = text.indexOf(">", at);
+        tagEnd = close < 0 ? Infinity : close;
+      }
+      if (tagEnd < at + MAX_TAG)
+        for (const [count, from] of states) reach(count, tagEnd + 1, from);
     }
     for (const unit of letters.at(at)) {
       if (start && fits(tokens[0], unit.letter)) reach(1, unit.end, at);
@@ -440,6 +468,7 @@ function one(
         reach(first + 1, unit.end, at);
       if (!states) continue;
       const blank = isBlank(unit.letter);
+      const separator = separated && isSeparator(unit.letter);
       for (const [count, from] of states) {
         if (count < size && fits(tokens[count], unit.letter))
           reach(count + 1, unit.end, from);
@@ -447,8 +476,7 @@ function one(
         if (
           tokens[count - 1] === "blank"
             ? fits("blank", unit.letter)
-            : (blank && !unit.percent && !digits) ||
-              (separated && isSeparator(unit.letter))
+            : (blank && !unit.percent && !digits) || separator
         )
           reach(count, unit.end, from);
       }

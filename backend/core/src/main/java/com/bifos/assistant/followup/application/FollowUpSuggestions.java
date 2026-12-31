@@ -159,6 +159,9 @@ public class FollowUpSuggestions {
         if (homes.declinedBefore(draft.userId(), draft.home(), draft.titleKey(), now.minus(FollowUpService.REJECTED_COOLDOWN))) {
             return SuggestionOutcome.DECLINED_BEFORE;
         }
+        if (homes.openCount(draft.userId(), draft.home(), now) >= FollowUpService.MAX_OPEN_PROPOSALS_PER_CONVERSATION) {
+            return SuggestionOutcome.TOO_MANY_PROPOSALS;
+        }
         if (followUps.countByProposedByExecutionId(draft.executionId()) >= MAX_PER_EXECUTION) {
             return SuggestionOutcome.TOO_MANY_IN_RUN;
         }

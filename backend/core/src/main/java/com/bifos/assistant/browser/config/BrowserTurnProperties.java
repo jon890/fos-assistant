@@ -5,7 +5,8 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.validation.annotation.Validated;
 
 /**
- * 사용자마다 브라우저를 한 건씩 쓰게 하는 차례 줄의 시간이다(docs/features/agent/multi-task-card/design.md 의 「브라우저 차례(PR3)」).
+ * 자리마다 하나씩 둔 차례 줄의 시간이다. 자리가 하나면 그 사용자의 실행이 같은 줄의 시간을 쓴다
+ * (docs/features/browser/browser-per-subtask/design.md 의 DECISION7).
  *
  * @param waitMax {@code browser_turn_wait} 한 번이 기다리는 시간의 상한. 그동안 같은 profile 의 다른 Control Plane MCP 호출이 뒤에 서므로 짧게 둔다
  * @param subtaskStartHold 차례를 받은 하위 작업이 자리가 없어 이 안에 브라우저를 쓰지 못하면 놓고 다음 일에 넘긴다
