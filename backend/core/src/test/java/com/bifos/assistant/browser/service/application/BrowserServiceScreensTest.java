@@ -116,6 +116,28 @@ class BrowserServiceScreensTest {
 
 
     @Test
+    @DisplayName("결제 내역 조회는 일반 이동 주소 없이 주문서와 새 창을 함께 보내고, 닿지 못해도 다시 보내지 않는다")
+    void lookupKeepsCurrentWindow() {
+        var pair = new BrowserScreenLink.OrderLookup("A", "B", "https://screen.example/checkout", "doc");
+        String orders = "https://screen.example/orders";
+        ObjectNode read = (ObjectNode)ServiceFixtures.responses().path("screen.read").path("body").path("result").deepCopy();
+        read.put("documentUrl", orders);
+        service.answerResult("screen.navigate", read);
+        assertThat(screens.readOrders(TARGET, RULES, pair, orders)).isInstanceOf(Done.class);
+        JsonNode body = service.bodies().getFirst();
+        assertThat(body.has("url")).isFalse();
+        assertThat(body.path("ordersUrl").asString()).isEqualTo(orders);
+        assertThat(body.path("orderLookup").path("sheet").asString()).isEqualTo("A");
+        assertThat(body.path("orderLookup").path("popup").asString()).isEqualTo("B");
+        assertThat(body.path("orderLookup").path("document").asString()).isEqualTo("doc");
+        assertThat(body.path("excludedTabIds").get(0).asString()).isEqualTo("K1");
+        unreachable = Integer.MAX_VALUE;
+        assertThat(screens.readOrders(TARGET, RULES, pair, orders)).isInstanceOf(Unreachable.class);
+        assertThat(sent).extracting(request -> request.uri().getPath()).containsExactly("/v1/screen.navigate", "/v1/screen.navigate");
+    }
+
+
+    @Test
     @DisplayName("찾을 이름은 화면을 읽을 때만 보내고 사진에는 보내지 않는다")
     void sendsFindOnlyWhenReading() {
         screens.read(TARGET, RULES);

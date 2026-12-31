@@ -52,6 +52,7 @@ import com.bifos.assistant.browser.login.domain.type.ValueFillStatus;
 import com.bifos.assistant.mcp.browser.application.BrowserOwnedSites;
 import com.bifos.assistant.browser.login.domain.LoginSites;
 import com.bifos.assistant.mcp.browser.application.BrowserPurchaseGrant;
+import com.bifos.assistant.mcp.browser.application.dto.SubmittedOrder;
 import com.bifos.assistant.mcp.browser.application.dto.BrowserStart;
 import com.bifos.assistant.mcp.browser.application.dto.HandedButton;
 import com.bifos.assistant.mcp.browser.application.dto.PurchaseActOutcome;
@@ -779,7 +780,10 @@ public class McpBrowserTabTools implements BrowserClickReplies {
         if (screen == null) {
             return failure;
         }
-        if (delegated && (order != null || !purchase.available(caller, screen))) {
+        // 늦은 인증을 기다리는 창에서는 화면이 바뀌어도 누르거나 입력하지 않는다.
+        var waiting = purchase.waitingForWindow(caller);
+        boolean keepWindow = waiting.isPresent() && waiting.map(purchase::submission).map(sent -> sent.windows().popup() != null).orElse(true);
+        if (keepWindow || delegated && (order != null || !purchase.available(caller, screen))) {
             // 보낸 결제의 결과를 기다리는 동안은 화면이 바뀌었어도 새 번호로 다시 누르라고 답하지 않는다
             var checking = purchase.checkingOrders(caller);
             if (checking.isPresent()) {
@@ -1246,6 +1250,30 @@ public class McpBrowserTabTools implements BrowserClickReplies {
     }
 
 
+    private Map<String, Object> unknownOrderScreen(McpCaller caller) {
+        toolSites.forget(caller.executionId(), caller.context().toolCallId());
+        return McpToolService.jsonFailure(Map.of("status", "payment_lookup_stopped", "message",
+            "같은 결제의 주문 내역과 인증 창을 확인할 수 없어 멈췄다. 창을 그대로 두고 다시 제출하지 않는다. 사용자에게 결제 결과 확인을 요청한다."),
+            ToolFailureText.askUser("payment_lookup_stopped"));
+    }
+
+
+    private Map<String, Object> readOrders(McpCaller caller, List<OwnedSite> sites, SubmittedOrder submitted, String url) {
+        if (purchase.submitted(caller).filter(submitted::equals).isEmpty()) {
+            return unknownOrderScreen(caller);
+        }
+        var orders = tabs.readOrders(caller.browserKey(), caller.browserTabScope(), sites, submitted.since(), submitted.windows(), url);
+        if (orders.read().status() != PageReadStatus.OK || orders.dialogs().open() != null || orders.read().paymentScreen()
+            || !url.equals(orders.documentUrl()) || !purchase.attended(caller) || purchase.submitted(caller).filter(submitted::equals).isEmpty()) {
+            return unknownOrderScreen(caller);
+        }
+        // 원래 탭의 요소 번호를 현재 창에서 쓸 수 없도록 글만 건넨다.
+        return McpToolService.success(JSON.writeValueAsString(Map.of("status", "ok", "order_history", loginBoundary.pageText(caller, orders),
+            "page_text_truncated", orders.read().textTruncated(), "message",
+            "원래 주문서에서 읽은 내역이다. 먼저 browser_page_read 로 남겨 둔 지금 창을 다시 읽는다. 결제 인증을 기다리면 조작하지 말고 browser_handoff 로 payment VERIFY 를 넘긴다. 다시 제출하지 않는다.")));
+    }
+
+
     private Map<String, Object> openPage(McpCaller caller, String url, boolean accountCheck) {
         try {
             BrowserTabControl.requireWebAddress(url);
@@ -1303,6 +1331,22 @@ public class McpBrowserTabTools implements BrowserClickReplies {
             return startFailure(caller, started.failed().get(), true, serviceId);
         }
         try {
+            var waiting = purchase.waitingForWindow(caller);
+            if (waiting.isPresent()) {
+                var submitted = purchase.submission(waiting.get());
+                if (submitted == null || !purchase.attended(caller) || tabs.screenSince(caller.browserKey()).filter(submitted.since()::equals).isEmpty()) {
+                    return unknownOrderScreen(caller);
+                }
+                if (submitted.windows().popup() == null && tabs.current(caller.browserKey()).filter(tab -> submitted.windows().sheet().equals(tab.id())).isEmpty()) {
+                    return unknownOrderScreen(caller);
+                }
+                if (submitted.windows().popup() != null) {
+                    if (accountCheck || root != null) {
+                        return unknownOrderScreen(caller);
+                    }
+                    return tabs.withScreenAccess(caller.browserKey(), () -> readOrders(caller, sites.get(), submitted, url.strip()));
+                }
+            }
             var before = actPlan.paymentTabBefore(caller, tabs);
             var page = tabs.open(caller.browserKey(), caller.browserTabScope(), url.strip(), scopedStart || access.canStart(caller), sites.get());
             if (page.isEmpty()) {

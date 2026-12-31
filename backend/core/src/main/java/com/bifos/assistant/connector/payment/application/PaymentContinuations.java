@@ -952,7 +952,12 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
      */
     private boolean handedOver(ConnectorAction first, PaymentFlow flow) {
         return flow.kind() != PaymentKind.LAST_CHOICE || flow.choice() != null
-            && handed(first).stream().anyMatch(handoff -> !handoff.at().isBefore(flow.choice().current().sentAt()));
+            && handedThisAttempt(flow, handed(first));
+    }
+
+
+    static boolean handedThisAttempt(PaymentFlow flow, List<ActionHandoff> handoffs) {
+        return handoffs.stream().anyMatch(handoff -> !handoff.at().isBefore(flow.choice().current().sentAt()));
     }
 
 
@@ -1032,7 +1037,8 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
     /** 넘긴 적이 없으면 누른 뒤의 화면이 아직 사람 차례일 수 있다. 내역을 먼저 열면 진행 중인 인증이 끊긴다. */
     private static String verifyFirst(String screenOver) {
         return screenOver.isEmpty() ? "먼저 browser_page_read 로 지금 화면을 읽는다. 결제를 보낸 화면이 아직 결제 비밀번호, 숫자 키패드, 인증번호, 결제 앱 승인을 기다리면 누르거나 넣지 말고 browser_handoff 에 type 은 payment, "
-            + "tab 은 current, stage 는 VERIFY 로 주어 넘기고 이 확인은 하지 않는다. 그런 화면이 아니면 이어서 확인한다. 내역을 확인하는 사이 새 탭에 그런 화면이 떠도 그 탭을 같은 방법으로 넘긴다. " : "";
+            + "tab 은 current, stage 는 VERIFY 로 주어 넘기고 이 확인은 하지 않는다. 그런 화면이 아니면 이어서 확인한다. 내역을 확인하는 사이 새 탭에 그런 화면이 떠도 그 탭을 같은 방법으로 넘긴다. "
+            + "새 창이 열렸으면 주문 내역부터 확인한다. order_history 를 받으면 먼저 지금 창을 다시 읽고 결제 인증이 보이면 넘긴다. 연결을 확인할 수 없으면 재제출하지 말고 사용자에게 확인을 요청한다. " : "";
     }
 
 

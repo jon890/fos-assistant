@@ -1,6 +1,8 @@
 package com.bifos.assistant.mcp.browser.application;
 
 import com.bifos.assistant.browser.domain.BrowserScreenLink.Cover;
+import com.bifos.assistant.browser.domain.BrowserScreenLink.OrderLookup;
+import com.bifos.assistant.mcp.browser.application.dto.SubmittedOrder;
 import com.bifos.assistant.orchestration.delegation.application.DelegationOutput;
 import java.util.Collections;
 import java.util.HashSet;
@@ -109,6 +111,32 @@ public class BrowserPurchaseGrant {
     private final Map<String, Long> guardedTabs = new LinkedHashMap<>();
     /** 서버가 뜬 뒤 비서가 도구로 열었거나 화면을 읽은 탭과, 어느 실행이든 마지막으로 열거나 읽은 주소다. 여기 없으면 어떻게 열린 탭인지 모른다. */
     private final Map<String, KnownTab> knownTabs = new LinkedHashMap<>();
+    /** 다시 제출한 시도와 섞지 않는다. 연결이 밀려나거나 서버를 다시 띄우면 임의의 창으로 가지 않는다. */
+    private final Map<PurchaseSubmissions.Claim, SubmittedOrder> submitted = new LinkedHashMap<>();
+
+
+    private synchronized void remember(SubmittedOrder screen) {
+        submitted.put(screen.claim(), screen);
+        if (submitted.size() > 1024) {
+            submitted.remove(submitted.keySet().iterator().next());
+        }
+    }
+
+
+    /** 인증을 넘긴 뒤에 내역을 대조하는 차례라면 원래 창을 찾지 않는다. */
+    public Optional<PurchaseSubmissions.Claim> waitingForWindow(McpCaller caller) {
+        return usesChoice(caller) ? submissions.pendingClaim(caller.originExecution()) : Optional.empty();
+    }
+
+
+    public Optional<SubmittedOrder> submitted(McpCaller caller) {
+        return submissions.pendingClaim(caller.originExecution()).map(this::submission);
+    }
+
+
+    public synchronized SubmittedOrder submission(PurchaseSubmissions.Claim claim) {
+        return submitted.get(claim);
+    }
 
 
     /**
@@ -122,7 +150,15 @@ public class BrowserPurchaseGrant {
 
     /** 비서가 결제 인증 화면이라고 한 지금 화면을, 마지막 선택으로 보낸 결제 묶음의 인증 넘기기로 넘긴다. 넘겼으면 참이다. */
     public boolean handChoiceVerification(McpCaller caller, ScreenRead screen) {
-        return awaitsVerification(caller) && submissions.handVerification(caller.originExecution(), screen.tabId());
+        if (!awaitsVerification(caller)) {
+            return false;
+        }
+        var sent = submitted(caller);
+        if (sent.isPresent() && sent.get().windows().popup() != null
+            && (!sent.get().windows().popup().equals(screen.tabId()) || tabs.screenSince(caller.browserKey()).filter(sent.get().since()::equals).isEmpty())) {
+            return false;
+        }
+        return submissions.handVerification(caller.originExecution(), screen.tabId());
     }
 
 
@@ -746,6 +782,8 @@ public class BrowserPurchaseGrant {
             }
             if (result.done() == 1) {
                 String pressed = result.openedTabId() == null ? grant.tab() : result.openedTabId();
+                remember(new SubmittedOrder(claim.get(), grant.since(),
+                    new OrderLookup(grant.tab(), result.openedTabId(), screen.documentUrl(), grant.document())));
                 var read = readPressed(caller, pressed, grant.since(), after);
                 dialogs = read == null ? dialogs : dialogs.and(read.dialogs());
                 boolean same = read != null && pressed.equals(read.tabId()) && tabs.screenSince(caller.browserKey()).filter(grant.since()::equals).isPresent();

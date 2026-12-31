@@ -168,6 +168,12 @@ public final class FakeBrowserScreens implements BrowserScreenLink {
 
 
     @Override
+    public Reply<Screen> readOrders(Target target, Rules rules, OrderLookup lookup, String url) {
+        return refused("page_changed", "");
+    }
+
+
+    @Override
     public Reply<Screen> read(Target target, Rules sent) {
         return screen("screen.read", sent, false);
     }

@@ -244,6 +244,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
     String stillToPress;
     /** 누르기가 새로 연 탭이다. 비우면 같은 탭이다. */
     String openedTab;
+    BrowserPurchaseGrant submittedGrant;
     /** 누른 뒤 화면이 넘어가는 중이라 읽지 못하는 횟수다. */
     int movingReads;
     /** 누른 뒤 화면을 읽은 횟수다. */
@@ -498,6 +499,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
             return !prepared.refused();
         }
         var after = new PageRead(PageReadStatus.OK, "example.org", "결과", "", false, List.of(), false, "next", "", true);
+        submittedGrant = gate;
         var outcome = gate.submit(actor, PageActScreen.seen(screen, List.of()), List.of(PageStep.click("e1")), mock(PageActLog.class), order,
             next -> {
                 if (reads.incrementAndGet() <= movingReads) {
@@ -518,6 +520,26 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
             submissions.handVerification(caller, screenTab);
         }
         return !outcome.refused();
+    }
+
+
+    @Test
+    @DisplayName("결제 시도가 연 창과 원래 주문서를 기억하고 다른 인증 창은 거절하며 인계하면 조회 권한을 거둔다")
+    void lookupOnlyForSubmittedPopup() {
+        choose(2000);
+        openedTab = "popup";
+        assertThat(click(order("컵", 2000, 18900, false), false)).isTrue();
+        var actor = new McpCaller(user, caller, new McpCallContext(session, session, "lookup"));
+        var sent = submittedGrant.submitted(actor).orElseThrow();
+        assertThat(sent.windows().sheet()).isEqualTo(screenTab);
+        assertThat(sent.windows().popup()).isEqualTo(openedTab);
+        assertThat(sent.windows().document()).isEqualTo("doc");
+        assertThat(sent.windows().sheetUrl()).isEqualTo("https://example.org/checkout");
+        var read = new PageRead(PageReadStatus.OK, "card.example", "인증", "", false, List.of(), false, "doc-auth");
+        assertThat(submittedGrant.handChoiceVerification(actor, new ScreenRead("other", read, null))).isFalse();
+        assertThat(submittedGrant.handChoiceVerification(actor, new ScreenRead(openedTab, read, null))).isTrue();
+        assertThat(submittedGrant.submitted(actor)).isEmpty();
+        assertThat(clicks).hasValue(1);
     }
 
 
@@ -3528,6 +3550,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
     void lookupInstructionWithoutHandoffDoesNotLeaveScreen() {
         choose(2000);
         click(order("컵", 2000, 18900, false), false);
+        assertThat(lookupInput()).contains("주문 내역부터", "order_history");
         assertThat(lookupInput()).startsWith("[주문 확인] 먼저 browser_page_read 로 지금 화면을 읽는다. ").doesNotContain("기다리지 않고", "만료", "차례를 돌려줬다", "이미 끝났다");
     }
 
@@ -3540,6 +3563,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         empty(expired());
         clock.advance(Duration.ofMinutes(1));
         click(order("컵", 0, 18900, true), false);
+        assertThat(submissions.pendingClaim(caller)).isPresent();
         assertThat(lookupInput()).startsWith("[주문 확인] 먼저 browser_page_read 로 지금 화면을 읽는다. ").doesNotContain("기다리지 않고", "만료", "차례를 돌려줬다", "이미 끝났다");
     }
 
@@ -3550,6 +3574,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         choose(0);
         click(order("컵", 0, 18900, true), true);
         expired();
+        assertThat(submissions.pendingClaim(caller)).isEmpty();
         assertThat(lookupInput()).contains("넘겼던 결제 화면은 만료됐고", LEAVE_SCREEN, "그보다 하루 앞선 줄부터 지금까지의 줄", "작업 지식에 적힌 기간과 다르면 이 기간을 따른다").doesNotContain("이미 끝났다");
     }
 
@@ -3562,6 +3587,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         click(order("컵", 0, 18900, true), true);
         expired();
         flows.finished(handoff(), done);
+        assertThat(submissions.pendingClaim(caller)).isEmpty();
         assertThat(lookupInput()).contains("넘겼던 결제 화면은 이미 끝났다", LEAVE_SCREEN).doesNotContain("만료됐고", "결제를 마쳤");
     }
 

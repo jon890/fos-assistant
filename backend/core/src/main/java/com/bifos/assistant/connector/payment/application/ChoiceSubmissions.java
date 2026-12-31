@@ -28,6 +28,7 @@ import com.bifos.assistant.user.infra.AppUserRepository;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.EnumSet;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -209,6 +210,19 @@ public class ChoiceSubmissions implements PurchaseSubmissions, HandedSheets {
     @Transactional(readOnly = true)
     public boolean awaitingResult(AgentExecution caller) {
         return sentPhase(caller).filter(AFTER_SENT::contains).isPresent();
+    }
+
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<Claim> pendingClaim(AgentExecution caller) {
+        var scope = new PaymentFlow.Scope(caller.subtaskId(), caller.conversationId());
+        return offers.previousPayment(caller).flatMap(flows::peek)
+            .filter(root -> root.first().userId().equals(caller.userId()) && root.flow().scope().equals(scope)
+                && AFTER_SENT.contains(root.flow().phase()) && root.flow().choice() != null)
+            .filter(root -> !PaymentContinuations.handedThisAttempt(root.flow(), actions.findByPaymentRootIdOrderByIdAsc(root.first().id()).stream()
+                .map(ConnectorAction::handoff).filter(Objects::nonNull).toList()))
+            .map(root -> new Claim(root.first().id(), root.flow().choice().current().id()));
     }
 
 

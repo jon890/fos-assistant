@@ -461,7 +461,7 @@
     "purchase.not_granted.message": "이 일에는 구매 맡김이 없어 조작하지 않았다. 사람에게 넘기지 않는다.",
     "purchase.not_granted.next": "기존 일을 고쳐 이어 가지 말고 agent_delegate_steps 로 새 구매 계획 카드를 만든다. 조건이 갖춰지면 서버가 바로 주문 준비를 시작한다.",
     "purchase.verify.message": "지금 화면이 결제 비밀번호, 숫자 키패드, 인증번호, 결제 앱 승인을 기다리면 누르거나 넣지 말고 browser_handoff 에 type 은 payment, tab 은 current, stage 는 VERIFY 로 주어 사용자에게 넘긴다.",
-    "purchase.sent.message": "결제 단추를 눌렀다. 먼저 browser_page_read 로 지금 화면을 읽는다. 지금 화면이 결제 비밀번호, 숫자 키패드, 인증번호, 결제 앱 승인을 기다리면 누르거나 넣지 말고 browser_handoff 에 type 은 payment, tab 은 current, stage 는 VERIFY 로 주어 사용자에게 넘긴다. 그런 화면이 아니면 주문 내역을 확인한다. 주문 내역 확인 전에는 완료로 알리거나 다시 누르지 않는다.",
+    "purchase.sent.message": "결제 단추를 눌렀다. 먼저 browser_page_read 로 지금 화면을 읽는다. 지금 화면이 결제 비밀번호, 숫자 키패드, 인증번호, 결제 앱 승인을 기다리면 누르거나 넣지 말고 browser_handoff 에 type 은 payment, tab 은 current, stage 는 VERIFY 로 주어 사용자에게 넘긴다. 그런 화면이 아니면 주문 내역을 확인한다. 새 창이 열렸으면 그 창을 누르거나 닫지 말고 이미 아는 주문 내역 주소를 browser_page_open 으로 연다. order_history 를 받으면 지금 창을 다시 읽어 늦게 뜬 결제 인증부터 사용자에게 넘긴다. 주소나 연결이 불확실하면 사용자에게 확인을 요청한다. 주문 내역 확인 전에는 완료로 알리거나 다시 누르지 않는다.",
     "purchase.checkout_page.message": "주문서에서는 아무것도 누르지 않는다. 주문서에 닿았으면 approval_resume 을 부른다.",
     "purchase.unverified.message": "이 조작이 주문서만 여는지 확인할 수 없어 직접 확인이 필요해요.",
     "purchase.human_only.message": "{step}번째 단계는 사람이 할 요소다. 구매 탭 허락에서도 누르지 않는다.",

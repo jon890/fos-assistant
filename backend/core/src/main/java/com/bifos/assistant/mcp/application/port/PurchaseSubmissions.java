@@ -152,6 +152,10 @@ public interface PurchaseSubmissions {
     boolean awaitingResult(AgentExecution caller);
 
 
+    /** 사용자와 작업 범위가 일치하고 아직 인증을 넘기지 않고 결과를 기다리는 마지막 선택의 전송 시도다. */
+    Optional<Claim> pendingClaim(AgentExecution caller);
+
+
     /** 보낸 결제의 주문이 내역에 없다고 확인돼 새 후보 카드로 다시 고르는 중인가. 시간이 지나 결과 모름으로 닫혔으면 아니다. */
     boolean reapproving(AgentExecution caller);
 

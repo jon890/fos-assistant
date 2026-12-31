@@ -896,7 +896,7 @@ export const texts: Readonly<Record<string, string>> = {
   "purchase.sent.message":
     "결제 단추를 눌렀다. 먼저 browser_page_read 로 지금 화면을 읽는다. " +
     PAYMENT_VERIFY +
-    " 그런 화면이 아니면 주문 내역을 확인한다. 주문 내역 확인 전에는 완료로 알리거나 다시 누르지 않는다.",
+    " 그런 화면이 아니면 주문 내역을 확인한다. 새 창이 열렸으면 그 창을 누르거나 닫지 말고 이미 아는 주문 내역 주소를 browser_page_open 으로 연다. order_history 를 받으면 지금 창을 다시 읽어 늦게 뜬 결제 인증부터 사용자에게 넘긴다. 주소나 연결이 불확실하면 사용자에게 확인을 요청한다. 주문 내역 확인 전에는 완료로 알리거나 다시 누르지 않는다.",
   "purchase.checkout_page.message":
     "주문서에서는 아무것도 누르지 않는다. 주문서에 닿았으면 approval_resume 을 부른다.",
   "purchase.unverified.message":
