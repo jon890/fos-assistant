@@ -43,6 +43,7 @@ export type ActivityItem = {
   detailKind?: string;
   /** `browser_held` 줄의 브라우저를 붙잡은 대화다. 열 수 없으면 null 이다 */
   detailConversationId?: string | null;
+  detailConversationTitle?: string | null;
   model: string | null;
   inputTokens: number | null;
   outputTokens: number | null;
@@ -152,6 +153,10 @@ function finish(
       calledToolName: event.calledToolName ?? undefined,
       detailKind: event.detailKind ?? undefined,
       detailConversationId: event.detailConversationId ?? undefined,
+      detailConversationTitle:
+        event.detailKind === "browser_held" && event.detailConversationId
+          ? (event.detailConversationTitle ?? null)
+          : undefined,
     });
   }
   return items.map((item, position) =>
@@ -170,6 +175,11 @@ function finish(
           detailConversationId: event.detailKind
             ? (event.detailConversationId ?? null)
             : item.detailConversationId,
+          detailConversationTitle: event.detailKind
+            ? event.detailKind === "browser_held" && event.detailConversationId
+              ? (event.detailConversationTitle ?? null)
+              : null
+            : item.detailConversationTitle,
           model: event.model ?? item.model,
           inputTokens: event.inputTokens ?? item.inputTokens,
           outputTokens: event.outputTokens ?? item.outputTokens,

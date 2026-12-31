@@ -5,12 +5,12 @@ import { ChevronRight, LoaderCircle } from "lucide-react";
 import { cn } from "cn";
 import type { MemoryUse } from "@/lib/memory-use-api";
 import {
-  HELD_WAIT_TEXT,
+  heldWaitText,
   HeldWaitNote,
 } from "@/components/browser/held-wait-note";
 import { ActivityKindIcon } from "./activity-icon";
 import { memoryLines } from "./activity-memory";
-import { heldWaitOf } from "./activity-browser-wait";
+import { heldWaitOf, type HeldWait } from "./activity-browser-wait";
 import { groupActivityItems, type ActivityGroup } from "./activity-group";
 import {
   ActivityTimelineItem,
@@ -123,7 +123,7 @@ function GroupRow({
   onToggle(): void;
   memories: Map<string, MemoryUse[]>;
   memoryUseActions?: MemoryUseActions;
-  held: { key: string; conversationId: string | null } | null;
+  held: HeldWait | null;
 }) {
   const hidesChildren = row.shown.length !== row.items.length;
   const combined = row.items.flatMap((item) => memories.get(item.key) ?? []);
@@ -173,7 +173,7 @@ function GroupRow({
       ) : null}
       {showHeld ? (
         <HeldWaitNote
-          text={HELD_WAIT_TEXT}
+          text={heldWaitText(held?.conversationId ?? null, held?.title)}
           conversationId={held?.conversationId ?? null}
         />
       ) : null}
