@@ -1,0 +1,10 @@
+{
+  "name": "fos-assistant",
+  "build": {
+    "dockerfile": "Dockerfile",
+    "context": ".."
+  },
+  "remoteUser": "developer",
+  "postCreateCommand": "pnpm --dir web install --frozen-lockfile",
+  "otherPortsAttributes": { "onAutoForward": "ignore" }
+}
