@@ -1,5 +1,6 @@
 package com.bifos.assistant.chat.conversation.application;
 
+import com.bifos.assistant.chat.conversation.application.dto.OpenableConversationLabel;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.shared.auth.CurrentUser;
@@ -31,12 +32,26 @@ public class ConversationAccess {
 
     /** 그 사용자가 화면에서 열 수 있는 대화면 공개 번호다. 남의 대화, 지운 대화, 점검 종류는 비어 있다. 링크를 응답에 넣기 전에 쓴다. */
     public Optional<UUID> openablePublicId(Long userId, Long conversationId) {
+        return openableConversation(userId, conversationId).map(Conversation::publicId);
+    }
+
+
+    /** 화면에서 열 수 있는 대화의 링크와 제목이다. 제목을 읽지 못해도 대화 링크는 남긴다. */
+    public Optional<OpenableConversationLabel> openableLabel(Long userId, Long conversationId) {
+        return openableConversation(userId, conversationId).map(conversation -> {
+            String title = conversation.title();
+            String label = title == null || title.isBlank() || Conversation.UNREADABLE_TITLE.equals(title) ? null : title;
+            return new OpenableConversationLabel(conversation.publicId(), label);
+        });
+    }
+
+
+    private Optional<Conversation> openableConversation(Long userId, Long conversationId) {
         if (userId == null || conversationId == null) {
             return Optional.empty();
         }
         return conversations.findByIdAndUserIdAndDeletedAtIsNull(conversationId, userId)
-            .filter(conversation -> !conversation.purpose().isCheck())
-            .map(Conversation::publicId);
+            .filter(conversation -> !conversation.purpose().isCheck());
     }
 
 

@@ -1492,7 +1492,7 @@ class WorkTaskCardsTest {
 
 
     @Test
-    @DisplayName("다른 대화의 일이 승인을 기다리며 화면을 붙잡았으면 브라우저 대기 줄은 HELD 와 그 대화의 공개 번호를 주고, 지운 대화면 번호를 뺀다")
+    @DisplayName("확인을 기다리며 화면을 붙잡은 대화의 제목과 링크를 보이고, 지웠으면 둘 다 뺀다")
     void browserWaitLineShowsHeldConversation() {
         List<DelegatedSubtask> rows = work(1, List.of(List.of()));
         clock.advance(Duration.ofSeconds(31));
@@ -1505,15 +1505,16 @@ class WorkTaskCardsTest {
         SubtaskLineView waiting = onlyCard().subtasks().getFirst();
 
         assertThat(waiting.state()).isEqualTo(SubtaskLineState.BROWSER_WAIT);
-        assertThat(waiting.progress().text()).isEqualTo("다른 작업이 확인을 기다리며 브라우저를 붙잡고 있어요");
+        assertThat(waiting.progress().text()).isEqualTo("‘승인을 기다리는 대화’ 대화의 작업이 확인을 기다리며 브라우저를 붙잡고 있어요");
         assertThat(waiting.progress().browserWait())
             .isEqualTo(new TaskCardProgress.BrowserWait(TaskCardProgress.BrowserWait.HELD, 0, holding.publicId()));
 
         // 붙잡은 대화를 지우면 열 수 없는 대화라 번호를 뺀다
         jdbc.update("UPDATE conversation SET deleted_at = ? WHERE id = ?", Timestamp.from(clock.instant()), holding.id());
 
-        assertThat(onlyCard().subtasks().getFirst().progress().browserWait())
-            .isEqualTo(new TaskCardProgress.BrowserWait(TaskCardProgress.BrowserWait.HELD, 0, null));
+        TaskCardProgress hidden = onlyCard().subtasks().getFirst().progress();
+        assertThat(hidden.text()).isEqualTo("다른 작업이 확인을 기다리며 브라우저를 붙잡고 있어요");
+        assertThat(hidden.browserWait()).isEqualTo(new TaskCardProgress.BrowserWait(TaskCardProgress.BrowserWait.HELD, 0, null));
     }
 
 
