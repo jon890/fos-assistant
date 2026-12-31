@@ -258,11 +258,9 @@ public class IntegrationTestIsolation implements BeforeEachCallback, AfterEachCa
             ReflectionTestUtils.setField(declarations, "known", null);
             ReflectionTestUtils.setField(declarations, "askedAt", null);
         }));
-        // profile 의 모델 목록은 10분 동안 남는다. 앞 검사가 정한 기본 모델이 다음 검사에 남지 않게 비운다.
+        // profile 별 범위의 모델 목록과 다시 읽기 상태를 함께 비워 앞 검사가 정한 기본 모델이 다음 검사에 남지 않게 한다.
         attempt(failures, () -> context.getBeanProvider(ModelOptionsService.class).ifAvailable(options -> {
-            for (String field : List.of("cache", "refreshes")) {
-                ((Map<?, ?>)ReflectionTestUtils.getField(options, field)).clear();
-            }
+            ((Map<?, ?>)ReflectionTestUtils.getField(options, "scopes")).clear();
         }));
         attempt(failures, () -> context.getBean(CapturingTaskScheduler.class).reset());
         attempt(failures, () -> context.getBean(WakeRetryThreads.class).reset());
