@@ -8,6 +8,8 @@ import com.bifos.assistant.model.domain.ModelChoice;
 import com.bifos.assistant.quality.application.dto.ModelCallNotice;
 import com.bifos.assistant.quality.application.dto.OpenedEval;
 import com.bifos.assistant.quality.domain.EvalResult;
+import com.bifos.assistant.quality.domain.EvalStartKey;
+import com.bifos.assistant.quality.domain.EvalStartReceipt;
 import com.bifos.assistant.quality.domain.EvalResult.PinnedModel;
 import com.bifos.assistant.quality.domain.EvalResult.BundleResult;
 import com.bifos.assistant.quality.domain.EvalResult.ItemResult;
@@ -142,15 +144,31 @@ public class EvalRuns {
      * @param deadline 실행 마감. 지나도 돌면 다음 시작이 끝내고 슬롯을 놓는다. 없으면 null
      */
     public OpenedEval open(Long evaluationUserId, List<String> bundleIds, String tier, PinnedModel model, int itemCount, Instant deadline) {
+        return open(evaluationUserId, bundleIds, tier, model, itemCount, deadline, null);
+    }
+
+
+    /** 시작 번호가 있으면 실행을 선택한 그 트랜잭션에 접수 줄도 남긴다. */
+    public OpenedEval open(Long evaluationUserId, List<String> bundleIds, String tier, PinnedModel model, int itemCount, Instant deadline,
+        EvalStartKey key) {
         return slot.underLock(() -> {
+            if (key != null) {
+                Optional<QualityRun> previous = started(key);
+                if (previous.isPresent()) {
+                    return new OpenedEval(previous.get(), false);
+                }
+            }
             AppUser evaluation = users.findById(evaluationUserId)
                 .orElseThrow(() -> new ApiException(ErrorCode.EVALUATION_USER_MISSING, "the evaluation user is missing"));
+            if (key != null && !key.groupId().equals(evaluation.groupId())) {
+                throw new ApiException(ErrorCode.QUALITY_EVAL_NOT_FOUND, "no such eval");
+            }
             Optional<QualityRun> holder = slot.holder();
             if (holder.isPresent()) {
                 QualityRun held = holder.get();
                 if (held.running() && !held.pastDeadline(clock.instant()) && held.kind() == QualityRunKind.EVAL
                     && held.groupId().equals(evaluation.groupId())) {
-                    return new OpenedEval(held, false);
+                    return received(key, held, false);
                 }
                 if (!slot.isolateIfExpired(held)) {
                     throw new ApiException(ErrorCode.QUALITY_RUN_BUSY, "another quality run holds the slot");
@@ -160,8 +178,40 @@ public class EvalRuns {
                 EvalResult.started(tier, model, bundleIds), clock.instant());
             created.limitUntil(deadline);
             created.occupySlot();
-            return new OpenedEval(runs.save(created), true);
+            return received(key, runs.save(created), true);
         });
+    }
+
+
+    /** 같은 요청의 앞 접수 줄은 실행이 끝났어도 돌려준다. 다른 조건으로 번호를 쓰면 거절한다. */
+    Optional<QualityRun> started(EvalStartKey key) {
+        return runs.findStartReceipt(key.groupId(), key.adminId(), key.requestId()).map(receipt -> {
+            if (!receipt.matches(key.fingerprint())) {
+                throw new ApiException(ErrorCode.VALIDATION_FAILED, "eval start request id was used with other arguments");
+            }
+            return receiptRun(receipt);
+        });
+    }
+
+
+    QualityRun startReceipt(Long groupId, Long adminId, UUID requestId) {
+        return runs.findStartReceipt(groupId, adminId, requestId).map(this::receiptRun)
+            .orElseThrow(() -> new ApiException(ErrorCode.QUALITY_EVAL_NOT_FOUND, "no such eval receipt"));
+    }
+
+
+    private QualityRun receiptRun(EvalStartReceipt receipt) {
+        return runs.findById(receipt.runId())
+            .filter(run -> run.groupId().equals(receipt.groupId()) && run.kind() == QualityRunKind.EVAL)
+            .orElseThrow(() -> new ApiException(ErrorCode.QUALITY_EVAL_NOT_FOUND, "no such eval receipt"));
+    }
+
+
+    private OpenedEval received(EvalStartKey key, QualityRun run, boolean created) {
+        if (key != null) {
+            runs.saveStartReceipt(key.received(run.id()));
+        }
+        return new OpenedEval(run, created);
     }
 
 

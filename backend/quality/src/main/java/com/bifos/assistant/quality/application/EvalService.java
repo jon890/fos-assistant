@@ -20,6 +20,7 @@ import com.bifos.assistant.quality.application.dto.EvalPage;
 import com.bifos.assistant.quality.application.dto.EvalView;
 import com.bifos.assistant.quality.application.dto.StartedEval;
 import com.bifos.assistant.quality.domain.EvalBundle;
+import com.bifos.assistant.quality.domain.EvalStartKey;
 import com.bifos.assistant.quality.application.dto.OpenedScenario;
 import com.bifos.assistant.quality.application.dto.ScenarioDefinitionView;
 import com.bifos.assistant.quality.application.dto.ScenarioPage;
@@ -35,6 +36,7 @@ import com.bifos.assistant.chat.modelchoice.application.ModelTierService;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
+import com.bifos.assistant.shared.util.Sha256;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.quality.config.QualityProperties;
 import com.bifos.assistant.shared.config.LiveProperties;
@@ -52,6 +54,7 @@ import org.springframework.core.env.Environment;
 import com.bifos.assistant.quality.application.dto.EvalVerdict;
 import com.bifos.assistant.quality.application.dto.SelfJudgeView;
 import org.springframework.stereotype.Service;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * 묶음 평가와 시나리오를 시작하고 읽는다(docs/features/admin/agent-quality/design.md 의 「평가 실행 API」, docs/features/admin/scenario-checks/flow.md 의
@@ -64,6 +67,8 @@ import org.springframework.stereotype.Service;
 public class EvalService {
 
     static final int PAGE_SIZE = 20;
+
+    private static final JsonMapper JSON = JsonMapper.builder().build();
 
     private final EvaluationUserService evaluationUsers;
     private final EvalBundles bundles;
@@ -105,6 +110,18 @@ public class EvalService {
 
 
     public StartedEval start(CurrentUser admin, List<String> bundleIds, ModelTier tier, EvalModelPin pin) {
+        return start(admin, bundleIds, tier, pin, null);
+    }
+
+
+    public StartedEval start(CurrentUser admin, List<String> bundleIds, ModelTier tier, EvalModelPin pin, UUID requestId) {
+        EvalStartKey key = requestId == null ? null : startKey(admin, requestId, bundleIds, tier, pin);
+        if (key != null) {
+            Optional<QualityRun> previous = runs.started(key);
+            if (previous.isPresent()) {
+                return new StartedEval(EvalView.of(previous.get()), false);
+            }
+        }
         ModelChoice model = pin == null ? null : ModelChoice.of(pin.provider(), pin.model(), pin.reasoningEffort());
         if (model != null && (tier != null || model.usesDefaultModel())) {
             throw new ApiException(ErrorCode.VALIDATION_FAILED, "a pinned model needs provider and model and no tier");
@@ -122,11 +139,31 @@ public class EvalService {
         int itemCount = chosen.stream().mapToInt(bundle -> bundle.questions().size()).sum();
         // 비우기를 마치지 못한 지난 줄이 실행 슬롯을 쥐고 있으면 먼저 다시 비운다. 비우면 슬롯을 놓아 이 요청이 새 줄을 만든다
         cleaner.recleanFinished();
-        OpenedEval opened = runs.open(evaluation.id(), chosen.stream().map(EvalBundle::id).toList(), usedTier, pinned, itemCount, deadline(chosen));
+        List<String> chosenIds = chosen.stream().map(EvalBundle::id).toList();
+        Instant until = deadline(chosen);
+        OpenedEval opened = key == null ? runs.open(evaluation.id(), chosenIds, usedTier, pinned, itemCount, until)
+            : runs.open(evaluation.id(), chosenIds, usedTier, pinned, itemCount, until, key);
         if (opened.created()) {
             runner.launch(opened.run().id(), evaluation.id(), chosen, tier, model);
         }
         return new StartedEval(EvalView.of(opened.run()), opened.created());
+    }
+
+
+    /** 원래 요청 본문의 조건만 지문으로 남겨 현재 기본 모델이나 묶음 파일이 달라져도 앞 접수를 확인한다. */
+    private static EvalStartKey startKey(CurrentUser admin, UUID id, List<String> bundleIds, ModelTier tier, EvalModelPin pin) {
+        List<String> ids = bundleIds == null ? List.of() : new ArrayList<>(new LinkedHashSet<>(bundleIds));
+        String fingerprint = Sha256.hex(JSON.writeValueAsString(new StartArguments(ids, tier, pin)));
+        return new EvalStartKey(admin.groupId(), admin.id(), id, fingerprint);
+    }
+
+
+    private record StartArguments(List<String> bundles, ModelTier tier, EvalModelPin model) {
+    }
+
+
+    public EvalView startReceipt(CurrentUser admin, UUID requestId) {
+        return EvalView.of(runs.startReceipt(admin.groupId(), admin.id(), requestId));
     }
 
 

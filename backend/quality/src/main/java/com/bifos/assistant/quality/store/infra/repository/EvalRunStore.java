@@ -1,6 +1,7 @@
 package com.bifos.assistant.quality.store.infra.repository;
 
 import com.bifos.assistant.quality.domain.EvalResult;
+import com.bifos.assistant.quality.domain.EvalStartReceipt;
 import com.bifos.assistant.quality.domain.EvalResult.ItemResult;
 import com.bifos.assistant.quality.domain.EvalResult.ItemUsage;
 import com.bifos.assistant.quality.domain.EvalResult.PinnedModel;
@@ -190,6 +191,31 @@ public class EvalRunStore {
     public Optional<QualityRun> findByKey(EvalRunSource source, UUID externalKey) {
         return find("where source = :source and external_key = :externalKey", Map.of("source", source.name(), "externalKey", externalKey.toString()))
             .stream().findFirst();
+    }
+
+
+    /** 시작을 접수한 번호다. 다른 관리자나 그룹의 줄을 읽지 않는다. */
+    public Optional<EvalStartReceipt> findStartReceipt(Long groupId, Long adminId, UUID requestId) {
+        return database.query(jdbc -> jdbc.sql("""
+                select fingerprint, run_id from eval_start_receipt
+                where group_id = :groupId and admin_id = :adminId and request_id = :requestId
+                """)
+            .param("groupId", groupId).param("adminId", adminId).param("requestId", requestId.toString())
+            .query((row, index) -> new EvalStartReceipt(groupId, adminId, requestId,
+                row.getString("fingerprint"), row.getLong("run_id")))
+            .optional());
+    }
+
+
+    /** 공통 시작 잠금과 실행을 적는 트랜잭션 안에서만 부른다. */
+    public void saveStartReceipt(EvalStartReceipt receipt) {
+        database.query(jdbc -> jdbc.sql("""
+                insert into eval_start_receipt (group_id, admin_id, request_id, fingerprint, run_id)
+                values (:groupId, :adminId, :requestId, :fingerprint, :runId)
+                """)
+            .param("groupId", receipt.groupId()).param("adminId", receipt.adminId())
+            .param("requestId", receipt.requestId().toString()).param("fingerprint", receipt.fingerprint())
+            .param("runId", receipt.runId()).update());
     }
 
 

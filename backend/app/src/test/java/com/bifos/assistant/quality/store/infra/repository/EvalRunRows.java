@@ -25,6 +25,7 @@ public final class EvalRunRows {
     public static void clear(EvalRunStore store) {
         EvalDatabase database = (EvalDatabase)ReflectionTestUtils.getField(AopTestUtils.<EvalRunStore>getTargetObject(store), "database");
         database.query(jdbc -> jdbc.sql("delete from eval_item").update());
+        database.query(jdbc -> jdbc.sql("delete from eval_start_receipt").update());
         database.query(jdbc -> jdbc.sql("delete from eval_run").update());
     }
 }

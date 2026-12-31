@@ -179,20 +179,21 @@ GET  eval-bundles/{bundleId}/questions/{questionId}?days=90
 
 비서의 DB 와 이름과 계정이 다른 DB 다. 2단계에서는 비서 서버가 두 DB 에 붙고, 3단계에서 평가 서버만 붙는다.
 
-표는 넷이다. 모두 평가 DB 분리로 허락된 것이다.
+평가 DB 에 묶음 정의와 실행 기록, 시작 접수 기록을 둔다.
 
 | 표 | 한 줄 | 주요 칸 |
 | --- | --- | --- |
 | `eval_definition` | 묶음이나 문항 하나의 지금 상태 | `kind`, `bundle_key`, `question_key`, `position`, `state`, `local_only`, `current_version`, 개발 PR 반영에 쓰는 네 칸 |
 | `eval_definition_version` | 고친 기록 하나 | `definition_id`, `version`, `body`(JSON), `body_hash`, `reason`(`SEED`, `EDIT`, `RESTORE`, `DEPLOY`), `restored_from`, `author`, `created_at` |
 | `eval_run` | 평가, 시나리오, 배포 뒤 확인 한 번 | 옛 `quality_run` 의 칸, `source`(`OPERATIONS`, `LOCAL`), `external_key`, `commit_sha`, `planned_provider`, `planned_model`, `tier`, `run_slot` |
+| `eval_start_receipt` | 같은 관리자와 그룹의 평가 시작 요청이 어느 실행을 접수했는지 남긴다 | `group_id`, `admin_id`, `request_id`, `fingerprint`, `run_id` |
 | `eval_item` | 실행 안의 문항 하나를 한 번 돌린 결과 | `run_id`, `bundle_key`, `question_key`, `attempt`, `definition_version`, 상태와 까닭, 시간, 토큰, 비용, `detail`(JSON) |
 
 - `eval_definition` 의 `kind` 는 `BUNDLE` 과 `QUESTION`, `state` 는 `ACTIVE` 와 `RESTING` 이다. 개발 PR 반영에는 `applied_rev`, `applied_hash`, `pending_body`, `pending_rev` 를 쓴다.
 - `eval_item` 의 상태와 까닭은 `status`, `reason_code`, `cause`, `rule`, `stopped_turn` 이고, 쓴 양은 `elapsed_ms`, `input_tokens`, `output_tokens`, `cost_micros`, `currency` 다.
 - 묶음과 문항을 한 표에 둔다. 버전, 되돌리기, 개발 PR 반영이 같은 규칙이라 표를 나누면 같은 코드가 두 벌이 된다.
 - 집계와 정렬에 쓰는 값만 칸으로 두고 차례, 모델별 비용, 답변 품질 숫자, 만든 것의 목록은 `detail` 에 둔다. 차례와 모델마다의 표는 만들지 않는다.
-- 유일 제약은 `(bundle_key, question_key)`, `(definition_id, version)`, `(source, external_key)`, `(run_id, bundle_key, question_key, attempt)`, `run_slot` 이다. 묶음 줄의 `question_key` 는 빈 글자로 둔다. NULL 이면 유일 제약이 막지 못한다.
+- 유일 제약은 `(bundle_key, question_key)`, `(definition_id, version)`, `(source, external_key)`, `(run_id, bundle_key, question_key, attempt)`, `run_slot`, 시작 접수의 `(group_id, admin_id, request_id)` 다. 묶음 줄의 `question_key` 는 빈 글자로 둔다. NULL 이면 유일 제약이 막지 못한다.
 - 사람은 표시 이름이나 메일이 아니라 비서 사용자의 번호로 적고, 이름은 읽을 때 비서 DB 에서 찾는다. 비서 사용자에게 아직 공개 번호가 없어 `author` 에는 내부 번호를 적는다. 이 번호는 API 로 내지 않는다. 두 DB 사이에 외래 키를 두지 않는다.
 - `detail` 과 `result_json` 이 결과의 원본이고 나머지 칸은 저장할 때 거기서 뽑는다. 읽을 때는 원본만 쓴다. 시나리오의 단계와 배포 뒤 확인의 기능은 `eval_item` 이 아니라 `result_json` 에 둔다. 묶음과 문항이 없어 집계에 들지 않는다.
 - 이 서버가 돌린 실행의 `external_key` 는 공개 번호와 같고 `commit_sha` 는 비어 있다. 올라온 로컬 결과는 `source` 가 `LOCAL` 이고, 로컬이 만든 번호와 커밋이 두 칸에 들어간다.
