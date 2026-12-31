@@ -1,5 +1,6 @@
 // 결제에 딸린 현재 창은 남기고, 제출 당시의 주문서에서만 내역을 읽는다.
 import type { CDPSession } from "playwright-core";
+import { sha256Hex } from "./protocol.ts";
 import { ScreenFailure } from "./sites.ts";
 import type { BrowserWindows } from "./windows.ts";
 
@@ -75,15 +76,21 @@ export async function checkSheet(
   // 주소는 코드에 섞지 않고 인자로 넘긴다. 원래 문서에 실제로 보이는 링크만 연다.
   const { result } = await session.send("Runtime.callFunctionOn", {
     executionContextId,
-    functionDeclaration: `function (url, stamp) {
-      return String(performance.timeOrigin) === stamp &&
+    functionDeclaration: `function (url, sheetUrl) {
+      return location.href === sheetUrl &&
         Array.from(document.links).some(link => link.href === url &&
-          !link.hasAttribute("download") && link.checkVisibility() && link.getClientRects().length > 0);
+          !link.hasAttribute("download") && link.checkVisibility() && link.getClientRects().length > 0)
+        ? String(performance.timeOrigin) : null;
     }`,
-    arguments: [{ value: destination }, { value: pair.document }],
+    arguments: [{ value: destination }, { value: pair.sheetUrl }],
     returnByValue: true,
     userGesture: false,
   });
-  if (frame.url !== pair.sheetUrl || result.value !== true)
+  // PageReadScript.screen과 같은 주소와 문서 시작 시각으로 제출 당시 지문을 대조한다.
+  if (
+    frame.url !== pair.sheetUrl ||
+    typeof result.value !== "string" ||
+    sha256Hex(frame.url + "\n" + result.value) !== pair.document
+  )
     throw new ScreenFailure("page_changed");
 }

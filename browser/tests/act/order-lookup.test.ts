@@ -1,8 +1,16 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import test from "node:test";
 import { orderLookup } from "../../service/server/order-lookup.ts";
-import { SHOP } from "../support/live-browser.ts";
+import { type Result, SHOP } from "../support/live-browser.ts";
 import { desk, RULES } from "./dialog-desk.ts";
+
+// Control Plane의 PageReadScript.screen이 전송하는 주문서 지문이다.
+function fingerprint(page: Result["page"]) {
+  return createHash("sha256")
+    .update(page.url + "\n" + page.document)
+    .digest("hex");
+}
 
 test("주문서와 새 창이 같거나 내역의 출처가 다르거나 지켜야 하는 창이면 조회를 거절한다", () => {
   const pair = {
@@ -42,7 +50,16 @@ test(
       `<p>주문 내역</p><script>new BroadcastChannel("orders").postMessage("listed")</script>`,
     );
     await go("checkout");
+    const previous = (await read()).answer.result!;
+    live.pages.set(
+      "/checkout",
+      '<p>다시 연 주문서</p><a href="/orders">주문 내역</a>',
+    );
+    await live.inject(previous.tabId, "location.reload()");
+    await loaded("다시 연 주문서", previous.tabId);
     const parent = (await read()).answer.result!;
+    assert.equal(parent.page.url, previous.page.url);
+    assert.notEqual(parent.page.document, previous.page.document);
     await live.inject(parent.tabId, `window.open('/pending','payment')`);
     await loaded("처리 중");
     const child = (await read()).answer.result!;
@@ -51,7 +68,7 @@ test(
       sheet: parent.tabId,
       popup: child.tabId,
       sheetUrl: parent.page.url,
-      document: parent.page.document,
+      document: fingerprint(parent.page),
     };
     const lookup = (change: object = {}) =>
       live.call("screen.navigate", {
@@ -63,7 +80,8 @@ test(
     for (const change of [
       { sheet: "lost" },
       { popup: "replaced" },
-      { document: "reloaded" },
+      { document: fingerprint(previous.page) },
+      { document: parent.page.document },
     ]) {
       assert.equal((await lookup(change)).ok, false);
       assert.equal((await read()).answer.result!.tabId, child.tabId);
