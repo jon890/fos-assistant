@@ -19,6 +19,20 @@ import com.bifos.assistant.shared.auth.CurrentUserProvider;
 import com.bifos.assistant.shared.util.Sha256;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
+import com.bifos.assistant.orchestration.delegation.application.AgentDelegationService;
+import com.bifos.assistant.usage.execution.domain.DelegationKey;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
+import com.bifos.assistant.usage.execution.infra.ExecutionEventRepository;
+import com.bifos.assistant.usage.execution.domain.type.ExecutionEventType;
+import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
+import com.bifos.assistant.worklog.application.WorkLogWriter;
+import com.bifos.assistant.worklog.application.WorkLogResults;
+import com.bifos.assistant.worklog.application.dto.WorkLogContext;
+import com.bifos.assistant.worklog.application.dto.WorkLogEntry;
+import com.bifos.assistant.worklog.domain.type.WorkLogKind;
+import com.bifos.assistant.worklog.domain.type.WorkLogResult;
+import java.util.List;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.Objects;
@@ -64,6 +78,117 @@ public class ChatTestSupportController {
     private final ConnectorActionBodies connectorActionBodies;
     private final ConversationAccess access;
     private final HandoffLoginContinuation continuations;
+    private final WorkLogWriter workLogWriter;
+    private final WorkLogResults workLogResults;
+    private final ExecutionEventRepository executionEvents;
+    private final AgentDelegationService delegations;
+
+
+    /** Runs the real delegation service for an isolated synthetic account while its root is running. */
+    @PostMapping("/conversations/{conversationId}/synthetic-delegation")
+    public ResponseEntity<Long> syntheticDelegation(@PathVariable UUID conversationId, @RequestBody SyntheticDelegationRequest request) {
+        CurrentUser user = currentUser.require();
+        if (!evidenceUser(user)) {
+            return ResponseEntity.notFound().build();
+        }
+        Long roomId = access.requireOwnId(user, conversationId);
+        AgentExecution origin = executions.findById(request.rootExecutionId()).orElse(null);
+        if (origin == null || !Objects.equals(origin.userId(), user.id()) || !Objects.equals(origin.conversationId(), roomId)
+            || !Objects.equals(origin.id(), origin.treeRootId()) || origin.status() != ExecutionStatus.RUNNING) {
+            return ResponseEntity.notFound().build();
+        }
+        Agent agent = agents.requireReadable(user, request.agentCode());
+        if (!Objects.equals(agent.ownerUserId(), user.id())) {
+            return ResponseEntity.notFound().build();
+        }
+        var key = new DelegationKey(Sha256.hex("synthetic-evidence:" + origin.id() + ":" + agent.id()));
+        var delegated = delegations.delegate(user, origin, key, request.agentCode(), "검사용 하위 작업을 확인해 줘", null);
+        return delegated.accepted() ? ResponseEntity.ok(delegated.executionId()) : ResponseEntity.status(409).build();
+    }
+
+
+    /** Reads actual persisted provenance independently of FinishedWorkService. */
+    @GetMapping("/conversations/{conversationId}/synthetic-origin/{executionId}")
+    @Transactional(readOnly = true)
+    public ResponseEntity<SyntheticOrigin> syntheticOrigin(@PathVariable UUID conversationId, @PathVariable Long executionId) {
+        CurrentUser user = currentUser.require();
+        if (!evidenceUser(user)) {
+            return ResponseEntity.notFound().build();
+        }
+        Long roomId = access.requireOwnId(user, conversationId);
+        AgentExecution run = executions.findById(executionId).orElse(null);
+        if (run == null || !Objects.equals(run.userId(), user.id()) || !Objects.equals(run.conversationId(), roomId)) {
+            return ResponseEntity.notFound().build();
+        }
+        List<String> origins = executionEvents.findByExecutionIdInAndEventTypeOrderByExecutionIdAscSequenceAsc(
+            List.of(run.id()), ExecutionEventType.CONTINUED_FROM).stream().map(event -> event.detail()).toList();
+        return ResponseEntity.ok(new SyntheticOrigin(run.id(), run.parentExecutionId(), run.treeRootId(), run.subtaskId(),
+            run.questionMessageId(), run.status(), origins));
+    }
+
+
+    /** Invokes the real continuation service and returns the actual started execution id, not an inferred message. */
+    @PostMapping("/conversations/{conversationId}/synthetic-continuation")
+    public ResponseEntity<Long> syntheticContinuation(@PathVariable UUID conversationId, @RequestBody ContinuationRequest request) throws Exception {
+        CurrentUser user = currentUser.require();
+        if (!evidenceUser(user)) {
+            return ResponseEntity.notFound().build();
+        }
+        Long roomId = access.requireOwnId(user, conversationId);
+        AgentExecution origin = executions.findById(request.originExecutionId()).orElse(null);
+        if (origin == null || !Objects.equals(origin.userId(), user.id()) || !Objects.equals(origin.conversationId(), roomId)
+            || origin.status() == ExecutionStatus.RUNNING || origin.subtaskId() != null) {
+            return ResponseEntity.notFound().build();
+        }
+        CompletableFuture<Long> started = new CompletableFuture<>();
+        boolean accepted = continuations.continueQuietly(user, roomId, origin.id(), request.text(), () -> true, started::complete);
+        return accepted ? ResponseEntity.ok(started.get(20, TimeUnit.SECONDS)) : ResponseEntity.status(409).build();
+    }
+
+
+    private static boolean evidenceUser(CurrentUser user) {
+        return user.email().matches("finished-continuation-[0-9a-f]{16}@example[.]com");
+    }
+
+
+    public record SyntheticDelegationRequest(Long rootExecutionId, String agentCode) {
+    }
+
+    public record SyntheticOrigin(Long executionId, Long parentId, Long treeRootId, Long subtaskId,
+        Long questionId, ExecutionStatus status, List<String> continuationOrigins) {
+    }
+
+
+    /** Seeds only an owned, completed run in the isolated browser fixture. No external action is performed. */
+    @PostMapping("/conversations/{conversationId}/synthetic-work-log")
+    @Transactional
+    public ResponseEntity<SyntheticWrite> syntheticWorkLog(@PathVariable UUID conversationId, @RequestBody SyntheticWriteRequest request) {
+        CurrentUser user = currentUser.require();
+        if (!evidenceUser(user)) {
+            return ResponseEntity.notFound().build();
+        }
+        Long roomId = access.requireOwnId(user, conversationId);
+        AgentExecution run = executions.findById(request.executionId()).orElse(null);
+        if (run == null || !Objects.equals(run.userId(), user.id()) || !Objects.equals(run.conversationId(), roomId)
+            || !Objects.equals(run.id(), run.treeRootId()) || run.status() == ExecutionStatus.RUNNING) {
+            return ResponseEntity.notFound().build();
+        }
+        var row = workLogWriter.record(new WorkLogEntry(
+            new WorkLogContext(user.id(), run.agentId(), "검사 비서", conversationId, run.id()),
+            WorkLogKind.BROWSER, "fixture.example", "화면을 눌렀다", "synthetic-work-log:" + run.id(), null));
+        workLogResults.settle(row.id(), request.result());
+        List<String> origins = executionEvents.findByExecutionIdInAndEventTypeOrderByExecutionIdAscSequenceAsc(
+            List.of(run.id()), ExecutionEventType.CONTINUED_FROM).stream()
+            .map(event -> event.detail()).toList();
+        return ResponseEntity.ok(new SyntheticWrite(row.publicId(), run.questionMessageId(), origins));
+    }
+
+
+    public record SyntheticWriteRequest(Long executionId, WorkLogResult result) {
+    }
+
+    public record SyntheticWrite(UUID publicId, Long questionId, List<String> continuationOrigins) {
+    }
 
 
     /** 일반 쓰기를 바로 실행하기 전부터 기본 대화에 남아 있던 승인 카드의 상태를 준비한다. */
