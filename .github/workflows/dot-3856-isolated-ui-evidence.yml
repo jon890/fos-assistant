@@ -1,0 +1,57 @@
+name: Dot isolated continuation UI evidence
+on:
+  push:
+    branches: ['dot/3856-ui-evidence-v2-20261231']
+permissions:
+  contents: read
+jobs:
+  evidence:
+    if: github.repository == 'jon890/fos-assistant' && github.ref == 'refs/heads/dot/3856-ui-evidence-v2-20261231'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Verify exact product baseline
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = 50b62caec94ced34824ac81dc0aea3e5f6d8d6b8
+          actual="$(git diff --name-only HEAD^ HEAD | LC_ALL=C sort)"
+          expected="$(printf '%s\n' '.github/workflows/dot-3856-isolated-ui-evidence.yml' 'backend/core/src/testFixtures/java/com/bifos/assistant/testsupport/ChatTestSupportController.java' 'web/test/browser/finished-continuation-evidence.spec.ts' | LC_ALL=C sort)"
+          test "$actual" = "$expected"
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+        with:
+          distribution: temurin
+          java-version-file: .tool-versions
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c
+        with:
+          cache-read-only: true
+      - name: Compile synthetic smoke backend
+        working-directory: backend
+        run: |
+          ./gradlew --no-daemon --quiet smokeBundle
+          echo "CONTROL_PLANE_SMOKE_BUNDLE=$PWD/app/build/smoke-bundle" >> "$GITHUB_ENV"
+      - uses: pnpm/action-setup@f40ffcd9367d9f12939873eb1018b921a783ffaa
+        with:
+          package_json_file: web/package.json
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version-file: .tool-versions
+      - name: Install locked dependencies and Chromium
+        working-directory: web
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm exec playwright install chromium
+      - name: Run actual UI against synthetic H2 and fake Hermes
+        working-directory: web
+        run: pnpm test:browser finished-continuation-evidence.spec.ts --reporter=list
+      - name: Verify production jar excludes test support
+        working-directory: backend
+        run: |
+          ./gradlew --no-daemon --quiet :app:bootJar
+          jarfile="$(find app/build/libs -maxdepth 1 -name '*.jar' ! -name '*-plain.jar' -print -quit)"
+          test -n "$jarfile"
+          jar tf "$jarfile" > "$RUNNER_TEMP/prod-jar-list.txt"
+          ! grep -E 'ChatTestSupportController|test-fixtures[^/]*\.jar' "$RUNNER_TEMP/prod-jar-list.txt"
