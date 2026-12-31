@@ -299,3 +299,31 @@ test("이미 있는 정보를 보는 링크와 단추를 그대로 누르라는 
       /주문 내역, 배송 조회, 후기처럼 이미 있는 정보를 보는 링크와 단추는 이름에 주문, 결제, 구매가 있어도 그대로 누른다/,
     );
 });
+
+test("간편 로그인 제공자 단추는 직접 누르지 않고 읽은 화면에서 로그인 카드로 넘긴다", () => {
+  const providerRule =
+    /간편 로그인 제공자 단추는 직접 누르지 않고 url 없이 browser_login_needed 로 지금 화면을 알린다/;
+  for (const text of [
+    tool("browser_page_click").description,
+    tool("browser_page_act").description,
+    texts["notice.page"],
+    texts["notice.shot"],
+    texts["login_screen.next"],
+  ]) {
+    assert.match(text, providerRule);
+  }
+  assert.match(
+    texts["login_screen.oauth.next"],
+    /그 사이트의 로그인 화면을 열고 browser_page_read 로 읽는다/,
+  );
+  assert.match(texts["login_screen.oauth.next"], providerRule);
+  assert.match(
+    texts["notice.page"],
+    /간편인증 탭, 인증 앱, 필수 동의, 승인한 뒤의/,
+  );
+  assert.match(texts["notice.page"], /browser_secret_fill 로 한다/);
+  assert.match(
+    texts["notice.page"],
+    /예약 작업·브리핑과 주문서 로그인은 각 실행의 로그인 지시를 따른다/,
+  );
+});
