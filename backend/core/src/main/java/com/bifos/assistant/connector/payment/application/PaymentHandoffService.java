@@ -360,16 +360,18 @@ public class PaymentHandoffService implements PaymentHandoffs {
 
     /**
      * 같은 일에서 사용자가 닫았거나 내역에서 확인한 결제, 같은 화면에서 앞서 넘긴 결제, 같은 부탁의 다른 일이 넘긴 결제를 새 카드에 함께 보인다. 비서가 다른 주문이라고 잘못 밝혀도 사용자가 두 번 결제하는 것을 알아챌 수 있다. 이름은 몇 건만 적으므로 화면에 남아 있기 쉬운 방금 넘긴 결제와 결과를 모르는 결제를 앞에 둔다.
+     * 내역에 주문이 없는 것을 확인한 뒤 새 주문서 없이 닫힌 결제는 비서에게 주는 안내와 같은 기준으로 뺀다.
      *
      * @param fact 지금 구매의 사실. 있으면 한 줄의 맨 앞에 둔다. 카드의 글은 200자에서 잘리므로 앞 결제의 이름은 하나만 잇는다
      */
     private void note(ConnectorAction row, AgentExecution origin, List<PaymentFlow> earlier, Optional<String> fact) {
         List<PaymentFlow> latest = earlier.reversed();
         List<PaymentFlow> related = flows.relatedPayments(origin);
+        List<PaymentFlow> absent = flows.absentPayments(origin);
         List<PaymentFlow> closed = Stream.of(latest.stream().limit(1), latest.stream().filter(flow -> unsettled(flow.phase())),
             flows.unknownPayments(origin).stream(), flows.unansweredPayments(origin).stream(),
             related.stream().filter(flow -> unsettled(flow.phase())), flows.handedAfter(row.paymentRootId()).stream(), flows.closedPayments(origin).stream(), flows.confirmedPayments(origin).stream(),
-            related.stream(), latest.stream()).flatMap(found -> found).distinct().toList();
+            related.stream(), latest.stream()).flatMap(found -> found).distinct().filter(flow -> !absent.contains(flow)).toList();
         // 이 구매의 주문서를 그만뒀다는 글이 있으면 그때 함께 취소된 카드를 또 말하지 않는다
         boolean stopTold = closed.stream().anyMatch(flow -> flow.phase() == PaymentPhase.STOPPED && Objects.equals(flow.scope().subtaskId(), origin.subtaskId()));
         Optional<String> told = fact.filter(found -> !stopTold || !found.equals(CANCELLED_NOTE));
