@@ -277,14 +277,55 @@ class PublishTest(GeneratedImageFixture):
         sources = sys.modules[self.plugin.__name__ + ".image_source"]
         sources._remember(base.VECTOR_SESSION, "call_1", [], LINKS)
 
-        self.transform(self.result(self.image()), prompt="제목: 양말 신은 아이\n" + PROMPT)
+        result = json.loads(self.transform(self.result(self.image()), prompt="제목: 양말 신은 아이\n" + PROMPT))
 
         meta = json.loads(self.uploads[0]["parts"]["meta"])
         self.assertEqual(meta["source_links"], LINKS)
+        self.assertEqual(result["source_sites"], ["shop.example.com", "img.example.com"])
+        self.assertNotIn("source_links", result)
+        self.assertIn("정확한 링크는 그림 지시문 보기의 참고한 링크로 안내한다", result["message"])
         self.assertEqual(meta["sig"], self.plugin.sign_generated_image(
             self.plugin.signing_key(base.FAKE_MCP_CREDENTIAL), base.VECTOR_ROOT, base.VECTOR_SESSION, "call_1",
             hashlib.sha256(PNG).hexdigest(), "양말 신은 아이", PROMPT, LINKS))
         self.assertEqual(sources.links_for(base.VECTOR_SESSION, "call_1"), [], "올린 뒤에는 잊는다")
+
+    def test_source_sites_do_not_echo_url_credentials_or_path_query_fragment(self):
+        sources = sys.modules[self.plugin.__name__ + ".image_source"]
+        links = [
+            "https://synthetic-user:synthetic-password@example.com/private-path?sig=test-query#test-fragment",
+            "https://example.com/another",
+        ]
+        sources._remember(base.VECTOR_SESSION, "call_1", [], links)
+        result = json.loads(self.transform(self.result(self.image())))
+        meta = json.loads(self.uploads[0]["parts"]["meta"])
+        self.assertEqual(meta["source_links"], links)
+        self.assertEqual(result["source_sites"], ["example.com"])
+        self.assertNotIn("source_links", result)
+        for value in ("synthetic-user", "synthetic-password", "private-path", "test-query", "test-fragment"):
+            self.assertNotIn(value, json.dumps(result))
+
+    def test_reused_call_without_reference_has_no_stale_provenance(self):
+        sources = sys.modules[self.plugin.__name__ + ".image_source"]
+        sources._remember(base.VECTOR_SESSION, "call_1", [], LINKS, FOUND, ["json-ld"])
+        sources._remember(base.VECTOR_SESSION, "other-call", [], LINKS)
+        sources._remember("other-session", "call_1", [], LINKS)
+        self.plugin.pre_tool_call(tool_name="image_generate", args={"prompt": PROMPT},
+                                  session_id=base.VECTOR_SESSION, tool_call_id="call_1")
+        result = json.loads(self.transform(self.result(self.image())))
+        self.assertNotIn("source_sites", result)
+        self.assertNotIn("source_links", json.loads(self.uploads[0]["parts"]["meta"]))
+        self.assertEqual(sources.links_for(base.VECTOR_SESSION, "other-call"), LINKS)
+        self.assertEqual(sources.links_for("other-session", "call_1"), LINKS)
+
+    def test_reused_call_blocked_by_guard_discards_receipt(self):
+        sources = sys.modules[self.plugin.__name__ + ".image_source"]
+        sources._remember(base.VECTOR_SESSION, "call_1", [], LINKS, FOUND, ["json-ld"])
+        self.guard_answer = (200, b'{"decision": "block", "message": "blocked"}')
+        self.assertEqual(self.plugin.pre_tool_call(tool_name="image_generate", args={"prompt": PROMPT},
+                        session_id=base.VECTOR_SESSION, tool_call_id="call_1")["action"], "block")
+        self.assertEqual(sources.links_for(base.VECTOR_SESSION, "call_1"), [])
+        self.assertEqual(sources.found_links_for(base.VECTOR_SESSION, "call_1"), [])
+        self.assertEqual(sources.preview_note_for(base.VECTOR_SESSION, "call_1"), "")
 
     def test_found_links_are_uploaded_with_ninth_signature_line(self):
         """찾은 주소로 받은 링크는 `found_links` 와 아홉째 서명 줄로 함께 올린다(스펙 agent-found-image REQ5)."""
@@ -319,10 +360,13 @@ class PublishTest(GeneratedImageFixture):
         plain = json.loads(self.transform(self.result(self.image()), call="call_2"))
 
         self.assertEqual(noted["message"],
-                         saved + " 페이지의 대표 사진을 쓰지 못해 다른 사진(상품 정보의 사진)을 썼다. 답에 한 줄 알린다.")
+                         saved + " 페이지의 대표 사진을 쓰지 못해 다른 사진(상품 정보의 사진)을 썼다. 답에 한 줄 알린다."
+                         " 실제 참고 사진의 사이트는 source_sites 를 알리고 정확한 링크는 그림 지시문 보기의 참고한 링크로 안내한다. 주소를 답에 옮기거나 만들어 쓰지 않는다.")
         self.assertEqual(plain["message"], saved)
 
     def test_upload_without_links_has_no_source_links(self):
         """링크가 없는 그림은 `source_links` 없이 지금 일곱 줄 서명으로 올린다."""
-        self.transform(self.result(self.image()), prompt="제목: 수채화 고양이\n" + PROMPT)
+        result = json.loads(self.transform(self.result(self.image()), prompt="제목: 수채화 고양이\n" + PROMPT))
         self.assertNotIn("source_links", json.loads(self.uploads[0]["parts"]["meta"]))
+        self.assertNotIn("source_links", result)
+        self.assertNotIn("source_sites", result)
