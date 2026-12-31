@@ -1,6 +1,7 @@
 package com.bifos.assistant.chat.conversation.application;
 
 import com.bifos.assistant.chat.conversation.application.dto.SavedAnswer;
+import com.bifos.assistant.chat.conversation.application.dto.TypedQuestion;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
@@ -59,6 +60,24 @@ public class AnswerTexts {
         Map<Long, List<String>> found = new HashMap<>();
         if (!conversationIds.isEmpty() && !messageIds.isEmpty()) {
             messages.findByConversationIdInAndIdIn(conversationIds, messageIds).forEach(message -> found.put(message.id(), message.typed()));
+        }
+        return found;
+    }
+
+
+    /** 이어 가기를 거슬러 찾은 질문을 원래 대화와 대조할 때 쓴다. 직접 쓴 글이 없는 번호는 맵에 없다. */
+    @Transactional(readOnly = true)
+    public Map<Long, TypedQuestion> typedQuestions(Long userId, Collection<Long> conversationIds, Collection<Long> messageIds) {
+        Map<Long, TypedQuestion> found = new HashMap<>();
+        if (!conversationIds.isEmpty() && !messageIds.isEmpty()) {
+            messages.findByConversationIdInAndIdIn(conversationIds, messageIds).stream()
+                .filter(message -> message.role() == MessageRole.USER && Objects.equals(userId, message.senderUserId()))
+                .forEach(message -> {
+                    List<String> words = message.typed();
+                    if (!words.isEmpty()) {
+                        found.put(message.id(), new TypedQuestion(message.conversationId(), words));
+                    }
+                });
         }
         return found;
     }
