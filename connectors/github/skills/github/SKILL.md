@@ -65,7 +65,7 @@ description: GitHub 저장소의 이슈와 PR 을 찾고 읽고, 첨부를 바�
 
 프로필은 연결한 계정과 이름이 같은 저장소의 README 다. 도구가 저장소를 정하므로 사용자에게 주소를 묻지 않는다.
 
-1. `get_github_profile` 로 지금 `readme` 와 `branch`, `head` 를 읽는다. `readme` 가 null 이면 맨 위 폴더에 `README.md` 가 없는 것이다. 새로 만들기 전에 `get_github_file` 로 `readme.md` 가 있는지 보고, 있으면 만들지 않고 그 사실을 알린다
+1. `get_github_profile` 로 지금 `readme` 와 `branch`, `head` 를 읽는다. `branch` 는 GitHub 이 알려 준 기본 브랜치 이름이다. `main` 이라고 짐작하지 않는다. `readme` 가 null 이면 맨 위 폴더에 `README.md` 가 없는 것이다. 새로 만들기 전에 `get_github_file` 로 `readme.md` 가 있는지 보고, 있으면 만들지 않고 그 사실을 알린다
    - 결과가 길어 미리보기와 저장된 파일로 왔으면 그 파일을 끝까지 읽는다. README 전체를 읽지 못했으면 고치지 않고 알린다
 2. 사용자가 시킨 곳만 고친 README 전체를 만들고, 바꿀 줄의 전과 뒤를 대화에 보인다
 3. 따로 확인받지 않고 같은 차례에 `update_github_profile` 을 한 번 부른다. `readme` 에는 README 전체를, `expectedBranch` 와 `expectedHead` 에는 1번의 값을 그대로 준다. `chart` 는 사용자가 준 SVG 가 있을 때만 준다

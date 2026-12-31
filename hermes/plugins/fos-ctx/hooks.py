@@ -101,6 +101,9 @@ def pre_tool_call(tool_name="", args=None, session_id="", tool_call_id="", task_
     # plugin 이 gateway 의 로깅 설정보다 먼저 적재됐으면 여기서 표준 출력 정책을 붙인다. 이미 붙었으면 바로 돌아온다
     ensure_stdout_log_policy()
     decision = _pre_tool_call(tool_name, args, session_id, tool_call_id, task_id)
+    # 판정에서 막혀 prepare 가 불리지 않더라도 이 키의 지난 사진 영수증을 지운다.
+    if decision is not None and tool_name in (IMAGE_TOOL, VISION_TOOL) and session_id and tool_call_id:
+        release_sources(session_id, tool_call_id)
     if decision is None and tool_name == IMAGE_TOOL:
         return _image_generate(args, session_id or "", tool_call_id or "")
     if decision is None and tool_name == VISION_TOOL:

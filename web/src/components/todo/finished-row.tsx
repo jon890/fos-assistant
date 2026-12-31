@@ -4,8 +4,10 @@ import Link from "next/link";
 import { useId, useState } from "react";
 import { cn } from "cn";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { WORK_LOG_PATH } from "@/components/shell/place-of";
 import {
   chatHref,
+  failureText,
   fileHref,
   fileTitle,
   FOLD_LIMIT,
@@ -54,6 +56,14 @@ export function FinishedRow({ item }: { item: FinishedItem }) {
             {state ? <span data-testid="finished-state">{state}</span> : null}
           </span>
         ) : null}
+        {!open && item.kind === "TASK" && item.state === "FAILED" ? (
+          <span
+            data-testid="finished-failure-reason"
+            className="mt-0.5 block text-xs text-muted-foreground"
+          >
+            {failureText(item.detail.errorCode)}
+          </span>
+        ) : null}
       </RowHead>
       {open && more ? (
         <div
@@ -86,6 +96,15 @@ function Detail({ item }: { item: FinishedItem }) {
         </p>
       ))}
       {inner.length > 0 ? <InnerLines lines={inner} /> : null}
+      {item.detail.lines.some((line) => line.kind === "AGENT") ? (
+        <Link
+          href={WORK_LOG_PATH}
+          prefetch={false}
+          className="touch-area self-start text-sm underline underline-offset-4"
+        >
+          작업 기록 보기
+        </Link>
+      ) : null}
       {item.files.length > 0 ? (
         <Files
           files={item.files}

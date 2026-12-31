@@ -22,6 +22,7 @@ import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.domain.Followed;
 import com.bifos.assistant.chat.conversation.domain.PendingMessages;
 import com.bifos.assistant.chat.conversation.domain.PlanEdit;
+import com.bifos.assistant.chat.conversation.domain.ResumeRef;
 import com.bifos.assistant.chat.conversation.domain.SentParts;
 import com.bifos.assistant.chat.conversation.domain.type.TextSource;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
@@ -233,6 +234,24 @@ class PersonWrittenSkillTest {
         sendQueued(pressed(PendingMessages.EMPTY).append("영수증 /shopping 정리", Instant.now()));
 
         assertThat(lastInput()).contains(APPLIED).endsWith("그 절차대로 다음을 한다: " + TEXT + "\n\n영수증  정리");
+    }
+
+
+    @Test
+    @DisplayName("다르게 하기의 사용자 글에 쓴 스킬은 첫 실행과 실패 뒤 다시 시도에 적용되고 시작 글은 그대로 전한다")
+    void directionCallsSkillOnFirstSendAndRetry() {
+        UUID id = UUID.randomUUID();
+        PendingMessages queue = PendingMessages.EMPTY
+            .append(TEXT, Instant.now(), null, ResumeRef.proposal(id))
+            .append("/shopping 이번 주", Instant.now(), null, ResumeRef.direction(id));
+        stub().willReturn(result("failed", null));
+
+        assertThatThrownBy(() -> sendQueued(queue)).isInstanceOf(ApiException.class);
+        retry();
+
+        assertThat(stub().received()).hasSize(2).allSatisfy(command -> assertThat(command.input()).contains(APPLIED, TEXT));
+        List<ChatMessage> history = messages.findByConversationIdOrderByIdAsc(conversation.id());
+        assertThat(chat.appliedSkillNames(conversation.id(), history)).containsValue("shopping");
     }
 
 

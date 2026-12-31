@@ -65,7 +65,7 @@ public class ModelAdminController {
     public GroupModelCatalogView groupModelCatalog() {
         currentUser.requireAdmin();
         try {
-            return GroupModelCatalogView.from(groupCatalog.catalog(), costs::unpricedModels);
+            return GroupModelCatalogView.from(groupCatalog.catalogWithDiagnostics(), costs::unpricedModels);
         } catch (ApiException ex) {
             log.warn("그룹 모델 목록을 읽지 못해 목록 없이 돌려준다 code={}", ex.code());
             return GroupModelCatalogView.missing();

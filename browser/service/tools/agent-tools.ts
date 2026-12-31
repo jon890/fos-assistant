@@ -71,9 +71,15 @@ const PASSWORD_FORM =
 const VIEW_ONLY =
   "주문 내역, 배송 조회, 후기처럼 이미 있는 정보를 보는 링크와 단추는 이름에 주문, 결제, 구매가 있어도 그대로 누른다. ";
 
+/** 간편 로그인 제공자 단추는 공통 지침과 로그인 카드 도구가 맡는다. */
+const PROVIDER_LOGIN_NEXT =
+  "간편 로그인 제공자 단추는 직접 누르지 않고 url 없이 browser_login_needed 로 지금 화면을 알린다";
+
 /** 로그인과 인증 화면을 비서가 직접 다루는 방법이다. */
 const LOGIN_ACTION =
-  '대화 중 저장한 비밀번호로 하는 로그인은 browser_secret_fill 로 한다. 값을 넣지 못해 사람이 해야 하면 browser_login_needed 로 카드를 띄운다. 예약 작업·브리핑과 주문서 로그인은 각 실행의 로그인 지시를 따른다. 로그인 방식, 간편인증 탭, 인증 앱, 필수 동의, 승인한 뒤의 "인증 완료" 나 "확인" 은 화면을 읽고 browser_page_act 로 누른다. ' +
+  "대화 중 저장한 비밀번호로 하는 로그인은 browser_secret_fill 로 한다. 값을 넣지 못해 사람이 해야 하면 browser_login_needed 로 카드를 띄운다. 예약 작업·브리핑과 주문서 로그인은 각 실행의 로그인 지시를 따른다. " +
+  PROVIDER_LOGIN_NEXT +
+  '. 그 밖의 로그인 방식, 간편인증 탭, 인증 앱, 필수 동의, 승인한 뒤의 "인증 완료" 나 "확인" 은 화면을 읽고 browser_page_act 로 누른다. ' +
   "로그인을 가린 광고나 공지는 먼저 닫는다. 로그인 유지를 물으면 유지하되, 광고나 마케팅 동의가 붙어 있으면 유지하지 않기를 누른다. " +
   "앱에 넣을 코드는 탭 뒤에 있으면 그 탭도 browser_page_act 로 눌러 읽고 답의 첫 줄에 적는다. 로그인 카드가 떠 있지 않을 때 다시 부탁받으면 앞의 코드를 되풀이하지 말고 화면에서 새 코드를 받는다. " +
   "비밀번호·인증번호·카드번호와 본인 정보는 직접 입력하지 않는다. 누르기가 거절되면 까닭을 보고 다른 길을 고르고, 한 번 막혔다고 사용자에게 넘기지 않는다. ";
@@ -193,7 +199,8 @@ const RESTARTED_NOTICE =
 
 /** 로그인 화면이라 거절할 때의 다음 행동이다. */
 const LOGIN_NEXT =
-  "대화에서는 로그인 칸을 읽고 browser_secret_fill 로 저장한 값을 넣는다. 사람이 해야 하거나 저장한 값이 없으면 browser_login_needed 로 카드를 띄운다";
+  "대화에서는 로그인 칸을 읽고 browser_secret_fill 로 저장한 값을 넣는다. 사람이 해야 하거나 저장한 값이 없으면 browser_login_needed 로 카드를 띄운다. " +
+  PROVIDER_LOGIN_NEXT;
 
 const LOGIN_MESSAGE =
   "로그인 화면이라 누르거나 글자를 넣지 않았다. " + LOGIN_NEXT + ".";
@@ -353,6 +360,8 @@ export const tools: readonly AgentTool[] = [
       "browser_page_read 의 elements 의 ref 로, 그 화면에서 할 누르기(click), 글자 넣기(type), 고르기 칸의 선택지 고르기(select, option 에 " +
       "options 의 이름 하나)를 차례대로 묶어 바로 실행한다. 비밀번호·인증·카드 칸에는 넣지 않는다. 비밀번호를 넣는 숫자 키패드는 누르지 않는다. " +
       LOOKUP_JUDGMENT +
+      PROVIDER_LOGIN_NEXT +
+      ". " +
       PAYMENT_JUDGMENT +
       " 그 단추 앞에서 멈춰 넘기기 카드를 띄운다. " +
       "handoff_required 는 승인을 받는 길이 아니다. 저장 단추처럼 누르기 전에 확인받을 단추는 대화로 묻고 답을 받은 뒤 넘기지 않고 누른다. " +
@@ -944,7 +953,8 @@ export const texts: Readonly<Record<string, string>> = {
   "login_screen.oauth.message":
     "로그인 제공자의 승인 주소라 주소로 직접 열지 않았다.",
   "login_screen.oauth.next":
-    "그 사이트의 로그인 화면을 열고 화면의 간편 로그인 단추를 누른다",
+    "그 사이트의 로그인 화면을 열고 browser_page_read 로 읽는다. " +
+    PROVIDER_LOGIN_NEXT,
 
   // 플러그인이 맡는 사이트
   "plugin_site.unavailable.message":

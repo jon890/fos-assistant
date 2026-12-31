@@ -245,7 +245,7 @@ Hermes 는 그림을 그 profile 의 캐시 폴더에 쓰고 모델에게 호스
 
 - `pre_tool_call` 은 도구 판정을 통과한 `image_generate` 호출에서 지시문 첫 줄의 `제목: <제목>` 줄을 뗀다. `{"action": "modify", "args": {"prompt": <나머지>}}` 를 돌려주고 뗀 제목은 결과 hook 이 꺼낼 때까지 프로세스 메모리에 둔다. 제목 줄이 없거나 그 줄뿐이면 고치지 않는다. 판정이 막은 호출은 그 결과를 그대로 돌려준다
 - `transform_tool_result` 는 결과가 `success` 이고 `image`(실행 공간이 있으면 `host_image`)가 Hermes 홈의 `cache/generated/images` 아래 일반 파일일 때만 올린다. 링크를 푼 실제 경로로 본다. 실패한 결과와 원격 주소, 그 폴더 밖의 경로는 건드리지 않는다
-- 올린 뒤 모델이 받는 결과에는 경로가 없다. 성공이면 `{"success": true, "saved": true, "title", "message"}`, 올리지 못했으면 `{"success": false, "error"}` 다. 성공하면 캐시의 원본을 지운다
+- 올린 뒤 모델이 받는 결과에는 경로가 없다. 성공이면 `{"success": true, "saved": true, "title", "message"}` 이고, 그 호출이 링크 사진을 받았으면 `source_sites`(실제로 받은 링크의 호스트 목록) 를 더 돌려준다. 정확한 링크는 서명해 화면의 참고한 링크에만 남기고 답에 경로·쿼리를 옮기지 않는다. 올리지 못했으면 `{"success": false, "error"}` 다. 성공하면 캐시의 원본을 지운다
 - hook 안의 모든 예외는 올리지 못한 결과로 바꾼다. 예외를 던지면 Hermes 가 경로가 든 원래 결과를 모델에게 준다
 
 | 칸 | 값 |
@@ -273,7 +273,7 @@ Hermes 는 그림을 그 profile 의 캐시 폴더에 쓰고 모델에게 호스
 - 링크 가리킴을 받으면 응답 머리 `X-Image-Source-Link` 의 받은 주소를 사본과 같은 호출 키로 기억한다. 머리가 없으면 받지 못한 것으로 본다
 - 응답 머리 `X-Image-Source-Found: 1` 이 함께 있으면 그 주소를 찾은 주소로도 기억한다
 - 응답 머리 `X-Image-Source-Preview` 가 `twitter` 나 `json-ld` 면 후보 이름을 같은 호출 키로 기억하고, 그림을 올린 뒤 결과의 `message` 끝에 대표 사진 대신 다른 사진을 썼으니 답에 알리라는 한 줄을 덧붙인다(1.47.0 부터, fos-assistant [도구 실패 뒤 다른 방법 설계](../../../docs/features/agent/tool-fallback/design.md) 의 「링크 사진 후보」). `og` 이거나 머리가 없거나 모르는 값이면 덧붙이지 않는다
-- `transform_tool_result` 는 기억한 링크를 먼저 읽어 그림 올리기의 `source_links` 와 `found_links` 로 넘기고, 그 호출의 사본과 링크를 지운다. 결과 hook 이 돌지 못한 사본은 다음 받기 때 1시간이 지난 것부터 지운다
+- `transform_tool_result` 는 기억한 링크를 먼저 읽어 그림 올리기의 `source_links` 와 `found_links` 로 넘기고, 그 호출의 사본과 링크를 지운다. 같은 호출 키의 새 준비나 차단 시 앞 호출의 사본과 링크를 지운다. 결과 hook 이 돌지 못한 사본은 다음 받기 때 1시간이 지난 것부터 지운다
 - 두 인자가 모두 비면 묻지 않는다. 가리킴 없는 그림 만들기는 이전과 같다
 
 | 칸 | 값 |

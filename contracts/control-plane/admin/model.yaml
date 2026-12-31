@@ -320,6 +320,54 @@ components:
           type: array
           items:
             type: string
+        diagnostics:
+          $ref: '#/components/schemas/CatalogDiagnostics'
+    CatalogDiagnostics:
+      type: object
+      nullable: true
+      description: 단계별 모델에서 빠진 이유와 목록 읽기 상태를 profile 이름 없이 집계한다. 숨김 후보에는 없다.
+      required: [profileCount, cacheReadProfiles, refreshReplyProfiles, staleProfiles, excludedModels, unauthenticatedProviders]
+      properties:
+        profileCount:
+          type: integer
+        cacheReadProfiles:
+          type: integer
+        refreshReplyProfiles:
+          type: integer
+        staleProfiles:
+          type: integer
+        excludedModels:
+          type: array
+          items:
+            $ref: '#/components/schemas/ExcludedModel'
+        unauthenticatedProviders:
+          type: array
+          items:
+            $ref: '#/components/schemas/UnauthenticatedProvider'
+    ExcludedModel:
+      type: object
+      required: [provider, model, reason, offeringProfiles]
+      properties:
+        provider:
+          type: string
+        model:
+          type: string
+        reason:
+          $ref: '#/components/schemas/ModelCatalogExclusionReason'
+        offeringProfiles:
+          type: integer
+    ModelCatalogExclusionReason:
+      type: string
+      enum: [HIDDEN, PERSONAL_CATEGORY, NOT_IN_ALL_PROFILES]
+    UnauthenticatedProvider:
+      type: object
+      description: Hermes 가 인증되지 않았다고 답한 profile 수다. 계정의 실제 권한이나 토큰 값은 알 수 없다.
+      required: [provider, profileCount]
+      properties:
+        provider:
+          type: string
+        profileCount:
+          type: integer
     GroupModelCatalogView:
       type: object
       description: 그룹의 단계별 모델 목록과 숨길 모델 후보가 같은 모양을 쓴다

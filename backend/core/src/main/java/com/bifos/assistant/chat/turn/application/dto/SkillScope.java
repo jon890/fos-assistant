@@ -68,7 +68,8 @@ public sealed interface SkillScope {
     static SkillScope ofQueue(PendingMessages queue) {
         List<PendingMessage> items = queue.nextBatch();
         return ofJoined(items.stream().map(item -> item.content().length()).toList(),
-            index -> items.get(index).source() == TextSource.PERSON && items.get(index).resume() == null,
+            index -> items.get(index).source() == TextSource.PERSON
+                && (items.get(index).resume() == null || items.get(index).resume().writtenByUser()),
             index -> items.get(index).followed().cardAnswer());
     }
 
