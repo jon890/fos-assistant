@@ -1091,9 +1091,15 @@ class BrowserLoginsUnjudgedTest {
     }
 
 
-    @Test
-    @DisplayName("아이디 뒤 비밀번호 화면의 판단이 뒤에서 늦게 끝나도 그 판단을 기다려 받은 비밀번호를 넣고, 같은 화면을 다시 판단하지 않는다")
-    void usernameFirstWaitsForBackgroundJudgment() {
+    @ParameterizedTest
+    @CsvSource(nullValues = "-", value = {
+        "true, " + USER,
+        "false, " + USER,
+        "true, other-user",
+        "true, -"
+    })
+    @DisplayName("아이디 뒤 늦게 끝난 판단은 같은 로그인 계정을 확인한 경우에만 비밀번호를 이어 넣고 같은 화면을 다시 판단하지 않는다")
+    void usernameFirstWaitsForBackgroundJudgment(boolean pickedAccount, String shownAccount) {
         List<LoginJudgeRun> runs = new CopyOnWriteArrayList<>();
         LoginJudgeRuns slow = run -> {
             runs.add(run);
@@ -1102,7 +1108,8 @@ class BrowserLoginsUnjudgedTest {
             }
             // 아이디 뒤 화면의 판단은 카드가 판단 중을 본 뒤에 끝난다
             LockSupport.parkNanos(Duration.ofMillis(200).toNanos());
-            return Optional.of("{\"login\": true, \"stage\": \"credentials\", \"passwordField\": 1, \"submit\": 2}");
+            return Optional.of("{\"login\": true, \"stage\": \"credentials\", \"passwordField\": 1, \"submit\": 2"
+                + (pickedAccount ? ", \"signedOutAccount\": 1" : "") + "}");
         };
         BackgroundTasks threads = new BackgroundTasks() {
             @Override
@@ -1129,18 +1136,34 @@ class BrowserLoginsUnjudgedTest {
             if (filled.size() > 1) {
                 return Optional.of(new Judged(LoginStep.DONE, form("https://www.coupang.com/"), afterUsername, true));
             }
-            when(elements.digest(browser(OWNER), "LOGIN1")).thenReturn(Optional.of(new LoginScreenDigest(LOGIN, "", 2, List.of(new LoginScreenDigest.Text(0, "비밀번호")),
+            List<LoginScreenDigest.Text> texts = new ArrayList<>(List.of(new LoginScreenDigest.Text(0, "비밀번호")));
+            if (shownAccount != null) {
+                texts.add(new LoginScreenDigest.Text(1, shownAccount));
+            }
+            when(elements.digest(browser(OWNER), "LOGIN1")).thenReturn(Optional.of(new LoginScreenDigest(LOGIN, "", 2, texts,
                 List.of(new LoginScreenDigest.Element(1, "input", "password", "", "비밀번호"), new LoginScreenDigest.Element(2, "button", "submit", "", "로그인")),
                 List.of())));
             return Optional.of(new Judged(LoginStep.CREDENTIALS, form(LOGIN, "password"), afterUsername, true));
         }).when(fill).fill(any(), any());
 
-        LoginCardState state = CardFollows.unfold(logins, OWNER, key, logins.submit(browser(OWNER), key, STUCK, values(), ORIGIN));
+        LoginValues sent = values();
+        LoginCardState state = CardFollows.unfold(logins, OWNER, key, logins.submit(browser(OWNER), key, STUCK, sent, ORIGIN));
 
-        assertThat(filled).containsExactly(Map.of("fields", "username"), Map.of("fields", "password"));
-        assertThat(state.step()).isEqualTo(LoginStep.DONE);
-        assertThat(savedValues).containsExactly(USER + "/" + SECRET);
+        if (pickedAccount && USER.equals(shownAccount)) {
+            assertThat(filled).containsExactly(Map.of("fields", "username"), Map.of("fields", "password"));
+            assertThat(state.step()).isEqualTo(LoginStep.DONE);
+            assertThat(savedValues).containsExactly(USER + "/" + SECRET);
+        } else {
+            assertThat(state.step()).isEqualTo(LoginStep.CREDENTIALS);
+            assertThat(state.fields()).containsExactly("password");
+            assertThat(logins.entry(browser(OWNER), key).orElseThrow().holds("coupang.com", "password")).isFalse();
+            assertThat(logins.view(browser(OWNER), key, STUCK, ORIGIN).fields()).containsExactly("password");
+            assertThat(filled).containsExactly(Map.of("fields", "username"));
+            assertThat(savedValues).isEmpty();
+        }
+        assertThat(sent.get("password")).get().satisfies(bytes -> assertThat(bytes).containsOnly((byte)0));
         assertThat(runs).as("화면마다 판단은 한 번이다").hasSize(2);
+        assertThat(runs).noneMatch(run -> run.input().contains(USER) || run.input().contains(SECRET));
     }
 
 
