@@ -71,6 +71,6 @@ public record DelegationBrief(
         if (text.isEmpty() || text.codePointCount(0, text.length()) > MAX_CHARS) {
             throw new McpArgumentsRejected();
         }
-        return ToolDetailRedactor.redactFailedArguments(text, null);
+        return ToolDetailRedactor.redactFailedNaturalHeading(text);
     }
 }

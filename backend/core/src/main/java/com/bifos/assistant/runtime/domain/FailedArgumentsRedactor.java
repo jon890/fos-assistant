@@ -172,4 +172,65 @@ final class FailedArgumentsRedactor {
         }
         return value;
     }
+
+
+    /**
+     * 이미 문자열로 읽은 글의 첫 괄호가 자연스러운 안내 이름이고 뒤에 구조화된 값이 없을 때만 기존 글 가림을 쓴다.
+     * 복잡한 구조, 인코딩한 값 또는 이름-값 쌍일 가능성이 있으면 원래 실패 인자 입구에서 보수적으로 판단하도록 null 을 돌려준다.
+     */
+    static String redactNaturalHeadingOrNull(String text) {
+        String stripped = text.stripLeading();
+        if (stripped.isEmpty() || stripped.charAt(0) != '[' && stripped.charAt(0) != '{') {
+            return null;
+        }
+        int end = stripped.indexOf(stripped.charAt(0) == '[' ? ']' : '}');
+        if (end <= 1) {
+            return null;
+        }
+        String heading = stripped.substring(1, end);
+        boolean hasLetter = false;
+        for (int i = 0; i < heading.length();) {
+            int ch = heading.codePointAt(i);
+            if (!Character.isLetterOrDigit(ch) && ch != ' ' && ch != '-' && ch != '_') {
+                return null;
+            }
+            hasLetter |= Character.isLetter(ch);
+            i += Character.charCount(ch);
+        }
+        if (!hasLetter || SecretKeyNames.isFailedSecretKey(heading.strip())) {
+            return null;
+        }
+        for (String word : heading.split("[ _-]+")) {
+            String key = word.toLowerCase(Locale.ROOT);
+            if (PAIR_NAME_KEYS.contains(key) || PAIR_VALUE_KEYS.contains(key) || SecretKeyNames.isFailedSecretKey(word)) {
+                return null;
+            }
+        }
+        String prose = stripped.substring(end + 1);
+        if (hasAmbiguousStructure(prose)) {
+            return null;
+        }
+        return redactFailedText(text, new LinkedHashMap<>(), 0);
+    }
+
+
+    /** 괄호 뒤에는 일반 글만 허용한다. 비밀 이름-값 쌍이나 인코딩된 구조를 읽지 못하면 원래 입구에서 가린다. */
+    private static boolean hasAmbiguousStructure(String prose) {
+        for (int i = 0; i < prose.length(); i++) {
+            char ch = prose.charAt(i);
+            if (ch == '[' || ch == ']' || ch == '{' || ch == '}' || ch == '"' || ch == '\'' || ch == '\\'
+                || ch == '%' && i + 2 < prose.length() && Character.digit(prose.charAt(i + 1), 16) >= 0
+                    && Character.digit(prose.charAt(i + 2), 16) >= 0) {
+                return true;
+            }
+        }
+        Matcher matcher = FAILED_ASSIGNMENT.matcher(prose);
+        while (matcher.find()) {
+            String key = assignmentKey(matcher.group(1)).toLowerCase(Locale.ROOT);
+            if (PAIR_NAME_KEYS.contains(key) || PAIR_VALUE_KEYS.contains(key)) {
+                return true;
+            }
+        }
+        return false;
+    }
 }

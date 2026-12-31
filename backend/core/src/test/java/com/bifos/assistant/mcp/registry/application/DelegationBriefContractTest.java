@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.bifos.assistant.mcp.registry.domain.McpArgumentsRejected;
 import com.bifos.assistant.mcp.tool.delegate.application.dto.AgentDelegateArguments;
+import com.bifos.assistant.runtime.domain.ToolDetailRedactor;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -44,6 +45,76 @@ class DelegationBriefContractTest {
             """);
         assertThat(sensitive.guidance().text()).doesNotContain("test@example.com", "synthetic-test-password", "110123456789");
         assertThat(sensitive.guidance().toString()).doesNotContain("연락", "계좌");
+    }
+
+
+    @Test
+    @DisplayName("자연스러운 괄호 안내와 일반 멈춤 조건은 보존하되 기존 비밀값 규칙을 적용한다")
+    void preservesNaturalHeading() {
+        var arguments = read("""
+            {"agent_code":"worker","task":" 기존 조회 ","wait":false,
+            "brief":{"goal":"{참고} 화면을 확인","constraints":"[필수] 외부 변경 금지",
+            "stop_conditions":"[필수] 결제 화면에 도달하면 멈춘다","expected_result":"{요약} 결과를 알린다"}}
+            """);
+        assertThat(arguments.task()).isEqualTo(" 기존 조회 ");
+        assertThat(arguments.waitsForResult()).isFalse();
+        assertThat(arguments.guidance().text()).contains("{참고} 화면을 확인", "[필수] 외부 변경 금지",
+            "[필수] 결제 화면에 도달하면 멈춘다", "{요약} 결과를 알린다");
+
+        var sensitive = read("""
+            {"agent_code":"worker","task":"조회","brief":{
+            "goal":"[참고] 연락 test@example.com",
+            "constraints":"{주의} password=synthetic-test-password",
+            "stop_conditions":"[필수] 계좌 110123456789 확인 후 멈춤",
+            "expected_result":"{Summary note} https://example.test/?token=synthetic-url-token"}}
+            """);
+        assertThat(sensitive.guidance().text())
+            .contains("[참고] 연락", "{주의}", "[필수]", "{Summary note}")
+            .doesNotContain("test@example.com", "synthetic-test-password", "110123456789", "synthetic-url-token");
+        assertThat(ToolDetailRedactor.redactFailedNaturalHeading("[참고] curl -u synthetic-user:synthetic-pass https://example.test"))
+            .contains("[참고]", "https://example.test").doesNotContain("synthetic-user", "synthetic-pass");
+        assertThat(ToolDetailRedactor.redactFailedArguments("[필수] password=synthetic-test-password", null))
+            .isEqualTo("[가림]");
+    }
+
+
+    @Test
+    @DisplayName("구조나 비밀 이름 쌍이 모호하면 성공적으로 읽은 자유 글도 예전 가림보다 더 드러내지 않는다")
+    void retainsConservativeRedaction() {
+        for (String text : List.of(
+            "[필수] {\"name\":\"Authorization\",\"value\":\"synthetic marker\"}",
+            "{\"name\":\"Authorization\",\"value\":\"synthetic marker\"} 이어서",
+            "[참고] [[\"Authorization\",\"synthetic marker\"]]",
+            "{ \"key\":\"cookie\",\"content\":\"synthetic marker\" } {참고}",
+            "[필수] {\"name\":\"Authorization\",\"value\":\"synthetic marker",
+            "[필수] {name:Authorization,value:synthetic marker}",
+            "[필수] [Authorization,synthetic marker]",
+            "[필수] [,\"Authorization\",\"synthetic marker\"]",
+            "[필수] {오류 , \"name\":\"Authorization\",\"value\":\"synthetic marker\"}",
+            "[필수] {foo:1, \"n\\u0061me\":\"Authorization\",\"value\":\"synthetic marker\"}",
+            "[필수] {foo:1, name:\"Auth\\u006frization\", value:\"synthetic marker\"}",
+            "[필수] [noise, \"Authorization\", \"synthetic marker\"]",
+            "[필수] {foo:1, \"name\":\"Authorization\"}, \"value\":\"synthetic marker\"",
+            "[필수] {foo:1, \"n\\u0061me\":\"Authorization\"}, \"v\\u0061lue\":\"synthetic marker\"",
+            "[필수] {foo:1, \"n\\u0061me\":\"Authorization\"} 결과 \"v\\u0061lue\":\"synthetic marker\"",
+            "[필수] [\"noise\",\"Authorization\",\"synthetic marker\"]",
+            "[필수] [\"Authorization\",\"cookie\",\"synthetic marker\"]",
+            "[필수] name=\"Auth\\u006frization\"; value=\"synthetic marker\"",
+            "[필수] \"n\\u0061me\":\"Authorization\", \"value\":\"synthetic marker\"",
+            "[필수] name=Authorization; value=synthetic marker",
+            "[필수] n%61me=Authorization; v%61lue=synthetic marker",
+            "[Authorization header] synthetic marker",
+            "{참고} [\"title\",\"url\"] 외부 공유 금지",
+            "[필수] {\"limit\":3} 절대 결제하지 않는다")) {
+            String old = ToolDetailRedactor.redactFailedArguments(text, null);
+            assertThat(ToolDetailRedactor.redactFailedNaturalHeading(text)).isEqualTo(old);
+            assertThat(old).doesNotContain("synthetic marker");
+        }
+        for (String text : List.of("일반 문장", "일반 password=synthetic-test-password", "{\"limit\":3}",
+            "{\"name\":\"Authorization\",\"value\":\"synthetic marker\"}", "일반 [필수] 두 번 확인")) {
+            assertThat(ToolDetailRedactor.redactFailedNaturalHeading(text))
+                .isEqualTo(ToolDetailRedactor.redactFailedArguments(text, null));
+        }
     }
 
 
