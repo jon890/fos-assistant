@@ -474,6 +474,10 @@ public class WorkViews {
             return Optional.empty();
         }
         String evidence = nonNull(report.evidence());
+        if (Boolean.TRUE.equals(report.verified()) && evidence.isBlank()) {
+            return Optional.of("맡은 에이전트가 확인했다고 보고했지만 본 곳과 상태를 적지 않았다. 실제 결과의 확인 근거가 없어 미확인이다. "
+                + "이미 제출했을 수 있는 일은 실제 결과를 확인하기 전 다시 제출하거나 새로 맡기지 않는다.");
+        }
         String told = evidence.isBlank() ? " 본 근거나 까닭은 적지 않았다." : (report.unverified() ? " 본 것이나 까닭:\n" : " 본 곳과 본 상태:\n") + ExternalData.wrap(evidence);
         return Optional.of((report.unverified() ? UNVERIFIED_NOTE : VERIFIED_NOTE) + told);
     }
