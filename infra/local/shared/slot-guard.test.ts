@@ -43,7 +43,7 @@ before(() => {
   mkdirSync(join(main, "infra/local/shared"), { recursive: true });
   mkdirSync(join(root, "home"));
   writeFileSync(join(main, "package.json"), '{"type":"module"}');
-  for (const name of ["config.ts", "api.ts"])
+  for (const name of ["config.ts", "api.ts", "disposable-namespace.ts"])
     copyFileSync(
       join(import.meta.dirname, name),
       join(main, "infra/local/shared", name),

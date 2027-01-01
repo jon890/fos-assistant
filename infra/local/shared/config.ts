@@ -14,6 +14,10 @@ import { homedir } from "node:os";
 import { spawnSync } from "node:child_process";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import {
+  requireOrdinaryDataRoot,
+  requireOrdinarySlotName,
+} from "./disposable-namespace.ts";
 
 /** compose 의 서비스 이름과 컨테이너 이름이다. `logs` 가 받는 대상이다. */
 export const SERVICES = [
@@ -179,7 +183,10 @@ export function claimSlotIndex(
   root: string = SLOTS_ROOT,
   subnets: () => NetworkSubnet[] = () => [],
 ): number {
+  requireOrdinarySlotName(name);
+  requireOrdinarySlotDataRoot(join(root, name));
   const claims = join(root, ".claims");
+  requireOrdinaryDataRoot(claims);
   mkdirSync(claims, { recursive: true });
   const existing = claimedIndexes(claims, name);
   if (existing.length > 0) return existing[0];
@@ -192,6 +199,7 @@ export function claimSlotIndex(
       continue;
     // 내용을 다 쓴 임시 파일을 그 번호 이름으로 hard link 한다. 다른 프로세스가 내용이 빈 칸을 읽는 틈이 없다
     const draft = join(claims, `.draft-${process.pid}-${index}`);
+    requireOrdinaryDataRoot(draft);
     writeFileSync(draft, name);
     try {
       linkSync(draft, join(claims, String(index)));
@@ -213,11 +221,13 @@ export function claimSlotIndex(
 /** 기본 슬롯과 번호를 잡은 모든 슬롯이다. 번호를 새로 잡지 않는다. */
 export function knownSlots(root: string = SLOTS_ROOT): Slot[] {
   const claims = join(root, ".claims");
+  requireOrdinaryDataRoot(claims);
   const found = [slotValues("default", 0)];
   for (const entry of existsSync(claims) ? readdirSync(claims) : []) {
     if (!/^\d+$/.test(entry)) continue;
     let name: string;
     try {
+      requireOrdinaryDataRoot(join(claims, entry));
       name = readFileSync(join(claims, entry), "utf-8").trim();
     } catch {
       continue;
@@ -243,6 +253,7 @@ function claimedIndexes(claims: string, name: string): number[] {
   for (const entry of readdirSync(claims)) {
     let owner: string;
     try {
+      requireOrdinaryDataRoot(join(claims, entry));
       owner = readFileSync(join(claims, entry), "utf-8").trim();
     } catch {
       continue;
@@ -254,7 +265,13 @@ function claimedIndexes(claims: string, name: string): number[] {
 
 /** 슬롯 이름을 슬롯 값으로 바꾼다. default 가 기본 슬롯이다. */
 export function resolveSlot(name: string): Slot {
-  if (name === "default") return slotValues("default", 0);
+  requireOrdinarySlotName(name);
+  requireOrdinaryDataRoot(DEFAULT_DATA_ROOT);
+  requireOrdinaryControlDirectory(CODEX_AUTH_ROOT);
+  if (name === "default") {
+    requireOrdinarySlotDataRoot(DEFAULT_DATA_ROOT);
+    return slotValues("default", 0);
+  }
   if (!SLOT_NAME.test(name))
     throw new Error(
       `슬롯 이름 ${JSON.stringify(name)} 은 소문자로 시작하는 소문자, 숫자, - 20자 이하여야 한다`,
@@ -503,6 +520,41 @@ export function dataPaths(root: string = DATA_ROOT) {
     bundles: join(root, "quality-bundles"),
     langfuse: join(root, "langfuse"),
   };
+}
+
+/** 제어 폴더 안의 링크도 보되 일반 첨부·작업 파일의 전체 트리를 읽지는 않는다. */
+function requireOrdinaryControlDirectory(path: string): void {
+  requireOrdinaryDataRoot(path);
+  if (!statSync(path, { throwIfNoEntry: false })?.isDirectory()) return;
+  for (const entry of readdirSync(path, { withFileTypes: true }))
+    if (entry.isSymbolicLink()) requireOrdinaryDataRoot(join(path, entry.name));
+}
+
+/** 실제 compose 마운트와 스택이 직접 쓰는 제어 위치를 확인한 뒤에만 일반 슬롯을 연다. */
+export function requireOrdinarySlotDataRoot(root: string): void {
+  const paths = dataPaths(root);
+  for (const path of Object.values(paths)) requireOrdinaryDataRoot(path);
+  for (const path of [
+    paths.run,
+    paths.secrets,
+    paths.hermesHome,
+    join(paths.hermesHome, "codex-auth"),
+    join(paths.hermesHome, "profiles"),
+    paths.src,
+    join(paths.src, "providers"),
+    paths.profileKeys,
+  ]) requireOrdinaryControlDirectory(path);
+}
+
+/** 여러 슬롯을 훑는 보통 명령은 합성 위치와 읽을 수 없는 제어 경로를 건너뛴다. */
+export function isOrdinarySlotData(name: string, root: string): boolean {
+  try {
+    requireOrdinarySlotName(name);
+    requireOrdinarySlotDataRoot(root);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /** Hermes 대시보드에 설치할 슬롯 전용 실행 공간 정책이다. */

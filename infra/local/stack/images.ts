@@ -6,7 +6,9 @@ import {
   DEFAULT_DATA_ROOT,
   SLOTS_ROOT,
   parseEnvFile,
+  isOrdinarySlotData,
 } from "../shared/config.ts";
+import { requireOrdinaryDataRoot } from "../shared/disposable-namespace.ts";
 import { IMAGE_LOCK } from "./compose.ts";
 import { isLocalProject } from "./containers.ts";
 import { withBuildLock } from "./locks.ts";
@@ -110,8 +112,13 @@ export function recentStackImages(
 
 /** 모든 슬롯의 compose.env 자리다. */
 function slotComposeEnvs(): string[] {
+  requireOrdinaryDataRoot(SLOTS_ROOT);
   const slots = existsSync(SLOTS_ROOT) ? readdirSync(SLOTS_ROOT) : [];
-  const roots = [DEFAULT_DATA_ROOT, ...slots.map((n) => join(SLOTS_ROOT, n))];
+  const roots = [
+    DEFAULT_DATA_ROOT,
+    ...slots.filter((name) => isOrdinarySlotData(name, join(SLOTS_ROOT, name)))
+      .map((name) => join(SLOTS_ROOT, name)),
+  ];
   return [
     ...new Set([COMPOSE_ENV, ...roots.map((r) => join(r, "run/compose.env"))]),
   ];

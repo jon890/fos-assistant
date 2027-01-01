@@ -35,6 +35,7 @@ import {
   SLOT,
   dataPaths,
   knownSlots,
+  isOrdinarySlotData,
   resolveSlot,
 } from "../shared/config.ts";
 import { runningProjects } from "./containers.ts";
@@ -257,7 +258,7 @@ export function restProviders(names: string[], on: boolean): void {
   log(`쉬는 provider: ${labels.join(", ") || "없음"}`);
   const running = runningProjects();
   const slots = knownSlots()
-    .filter((slot) => running.has(slot.project))
+    .filter((slot) => isOrdinarySlotData(slot.name, slot.dataRoot) && running.has(slot.project))
     .map((slot) => ({
       name: slot.name,
       paths: { ...routePaths(), run: dataPaths(slot.dataRoot).run },
