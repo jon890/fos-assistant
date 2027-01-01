@@ -15,7 +15,7 @@ import com.bifos.assistant.connector.handoff.application.dto.SubtaskReportView;
 import com.bifos.assistant.connector.handoff.application.dto.TaskCardBundle;
 import com.bifos.assistant.connector.handoff.application.dto.TaskCardView;
 import com.bifos.assistant.followup.application.FollowUpAgentRequests;
-import com.bifos.assistant.followup.application.dto.PaymentTodoReadiness;
+import com.bifos.assistant.followup.application.dto.PaymentFollowUpReadiness;
 import com.bifos.assistant.instruction.application.InstructionSets;
 import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
 import com.bifos.assistant.proactive.check.domain.ResumeItems;
@@ -169,12 +169,12 @@ public class BriefingResumeRecords implements ResumeRecords {
 
 
     /** 서버가 지금 읽은 상태에 맞는 다음 행동만 안내한다. 결제가 됐는지를 이 상태로 판단하지 않는다. */
-    private static String paymentDirection(PaymentTodoReadiness readiness) {
-        return switch (readiness) {
+    private static String paymentDirection(PaymentFollowUpReadiness readiness) {
+        return switch (readiness.state()) {
             case READY -> "할 일의 「지금 하기」 를 눌러 주문 내역부터 확인하라고 안내한다.";
             case WORK_ENDED -> "맡긴 일이 끝나 이어 갈 수 없다. 주문 내역을 직접 확인한 뒤 할 일을 닫으려면 「하지 않기」 를 누르라고 안내한다.";
             case WORK_WAITING -> "맡긴 일이 다른 확인을 기다린다. 대화에 남은 카드나 질문이 있으면 먼저 마치고, 없으면 잠시 뒤 다시 확인하라고 안내한다.";
-            case UNKNOWN -> "이어 갈 수 있는지 확인하지 못했다. 누를 수 있는 버튼을 단정하지 않고 할 일의 상태와 주문 내역을 직접 확인하라고 안내한다.";
+            case null -> "이어 갈 수 있는지 확인하지 못했다. 누를 수 있는 버튼을 단정하지 않고 할 일의 상태와 주문 내역을 직접 확인하라고 안내한다.";
         };
     }
 

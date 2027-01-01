@@ -9,7 +9,7 @@ import com.bifos.assistant.followup.application.dto.FollowUpMatch;
 import com.bifos.assistant.followup.application.dto.FollowUpPatch;
 import com.bifos.assistant.followup.application.dto.FollowUpProposalOutcome;
 import com.bifos.assistant.followup.application.dto.FollowUpSnapshot;
-import com.bifos.assistant.followup.application.dto.PaymentTodoReadiness;
+import com.bifos.assistant.followup.application.dto.PaymentFollowUpReadiness;
 import com.bifos.assistant.followup.application.port.ClosedPaymentFacts;
 import com.bifos.assistant.followup.application.port.ScheduledStartTexts;
 import com.bifos.assistant.followup.application.service.FollowUpAnswerFinishes;
@@ -209,14 +209,14 @@ public class FollowUpAgentRequests {
     }
 
 
-    /** 결제 할 일에 대한 안내에 쓸 상태다. 남의 할 일이나 보통 할 일은 비어 있고, 결제 상태를 가리지 못하면 UNKNOWN 이다. */
-    public Optional<PaymentTodoReadiness> paymentReadiness(CurrentUser user, UUID publicId) {
+    /** 결제 할 일에 대한 안내에 쓸 상태다. 남의 할 일이나 보통 할 일은 비어 있고, 결제 상태를 가리지 못하면 state 는 null 이다. */
+    public Optional<PaymentFollowUpReadiness> paymentReadiness(CurrentUser user, UUID publicId) {
         return followUps.findByPublicIdAndUserId(publicId, user.id()).filter(row -> row.paymentActionId() != null).map(row -> {
             try {
                 return service.paymentReadiness(row);
             } catch (RuntimeException ex) {
                 log.warn("결제 할 일을 이어 갈 수 있는지 읽지 못했다 userId={} kind={}", user.id(), ex.getClass().getSimpleName());
-                return PaymentTodoReadiness.UNKNOWN;
+                return new PaymentFollowUpReadiness(null);
             }
         });
     }

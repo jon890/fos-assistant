@@ -7,6 +7,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.followup.application.FollowUpAgentRequests;
+import com.bifos.assistant.followup.application.dto.PaymentFollowUpReadiness;
 import com.bifos.assistant.followup.application.dto.PaymentTodoReadiness;
 import com.bifos.assistant.instruction.application.InstructionTestSupport;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
@@ -90,10 +91,10 @@ class BriefingResumeRecordsTest {
         UUID ordinary = UUID.randomUUID();
         FollowUpAgentRequests followUps = mock(FollowUpAgentRequests.class);
         CurrentUser user = mock(CurrentUser.class);
-        when(followUps.paymentReadiness(user, ready)).thenReturn(Optional.of(PaymentTodoReadiness.READY));
-        when(followUps.paymentReadiness(user, ended)).thenReturn(Optional.of(PaymentTodoReadiness.WORK_ENDED));
-        when(followUps.paymentReadiness(user, waiting)).thenReturn(Optional.of(PaymentTodoReadiness.WORK_WAITING));
-        when(followUps.paymentReadiness(user, unknown)).thenReturn(Optional.of(PaymentTodoReadiness.UNKNOWN));
+        when(followUps.paymentReadiness(user, ready)).thenReturn(Optional.of(new PaymentFollowUpReadiness(PaymentTodoReadiness.READY)));
+        when(followUps.paymentReadiness(user, ended)).thenReturn(Optional.of(new PaymentFollowUpReadiness(PaymentTodoReadiness.WORK_ENDED)));
+        when(followUps.paymentReadiness(user, waiting)).thenReturn(Optional.of(new PaymentFollowUpReadiness(PaymentTodoReadiness.WORK_WAITING)));
+        when(followUps.paymentReadiness(user, unknown)).thenReturn(Optional.of(new PaymentFollowUpReadiness(null)));
         BriefingResumeRecords records = records(mock(ChatMessageRepository.class), mock(WatchResume.class), mock(UnattendedOrigins.class), followUps);
 
         String section = records.sectionOf(user, 1L, List.of(ResumeRef.proposal(ready), ResumeRef.direction(ready), ResumeRef.proposal(ended),
@@ -116,7 +117,7 @@ class BriefingResumeRecordsTest {
         UUID payment = UUID.randomUUID();
         FollowUpAgentRequests followUps = mock(FollowUpAgentRequests.class);
         CurrentUser user = mock(CurrentUser.class);
-        when(followUps.paymentReadiness(user, payment)).thenReturn(Optional.of(PaymentTodoReadiness.WORK_ENDED));
+        when(followUps.paymentReadiness(user, payment)).thenReturn(Optional.of(new PaymentFollowUpReadiness(PaymentTodoReadiness.WORK_ENDED)));
         BriefingResumeRecords records = records(mock(ChatMessageRepository.class), mock(WatchResume.class), mock(UnattendedOrigins.class), followUps);
 
         String section = records.sectionOf(user, 1L, List.of(ResumeRef.proposal(payment)));

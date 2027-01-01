@@ -8,6 +8,7 @@ import static org.mockito.Mockito.when;
 import com.bifos.assistant.chat.conversation.application.ConversationAccess;
 import com.bifos.assistant.chat.conversation.application.ConversationPublicIdLookup;
 import com.bifos.assistant.feedback.application.DecisionFeedbackRecorder;
+import com.bifos.assistant.followup.application.dto.PaymentFollowUpReadiness;
 import com.bifos.assistant.followup.application.dto.PaymentTodoReadiness;
 import com.bifos.assistant.followup.application.port.ClosedPaymentFacts;
 import com.bifos.assistant.followup.application.port.PaymentTodoStates;
@@ -71,7 +72,7 @@ class FollowUpPaymentReadinessTest {
     void readsReadinessFromSamePort() {
         for (PaymentTodoReadiness state : List.of(PaymentTodoReadiness.READY, PaymentTodoReadiness.WORK_ENDED, PaymentTodoReadiness.WORK_WAITING)) {
             when(states.readiness(List.of(ACTION_ID))).thenReturn(Map.of(ACTION_ID, state));
-            assertThat(requests.paymentReadiness(OWNER, payment.publicId())).contains(state);
+            assertThat(requests.paymentReadiness(OWNER, payment.publicId())).contains(new PaymentFollowUpReadiness(state));
         }
     }
 
@@ -80,8 +81,8 @@ class FollowUpPaymentReadinessTest {
     @DisplayName("상태가 없거나 조회하지 못한 결제는 이어 갈 수 있다고 단정하지 않는다")
     void cannotPromiseMissingReadiness() {
         when(states.readiness(List.of(ACTION_ID))).thenReturn(Map.of()).thenThrow(new IllegalStateException("synthetic"));
-        assertThat(requests.paymentReadiness(OWNER, payment.publicId())).contains(PaymentTodoReadiness.UNKNOWN);
-        assertThat(requests.paymentReadiness(OWNER, payment.publicId())).contains(PaymentTodoReadiness.UNKNOWN);
+        assertThat(requests.paymentReadiness(OWNER, payment.publicId())).contains(new PaymentFollowUpReadiness(null));
+        assertThat(requests.paymentReadiness(OWNER, payment.publicId())).contains(new PaymentFollowUpReadiness(null));
     }
 
 
@@ -100,7 +101,7 @@ class FollowUpPaymentReadinessTest {
     @DisplayName("이미 닫힌 결제 할 일은 상태를 다시 읽지 않아도 이어 갈 수 있다고 안내하지 않는다")
     void closedFollowUpRemainsUnknown() {
         payment.drop(NOW.plusSeconds(1));
-        assertThat(requests.paymentReadiness(OWNER, payment.publicId())).contains(PaymentTodoReadiness.UNKNOWN);
+        assertThat(requests.paymentReadiness(OWNER, payment.publicId())).contains(new PaymentFollowUpReadiness(null));
         verifyNoInteractions(states);
     }
 }
