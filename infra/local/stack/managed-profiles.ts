@@ -12,6 +12,7 @@ import {
 import { join } from "node:path";
 
 import { adminToken, restoreSandboxDefaults } from "../shared/api.ts";
+import { requireOrdinaryDataRoot } from "../shared/disposable-namespace.ts";
 import { acquireLock } from "./locks.ts";
 import { MANAGED_MARKER, PATHS } from "./paths.ts";
 import { log } from "./process.ts";
@@ -55,6 +56,7 @@ export function removeManagedProfiles(profilesDir: string): string[] {
   for (const name of readdirSync(profilesDir)) {
     const dir = join(profilesDir, name);
     if (!existsSync(join(dir, MANAGED_MARKER))) continue;
+    requireOrdinaryDataRoot(dir);
     rmSync(dir, { recursive: true, force: true });
     removed.push(name);
   }
@@ -104,6 +106,7 @@ export function syncPolicyPluginProfiles(
     const dir = join(profilesDir, name);
     const target = join(dir, "plugins/fos-ctx");
     if (!existsSync(join(dir, MANAGED_MARKER)) || !existsSync(target)) continue;
+    requireOrdinaryDataRoot(target);
     if (samePluginTree(source, target)) continue;
     rmSync(target, { recursive: true, force: true });
     cpSync(source, target, {

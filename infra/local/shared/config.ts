@@ -1,9 +1,12 @@
 // 로컬 실제 검증 스택의 이름, 포트, 자리, 사용자 파일 검사다. 실행하는 쪽은 infra/local/local-stack.ts 다.
 // 여기 적은 이름과 포트는 이 맥에서만 쓰는 로컬 값이고 운영 값과 관계없다. 컨테이너 구성은 compose.yml 이 갖는다.
+import { randomUUID } from "node:crypto";
 import {
+  closeSync,
   existsSync,
   linkSync,
   mkdirSync,
+  openSync,
   readFileSync,
   readdirSync,
   rmSync,
@@ -14,6 +17,10 @@ import { homedir } from "node:os";
 import { spawnSync } from "node:child_process";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import {
+  requireOrdinaryDataRoot,
+  requireOrdinarySlotName,
+} from "./disposable-namespace.ts";
 
 /** compose 의 서비스 이름과 컨테이너 이름이다. `logs` 가 받는 대상이다. */
 export const SERVICES = [
@@ -179,7 +186,10 @@ export function claimSlotIndex(
   root: string = SLOTS_ROOT,
   subnets: () => NetworkSubnet[] = () => [],
 ): number {
+  requireOrdinarySlotName(name);
+  requireOrdinarySlotDataRoot(join(root, name));
   const claims = join(root, ".claims");
+  requireOrdinaryDataRoot(claims);
   mkdirSync(claims, { recursive: true });
   const existing = claimedIndexes(claims, name);
   if (existing.length > 0) return existing[0];
@@ -191,9 +201,14 @@ export function claimSlotIndex(
     if (used.some(({ subnet }) => overlaps(subnet, slotSubnet(index))))
       continue;
     // 내용을 다 쓴 임시 파일을 그 번호 이름으로 hard link 한다. 다른 프로세스가 내용이 빈 칸을 읽는 틈이 없다
-    const draft = join(claims, `.draft-${process.pid}-${index}`);
-    writeFileSync(draft, name);
+    const draft = join(claims, `.draft-${randomUUID()}`);
+    const fd = openSync(draft, "wx", 0o666);
     try {
+      try {
+        writeFileSync(fd, name);
+      } finally {
+        closeSync(fd);
+      }
       linkSync(draft, join(claims, String(index)));
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
@@ -213,11 +228,13 @@ export function claimSlotIndex(
 /** 기본 슬롯과 번호를 잡은 모든 슬롯이다. 번호를 새로 잡지 않는다. */
 export function knownSlots(root: string = SLOTS_ROOT): Slot[] {
   const claims = join(root, ".claims");
+  requireOrdinaryDataRoot(claims);
   const found = [slotValues("default", 0)];
   for (const entry of existsSync(claims) ? readdirSync(claims) : []) {
     if (!/^\d+$/.test(entry)) continue;
     let name: string;
     try {
+      requireOrdinaryDataRoot(join(claims, entry));
       name = readFileSync(join(claims, entry), "utf-8").trim();
     } catch {
       continue;
@@ -241,20 +258,28 @@ export function holdsSlotIndex(slot: Slot, root: string = SLOTS_ROOT): boolean {
 function claimedIndexes(claims: string, name: string): number[] {
   const found: number[] = [];
   for (const entry of readdirSync(claims)) {
+    if (!/^\d+$/.test(entry)) continue;
     let owner: string;
     try {
+      requireOrdinaryDataRoot(join(claims, entry));
       owner = readFileSync(join(claims, entry), "utf-8").trim();
     } catch {
       continue;
     }
-    if (owner === name && /^\d+$/.test(entry)) found.push(Number(entry));
+    if (owner === name) found.push(Number(entry));
   }
   return found.sort((a, b) => a - b);
 }
 
 /** 슬롯 이름을 슬롯 값으로 바꾼다. default 가 기본 슬롯이다. */
 export function resolveSlot(name: string): Slot {
-  if (name === "default") return slotValues("default", 0);
+  requireOrdinarySlotName(name);
+  requireOrdinaryDataRoot(DEFAULT_DATA_ROOT);
+  requireOrdinaryControlDirectory(CODEX_AUTH_ROOT);
+  if (name === "default") {
+    requireOrdinarySlotDataRoot(DEFAULT_DATA_ROOT);
+    return slotValues("default", 0);
+  }
   if (!SLOT_NAME.test(name))
     throw new Error(
       `슬롯 이름 ${JSON.stringify(name)} 은 소문자로 시작하는 소문자, 숫자, - 20자 이하여야 한다`,
@@ -503,6 +528,76 @@ export function dataPaths(root: string = DATA_ROOT) {
     bundles: join(root, "quality-bundles"),
     langfuse: join(root, "langfuse"),
   };
+}
+
+/** 제어 폴더 안의 링크도 보되 일반 첨부·작업 파일의 전체 트리를 읽지는 않는다. */
+export function requireOrdinaryControlFile(file: string): void {
+  requireOrdinaryDataRoot(file);
+  const stat = statSync(file, { throwIfNoEntry: false });
+  if (stat?.isFile() && stat.nlink > 1)
+    throw new Error("일반 슬롯 제어 파일의 hard link 는 쓸 수 없다");
+}
+
+function requireOrdinaryControlDirectory(path: string): void {
+  requireOrdinaryDataRoot(path);
+  if (!statSync(path, { throwIfNoEntry: false })?.isDirectory()) return;
+  for (const entry of readdirSync(path, { withFileTypes: true })) {
+    if (!entry.isFile() && !entry.isSymbolicLink()) continue;
+    const file = join(path, entry.name);
+    requireOrdinaryControlFile(file);
+  }
+}
+
+/** 실제 compose 마운트와 스택이 직접 쓰는 제어 위치를 확인한 뒤에만 일반 슬롯을 연다. */
+export function requireOrdinarySlotDataRoot(root: string): void {
+  const paths = dataPaths(root);
+  for (const path of Object.values(paths)) requireOrdinaryDataRoot(path);
+  for (const path of [
+    paths.run,
+    paths.secrets,
+    paths.hermesHome,
+    join(paths.hermesHome, "codex-auth"),
+    join(paths.hermesHome, "profiles"),
+    paths.src,
+    join(paths.src, "providers"),
+    paths.profileKeys,
+    paths.langfuse,
+    paths.pricing,
+    paths.logs,
+    paths.backend,
+    paths.bundles,
+  ])
+    requireOrdinaryControlDirectory(path);
+  // 모델 경로와 Langfuse 는 실제 profile 의 config.yaml 및 plugin 경로를 바꾼다.
+  // 사용자 작업 파일 전체가 아닌 쓰기 대상과 그 부모만 확인한다.
+  const profiles = join(paths.hermesHome, "profiles");
+  if (statSync(profiles, { throwIfNoEntry: false })?.isDirectory()) {
+    for (const name of readdirSync(profiles)) {
+      const profile = join(profiles, name);
+      if (!statSync(profile, { throwIfNoEntry: false })?.isDirectory())
+        continue;
+      requireOrdinaryControlFile(join(profile, "config.yaml"));
+      requireOrdinaryControlFile(join(profile, "config.yaml.route"));
+      for (const path of ["plugins", "plugins/fos-ctx", "plugins/langfuse"])
+        requireOrdinaryDataRoot(join(profile, path));
+    }
+  }
+  for (const name of [
+    "plugins/dashboard-profile-api/default-config.yaml.template",
+    "plugins/dashboard-profile-api/default-config.yaml.template.route",
+  ])
+    requireOrdinaryControlFile(join(paths.hermesHome, name));
+}
+
+/** 여러 슬롯을 훑는 보통 명령은 합성 위치와 읽을 수 없는 제어 경로를 건너뛴다. */
+export function isOrdinarySlotData(name: string, root: string): boolean {
+  try {
+    requireOrdinarySlotName(name);
+    requireOrdinarySlotDataRoot(root);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /** Hermes 대시보드에 설치할 슬롯 전용 실행 공간 정책이다. */

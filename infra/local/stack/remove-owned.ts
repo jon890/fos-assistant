@@ -1,5 +1,6 @@
 // 지운 워크트리가 주인인 슬롯을 찾아 remove 로 지운다. orch 의 정리 핸들러가 부른다.
 import { join } from "node:path";
+import { isDisposableSlotName } from "../shared/disposable-namespace.ts";
 
 import {
   type Slot,
@@ -7,6 +8,7 @@ import {
   SLOT_START_LOCK,
   dataPaths,
   knownSlots,
+  requireOrdinarySlotDataRoot,
 } from "../shared/config.ts";
 import { DOCKER_CACHE_STEPS, pruneBuildCache } from "./build-cache.ts";
 import { tryBuildLock, withBuildLock } from "./locks.ts";
@@ -39,6 +41,9 @@ function runningNames(slot: Slot): string[] {
 /** 슬롯을 지우지 않는 까닭이다. 지워도 되면 undefined 다. */
 function keepReason(slot: Slot, worktrees: Set<string>): string | undefined {
   if (slot.index === 0) return "기본 슬롯은 지우지 않는다";
+  if (isDisposableSlotName(slot.name))
+    return "합성 검증 세대의 정확한 정리 증거가 필요하다";
+  requireOrdinarySlotDataRoot(slot.dataRoot);
   const owner = readSlotOwner(join(dataPaths(slot.dataRoot).run, "owner.json"));
   const path = owner && linkFreePath(owner.worktree);
   if (!path) return "주인을 확인하지 못했다";
