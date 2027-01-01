@@ -90,6 +90,14 @@ public record TaskCardView(
     }
 
 
+    /** 결과 답의 실행 번호만 바꾼 카드다. */
+    public TaskCardView withResultExecutionId(Long executionId) {
+        return new TaskCardView(taskId, answerExecutionId, state, agent, startedAt, handoffIds, approvalIds, resultMessageId,
+            executionId, progress, workId, anchorMessageId, summarizing, resultDelivery, subtasks, delegationIds, title, asks, workTitle, partial, plan,
+            conditions, movedAt, movedAfterMessageId, orderExecutionId);
+    }
+
+
     /** 맨 아래로 옮길 기준 시각만 바꾼 카드다. */
     public TaskCardView withMovedAt(Instant at) {
         return new TaskCardView(taskId, answerExecutionId, state, agent, startedAt, handoffIds, approvalIds, resultMessageId,
