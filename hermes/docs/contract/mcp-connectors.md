@@ -60,7 +60,7 @@ probe 성공과 바인딩 응답의 `restart_required: false`, `reload_pending: 
 이 판정은 공유 gateway의 요청 profile에서 실제로 등록된 도구를 확인한 결과와 다르다.
 실제 가계부 도구와 Control Plane MCP 도구를 호출하는 운영 확인이 따로 필요하다.
 gateway 재시작은 다른 profile의 실행에도 영향을 주므로 요청 처리에서 자동 실행하지 않는다.
-운영 연결 확인과 필요한 재시작은 `fos-home-infra`가 맡는다.
+운영 연결 확인과 필요한 재시작은 운영 담당자가 맡는다.
 
 MCP 프로세스의 환경 값은 실행할 때 복사된다. 값을 바꾸면 연결을 다시 만들어야 새 값을 쓴다.
 공유 gateway는 60초마다 profile마다 `mcp_servers`와 그 profile이 만든 연결을 맞춘다.
@@ -121,7 +121,7 @@ Hermes 의 Streamable HTTP 클라이언트와 연결 전 content-type 확인 요
 scheme, host, port 가운데 하나라도 다른 곳으로 가면 `Authorization` 헤더만 지운다.
 그 밖의 설정 헤더는 서버 정의의 `strict_redirect_headers` 가 참일 때만 지운다. 우리가 설치하는 원격 서버 정의는 이 키를 참으로 둔다.
 이 키가 참이면 SSE 전송으로는 연결하지 않는다. Streamable HTTP 가 거절돼 SSE 로 다시 시도할 때도 요청을 보내기 전에 실패한다.
-헤더를 지워도 307/308 redirect의 POST 본문과 내부망 목적지는 막지 않는다. plugin은 운영 목록 `url`만 쓰며, 운영 환경의 egress 제한은 `fos-home-infra` 후속이다.
+헤더를 지워도 307/308 redirect의 POST 본문과 내부망 목적지는 막지 않는다. plugin은 운영 목록 `url`만 쓰며, 운영 환경의 egress 제한은 별도 운영 작업으로 남겨 둔다.
 [redirect 헤더 처리](https://github.com/NousResearch/hermes-agent/blob/v1.1.2/tools/mcp/errors.py#L410)와 [SSE 거절](https://github.com/NousResearch/hermes-agent/blob/v1.1.2/tools/mcp/connection.py#L1141-L1145)이 근거다.
 
 대시보드 plugin 의 `call` 과 `execute` 는 Hermes 를 거치지 않고 같은 주소에 직접 붙는다. 이 경로는 redirect 를 따라가지 않고 호출 실패로 답한다.

@@ -2,7 +2,7 @@
 
 스펙: [`spec.md`](spec.md). 장기 결정은 [ADR-20261203 / deploy-intake](../../../../backend/docs/adr/ADR-20261203-deploy-intake.md) 가 갖는다.
 
-이 설계는 앱이 내놓는 계약(받지 않기 켜고 풀기, 끊길 일 조회, 화면 안내, 정상 종료)만 정한다. 배포 명령과 운영 값은 `fos-home-infra` 가 갖는다.
+이 설계는 앱이 내놓는 계약(받지 않기 켜고 풀기, 끊길 일 조회, 화면 안내, 정상 종료)만 정한다. 배포 명령과 운영 값은 운영 환경에서 따로 관리한다.
 
 ## 요구사항 연결
 
@@ -13,10 +13,10 @@
 | REQ3 | 각 기능이 `deploy.application.port.InterruptibleWork` 를 구현해 자기 끊길 일을 센다. `DeployIntake` 가 모두 더해 종류별 수와 함께 답한다. 세는 원본은 아래 "끊길 일" 표다 |
 | REQ4 | 이어지는 실행의 시작 자리(`NextTurnDispatcher` 의 다음 turn 열기와 위임 깨우기 재시도, 승인 결과의 자동 turn)는 `DeployIntake.admitFollowUp()` 을 받는다. 기다리는 중에는 열고, 끊길 일이 없다고 답한 뒤에는 열지 않고 저장된 채 둔다. 받지 않기가 풀리면 `DeployIntakeReopened` 사건을 받아 `NextTurnDispatcher` 가 기동 뒤 깨우기와 같은 일을 한 번 한다 |
 | REQ5 | 서버가 받지 않기를 켠 시각(`deploy_pause.started_at`)부터 3분을 잰다. 조회 때와 짧은 간격의 일정이 모두 판정하고, 기다리는 중(`drained_at` 빔)인 줄이 넘으면 접음으로 닫아 다시 받는다. 끊길 일 없음으로 바뀐 줄은 3분으로 접지 않는다. 돌던 실행은 건드리지 않는다 |
-| REQ6 | 앱은 아래 "운영 저장소에 넘길 계약" 의 세 요청을 낸다. 순서와 다시 시도는 `fos-home-infra` 가 지킨다 |
+| REQ6 | 앱은 아래 "운영 저장소에 넘길 계약" 의 세 요청을 낸다. 순서와 다시 시도는 배포 과정에서 지킨다 |
 | REQ7 | 받지 않기는 `deploy_pause` 줄로 DB 에 있어 Control Plane 이 다시 떠도 남는다. 끊길 일이 없다고 답한 시각(`drained_at`)부터 15분이 지나면 일정이 그 줄을 저절로 풀림으로 닫고 모든 그룹의 관리자에게 알림을 보낸다 |
 | REQ8 | `server.shutdown=graceful` 을 켠다. 웹 서버의 정상 종료 단계보다 먼저 멈추는 lifecycle 이 열린 SSE 연결을 모두 끝내, 화면 스트림이 정상 종료 시한을 붙잡지 않게 한다 |
-| REQ9 | 앱 몫은 REQ5 의 3분과 REQ8 의 짧은 종료뿐이다. 5분 목표와 접는 판단은 `fos-home-infra` 가 갖는다 |
+| REQ9 | 앱 몫은 REQ5 의 3분과 REQ8 의 짧은 종료뿐이다. 5분 목표와 접는 판단은 운영 환경에서 따로 관리한다 |
 | REQ10 | 강제 배포는 켜기 요청에 강제 표시를 붙인다. 서버는 기다리지 않고 곧바로 끊길 일이 없다고 답한 상태로 둔다. 돌던 실행은 기동 정리 `RestartReconciler` 가 지금처럼 정한다 |
 
 ## 책임과 경계
@@ -101,7 +101,7 @@ Hermes 제출 네 자리를 부르는 쪽과 갈래는 아래와 같다.
 
 ### 운영 저장소에 넘길 계약
 
-경로는 앱의 계약이라 여기 적는다. 부르는 주소와 토큰 값, 자리는 `fos-home-infra` 가 갖는다.
+경로는 앱의 계약이라 여기 적는다. 부르는 주소와 토큰 값, 자리는 운영 환경에서 따로 관리한다.
 
 | 요청 | 받는 것 | 답 |
 | --- | --- | --- |
@@ -111,7 +111,7 @@ Hermes 제출 네 자리를 부르는 쪽과 갈래는 아래와 같다.
 
 조회(`GET`)는 읽기만 하지 않는다. 끊길 일 0 을 처음 확인하면 `DRAINED` 로, 기다리는 중에 3분이 지났으면 `ABORTED` 로 그 줄을 바꾼다. 이미 `DRAINED` 인 줄은 3분이 지나도 `DRAINED` 로 답한다. 배포 쪽은 `DRAINED` 를 받은 뒤에만 재시작하고 `ABORTED` 를 받으면 재시작하지 않는다(스펙 REQ5, REQ6). 조회가 끊길 일 0 을 처음 확인하는 순간 서버가 `DRAINED` 로 바꾼다. 일정은 `DRAINED` 로 바꾸지 않는다. 답을 받은 배포가 있어야 이어지는 실행을 미루는 뜻이 있기 때문이다(스펙 DECISION9).
 
-인증은 운영자만 가진 서비스 Bearer 토큰 하나다(DECISION5). 새 환경 변수로 받고 비어 있으면 늘 거절한다. 토큰을 로그에 남기지 않고 `MessageDigest.isEqual` 로 비교한다. `ConnectorRestartOps.authenticate` 와 같다. 경로에 번호가 들어가므로 `SecurityConfig` 의 열린 경로와 `ControlPlaneJwtFilter.shouldNotFilter` 의 제외 조건에 `/internal/ops/deploy-intake/**` 를 경로 패턴으로 더한다. 지금의 두 자리는 `/internal/ops/connector-restart` 한 경로만 같은 문자열로 본다. 이름은 `DEPLOY_OPS_TOKEN` 이고 `docs/self-hosting.md` 의 환경 변수 표에 이름만 더한다. 값과 두는 자리는 `fos-home-infra` 가 갖는다. 운영 저장소에 넘길 일은 토큰 값을 넣는 것, 위 순서를 지키는 것, 컨테이너 정지 대기 시간을 서버의 정상 종료 시한보다 길게 두는 것이다.
+인증은 운영자만 가진 서비스 Bearer 토큰 하나다(DECISION5). 새 환경 변수로 받고 비어 있으면 늘 거절한다. 토큰을 로그에 남기지 않고 `MessageDigest.isEqual` 로 비교한다. `ConnectorRestartOps.authenticate` 와 같다. 경로에 번호가 들어가므로 `SecurityConfig` 의 열린 경로와 `ControlPlaneJwtFilter.shouldNotFilter` 의 제외 조건에 `/internal/ops/deploy-intake/**` 를 경로 패턴으로 더한다. 지금의 두 자리는 `/internal/ops/connector-restart` 한 경로만 같은 문자열로 본다. 이름은 `DEPLOY_OPS_TOKEN` 이고 `docs/self-hosting.md` 의 환경 변수 표에 이름만 더한다. 값과 두는 자리는 운영 환경에서 따로 관리한다. 운영 저장소에 넘길 일은 토큰 값을 넣는 것, 위 순서를 지키는 것, 컨테이너 정지 대기 시간을 서버의 정상 종료 시한보다 길게 두는 것이다.
 
 ### 상태와 데이터
 

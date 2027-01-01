@@ -26,7 +26,7 @@
 | 실행 공간 주인 키 | `Agent.sandboxOwner()` 한 곳 | 그룹 공개면 에이전트 키(PR4) |
 | 기본 도구 켜기와 다시 시도 | `AgentDefaultToolsets`, `AgentPendingToolsets` | 모든 에이전트로 넓힌다(PR3), 그룹과 주인 없는 에이전트 허용(PR4) |
 | 사람이 없는 실행의 도구 허용 | `ProactiveCheckReadiness`, `ProactiveScheduleService`, `EventToolGuard` | 셸 계열 허용(PR5) |
-| 실행 공간 운영 값 | `fos-home-infra` | 정책에 `isolate_unlisted` 필드(PR2 배포 뒤) |
+| 실행 공간 운영 값 | 운영 환경 | 정책에 `isolate_unlisted` 필드(PR2 배포 뒤) |
 
 새 서비스나 테이블은 만들지 않는다. 의존 방향은 그대로다.
 

@@ -240,7 +240,7 @@ spec DECISION15 가 기술 설계에 맡긴 값이다.
 | REQ8 | 토스증권 플러그인 테스트(토스 대역)로 spec REQ8 의 인수 조건을 본다. 선언 검사는 `test_connectors_contract.py` 다 |
 | REQ9 | backend 통합 테스트로 켜진 플러그인의 안내가 입력에 있고 끄면 없는 것을 본다. Control Plane 코드와 지시에 서비스 이름이 없는 것은 `test/repo/connector-neutral.test.ts` 가 본다. 첫 실제 확인은 배포 뒤 사람 계정의 왕복이다(spec 「요구사항과 인수 조건」) |
 
-브리핑은 사람이 묻지 않은 turn 이라 기능 묶음 문항이 타지 않는다. 배포 뒤 사람 계정으로 한 번 왕복시켜 보는 까닭은 PR 본문에 적는다. 확인 방법은 `fos-home-infra` 가 갖는다.
+브리핑은 사람이 묻지 않은 turn 이라 기능 묶음 문항이 타지 않는다. 배포 뒤 사람 계정으로 한 번 왕복시켜 보는 까닭은 PR 본문에 적는다.
 
 ## PR 나눔
 

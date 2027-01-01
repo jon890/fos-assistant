@@ -118,7 +118,7 @@ Control Plane 데이터베이스와 「내 파일」 에는 근거를 두지 않
 - 마운트 원본이 배포 산출물만 가리키게 하는 검사는 셋이다.
   - 대시보드 plugin 이 마운트를 만들 때마다 Hermes 쪽 플러그인 root 를 첨부 디렉터리처럼 링크를 따르지 않고 조각마다 열어(`O_NOFOLLOW`) 실제 경로가 Hermes 쪽 묶음 루트 바로 아래의 그 플러그인 디렉터리인지 보고, 그 아래 트리에 링크가 하나라도 있으면 붙이지 않는다. 묶음 루트 자체나 그 위는 붙이지 않고 플러그인 디렉터리 하나만 붙인다.
   - 묶음 빌더(`connectors/core/bundle/package.ts`)가 플러그인 디렉터리에 넣는 것을 추적 파일과 `dist/` 로 한정하고, 묶음 검사(`scripts/ci/release/check-connector-package.ts`)가 `.env`, 보관 파일, key 파일, 링크가 없음을 본다.
-  - Docker 호스트 쪽 `connector_root` 가 Hermes 쪽 묶음 루트와 같은 디렉터리라는 것은 `skill_root` 와 같은 운영 계약이다. 대시보드는 호스트 경로를 열 수 없어 검사하지 못한다. `fos-home-infra` 의 배포 확인 항목에 「두 경로가 같은 묶음 이미지 내용인지」 를 더한다.
+  - Docker 호스트 쪽 `connector_root` 가 Hermes 쪽 묶음 루트와 같은 디렉터리라는 것은 `skill_root` 와 같은 운영 계약이다. 대시보드는 호스트 경로를 열 수 없어 검사하지 못한다. 배포 확인 항목에 「두 경로가 같은 묶음 이미지 내용인지」 를 더한다.
 
 ### 전문 에이전트의 셸
 
@@ -209,7 +209,7 @@ LinkedIn·원티드 반영은 [profile-browser-sync 설계](../../browser/profil
 | PR6 | 정책 env 허용 목록에서 옛 커리어 이름 빼기 | REQ11 |
 
 PR1 배포 때는 공개 링크로 업무 기록을 가져오거나, 운영에서 비공개 자료의 사본을 사용자 작업 폴더에 옮기기로 했다(스펙 DECISION26). 연결한 GitHub에서 읽을 수 있는 자료는 이제 담당 비서가 근거로 받을 수 있다. 대화 문서 첨부와 에이전트 팀의 공용 원문 전달 기능은 PR2 에서 구현했다. 두 번째 사용자의 사용(REQ9)은 PR3 과 PR4 가 모두 배포된 뒤 된다.
-운영 선행 조건은 두 가지다. PR3 배포를 확인한 뒤 `connector_root` 와 `FOS_ASSISTANT_CONNECTOR_AGENT_ROOT` 를 넣고, 두 번째 사용자의 전문 에이전트가 셸을 받으려면 `isolate_unlisted` 가 켜져 있어야 한다. 값은 `fos-home-infra` 가 갖는다.
+운영 선행 조건은 두 가지다. PR3 배포를 확인한 뒤 `connector_root` 와 `FOS_ASSISTANT_CONNECTOR_AGENT_ROOT` 를 넣고, 두 번째 사용자의 전문 에이전트가 셸을 받으려면 `isolate_unlisted` 가 켜져 있어야 한다. 값은 운영 환경에서 따로 관리한다.
 
 ## 결정
 

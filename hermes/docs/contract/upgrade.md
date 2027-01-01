@@ -13,7 +13,7 @@ Hermes 버전과 provider 를 바꿀 때의 순서와 확인 목록, 대시보�
 3. 실패한 항목을 버전을 올리는 PR 에서 함께 고친다. 앞 버전을 위한 길은 남기지 않고 Hermes, plugin, Control Plane 을 짝을 맞춰 배포한다([rule-66](../../../docs/code-rules/rule-66.md)).
 4. `HERMES_VERSION`, `HERMES_COMMIT` 과 계약 선언, 공유 SSE 표본, 이 폴더의 문서를 새 버전으로 고친다. 새 사건이 있으면 `HermesRunEventType` 도 고친다. provider 플러그인을 다른 commit 으로 받으면 `PROVIDER_PLUGIN_COMMIT` 도 바꾼다.
 5. CI 가 돌리지 않는 `hermes/tests/live/claude_subscription/registration.py` 를 직접 돌린다. 쓰는 법은 "보조 호출과 하위 에이전트의 provider" 에 있다.
-6. 모든 profile 의 `config.yaml` 과 `state.db` 를 백업하고 이미지를 올린다. Hermes 는 내려가기를 지원하지 않으므로 되돌릴 때 이 백업을 쓴다. 절차는 `fos-home-infra` 가 갖는다.
+6. 모든 profile 의 `config.yaml` 과 `state.db` 를 백업하고 이미지를 올린다. Hermes 는 내려가기를 지원하지 않으므로 되돌릴 때 이 백업을 쓴다. 절차는 운영 환경에서 따로 관리한다.
 7. 배포한 뒤 아래 "배포한 뒤의 왕복" 을 확인한다.
 
 기준 버전과 provider 플러그인 commit 은 배포 묶음의 `release.json` 에 들어가고, 운영 배포는 실행 중인 Hermes 와 다르면 멈춘다([ADR-20261201 / publish-images](../../../docs/adr/ADR-20261201-publish-images.md) 9절). 그래서 두 값을 바꾼 commit 은 운영 Hermes 를 올린 뒤에야 배포된다. 날짜를 운영 저장소와 맞춘다.
@@ -58,7 +58,7 @@ Hermes 는 `mcp` 를 정확한 버전 하나로 고정하고 v1.1.2 는 2.3.0 �
 - `from mcp.client.streamable_http import streamable_http_client` 가 되고 그 함수가 `http_client` 인자를 받으며, `import httpx2` 가 된다
 
 대시보드의 MCP probe 는 Hermes 자신의 코드로 돌아 SDK 버전과 무관하게 도구 수를 낸다. probe 가 통과해도 plugin 의 `call` 경로가 맞다는 증거가 아니다.
-버전이 어긋나면 plugin 이 올라올 때 버전과 까닭을 로그 한 줄로 남긴다. 확인 절차와 live 검사는 `fos-home-infra` 가 갖는다.
+버전이 어긋나면 plugin 이 올라올 때 버전과 까닭을 로그 한 줄로 남긴다. 배포할 때 로그를 확인하고 실제 연결을 검사한다.
 원고 전달은 SDK 로거에 본문이 남지 않는지도 확인한다. 아래 "private snapshot SDK 진단" 을 본다.
 
 #### v1.1.2 의 기본값 변화
@@ -134,7 +134,7 @@ provider 를 바꿔도 Control Plane 은 profile 바인딩, 요청한 모델과 
 
 #### 운영 왕복이 필요한 것
 
-아래는 확인 대상만 적는다. 실행 절차와 계정·환경 값은 `fos-home-infra` 가 소유한다.
+아래는 확인 대상만 적는다. 실행 절차와 계정·환경 값은 운영 환경에서 관리한다.
 provider 교체 전후에 해당하는 항목을 확인하고, 지원하지 않거나 관측할 수 없는 항목은 그 이유를 남긴다.
 
 | 지점 | 확인 대상 |

@@ -110,7 +110,7 @@ SDK 설명과 manifest의 tools.description은 모든 도구에서 같은 평문
 1. 배포 직후 외부 서비스 연결 화면에서 토스 연결을 다시 동기화해 바인딩이 새 manifest 의 보호 선언을 받게 한다. 하지 않으면 준비가 모두 거절되고 `financial gate:` 로그에는 그 까닭이 나오지 않는다
 2. key 파일이나 허용 목록이 아직 없는지 확인한다. 대화에서 주문을 요청해 금융 전송 없이 거절되는지 본다
 3. 계좌 허용 목록에 `<계좌 순번>:<사용자 메일>` 로 계좌 하나와 사용자 하나만 넣는다
-4. 금융 해시 key 를 바꾸거나 새로 둘 때는 열린 금융 줄(PENDING, EXECUTING, UNKNOWN)이 없는지 먼저 확인한다. 열린 줄은 승인 카드에서 계좌 순번, 종목, 방향, 금액이나 수량과 가격으로 알아본다. 확인 방법은 `fos-home-infra` 가 갖는다
+4. 금융 해시 key 를 바꾸거나 새로 둘 때는 열린 금융 줄(PENDING, EXECUTING, UNKNOWN)이 없는지 먼저 확인한다. 열린 줄은 승인 카드에서 계좌 순번, 종목, 방향, 금액이나 수량과 가격으로 알아본다.
 5. 금융 해시 key 파일을 두고 재기동해 관문을 연다. 여는 것은 소유자가 그 자리에서 승인한다
 
 #### 소수점 매수
@@ -136,7 +136,7 @@ SDK 설명과 manifest의 tools.description은 모든 도구에서 같은 평문
 대시보드 plugin 이 `{"ok": false}` 에 고정 단계와 오류 코드를 실어 보내고, Control Plane 은 그 둘을 로그에만 남기고 모델에게 가는 글에는 싣지 않는다. 옛 plugin 이거나 모양이 다른 값이면 `-` 다.
 대시보드 로그에도 같은 `stage=<단계> code=<선언된 오류 코드>` 가 남는다. 대시보드 단계는 `connector_prepare.py` 와 `connector_run.py` 가 정한다. 어느 로그에도 인자, 계좌, 메일, 원격 응답은 남지 않는다.
 `args` 가 스키마에 맞지 않으면(금액을 숫자로, 계좌를 인자로 넣는 경우) 플러그인 핸들러 전에 MCP SDK 가 거절하므로 `stage=prepare_tool code=sdk_invalid_params` 가 남는다. 스키마는 지났지만 플러그인이 거절한 주문은 `code=TOSSINVEST_INVALID_INPUT` 처럼 선언된 코드가 남는다.
-승인 줄과 실행 줄의 상태가 SUCCEEDED 하나씩이고 UNKNOWN 과 중복 전송이 없는지 확인하는 방법은 `fos-home-infra` 가 갖는다.
+승인 줄과 실행 줄에 SUCCEEDED가 하나씩 있고 UNKNOWN과 중복 전송이 없는지 확인한다.
 도중에 UNKNOWN 이 나오면 다시 요청하지 않는다. 토스증권 앱에서 주문 상태를 먼저 확인한다.
 
 #### 실행 결과의 상태
@@ -161,4 +161,4 @@ key 파일 설정을 비우거나 허용 목록을 비우면 새 준비, 대기 
 허용 목록에서 그 항목을 빼면 그 사용자의 그 계좌만 닫히고 다른 항목은 그대로 열려 있다.
 이미 토스에 들어간 주문은 이 설정이 취소하지 않는다. 토스증권 앱에서 취소한다.
 금융 해시 key 를 바꾸면 이전 key 로 만든 PENDING, EXECUTING, UNKNOWN 이 남은 동안 관문이 닫힌다. key 를 바꾸기 전에 열린 금융 줄이 없는지 확인한다. 근거는 [ADR-20261013 / financial-digest-key-rotation](../../../../backend/docs/adr/ADR-20261013-financial-digest-key-rotation.md) 이 갖는다.
-닫는 방법은 `fos-home-infra` 가 갖는다.
+관문을 닫는 절차는 배포 환경에 맞춰 정한다.

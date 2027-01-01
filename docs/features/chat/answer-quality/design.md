@@ -57,7 +57,7 @@
 | 이전 공통 평가 클라이언트 | 두 평가가 함께 쓰는 Control Plane 클라이언트. `test/support/` 가 이미 있어 `support` 폴더를 하나 더 만들지 않는다 |
 | `scripts/ci/select/ci-paths.mjs` | `test/model-eval/` 아래의 단위 테스트를 블로그 평가와 같은 규칙(언제나 도는 unit 만)으로 둔다. 지금 규칙은 `blog` 폴더만 가리킨다 |
 | `docs/features/chat/answer-quality/README.md` | 지금 동작과 평가의 실행 방법, 숫자. `covers:` 에 `test/model-eval/answer/` 를 더한다 |
-| `fos-home-infra` | 기존 profile 에 `web` 값 넣기, 기본 에이전트에 `web` 켜기, 평가를 돌리는 접속 값 |
+| 운영 환경 | 기존 profile 에 `web` 값 넣기, 기본 에이전트에 `web` 켜기, 평가를 돌리는 접속 값 |
 
 `web` 이 켜졌는지를 Control Plane 이 turn 마다 읽지 않는다. 켜진 toolset 은 Hermes 에만 있고(`HermesToolsetClient.readEnabled`), turn 마다 읽으면 답이 시작되기 전에 Hermes 왕복이 하나 더 든다. 그래서 절을 도구 유무에 따라 갈라 넣지 않고 한 벌의 글이 두 경우를 모두 말한다.
 

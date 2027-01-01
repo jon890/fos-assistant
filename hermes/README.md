@@ -150,7 +150,7 @@ Docker 실행 공간의 셸 위험 명령, 승인 경로 쓰기, `execute_code` 
 
 예약 작업은 Control Plane 이 갖는다. 기본 비서의 profile 로 돌고, 매일 깨우기는 그 에이전트의 profile 을 쓴다.
 Hermes 의 `cronjob` 도구는 막는다. Hermes 자체 예약 작업의 동작은 [Hermes 예약 작업](docs/contract/sandbox.md#hermes-예약-작업)이 갖는다.
-적용과 확인, profile 별 실제 값은 `fos-home-infra` 가 갖는다.
+적용과 확인, profile 별 실제 값은 운영 환경에서 따로 관리한다.
 
 ## 검사
 
