@@ -213,6 +213,7 @@ test("명령은 이름마다 판정을 모두 내고, 하나라도 틀리면 종
         GH_TOKEN: "",
         GITHUB_STEP_SUMMARY: summary,
         NEEDS: JSON.stringify(needs),
+        VERIFIED_REUSE: "[]",
       },
     });
     return { ...result, summary: readFileSync(summary, "utf8") };
@@ -232,6 +233,27 @@ test("명령은 이름마다 판정을 모두 내고, 하나라도 틀리면 종
       assert.match(failed.stdout, /^통과 hermes:/m);
       assert.match(failed.summary, /\| backend \| 실패 \| .*\|/);
     }
+    const rejectedReuse = run("rejected-reuse", {
+      ...fast,
+      changes: {
+        result: "success",
+        outputs: {
+          ...fast.changes.outputs,
+          "reuse-run-id": "9",
+          "reuse-backend": "true",
+        },
+      },
+      backend: ran("skipped"),
+    });
+    assert.equal(rejectedReuse.status, 1);
+    assert.match(
+      rejectedReuse.stdout,
+      /^실패 backend: .*재검증하지 못했다.*최신 main을 반영한 새 CI 실행.*backend=skipped/m,
+    );
+    assert.match(
+      rejectedReuse.summary,
+      /\| backend \| 실패 \| .*재검증하지 못했다.*최신 main을 반영한 새 CI 실행/,
+    );
     assert.equal(run("empty", {}).status, 1);
     // Draft 실행은 실패를 요약에만 남긴다. draft-checks 가 실패로 남으면 Ready 에서 모두 통과해도 머지가 막힌다.
     const drafted = (draft: string): Needs => ({
@@ -273,6 +295,32 @@ test("앞 실행을 독립적으로 다시 확인한 묶음만 생략을 통과�
     failed.map((v) => v.name),
     ["backend", "browser-mobile", "browser-desktop"],
   );
+  for (const verdict of failed) {
+    assert.match(verdict.reason, /이전 검사 결과 재사용을 재검증하지 못했다/);
+    assert.match(verdict.reason, /최신 main을 반영한 새 CI 실행/);
+  }
+  const partiallyVerified = judge(needs, new Set(["backend"]));
+  assert.ok(partiallyVerified.find((v) => v.name === "backend")?.reused);
+  assert.deepEqual(
+    partiallyVerified.filter((v) => !v.pass).map((v) => v.name),
+    ["browser-mobile", "browser-desktop"],
+  );
+  assert.ok(
+    partiallyVerified
+      .filter((v) => !v.pass)
+      .every((v) => v.reason.includes("재검증하지 못했다")),
+  );
+  for (const outputs of [
+    { ...needs.changes.outputs, "reuse-run-id": "" },
+    { ...needs.changes.outputs, "reuse-backend": "false" },
+  ]) {
+    const unrelated = judge({
+      ...needs,
+      changes: { result: "success", outputs },
+    }).find((v) => v.name === "backend")!;
+    assert.equal(unrelated.pass, false);
+    assert.doesNotMatch(unrelated.reason, /재검증하지 못했다/);
+  }
   const verified = judge(needs, new Set(["backend", "browser"]));
   assert.ok(verified.every((v) => v.pass));
   assert.deepEqual(
