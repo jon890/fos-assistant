@@ -5,6 +5,12 @@
 import { parseArgs } from "node:util";
 
 import { report } from "./run-eval-report.ts";
+import {
+  EvalJournal,
+  fingerprint,
+  UUID,
+  type ReceiptKey,
+} from "./run-eval-journal.ts";
 
 export const TIERS = ["INSTANT", "MEDIUM", "HIGH", "EXTRA_HIGH", "PRO"];
 /** 같은 모델 이름에 무료와 유료 경로가 함께 있는 provider 다. 고정 모델이 무료 경로(":free")가 아니면 --allow-paid 없이 거절한다. */
@@ -22,6 +28,11 @@ export const USAGE = `사용법:
 --tier 는 ${TIERS.join(", ")} 가운데 하나다. 없으면 평가 사용자에게 걸리는 기본 단계다.
 --provider 와 --model 은 단계 대신 모델을 고정한다. 문항 대화의 모든 실행이 그 모델로 돌고, 다른 모델로 돈 실행이 있으면 그 문항은 MODEL_MISMATCH 다.
   --tier 와 함께 쓰지 못한다. provider 가 ${FREE_ONLY_PROVIDERS.join(", ")} 이면 모델 id 가 ":free" 로 끝나야 한다. 유료 모델을 일부러 돌릴 때만 --allow-paid 를 준다.
+--resume 은 앞서 보관한 시작 번호의 접수 상태만 읽는다. 번호가 없거나 접수 여부를 모르면 시작하지 않는다.
+기존 번호가 있으면 기본 실행도 새로 시작하지 않고 그 번호만 읽는다. 앞 평가가 끝났음을 확인한 뒤 --new 로만 새로 시작한다.
+--new 는 기존 평가의 완료를 읽지 못하면 시작하지 않는다. 옛 번호는 지우지 않는다.
+기존 실행의 접수를 읽어도 이 명령이 새로 시작했다는 202 응답 기록이 없으면 결과를 보이고 2 로 끝낸다.
+보관 번호가 도입되기 전에 응답을 잃은 평가를 이 기능으로 확인하거나 새로 보내지 않는다.
 환경 변수: FOS_EVAL_BASE_URL(Control Plane 주소), FOS_EVAL_TOKEN(관리자 토큰)
 이미 도는 평가가 있으면 새로 시작하지 않고 그 평가의 번호를 알린 뒤 2 로 끝낸다.
 종료 코드: 0 통과(사람 비교 대기 포함). 1 기준 미달. 2 사용법 오류, 요청 실패, 이미 도는 평가, 기다림 초과, 평가 환경 오류`;
@@ -39,6 +50,7 @@ export type Options = {
   model: PinnedModel | null;
   pollMs: number;
   maxWaitMs: number;
+  mode?: "resume" | "new";
 };
 
 /** 문항이 쓴 실행의 합이다. 서버의 `EvalResult.ItemUsage` 와 같다. */
@@ -123,6 +135,8 @@ export function parseOptions(argv: string[]): Options | "help" {
         "poll-seconds": { type: "string" },
         "max-wait-minutes": { type: "string" },
         help: { type: "boolean", short: "h" },
+        resume: { type: "boolean" },
+        new: { type: "boolean" },
       },
       allowPositionals: false,
     });
@@ -131,6 +145,18 @@ export function parseOptions(argv: string[]): Options | "help" {
   }
   const { values } = parsed;
   if (values.help) return "help";
+  if (values.resume && values.new)
+    throw new UsageError("--resume 과 --new 는 함께 쓰지 못한다");
+  if (
+    values.resume &&
+    (values.bundle ||
+      values.tier ||
+      values.provider ||
+      values.model ||
+      values["reasoning-effort"] ||
+      values["allow-paid"])
+  )
+    throw new UsageError("--resume 은 평가 조건을 새로 받지 않는다");
   const bundles = values.bundle ?? [];
   for (const bundle of bundles)
     if (!/^[a-z0-9][a-z0-9-]*$/.test(bundle))
@@ -150,6 +176,11 @@ export function parseOptions(argv: string[]): Options | "help" {
     bundles: [...new Set(bundles)],
     tier,
     model,
+    ...(values.resume
+      ? { mode: "resume" as const }
+      : values.new
+        ? { mode: "new" as const }
+        : {}),
     pollMs:
       positive(values["poll-seconds"], "--poll-seconds", DEFAULT_POLL_SECONDS) *
       1000,
@@ -219,7 +250,11 @@ export function baseUrlOf(value: string): string {
   }
   if (parsed.protocol !== "http:" && parsed.protocol !== "https:")
     throw new UsageError("FOS_EVAL_BASE_URL 은 http 나 https 주소여야 한다");
-  return value.replace(/\/+$/, "");
+  if (parsed.username || parsed.password || parsed.search || parsed.hash)
+    throw new UsageError(
+      "FOS_EVAL_BASE_URL 은 인증값이나 질의, 조각을 포함할 수 없다",
+    );
+  return parsed.href.replace(/\/+$/, "");
 }
 
 /**
@@ -237,6 +272,7 @@ async function call(
   try {
     response = await fetch(`${baseUrl}${path}`, {
       method,
+      redirect: "error",
       headers: {
         Authorization: `Bearer ${token}`,
         ...(body === undefined ? {} : { "Content-Type": "application/json" }),
@@ -254,10 +290,190 @@ async function call(
       code?: unknown;
     };
     throw new Error(
-      `${method} ${path} 실패: HTTP ${response.status}${typeof parsed.code === "string" ? ` ${parsed.code}` : ""}`,
+      `${method} ${path} 실패: HTTP ${response.status}${typeof parsed.code === "string" && /^[A-Z0-9_]+$/.test(parsed.code) ? ` ${parsed.code}` : ""}`,
     );
   }
   return response;
+}
+
+type Request = (
+  method: string,
+  path: string,
+  body?: unknown,
+) => Promise<Response>;
+
+async function adminIdOf(request: Request): Promise<number> {
+  let me: { id?: unknown; role?: unknown };
+  try {
+    me = (await (await request("GET", "/api/v1/me")).json()) as typeof me;
+  } catch {
+    throw new Error("인증된 관리자를 확인하지 못했다. 평가를 시작하지 않는다.");
+  }
+  if (
+    !me ||
+    me.role !== "ADMIN" ||
+    typeof me.id !== "number" ||
+    !Number.isSafeInteger(me.id) ||
+    me.id < 1
+  )
+    throw new Error("인증된 관리자를 확인하지 못했다. 평가를 시작하지 않는다.");
+  return me.id;
+}
+
+async function evalView(response: Response): Promise<EvalView> {
+  const view = (await response.json()) as EvalView | null;
+  if (
+    !view ||
+    typeof view.publicId !== "string" ||
+    !UUID.test(view.publicId) ||
+    !["RUNNING", "PASSED", "FAILED"].includes(view.status) ||
+    (view.tier !== null && typeof view.tier !== "string") ||
+    (view.elapsedMs !== null &&
+      (!Number.isFinite(view.elapsedMs) || view.elapsedMs < 0)) ||
+    typeof view.cleaned !== "boolean" ||
+    typeof view.environmentError !== "boolean" ||
+    !Array.isArray(view.bundles) ||
+    !Array.isArray(view.items)
+  )
+    throw new Error("평가 응답을 확인하지 못했다.");
+  return view;
+}
+
+async function receiptView(
+  request: Request,
+  key: ReceiptKey,
+): Promise<EvalView> {
+  try {
+    const response = await request(
+      "GET",
+      `/api/v1/admin/quality/eval-start-receipts/${key.requestId}`,
+    );
+    if (response.status !== 200)
+      throw new Error("접수 조회 응답이 올바르지 않다.");
+    return await evalView(response);
+  } catch {
+    throw new Error(
+      "기존 평가의 접수 여부를 확인하지 못했다. 새 평가는 시작하지 않는다. --resume 으로 다시 확인한다.",
+    );
+  }
+}
+
+async function waitForResult(
+  request: Request,
+  key: ReceiptKey,
+  view: EvalView,
+  options: Options,
+): Promise<number> {
+  const deadline = Date.now() + options.maxWaitMs;
+  const publicId = view.publicId;
+  while (view.status === "RUNNING") {
+    if (Date.now() > deadline) {
+      console.error(
+        `기다림 상한을 넘겼다. 평가 ${view.publicId} 는 계속 돈다. --resume 으로 같은 접수를 확인한다.`,
+      );
+      return 2;
+    }
+    await new Promise((resolve) => setTimeout(resolve, options.pollMs));
+    view = await receiptView(request, key);
+    if (view.publicId !== publicId)
+      throw new Error(
+        "접수한 평가 번호가 달라졌다. 새 평가는 시작하지 않는다.",
+      );
+  }
+  console.log(report(view));
+  return exitCodeOf(view);
+}
+
+async function runEvaluation(
+  request: Request,
+  journal: EvalJournal,
+  adminId: number,
+  options: Options,
+): Promise<number> {
+  const body = {
+    bundles: options.bundles,
+    ...(options.tier ? { tier: options.tier } : {}),
+    ...(options.model ? { model: options.model } : {}),
+  };
+  const intentHash = fingerprint(body);
+  let previous: ReceiptKey | null;
+  try {
+    previous = journal.latest();
+  } catch {
+    throw new Error("보관한 접수 기록을 읽지 못했다. 새로 시작하지 않는다.");
+  }
+  if (previous) {
+    const old = await receiptView(request, previous);
+    let observation;
+    try {
+      observation = journal.observation(previous);
+    } catch {
+      throw new Error(
+        "평가 시작 응답 기록을 읽지 못했다. 새로 시작하지 않는다.",
+      );
+    }
+    if (observation && observation.publicId !== old.publicId)
+      throw new Error("접수한 평가 번호가 달라졌다. 새로 시작하지 않는다.");
+    if (options.mode !== "new") {
+      if (options.mode !== "resume" && previous.intentHash !== intentHash)
+        throw new Error(
+          "앞서 보낸 평가 조건이 다르다. --resume 으로 접수를 확인한다. 완료 뒤 --new 로 새로 시작한다.",
+        );
+      console.error(
+        `앞서 접수한 평가: ${old.publicId}. 새 실행이 아니라 이미 돌던 평가를 가리킬 수도 있다.`,
+      );
+      const result = await waitForResult(request, previous, old, options);
+      if (observation?.status === 202) return result;
+      console.error(
+        "이 요청이 새 평가를 시작했는지 확인하지 못했다. 읽은 결과만 보이고 종료 코드는 2 다.",
+      );
+      return 2;
+    }
+    if (old.status === "RUNNING")
+      throw new Error(
+        "앞 평가가 도는 중이다. --resume 으로 확인한다. 새로 시작하지 않는다.",
+      );
+  } else if (options.mode) {
+    throw new Error(
+      "보관한 평가 시작 번호가 없다. 접수 여부를 몰라 새로 시작하지 않는다.",
+    );
+  }
+  let key: ReceiptKey;
+  try {
+    key = journal.claim(previous, intentHash);
+  } catch {
+    throw new Error(
+      "접수 번호를 안전하게 보관하지 못했다. 새로 시작하지 않는다. --resume 으로 확인한다.",
+    );
+  }
+  let started: Response;
+  let view: EvalView;
+  try {
+    started = await request("POST", "/api/v1/admin/quality/evals", {
+      ...body,
+      requestId: key.requestId,
+      expectedAdminId: adminId,
+    });
+    view = await evalView(started);
+    if (started.status !== 200 && started.status !== 202)
+      throw new Error("평가 시작 상태를 확인하지 못했다.");
+    journal.rememberObservation(key, {
+      status: started.status,
+      publicId: view.publicId,
+    });
+  } catch {
+    throw new Error(
+      "평가 시작 응답을 확인하지 못했다. 번호는 보관했다. --resume 으로 확인하고 다시 시작하지 않는다.",
+    );
+  }
+  if (started.status !== 202) {
+    console.error(
+      `이미 평가가 돌고 있다: ${view.publicId}. --resume 으로 접수를 확인한다.`,
+    );
+    return 2;
+  }
+  console.error(`평가를 시작했다: ${view.publicId}`);
+  return waitForResult(request, key, view, options);
 }
 
 async function main(argv: string[]): Promise<number> {
@@ -268,36 +484,11 @@ async function main(argv: string[]): Promise<number> {
   }
   const env = requireEnv(["FOS_EVAL_BASE_URL", "FOS_EVAL_TOKEN"]);
   const baseUrl = baseUrlOf(env.FOS_EVAL_BASE_URL);
-  const request = (method: string, path: string, body?: unknown) =>
+  const request: Request = (method, path, body) =>
     call(baseUrl, env.FOS_EVAL_TOKEN, method, path, body);
-  const started = await request("POST", "/api/v1/admin/quality/evals", {
-    bundles: options.bundles,
-    ...(options.tier ? { tier: options.tier } : {}),
-    ...(options.model ? { model: options.model } : {}),
-  });
-  let view = (await started.json()) as EvalView;
-  if (started.status !== 202) {
-    console.error(
-      `이미 평가가 돌고 있다: ${view.publicId}. 끝난 뒤 다시 돌린다.`,
-    );
-    return 2;
-  }
-  console.error(`평가를 시작했다: ${view.publicId}`);
-  const deadline = Date.now() + options.maxWaitMs;
-  while (view.status === "RUNNING") {
-    if (Date.now() > deadline) {
-      console.error(
-        `기다림 상한을 넘겼다. 평가 ${view.publicId} 는 계속 돈다. 관리자 「품질」 화면에서 결과를 본다.`,
-      );
-      return 2;
-    }
-    await new Promise((resolve) => setTimeout(resolve, options.pollMs));
-    view = (await (
-      await request("GET", `/api/v1/admin/quality/evals/${view.publicId}`)
-    ).json()) as EvalView;
-  }
-  console.log(report(view));
-  return exitCodeOf(view);
+  const adminId = await adminIdOf(request);
+  const journal = new EvalJournal(baseUrl, adminId);
+  return runEvaluation(request, journal, adminId, options);
 }
 
 if (import.meta.main) {
