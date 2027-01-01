@@ -40,13 +40,12 @@ public class ScreenReadReceipts {
     private final Clock clock;
     private final Map<String, Receipt> entries = new LinkedHashMap<>();
 
-
     /** 도구 요청의 같은 스레드에만 읽기 준비를 둔다. 요청 끝에서 항상 비운다. */
     private final ThreadLocal<ReadWindow> reading = new ThreadLocal<>();
 
+
     private record ReadWindow(ScreenReadReceiptScope scope, String callId, Receipt receipt, String digest) {
     }
-
 
     private record Receipt(ScreenReadReceiptScope scope, String tabId, String document, String callId, Instant issuedAt, Long contextLosses) {
 
