@@ -596,12 +596,8 @@ function publish(directory: string): void {
   }
   const { result, used } = readParts(directory, threads);
   if (!result) {
-    const warning =
-      "Claude 사용량이 소진돼 리뷰를 마치지 못했습니다. 이 커밋은 별도 검토가 필요합니다.";
-    console.log(
-      `orch-claude-review:v1 Claude 사용량 소진 · PR #${number} · ${head} · 대체 요청 미발송`,
-    );
-    summary(warning);
+    const warning = `Claude 사용량 소진 · PR #${number} · ${head} · 대체 요청 미발송`;
+    summary(warning, `orch-claude-review:v1 ${warning}`);
     return;
   }
   const ancestor = git(".", ["merge-base", pull.base.sha, head]).trim();
@@ -654,8 +650,8 @@ function output(values: Record<string, string>): void {
   }
 }
 
-function summary(text: string): void {
-  console.log(text);
+function summary(text: string, log = text): void {
+  console.log(log);
   if (process.env.GITHUB_STEP_SUMMARY)
     appendFileSync(process.env.GITHUB_STEP_SUMMARY, text + "\n\n");
 }

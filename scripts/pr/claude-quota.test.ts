@@ -220,18 +220,12 @@ test("기록과 게시에서 명시적 소진만 경고하고 오류, 결과 누
       .quotaExhausted,
     true,
   );
-  const published = run("publish");
+  const summaryFile = join(cwd, "summary.md");
+  const published = run("publish", { GITHUB_STEP_SUMMARY: summaryFile });
   assert.equal(published.status, 0, published.stdout);
-  assert.deepEqual(
-    published.stdout
-      .split("\n")
-      .filter((line) => line.includes("orch-claude-review:")),
-    [
-      `orch-claude-review:v1 Claude 사용량 소진 · PR #7 · ${head} · 대체 요청 미발송`,
-    ],
-  );
-  assert.doesNotMatch(published.stdout, /::warning/);
-  assert.doesNotMatch(published.stdout, /리뷰를 게시했다/);
+  const warning = `Claude 사용량 소진 · PR #7 · ${head} · 대체 요청 미발송`;
+  assert.equal(published.stdout, `orch-claude-review:v1 ${warning}\n`);
+  assert.equal(readFileSync(summaryFile, "utf8").trim(), warning);
   const failures: Record<string, string>[] = [
     { REVIEW_JOB: "failure" },
     { REVIEW_KEY: "other" },
