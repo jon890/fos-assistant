@@ -1,6 +1,13 @@
 // hosted Ubuntu 합성 검사 전용이다. 호스트의 기본 Docker context 또는 로그인 설정을 읽지 않는다.
 import { spawnSync } from "node:child_process";
-import { mkdirSync, readFileSync, statfsSync } from "node:fs";
+import {
+  mkdirSync,
+  lstatSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  statfsSync,
+} from "node:fs";
 import { join } from "node:path";
 import type { Container, Inventory, Network, Volume } from "./topology.ts";
 
@@ -60,6 +67,60 @@ export function mysqlFixtureArgs(id: string, readiness: boolean): string[] {
     "-N",
     ...(readiness ? ["-e", "SELECT 1"] : []),
   ];
+}
+
+/** hosted Linux 의 시스템 임시 폴더에서 private anchor 를 새로 만든다. 사용자 HOME 의 권한을 바꾸거나 검사 경계를 완화하지 않는다. */
+export function newSyntheticHome(): string {
+  const base = realpathSync("/tmp");
+  const anchor = lstatSync(base);
+  if (
+    base !== "/tmp" ||
+    !anchor.isDirectory() ||
+    (anchor.uid !== 0 && anchor.uid !== process.getuid?.()) ||
+    ((anchor.mode & 0o022) !== 0 &&
+      !(anchor.uid === 0 && (anchor.mode & 0o1000) !== 0))
+  )
+    throw new Error("synthetic temp anchor unavailable");
+  const home = realpathSync(mkdtempSync(join(base, "disposable-topology-")));
+  const stat = lstatSync(home);
+  if (
+    !stat.isDirectory() ||
+    stat.uid !== process.getuid?.() ||
+    (stat.mode & 0o077) !== 0
+  )
+    throw new Error("synthetic temp anchor unavailable");
+  return home;
+}
+
+/** 실제 작업의 세대 번호로 겹치지 않는 합성 DB 이름만 만든다. 운영 DB 이름과 무관하다. */
+export function fixtureDatabaseNames(generation: string) {
+  if (
+    !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(
+      generation,
+    )
+  )
+    throw new Error("synthetic generation invalid");
+  const suffix = generation.replaceAll("-", "");
+  return { app: `fixture_app_${suffix}`, evaluation: `fixture_eval_${suffix}` };
+}
+
+/** stdout/stderr, 실제·기대값, 파일명은 드러내지 않는다. 이미 알려진 실패 종류만 정해진 값으로 내보낸다. */
+export function diagnosticReason(error: unknown): string {
+  if (!(error instanceof Error)) return "UNKNOWN";
+  if (error.message === "ENV_CAPACITY") return "ENV_CAPACITY";
+  if (error.message === "hosted synthetic CI only") return "HOSTED_ONLY";
+  if (error.message === "synthetic temp anchor unavailable")
+    return "TEMP_ANCHOR_REJECTED";
+  if (error.message.startsWith("fixture ownership conflict: "))
+    return "OWNERSHIP_REJECTED";
+  if (error.message.startsWith("synthetic Docker step failed: "))
+    return "DOCKER_COMMAND_FAILED";
+  const code = (error as NodeJS.ErrnoException).code;
+  if (code === "ERR_ASSERTION") return "PROOF_REJECTED";
+  if (code === "EACCES" || code === "EPERM") return "ACCESS_REJECTED";
+  if (code === "ENOENT") return "RESOURCE_MISSING";
+  if (code === "EEXIST") return "RESOURCE_EXISTS";
+  return "UNKNOWN";
 }
 
 export class FixtureDocker {

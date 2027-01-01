@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { randomUUID } from "node:crypto";
+import { chmodSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { join } from "node:path";
+import { DisposableClaims } from "../disposable-claims.ts";
 import {
   cleanupTopology,
   fixtureLabels,
@@ -17,7 +20,14 @@ import {
   type Topology,
 } from "./topology.ts";
 
-import { dockerFailureCode, fixtureUser, mysqlFixtureArgs } from "./docker.ts";
+import {
+  dockerFailureCode,
+  fixtureUser,
+  mysqlFixtureArgs,
+  newSyntheticHome,
+  fixtureDatabaseNames,
+  diagnosticReason,
+} from "./docker.ts";
 
 function fixture(): Topology {
   const generation = randomUUID();
@@ -480,4 +490,66 @@ test("시작 전의 외부 컨테이너 설정에만 남은 망이나 볼륨 참
   s.inventory = () => current;
   assert.throws(() => cleanupTopology(a, s), /foreign volume use/);
   assert.deepEqual(calls, []);
+});
+
+test("공동 쓰기 가능한 사용자 HOME 아래 새 소유표는 거절하고 시스템 임시 anchor 는 그대로 보호한다", () => {
+  const home = newSyntheticHome();
+  try {
+    const shared = join(home, "shared");
+    mkdirSync(shared);
+    chmodSync(shared, 0o777);
+    const previousHome = mkdtempSync(join(shared, "fixture-"));
+    assert.throws(() =>
+      new DisposableClaims(join(previousHome, "fixtures"), previousHome).claim(
+        randomUUID(),
+        home,
+      ),
+    );
+    const second = newSyntheticHome();
+    try {
+      const generation = randomUUID();
+      const store = new DisposableClaims(join(second, "fixtures"), second);
+      assert.equal(store.claim(generation, home).generation, generation);
+      assert.equal(store.inspect(generation).generation, generation);
+    } finally {
+      rmSync(second, { recursive: true, force: true });
+    }
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test("합성 DB 이름은 세대마다 새로 만들고 운영 이름을 입력받지 않는다", () => {
+  const id = randomUUID(),
+    names = fixtureDatabaseNames(id);
+  assert.match(names.app, /^fixture_app_[0-9a-f]{32}$/);
+  assert.match(names.evaluation, /^fixture_eval_[0-9a-f]{32}$/);
+  assert.deepEqual(fixtureDatabaseNames(id), names);
+  assert.notDeepEqual(fixtureDatabaseNames(randomUUID()), names);
+  assert.throws(() => fixtureDatabaseNames("invalid"));
+});
+
+test("합성 실패 원문을 내지 않고 고정 이유만 고른다", () => {
+  assert.equal(
+    diagnosticReason(new Error("unknown private detail")),
+    "UNKNOWN",
+  );
+  assert.equal(
+    diagnosticReason(new Error("fixture ownership conflict: RAW")),
+    "OWNERSHIP_REJECTED",
+  );
+  assert.equal(
+    diagnosticReason(new Error("synthetic Docker step failed: raw")),
+    "DOCKER_COMMAND_FAILED",
+  );
+  assert.equal(
+    diagnosticReason(Object.assign(new Error("raw"), { code: "EACCES" })),
+    "ACCESS_REJECTED",
+  );
+  assert.equal(
+    diagnosticReason(
+      Object.assign(new Error("raw"), { code: "ERR_ASSERTION" }),
+    ),
+    "PROOF_REJECTED",
+  );
 });

@@ -1,6 +1,5 @@
 // GitHub Actions 의 새 Ubuntu VM 에서만 합성 A/B topology 를 띄운다. 실제 FOS/모델/사용자 계정을 쓰지 않는다.
 import assert from "node:assert/strict";
-import { homedir } from "node:os";
 import { randomBytes, randomUUID } from "node:crypto";
 import {
   closeSync,
@@ -9,7 +8,6 @@ import {
   fsyncSync,
   lstatSync,
   mkdirSync,
-  mkdtempSync,
   openSync,
   readFileSync,
   realpathSync,
@@ -17,7 +15,14 @@ import {
   writeFileSync,
 } from "node:fs";
 import { dirname, join, resolve } from "node:path";
-import { FixtureDocker, fixtureUser, mysqlFixtureArgs } from "./docker.ts";
+import {
+  FixtureDocker,
+  fixtureUser,
+  mysqlFixtureArgs,
+  newSyntheticHome,
+  fixtureDatabaseNames,
+  diagnosticReason,
+} from "./docker.ts";
 import {
   DisposableClaims,
   type DisposableClaimView,
@@ -42,6 +47,7 @@ import {
 
 const REPO = resolve(import.meta.dirname, "../../../..");
 const ENTRY = "/fixture/infra/local/stack/disposable-test/";
+const RECEIPT_ADDRESS = `import { readSyntheticReceiptUrl } from "${ENTRY}fake-receipt-server.ts";const u=readSyntheticReceiptUrl();`;
 const ROLES: Role[] = [
   "mysql",
   "hermes",
@@ -111,6 +117,7 @@ type Fixture = {
   receiptDir: string;
   password: string;
   topology: Topology;
+  databases: ReturnType<typeof fixtureDatabaseNames>;
 };
 
 function unique<T>(values: T[], pred: (value: T) => boolean): T {
@@ -180,10 +187,37 @@ async function create(
   store: DisposableClaims,
   root: string,
   images: { node: string; mysql: string },
+  round: "A" | "B",
 ): Promise<Fixture> {
+  type Step =
+    | "claim"
+    | "namespace"
+    | "durable-markers"
+    | "copy-fixtures"
+    | "main-network-create"
+    | "main-network-proof"
+    | "sandbox-network-create"
+    | "sandbox-network-proof"
+    | "volume-create"
+    | "volume-proof"
+    | "fixture-user"
+    | "topology-proof"
+    | "mysql-ready"
+    | "database-sentinels"
+    | "hermes-ready"
+    | "receipt-ready"
+    | "side-sentinels"
+    | "route-proof"
+    | "ready-proof"
+    | `${Role}-${"precreate" | "create" | "proof" | "security-proof" | "mount-proof" | "network-proof" | "start"}`;
+  const at = (step: Step) => {
+    phase = `create-${round}:${step}`;
+  };
+  at("claim");
   const claim = store.claim(randomUUID(), REPO);
   const project = "fos-local-" + claim.slot;
   const receiptDir = join(root, "topology", claim.slot);
+  at("namespace");
   // 기존 자원 이름이나 데이터가 있을 때는 그 세대를 사용하지 않는다.
   if (
     !absent(docker.inventory(), project, claim.generation) ||
@@ -191,6 +225,7 @@ async function create(
     lstatSync(receiptDir, { throwIfNoEntry: false })
   )
     throw new Error("fixture namespace already in use");
+  at("durable-markers");
   mkdirSync(receiptDir, { recursive: true, mode: 0o700 });
   syncDir(root);
   syncDir(dirname(receiptDir));
@@ -207,10 +242,12 @@ async function create(
     generation: claim.generation,
     kind: "host-data",
   });
+  at("copy-fixtures");
   const code = copyCode(claim.dataRoot);
   const generation = claim.generation;
   const lab = (role: string) =>
     labels(fixtureLabels(generation, project, role));
+  at("main-network-create");
   const mainId = docker.run([
     "network",
     "create",
@@ -219,8 +256,10 @@ async function create(
     ...lab("main"),
     project,
   ]);
+  at("main-network-proof");
   const main = unique(docker.inventory().networks, (it) => it.id === mainId);
   verifyCreatedNetwork(main, generation, project, "main", mainId);
+  at("sandbox-network-create");
   const sandboxId = docker.run([
     "network",
     "create",
@@ -229,11 +268,13 @@ async function create(
     ...lab("sandbox"),
     project + "-sandbox",
   ]);
+  at("sandbox-network-proof");
   const sandbox = unique(
     docker.inventory().networks,
     (it) => it.id === sandboxId,
   );
   verifyCreatedNetwork(sandbox, generation, project, "sandbox", sandboxId);
+  at("volume-create");
   const volume = docker.run([
     "volume",
     "create",
@@ -241,15 +282,18 @@ async function create(
     project + "-mysql",
   ]);
   assert.equal(volume, project + "-mysql");
+  at("volume-proof");
   const database = unique(
     docker.inventory().volumes,
     (it) => it.name === volume,
   );
   verifyCreatedVolume(database, generation, project);
+  at("fixture-user");
   const user = fixtureUser(process.getuid?.(), process.getgid?.());
   const password = randomBytes(24).toString("hex");
   const ids: Partial<Record<Role, string>> = {};
   for (const role of ROLES) {
+    at(`${role}-precreate`);
     const network = role === "sandbox" ? sandboxId : mainId;
     const args = [
       "create",
@@ -311,6 +355,7 @@ async function create(
         );
       } else args.push(images.node, "node", "-e", "setInterval(()=>{},1000)");
     }
+    at(`${role}-create`);
     const id = docker.run(
       args,
       undefined,
@@ -319,16 +364,19 @@ async function create(
     assert.match(id, /^[0-9a-f]{64}$/);
     ids[role] = id;
     // 시작 전 생성한 컨테이너와 마운트, 네트워크를 확인한다. 외부 자원으로 바뀌었으면 시작하지 않는다.
+    at(`${role}-proof`);
     const created = docker.inventory();
     const container = unique(created.containers, (it) => it.id === id);
     assert.equal(container.name, project + "-" + role);
     assert.equal(container.running, false);
+    at(`${role}-security-proof`);
     assert.equal(container.privileged, false);
     assert.equal(hasNoNewPrivileges(container.securityOpt), true);
     assert.deepEqual(Object.keys(container.ports ?? {}), []);
     assert.equal(container.labels["fos.regress.generation"], generation);
     assert.equal(container.labels["fos.regress.project"], project);
     assert.equal(container.labels["fos.regress.role"], role);
+    at(`${role}-mount-proof`);
     if (role === "mysql") {
       assert.deepEqual(
         unique(created.volumes, (it) => it.name === volume),
@@ -360,6 +408,7 @@ async function create(
         );
       } else assert.equal(container.mounts.length, 0);
     }
+    at(`${role}-network-proof`);
     // Docker 는 시작 전 NetworkID 를 아직 쓰지 않을 수 있다. 이름/ID 중 정확한 한 망만 허용한다.
     const expectedNetwork = role === "sandbox" ? sandbox : main;
     assert(
@@ -380,8 +429,10 @@ async function create(
     assert.equal(actualNetwork.internal, true);
     assert.equal(actualNetwork.ipv6, false);
     assert.deepEqual(actualNetwork.labels, expectedNetwork.labels);
+    at(`${role}-start`);
     docker.run(["start", id]);
   }
+  at("topology-proof");
   const inventory = docker.inventory();
   const topology: Topology = {
     generation,
@@ -404,13 +455,17 @@ async function create(
   for (const role of ROLES)
     assert.equal(topology.containers[role].name, project + "-" + role);
   verifyTopology(topology, inventory);
+  at("mysql-ready");
   await readyMysql(docker, topology.containers.mysql.id, password);
-  const fixture = { claim, project, receiptDir, password, topology };
+  const databases = fixtureDatabaseNames(generation);
+  const fixture = { claim, project, receiptDir, password, topology, databases };
+  at("database-sentinels");
   sql(
     docker,
     fixture,
-    `CREATE DATABASE assistant; CREATE DATABASE assistant_eval; CREATE TABLE assistant.sentinel(id CHAR(36)); INSERT INTO assistant.sentinel VALUES ('${generation}'); CREATE TABLE assistant_eval.sentinel(id CHAR(36)); INSERT INTO assistant_eval.sentinel VALUES ('${generation}');`,
+    `CREATE DATABASE ${databases.app}; CREATE DATABASE ${databases.evaluation}; CREATE TABLE ${databases.app}.sentinel(id CHAR(36)); INSERT INTO ${databases.app}.sentinel VALUES ('${generation}'); CREATE TABLE ${databases.evaluation}.sentinel(id CHAR(36)); INSERT INTO ${databases.evaluation}.sentinel VALUES ('${generation}');`,
   );
+  at("hermes-ready");
   for (let i = 0; i < 30; i++) {
     try {
       readProfile(docker, fixture);
@@ -421,14 +476,17 @@ async function create(
       await sleep(1000);
     }
   }
+  at("receipt-ready");
   for (let i = 0; i < 30; i++) {
     try {
       docker.run([
         "exec",
         topology.containers.backend.id,
         "node",
+        "--input-type=module",
         "-e",
-        "fetch('http://127.0.0.1:8080/receipt/'+process.argv[1]).then(r=>{if(r.status!==404)process.exit(1)})",
+        RECEIPT_ADDRESS +
+          "fetch(u+'/receipt/'+process.argv[1]).then(r=>{if(r.status!==404)process.exit(1)})",
         generation,
       ]);
       break;
@@ -438,6 +496,7 @@ async function create(
       await sleep(1000);
     }
   }
+  at("side-sentinels");
   for (const role of ["browser", "sandbox"] as const)
     docker.run([
       "exec",
@@ -447,6 +506,7 @@ async function create(
       "require('node:fs').writeFileSync('/tmp/fixture-sentinel',process.argv[1])",
       generation,
     ]);
+  at("route-proof");
   // 신뢰하는 합성 코드에 대해 외부 요청 없이 기본 경로만 읽는다. 내부망 자체가 호스트 게이트웨이 서비스까지 격리한다는 뜻은 아니며,
   // 실제 제품/공급자 권한이나 일반적인 외부 통신 차단을 증명하지 않는다.
   // https://docs.docker.com/reference/cli/docker/network/create/#network-internal-mode---internal
@@ -462,6 +522,7 @@ async function create(
     ]);
     assert.equal(hasNoExternalDefaultRoute(ipv4, ipv6), true);
   }
+  at("ready-proof");
   durable(join(receiptDir, "READY.json"), topology);
   return fixture;
 }
@@ -483,7 +544,7 @@ function sentinel(docker: FixtureDocker, fixture: Fixture) {
     db: sql(
       docker,
       fixture,
-      "SELECT id FROM assistant.sentinel; SELECT id FROM assistant_eval.sentinel;",
+      `SELECT id FROM ${fixture.databases.app}.sentinel; SELECT id FROM ${fixture.databases.evaluation}.sentinel;`,
     ),
     profile: readProfile(docker, fixture),
     files: ["browser", "sandbox"].map((role) =>
@@ -529,8 +590,10 @@ function start(docker: FixtureDocker, fixture: Fixture): void {
       "exec",
       fixture.topology.containers.backend.id,
       "node",
+      "--input-type=module",
       "-e",
-      "fetch('http://127.0.0.1:8080/start',{method:'POST',body:JSON.stringify({requestId:process.argv[1]})}).then(r=>{if(!r.ok)process.exit(2)}).catch(()=>process.exit(1))",
+      RECEIPT_ADDRESS +
+        "fetch(u+'/start',{method:'POST',body:JSON.stringify({requestId:process.argv[1]})}).then(r=>{if(!r.ok)process.exit(2)}).catch(()=>process.exit(1))",
       fixture.claim.generation,
     ]);
   } catch (error) {
@@ -547,8 +610,10 @@ function receipt(docker: FixtureDocker, fixture: Fixture): unknown {
         "exec",
         fixture.topology.containers.backend.id,
         "node",
+        "--input-type=module",
         "-e",
-        "fetch('http://127.0.0.1:8080/receipt/'+process.argv[1]).then(async r=>console.log(r.ok?JSON.stringify(await r.json()):'null'))",
+        RECEIPT_ADDRESS +
+          "fetch(u+'/receipt/'+process.argv[1]).then(async r=>console.log(r.ok?JSON.stringify(await r.json()):'null'))",
         fixture.claim.generation,
       ]),
     );
@@ -669,9 +734,8 @@ async function main() {
     process.argv.slice(2).join(" ") !== "--synthetic-ci"
   )
     throw new Error("hosted synthetic CI only");
-  const home = realpathSync(
-    mkdtempSync(join(realpathSync(homedir()), ".disposable-topology-")),
-  );
+  phase = "fixture-home";
+  const home = newSyntheticHome();
   const root = join(home, "fixtures");
   const store = new DisposableClaims(root, home);
   const docker = new FixtureDocker(home);
@@ -689,7 +753,8 @@ async function main() {
   };
   const built = docker.capacity(home, 7);
   phase = "create-A";
-  const a = await create(docker, store, root, images);
+  const a = await create(docker, store, root, images, "A");
+  phase = "capacity-before-B";
   const aMeasured = docker.slotBytes(
     Object.values(a.topology.containers).map((it) => it.id),
   );
@@ -697,7 +762,8 @@ async function main() {
   if (beforeB.memoryBytes - Math.max(aMeasured, 3 * GIB) < 4 * GIB)
     throw new Error("ENV_CAPACITY");
   phase = "create-B";
-  const b = await create(docker, store, root, images);
+  const b = await create(docker, store, root, images, "B");
+  phase = "capacity-A-B";
   const both = docker.capacity(home, 1);
   const measuredA = docker.slotBytes(
     Object.values(a.topology.containers).map((it) => it.id),
@@ -757,6 +823,13 @@ main().catch((error: unknown) => {
       : message === "hosted synthetic CI only"
         ? "HOSTED_ONLY"
         : "SYNTHETIC_TOPOLOGY_FAILED";
-  console.error(code + " (" + phase + "): unresolved fixture retained");
+  console.error(
+    code +
+      " (" +
+      phase +
+      "): " +
+      diagnosticReason(error) +
+      "; unresolved fixture retained",
+  );
   process.exitCode = 1;
 });

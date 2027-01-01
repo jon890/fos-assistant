@@ -1,6 +1,10 @@
 // 이 HTTP 서버는 topology 검사만 위한 합성 실행이다. 실제 평가/모델 API 가 아니다.
 import { createServer } from "node:http";
 import { randomUUID } from "node:crypto";
+import { writeFileSync, readFileSync } from "node:fs";
+import { once } from "node:events";
+
+const ADDRESS_FILE = "/tmp/fixture-receipt-url";
 
 export function syntheticReceiptServer(generation: string, settleMs = 500) {
   let runId: string | undefined;
@@ -49,8 +53,44 @@ export function syntheticReceiptServer(generation: string, settleMs = 500) {
   });
 }
 
+/** 실제로 할당된 loopback 주소만 파일로 보관한다. 고정 포트나 외부 주소는 쓰지 않는다. */
+export async function startSyntheticReceiptRuntime(
+  generation: string,
+  addressFile = ADDRESS_FILE,
+) {
+  const server = syntheticReceiptServer(generation);
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  try {
+    const address = server.address();
+    if (!address || typeof address === "string" || !address.port)
+      throw new Error("synthetic receipt address missing");
+    writeFileSync(addressFile, `http://127.0.0.1:${address.port}`, {
+      flag: "wx",
+      mode: 0o600,
+    });
+    return server;
+  } catch (error) {
+    server.close();
+    throw error;
+  }
+}
+
+export function readSyntheticReceiptUrl(addressFile = ADDRESS_FILE): string {
+  const url = new URL(readFileSync(addressFile, "utf8"));
+  if (
+    url.protocol !== "http:" ||
+    url.hostname !== "127.0.0.1" ||
+    !url.port ||
+    url.username ||
+    url.password ||
+    url.pathname !== "/" ||
+    url.search ||
+    url.hash
+  )
+    throw new Error("synthetic receipt address invalid");
+  return url.origin;
+}
+
 if (import.meta.main)
-  syntheticReceiptServer(process.env.FIXTURE_GENERATION!).listen(
-    8080,
-    "127.0.0.1",
-  );
+  await startSyntheticReceiptRuntime(process.env.FIXTURE_GENERATION!);
