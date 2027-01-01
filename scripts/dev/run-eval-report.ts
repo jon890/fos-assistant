@@ -1,4 +1,4 @@
-import type { EvalView } from "./run-eval.ts";
+import type { EvalView, ItemUsage } from "./run-eval.ts";
 const BUNDLE_STATUS: Record<string, string> = {
   PASSED: "통과",
   FAILED: "미달",
