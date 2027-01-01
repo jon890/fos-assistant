@@ -514,6 +514,51 @@ test("화면을 열지 못하거나 말없이 끊기면 할 일만 알리고 다
   });
 });
 
+for (const [code, expected] of [
+  [
+    "BROWSER_UNAVAILABLE",
+    "지금은 브라우저를 쓸 수 없어요. 잠시 뒤 다시 시도해 주세요.",
+  ],
+  ["BROWSER_START_FAILED", "브라우저를 켜지 못했어요. 잠시 뒤 다시 켜 주세요."],
+  ["INTERNAL_ERROR", "화면 연결이 끊겼어요. 다시 열어 주세요."],
+] as const) {
+  test(`화면 연결을 다시 열지 못하면 마지막으로 확인된 브라우저 오류를 보여 준다 (${code})`, async ({
+    page,
+  }) => {
+    await page.clock.install();
+    const fake = await fakeScreen(page);
+    await openScreen(page, fake);
+    await fake.end();
+
+    for (const [delay, failure] of [
+      [1_000, "BROWSER_START_FAILED"],
+      [2_000, "BROWSER_START_FAILED"],
+      [4_000, code],
+    ] as const) {
+      const opens = (await fake.opens()).length;
+      await fake.fail(503, { code: failure, message: "private diagnostic" });
+      await advanceClockUntil(
+        page,
+        delay,
+        async () => (await fake.opens()).length > opens,
+        "화면 연결 다시 열기",
+      );
+    }
+    await expect.poll(fake.opens).toHaveLength(4);
+    await expect(page.getByText(expected, { exact: true })).toBeVisible();
+    if (code !== "BROWSER_START_FAILED")
+      await expect(
+        page.getByText("브라우저를 켜지 못했어요. 잠시 뒤 다시 켜 주세요."),
+      ).toHaveCount(0);
+    await expect(page.getByText("private diagnostic")).toHaveCount(0);
+    await page.getByRole("button", { name: "다시 열기" }).click();
+    await expect.poll(fake.opens).toHaveLength(5);
+    expect(
+      new URL((await fake.opens())[4]!).searchParams.has("reconnect"),
+    ).toBe(false);
+  });
+}
+
 test("브라우저를 켜는 동안은 여는 중이라고 하고, 화면이 열린 뒤 첫 그림이 10초 동안 오지 않으면 받지 못했다고 알리며, 다시 열면 새로 이어 그림을 보인다", async ({
   page,
 }) => {

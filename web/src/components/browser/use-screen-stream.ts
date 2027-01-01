@@ -7,7 +7,7 @@ import {
   useState,
   type RefObject,
 } from "react";
-import { describeFailure } from "@/components/error-message";
+import { describeError, describeFailure } from "@/components/error-message";
 import { openBrowserScreen, sendScreenInput } from "@/lib/browser-api";
 import type { ScreenOwner } from "@/lib/screen-hold";
 import { readEventStream } from "@/lib/stream";
@@ -46,6 +46,18 @@ const CLOSED: Record<string, string> = {
 const moving = new Set<string>();
 
 const LOST = "화면 연결이 끊겼어요. 다시 열어 주세요.";
+
+/** 다시 열기를 다 쓴 마지막 응답에서 확인한 브라우저 오류만 보인다. 연결 단절이나 서버 내부 오류를 브라우저가 꺼진 것으로 보지 않는다. */
+async function finalReconnectFailure(response: Response): Promise<string> {
+  try {
+    const { code } = (await response.json()) as { code?: unknown };
+    if (code === "BROWSER_START_FAILED" || code === "BROWSER_UNAVAILABLE")
+      return describeError(code, LOST);
+  } catch {
+    // 오류 본문을 읽지 못해도 연결이 끊겼다는 사실은 남는다.
+  }
+  return LOST;
+}
 
 /**
  * 카드가 넘긴 화면 SSE 의 수명과 입력 전송이다. 동작은 `docs/features/browser/user-browser/flow.md` 의 「로그인 화면」 이 갖는다.
@@ -183,7 +195,13 @@ export function useScreenStream({
           // 이미 한 번 붙은 뒤의 5xx 는 Control Plane 이 잠깐 닿지 않는 것이다. 다음 대기로 넘긴다.
           if (!response.ok && !(attached && response.status >= 500))
             return close(await describeFailure(response));
-          if (!response.ok) throw new Error("screen unavailable");
+          if (!response.ok) {
+            if (retries < RECONNECT_MS.length)
+              throw new Error("screen unavailable");
+            const message = await finalReconnectFailure(response);
+            if (controller.signal.aborted) return;
+            return close(message);
+          }
           attached = true;
           setConnected(true);
           generation.current += 1;
