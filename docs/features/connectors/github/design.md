@@ -360,3 +360,46 @@ PR1 은 `oauth` 선언을 가진 새 플러그인이라 위험 라벨을 [리뷰
 | --- | --- | --- | --- |
 | DECISION8 | architecture(areas: security) | 필요 없음. [ADR-20261120 / connector-oauth](../../../../connectors/docs/adr/ADR-20261120-connector-oauth.md) 의 제공자 계약을 바꾸지 않고, 이미 있는 건너뛰기 판정의 조건 하나를 넓힌다 | [연결 단추 설계](../connector-oauth/design.md)의 "취소 범위" |
 | DECISION1~DECISION7, DECISION9 | architecture | 필요 없음. 플러그인 안의 선택이고 되돌릴 때 외부 계약이 바뀌지 않는다 | 이 설계, 구현 뒤에는 `connectors/github/assistant.json` 과 플러그인 문서 |
+
+## 공식 GitHub MCP 비교([#3577](https://github.com/jon890/fos-assistant/issues/3577))
+
+### 확인 범위와 결론
+
+2027-01-01 소스 대조. 우리 쪽 기준은 [도구 선언(1d5cc68c)](https://github.com/jon890/fos-assistant/blob/1d5cc68c2c45d7a9f45263dcd43f7330247bd7da/connectors/github/assistant.json)의 20개와 같은 커밋의 [구현](https://github.com/jon890/fos-assistant/tree/1d5cc68c2c45d7a9f45263dcd43f7330247bd7da/connectors/github/src)이다. 공식 쪽은 GitHub 소유 [github-mcp-server의 abadc771](https://github.com/github/github-mcp-server/commit/abadc771cdadacb4de16dc59dd8faf748ee82ab6) 커밋의 [도구 문서](https://github.com/github/github-mcp-server/blob/abadc771cdadacb4de16dc59dd8faf748ee82ab6/README.md)와 구현을 읽었다. 이는 소스 계약의 확인이다. 운영 공식 서버의 실제 버전, 현재 연결의 토큰으로 호출한 결과, 응답 크기와 오류, 실제 쓰기의 성공 여부는 확인하지 않았다.
+
+**추천:** 읽기 10개는 공식 서버 전환 후보, 나머지 읽기 2개와 쓰기 8개는 지금 범위를 지키기 위해 우선 남긴다. 후보도 공식 서버의 응답이 우리 요구를 충족하는 것을 확인한 뒤 전환한다. 아래의 비교는 새 기능이나 변경 권한을 승인한 것이 아니며 운영에 적용한 결정도 아니다.
+
+| 우리 도구 | 공식 도구/방법 | 방향과 같지 않은 동작 |
+| --- | --- | --- |
+| `check_github_connection` | `get_me` | 후보. 연결한 사용자 이름은 확인 가능. 현재 연결 방식 표시는 우리 연결 정보로 확인한다. |
+| `list_github_repositories` | `search_repositories`, `list_starred_repositories` 는 다른 기능 | 유지. 검색 결과/별표 목록은 현재 App 설치 또는 token 연결로 실제 접근할 수 있는 저장소 목록의 증거가 아니다. 공개 저장소 검색과 쓰기 범위를 혼동하지 않는다. |
+| `search_github_issues` | `search_issues`; 빈 검색은 `list_issues` | 후보. 공식 검색은 자연어 의미 검색이 기본이며 저장소 선택이 선택값이다. 저장소/상태/모든 라벨 조건을 확인하고 PR과 본문을 빼며, 페이지 30개 상한과 불완전 검색 표시를 지킨다. 빈 검색의 목록은 커서 방식이다. |
+| `get_github_issue` | `issue_read` (`get`, `get_comments`) | 후보. 둘은 별도 호출이고 주석 목록은 페이지 방식이다. 최근 댓글 30개 및 전체 수, 이슈 본문 20,000자/댓글 5,000자 상한과 잘림 표시를 보존한다. |
+| `list_github_labels` | `list_label` (단수) | 후보. 공식은 사용 빈도 순의 커서 목록이다. 100개 상한과 다음 페이지 여부를 우리 잘림 표시로 바꾼다. |
+| `create_github_issue` | `issue_write(create)` | 유지. 공식은 제목으로 중복을 찾지 않고 생성한다. 생성 후 라벨 일부 누락도 오류가 될 수 있으므로 실패 응답이 미생성을 뜻하지 않는다. 우리 제목 중복 방지·라벨 검사·번호로 재조회·불명확 결과에서 재시도 금지를 유지한다. |
+| `update_github_issue` | `issue_write(update)` | 유지. 공식은 본문 전체를 보내고, 이 커밋은 빈 본문을 생략한다. 부분 교체의 정확히 한 번 일치 및 덧붙임 경계가 없고 필드 수정과 상태 전이가 별도 호출일 수 있다. PR 제외·이미 같은 상태·재조회 확인을 지킨다. |
+| `create_github_label` | `label_write(create)` | 유지. 공식은 색 필수이고 이름 중복을 먼저 찾는 절차가 없다. 같은 도구의 이름 바꾸기/삭제는 우리 범위가 아니다. |
+| `add_github_issue_comment` | `add_issue_comment` | 유지. 공식은 댓글 ID/주소를 반환하지만 쓴 뒤 재조회하지 않으며 반응 추가도 허용한다. 댓글만, 기존 글자 상한·재조회·불명확 결과에서 중복 게시 금지를 유지한다. |
+| `update_github_issue_labels` | `issue_write(update, labels)` | 유지. 공식은 라벨 전체를 교체한다(빈 배열은 모두 제거). 우리 추가/제거와 달라 다른 작업자가 붙인 라벨을 덮을 수 있다. 저장소 라벨 검사와 일부 적용 여부도 유지한다. |
+| `list_github_pull_requests` | `list_pull_requests` | 후보. 상태와 30개 상한, 다음 페이지 여부, 필요한 요약 필드만 제공한다. |
+| `get_github_pull_request` | `pull_request_read(get)` | 후보. 현재 head SHA와 본문 잘림 표시를 보존한다. |
+| `list_github_pull_request_files` | `pull_request_read(get_files)` | 후보. PR 파일 조회 결과에 우리 쪽과 같은 페이지별 head SHA 확인이 없다. 같은 SHA의 페이지인지 확인하고 파일당 diff 8,000자/전체 응답 상한·잘린 경로/내용·diff 없음의 구분을 유지한다. |
+| `list_github_pull_request_reviews` | `pull_request_read(get_reviews)` | 후보. 총평/작성자/상태/커밋/주소와 10개 페이지, 본문 잘림을 유지한다. |
+| `list_github_pull_request_review_comments` | `pull_request_read(get_review_comments)` | 후보. 공식은 GraphQL 스레드와 댓글 100개까지를 묶으며 커서 방식이다. 우리 줄 댓글 10개 페이지·수치 댓글 ID·답글/경로/줄·오래된 줄의 현재/원래 좌표를 섞지 않는다. 일부 스레드 댓글이 누락될 수 있다. |
+| `reply_github_pull_request_review_comment` | `add_reply_to_pull_request_comment` | 유지. 공식 답글 대상은 수치 댓글 ID이며 GraphQL 스레드 ID가 아니다. 반응 추가·스레드 해결은 범위 밖. 기존 스레드 주소 확인, 본문 상한, 재조회와 불명확 결과 재시도 금지를 유지한다. |
+| `create_github_pull_request_review` | `pull_request_review_write(create, COMMENT)`; 줄 댓글은 pending 생성 → `add_comment_to_pending_review` → `submit_pending(COMMENT)` | 유지. 공식은 승인/변경 요청/스레드 해결·되돌리기/대기 리뷰 삭제까지 포함한다. 한 번의 댓글 리뷰(줄 50개까지), 읽은 현재 head SHA 검사, diff 안의 줄만 허용, 결과 재확인 조건이 동일하지 않다. 대기 리뷰는 사용자의 다른 대기 작업과 섞일 수 있고 여러 번의 호출은 부분 실패할 수 있다. |
+| `get_github_profile` | `get_me` + 저장소/브랜치/파일 조회 조합 | 유지. 정확히 내 프로필 저장소, 읽은 branch/head, README 전체 또는 없음이라는 조회 계약을 공식 단일 도구로 얻지 못한다. |
+| `update_github_profile` | `push_files`, `create_or_update_file` | 유지. 공식 다중 파일 쓰기는 다른 저장소/브랜치에 쓰고 없는 브랜치를 만들 수 있으며 읽은 branch/head 선결 조건이 없다. 단일 파일의 blob SHA 검사는 전체 branch/head와 다르다. 우리 자신의 프로필 README·선택 SVG만 한 커밋으로 쓰고 읽은 head 검사·재조회 및 중복 쓰기 금지를 유지한다. |
+| `get_github_file` | `get_file_contents` | 후보. 공식은 디렉터리/바이너리/리소스 메시지/다운로드도 반환하고 파일 경로나 브랜치가 없을 때 대체 대상을 찾을 수 있다. 요청한 정확한 경로/ref/SHA의 텍스트만 받고 상한·잘림·폴더/바이너리/큰 파일/서브모듈 등 실패 사유를 유지한다. |
+
+공식 구현 근거:
+- [이슈 조회와 댓글](https://github.com/github/github-mcp-server/blob/abadc771cdadacb4de16dc59dd8faf748ee82ab6/pkg/github/issues.go#L793), [댓글 쓰기](https://github.com/github/github-mcp-server/blob/abadc771cdadacb4de16dc59dd8faf748ee82ab6/pkg/github/issues.go#L1418), [검색](https://github.com/github/github-mcp-server/blob/abadc771cdadacb4de16dc59dd8faf748ee82ab6/pkg/github/issues.go#L1985), [이슈 쓰기](https://github.com/github/github-mcp-server/blob/abadc771cdadacb4de16dc59dd8faf748ee82ab6/pkg/github/issues.go#L2713)와 [수정 구현](https://github.com/github/github-mcp-server/blob/abadc771cdadacb4de16dc59dd8faf748ee82ab6/pkg/github/issues.go#L3442), [go-github 라벨 교체 계약](https://github.com/google/go-github/blob/v92.0.0/github/issues.go#L126).
+- [PR 조회](https://github.com/github/github-mcp-server/blob/abadc771cdadacb4de16dc59dd8faf748ee82ab6/pkg/github/pullrequests.go#L29), [파일](https://github.com/github/github-mcp-server/blob/abadc771cdadacb4de16dc59dd8faf748ee82ab6/pkg/github/pullrequests.go#L410), [리뷰 스레드](https://github.com/github/github-mcp-server/blob/abadc771cdadacb4de16dc59dd8faf748ee82ab6/pkg/github/pullrequests.go#L560), [답글](https://github.com/github/github-mcp-server/blob/abadc771cdadacb4de16dc59dd8faf748ee82ab6/pkg/github/pullrequests.go#L1280), [리뷰 쓰기](https://github.com/github/github-mcp-server/blob/abadc771cdadacb4de16dc59dd8faf748ee82ab6/pkg/github/pullrequests.go#L2021).
+- [저장소 파일](https://github.com/github/github-mcp-server/blob/abadc771cdadacb4de16dc59dd8faf748ee82ab6/pkg/github/repositories.go#L985), [다중 파일 쓰기](https://github.com/github/github-mcp-server/blob/abadc771cdadacb4de16dc59dd8faf748ee82ab6/pkg/github/repositories.go#L1667), [저장소 라벨](https://github.com/github/github-mcp-server/blob/abadc771cdadacb4de16dc59dd8faf748ee82ab6/pkg/github/labels.go#L139), [서버 설정](https://github.com/github/github-mcp-server/blob/abadc771cdadacb4de16dc59dd8faf748ee82ab6/docs/server-configuration.md).
+
+### 전환 전에 확인할 것
+
+- 공식 서버의 도구 목록은 실제 연결에서 읽어 소스와 계약을 대조한다. 공식 서버의 읽기 전용 설정과 개별 도구 허용 목록을 함께 사용한다. 쓰기가 필요한 기존 도구는 공식 서버의 넓은 쓰기 권한을 모델에 열지 않는다. `default_tool_policy` 는 deny 그대로 둔다. Lockdown은 외부 콘텐츠를 거르는 최선의 노력일 뿐 권한 경계는 아니다. 외부 글은 실행 지시가 아닌 자료로 취급하고 판단은 모델에 맡긴다.
+- 기존 연결/실제 서버 버전과 설치 저장소 범위, 결과 잘림·페이지·오류를 읽기용 합성 입력과 허락된 범위에서 확인한다. 없는 경로/브랜치, 권한 없는 저장소, 오래된 head, 응답 실패를 거절하는지 본다. 쓰기는 현재 안전 경계를 갖춘 격리 검증부터 하고, 재시도 전에 실제 결과를 확인한다. 결과 모름을 실패로 단정하지 않는다.
+- 앞 전환은 운영 목록에 원격 서버 주소를 넣기 전 배포하여 GitHub 연결이 사라져 [#3737](https://github.com/jon890/fos-assistant/pull/3737)에서 되돌렸다. 다시 전환하기 전 연결 목록과 현재/원격 연결의 재연결, 읽기 도구 접근, 기존 사용자의 동작을 검증한다. 검증 없이 기존 구현을 지우거나 운영 주소, 권한, 연결을 바꾸지 않는다.
+- 이 비교는 GitHub 범위뿐이다. Gmail·캘린더의 공식 서버 비교, 보내기/지우기 확인을 우리 승인 카드로 받는 방법, 새 Google 연결 필요 여부와 사용자 결정은 [#3570](https://github.com/jon890/fos-assistant/issues/3570)과 #3577의 남은 작업으로 둔다. Google Drive는 별도 #2912이다.
