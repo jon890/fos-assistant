@@ -85,7 +85,8 @@ public class WorkResultSource implements AutoTurnResultSource {
         + "주문 상세만 확인하지 못했다면 그 사실과 까닭을 덧붙인다. 거기에 결제 결과가 확인되지 않았다고 적혀 있으면 주문 내역을 직접 다시 읽어 비슷한 결제완료 줄을 봤더라도 "
         + "이번 결제인지 확정하지 못했다고 말한다. 서버가 적은 결제 결과가 없으면 맡은 에이전트가 확인한 금액과 결제완료 사실을 먼저 말하고, 주문 상세만 확인하지 못했다면 그 사실과 까닭을 덧붙인다. "
         + "결제 단추를 누른 뒤 결과 조회가 실패하거나 결제완료 내역을 확인한 구매는 다시 결제하거나 다시 구매하도록 맡기지 않는다. "
-        + "결과를 모르는 구매만, 사용자가 내역의 주문은 다른 주문이라고 분명히 답했을 때 새 카드로 다시 승인받는다.";
+        + "결과를 모르는 구매만, 사용자가 내역의 주문은 다른 주문이라고 분명히 답했을 때 새 카드로 다시 승인받는다. "
+        + "맡긴 답에 값이 없다는 사실만으로 다른 후보의 값을 확인하지 못했다고 단정하지 않는다. 카드 기록이나 다른 근거가 없으면 그 후보 가격을 새로 말하지 않는다.";
 
     /** 이보다 오래전에 마무리한 일은 깨우지 않는다. 훑기가 옛 일을 매번 다시 보지 않는다. Hermes 내장 위임 결과의 기준과 같다. */
     static final Duration HORIZON = Duration.ofHours(24);
@@ -312,6 +313,7 @@ public class WorkResultSource implements AutoTurnResultSource {
             } else if (row.status() == SubtaskStatus.FAILED) {
                 views.failureOf(row, maxChars).ifPresent(cause -> input.append("\n못 한 까닭: ").append(cause));
             }
+            views.comparisonFacts(row).ifPresent(fact -> input.append("\n후보 카드: ").append(fact));
         }
         return new AutoTurnResult(String.valueOf(workId), null, input.toString(), null, false, null, rows.getFirst().promoted(),
             rows.stream().anyMatch(row -> fromUnattendedWork(row)),

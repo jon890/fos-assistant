@@ -5,6 +5,7 @@ import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.orchestration.subtask.application.dto.WorkLine;
 import com.bifos.assistant.orchestration.subtask.application.port.BlockedPurchases;
 import com.bifos.assistant.orchestration.subtask.application.port.SubtaskWaits;
+import com.bifos.assistant.orchestration.subtask.application.port.PurchaseComparisonReceipts;
 import com.bifos.assistant.orchestration.subtask.application.port.UnconfirmedPayments;
 import com.bifos.assistant.orchestration.subtask.application.dto.WorkSubtaskView;
 import com.bifos.assistant.orchestration.subtask.domain.type.PurchaseScope;
@@ -84,6 +85,7 @@ public class WorkViews {
     private final SubtaskReportProperties reportProperties;
     private final DelegatedAsks asks;
     private final SubtaskWaits waits;
+    private final PurchaseComparisonReceipts comparisons;
     private final BlockedPurchases blockedPurchases;
     /** 결제 쪽이 하위 작업의 일정과 조회를 쓰므로 부를 때 얻는다. */
     private final ObjectProvider<UnconfirmedPayments> payments;
@@ -333,9 +335,10 @@ public class WorkViews {
             return null;
         }
         return switch (row.status()) {
-            case SUCCEEDED -> ExternalData.wrap(clip(resultOf(row), maxChars)) + Stream.of(reportFact(row), paymentFacts(row)).flatMap(Optional::stream)
+            case SUCCEEDED -> ExternalData.wrap(clip(resultOf(row), maxChars)) + Stream.of(reportFact(row), paymentFacts(row), comparisonFacts(row)).flatMap(Optional::stream)
                 .map(fact -> "\n" + fact).collect(Collectors.joining());
-            case FAILED -> failureOf(row, maxChars).orElse("하위 작업을 시작하지 못했다.");
+            case FAILED -> failureOf(row, maxChars).orElse("하위 작업을 시작하지 못했다.")
+                + comparisonFacts(row).map(fact -> "\n" + fact).orElse("");
             default -> null;
         };
     }
@@ -498,6 +501,12 @@ public class WorkViews {
     /** 끝남인 줄의 결과에 덧붙이는 결제의 사실이다. 완료를 확인했거나, 결과를 모른 채 닫혔거나, 사용자가 닫은 결제다. 맡은 에이전트의 마지막 답에 빠져도 비서가 받는다. */
     public Optional<String> paymentFacts(DelegatedSubtask row) {
         return waits.paymentFacts(row.id(), row.queuedAt());
+    }
+
+
+    /** 같은 하위 작업의 최근 후보 카드 당시 금액이다. 결제 결과나 주문 확인과는 다른 사실로 전달한다. */
+    public Optional<String> comparisonFacts(DelegatedSubtask row) {
+        return comparisons.of(row);
     }
 
 
