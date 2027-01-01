@@ -1,7 +1,7 @@
 "use client";
 
 import { stripMediaPaths } from "@/lib/media-path";
-import { useMemo, useSyncExternalStore } from "react";
+import { useMemo, useSyncExternalStore, type ReactNode } from "react";
 import { formatAnswers, type Ask } from "@/lib/ask";
 import { answeredFrom, askCardState } from "@/lib/ask-state";
 import { splitAnswer, type AnswerSegment } from "@/lib/answer-blocks";
@@ -32,6 +32,7 @@ export function AnswerBody({
   content,
   reveal,
   streaming,
+  waitingFallback,
   replies,
   openUntil,
   density,
@@ -45,6 +46,8 @@ export function AnswerBody({
   /** 흐르는 답이 받은 글을 풀어 보이는 장치다. 있으면 `content` 가 아니라 이 장치가 정한 글을 그린다 */
   reveal?: AnswerReveal;
   streaming: boolean;
+  /** 첫 글 조각이 왔어도 아직 그릴 문장이나 카드가 없을 때만 두는 기존 기다림 표시다 */
+  waitingFallback?: ReactNode;
   /** 카드의 답함을 찾을 내 글이다(`askReplies`). 이 글에서 카드의 답을 되찾는다 */
   replies?: readonly string[];
   /** 카드가 닫히는 서버 시각이다. 답할 수 있는 카드에만 준다(open-ask-cards 스펙 REQ1) */
@@ -76,6 +79,7 @@ export function AnswerBody({
     (segment, index) =>
       segments.slice(0, index).filter((it) => it.kind === "ask").length,
   );
+  if (streaming && segments.length === 0) return waitingFallback ?? null;
   return (
     <>
       {segments.map((segment, index) =>

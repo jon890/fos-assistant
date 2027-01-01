@@ -220,6 +220,45 @@ test.describe("움직임을 켠 브라우저", () => {
     });
   });
 
+  test("아직 그릴 수 없는 선택 카드의 첫 조각을 받을 때도 기다림을 보인다 @both", async ({
+    page,
+    hermes,
+  }, testInfo) => {
+    await openRoomAsNewPerson(page, testInfo);
+    const input = `선택 카드 첫 표시 검사 ${testInfo.project.name}`;
+    const first = '<ask>\n<question header="식당">어디로 갈까요?</question>\n';
+    const rest = "<option>행복담</option>\n</ask>";
+    await script(input, first + rest, [
+      { event: "message.delta", delta: first },
+      { event: SCRIPT_PAUSE_EVENT },
+      { event: "message.delta", delta: rest },
+      { event: SCRIPT_PAUSE_EVENT },
+    ]);
+    let paused = 2;
+    try {
+      await send(page, input);
+      const row = page.getByTestId("assistant-message");
+      // 첫 조각이 도착해 답 줄로 바뀌었지만, 닫히지 않은 카드의 글은 아직 그리지 않는다.
+      await expect(row).toHaveAttribute("data-live-answer", "");
+      const waiting = row.getByTestId("waiting-indicator");
+      await expect(waiting).toBeVisible();
+      await expectLook(waiting.getByTestId("live-avatar"), "thinking", "loop");
+      await expect(page.getByTestId("waiting-indicator")).toHaveCount(1);
+      await expect(row.getByText("어디로 갈까요?")).toHaveCount(0);
+      await hermes.releaseLongActivity();
+      paused -= 1;
+      await expect(row.getByText("어디로 갈까요?")).toBeVisible();
+      await expect(page.getByTestId("waiting-indicator")).toHaveCount(0);
+    } finally {
+      for (; paused > 0; paused -= 1) await hermes.releaseLongActivity();
+    }
+    await expect(page.getByTestId("assistant-message")).not.toHaveAttribute(
+      "data-live-answer",
+      "",
+    );
+    await expect(page.getByTestId("waiting-indicator")).toHaveCount(0);
+  });
+
   test("비서의 큰 얼굴은 글이 흐르거나 사람을 기다리는 동안에도 상태에 맞게 움직인다 @both", async ({
     page,
     hermes,
