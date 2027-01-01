@@ -77,6 +77,7 @@ import com.bifos.assistant.browser.application.dto.PageActLog;
 import com.bifos.assistant.browser.application.dto.PageActResult;
 import com.bifos.assistant.browser.application.dto.PageClick;
 import com.bifos.assistant.mcp.browser.application.BrowserReadNotices;
+import com.bifos.assistant.mcp.browser.application.service.ScreenReadReceipts;
 import com.bifos.assistant.orchestration.trace.application.RunWorkLogs;
 import com.bifos.assistant.mcp.browser.application.McpBrowserRetries;
 import com.bifos.assistant.mcp.browser.application.support.MoneyActionJudge;
@@ -156,7 +157,7 @@ class McpBrowserActGrantTest {
         when(turns.interrupted(any())).thenReturn(BrowserTurnAnswer.refused(BrowserTurnReason.HANDED, 0));
         BrowserToolAccess access = new BrowserToolAccess(mock(BrowserStartPolicy.class), mock(UserBrowserRevival.class), mock(BrowserRefusalNotices.class),
             turns, TestBrowserScopes.none(), RESOURCES);
-        toolsWith = plan -> new McpBrowserTabTools(control, tabs, requests, toolSites, frames, acts, access, purchase, contexts, trail, ownedSites,
+        toolsWith = plan -> new McpBrowserTabTools(control, tabs, requests, new ScreenReadReceipts(Clock.systemUTC()), toolSites, frames, acts, access, purchase, contexts, trail, ownedSites,
             loginBoundary, TestBrowserScopes.none(),
             new McpBrowserClicks(tabs, acts, ownedSites, loginBoundary, purchase, toolSites, frames, trail, TestBrowserScopes.none(), RESOURCES, new BrowserWorkPages()), RESOURCES, plan, mock(BrowserSiteTerms.class), new BrowserWorkPages(), new BrowserReadNotices(),
             new MoneyPressGate(new MoneyActionJudge(run -> Optional.empty(), new ModelScreenText(new HeldIdentities(Clock.systemUTC()))), null, purchase, new McpBrowserRetries(), RESOURCES, toolSites, null, blockedScreens), mock(McpBrowserDialogAnswers.class), blockedScreens, mock(McpLoginResults.class));

@@ -2,6 +2,7 @@ package com.bifos.assistant.mcp.tool.report.application;
 
 import com.bifos.assistant.shared.domain.type.McpToolName;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
+import com.bifos.assistant.mcp.browser.application.service.ScreenReadReceipts;
 import com.bifos.assistant.mcp.registry.application.dto.McpToolResult;
 import com.bifos.assistant.mcp.tool.report.application.dto.ReportArguments;
 import com.bifos.assistant.mcp.tool.report.application.dto.ReportFailure;
@@ -25,6 +26,7 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 public class McpReportTool implements McpTool<ReportArguments> {
     private final WorkViews works;
+    private final ScreenReadReceipts readReceipts;
 
 
     @Override
@@ -52,7 +54,8 @@ public class McpReportTool implements McpTool<ReportArguments> {
             ? works.recordReport(caller.user().id(), caller.executionId(), arguments.toReport(), arguments.closesConnection())
             : ReportOutcome.notSubtask();
         return switch (outcome.kind()) {
-            case SAVED -> McpToolResult.json(new ReportResult(true, null));
+            case SAVED -> McpToolResult.json(new ReportResult(true, null, arguments.readReceipt() == null && arguments.verified() == null
+                ? null : readReceipts.observe(caller, arguments.readReceipt())));
             case CONNECTION_CLOSED -> McpToolResult.json(new ReportResult(false, "필요 없는 연결 카드를 닫았다. 결과는 답 글로 돌려준다"));
             case NOT_SUBTASK -> failed(ReportFailure.Code.NOT_ALLOWED, outcome.message(), "결과는 답 글로 돌려준다");
             case INVALID -> failed(ReportFailure.Code.INVALID_REPORT, outcome.message(), "고쳐서 agent_report 를 다시 부른다");

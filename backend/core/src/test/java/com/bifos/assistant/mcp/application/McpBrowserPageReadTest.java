@@ -70,6 +70,7 @@ import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.application.port.BrowserTabRequests;
 import com.bifos.assistant.mcp.application.port.BrowserRefusalNotices;
 import com.bifos.assistant.mcp.browser.application.BrowserReadNotices;
+import com.bifos.assistant.mcp.browser.application.service.ScreenReadReceipts;
 import com.bifos.assistant.mcp.browser.application.service.BlockedPurchaseScreens;
 import com.bifos.assistant.usage.execution.application.ExecutionQuestions;
 import com.bifos.assistant.mcp.browser.application.service.MoneyPressGate;
@@ -107,6 +108,7 @@ class McpBrowserPageReadTest {
     private final AgentExecution execution = mock(AgentExecution.class);
     private final McpCaller caller = new McpCaller(user, execution, new McpCallContext("fos-root", "fos-root", "call_1"));
     private final BrowserToolSites sites = new BrowserToolSites();
+    private final ScreenReadReceipts receipts = new ScreenReadReceipts(Clock.systemUTC());
     private final BrowserRunFrames runFrames = mock(BrowserRunFrames.class);
     private final BrowserStartPolicy startPolicy = mock(BrowserStartPolicy.class);
     private final UserBrowserRevival browsers = mock(UserBrowserRevival.class);
@@ -148,6 +150,25 @@ class McpBrowserPageReadTest {
         BrowserKey browserKey = caller.browserKey();
         verify(runFrames).record(browserKey, 30L, "A1", "mail.example.com");
         verifyNoMoreInteractions(runFrames);
+    }
+
+
+    @Test
+    @DisplayName("비서의 직접 읽기 결과만 읽기 번호를 받고, 결제 내부 읽기와 못 읽은 결과는 받지 않는다")
+    void issuesReadReceiptOnlyForOutwardRead() {
+        when(execution.conversationId()).thenReturn(8L);
+        when(execution.agentId()).thenReturn(9L);
+        McpCaller attended = new McpCaller(user, execution, new McpCallContext("fos-root", "fos-root", "read-call", 0L), false);
+        screenOn("A1", new PageRead(PageReadStatus.OK, "example.com", "응모", "접수됨", false, List.of(), false, "a".repeat(64)));
+        JsonMapper json = JsonMapper.builder().build();
+        receipts.begin(attended);
+        String outward = text(tools.read(attended));
+        assertThat(json.readTree(outward).has("read_receipt")).isFalse();
+        assertThat(json.readTree(receipts.finish(attended, outward, value -> value)).path("read_receipt").asString()).matches("[0-9a-f]{32}");
+        assertThat(json.readTree(text(tools.read(attended, "A1"))).has("read_receipt")).isFalse();
+
+        screenOn("A1", PageRead.failed(PageReadStatus.UNKNOWN_TAB));
+        assertThat(json.readTree(text(tools.read(attended))).has("read_receipt")).isFalse();
     }
 
 
@@ -1239,7 +1260,7 @@ class McpBrowserPageReadTest {
     private McpBrowserTabTools tools() {
         BrowserToolAccess access = new BrowserToolAccess(startPolicy, browsers, notices, grantedTurns(), TestBrowserScopes.none(), RESOURCES);
         TaskKnowledgeTrail trail = mock(TaskKnowledgeTrail.class);
-        return new McpBrowserTabTools(control, tabs, requests, sites, runFrames, null, access, purchase, null, trail, ownedSites,
+        return new McpBrowserTabTools(control, tabs, requests, receipts, sites, runFrames, null, access, purchase, null, trail, ownedSites,
             loginBoundary, TestBrowserScopes.none(),
             new McpBrowserClicks(tabs, null, ownedSites, loginBoundary, purchase, sites, runFrames, trail, TestBrowserScopes.none(), RESOURCES, workPages), RESOURCES, new McpBrowserActPlan(RESOURCES), siteTerms, workPages, new BrowserReadNotices(),
             new MoneyPressGate(null, null, purchase, new McpBrowserRetries(), RESOURCES, sites, null, blockedScreens), mock(McpBrowserDialogAnswers.class), blockedScreens, mock(McpLoginResults.class));

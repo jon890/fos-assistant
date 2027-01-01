@@ -301,9 +301,13 @@ public class McpController {
             && toolName != McpToolName.BROWSER_LOGIN_NEEDED) {
             purchases.beforeRead(caller.originExecution());
         }
+        boolean screenRead = toolName == McpToolName.BROWSER_PAGE_READ;
+        if (screenRead) {
+            browserTabs.beginReadReceipt(caller);
+        }
         try {
             Map<String, Object> result = handler.handle(caller, McpCallContext.strip(arguments));
-            return McpBrowserTabCalls.SCREEN_ANSWERS.contains(toolName.wire()) ? browserTabs.guarded(caller, result) : result;
+            return McpBrowserTabCalls.SCREEN_ANSWERS.contains(toolName.wire()) ? browserTabs.guarded(caller, toolName.wire(), result) : result;
         } catch (McpArgumentsRejected ex) {
             throw ex;
         } catch (RuntimeException ex) {
@@ -312,6 +316,10 @@ public class McpController {
                 return McpToolService.retryServerFailure(retries, caller, toolName.wire());
             }
             return serverFailure(toolName, ex);
+        } finally {
+            if (screenRead) {
+                browserTabs.endReadReceipt();
+            }
         }
     }
 

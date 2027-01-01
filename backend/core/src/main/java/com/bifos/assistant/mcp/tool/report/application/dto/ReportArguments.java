@@ -24,7 +24,9 @@ public record ReportArguments(
     @Nullable View view,
     @Nullable Boolean steps,
     @Nullable Boolean verified,
-    @ToolField(asGiven = true) @Nullable String evidence) {
+    @ToolField(asGiven = true) @Nullable String evidence,
+    @ToolField(name = "read_receipt", value = "본 화면의 읽기 번호(read_receipt)가 있으면 그대로 적는다. 번호 확인은 읽은 기록만 뜻하고 일의 결과가 맞는지는 뜻하지 않는다.", asGiven = true)
+    @Nullable String readReceipt) {
 
 
     /** 받는 칸 수의 겉 상한이다. 보고의 상한(12개)을 넘는 목록은 도구가 "칸을 묶어" 로 거절하도록 여기서는 넉넉히 받는다. */

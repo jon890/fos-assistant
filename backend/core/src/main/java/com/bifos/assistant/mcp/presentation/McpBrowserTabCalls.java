@@ -8,6 +8,9 @@ import com.bifos.assistant.browser.application.dto.PageStep;
 import com.bifos.assistant.browser.application.dto.ScreenRead;
 import com.bifos.assistant.mcp.application.McpBrowserTabDefinitions;
 import com.bifos.assistant.mcp.application.McpBrowserTabTools;
+import com.bifos.assistant.mcp.application.McpToolService;
+import com.bifos.assistant.mcp.browser.application.service.ScreenReadReceipts;
+import com.bifos.assistant.mcp.registry.application.dto.McpToolResult;
 import com.bifos.assistant.mcp.domain.BrowserScreenTools;
 import com.bifos.assistant.mcp.registry.domain.McpArgumentsRejected;
 import com.bifos.assistant.mcp.browser.domain.LoginResult;
@@ -94,6 +97,7 @@ public class McpBrowserTabCalls {
     static final String MONEY = "money";
     private static final Map<String, MoneyPress.Kind> MONEY_KINDS = Map.of("none", MoneyPress.Kind.NONE, "payment", MoneyPress.Kind.PAYMENT,
         "transfer", MoneyPress.Kind.TRANSFER);
+    private static final JsonMapper RECEIPT_JSON = JsonMapper.builder().build();
     private final McpBrowserTabTools tools;
     private final McpServiceConnectTool connects;
     private final McpBrowserTurnWaitTool turnWait;
@@ -103,6 +107,7 @@ public class McpBrowserTabCalls {
     private final McpBrowserTabDefinitions definitions;
     private final SyntheticBrowser synthetic;
     private final LoginBoundary boundary;
+    private final ScreenReadReceipts readReceipts;
     private Map<String, ToolHandler> screenHandlers;
 
 
@@ -124,8 +129,30 @@ public class McpBrowserTabCalls {
 
 
     /** {@link #SCREEN_ANSWERS} 의 결과를 비서에게 주기 전에 경계를 지나게 한다. 도구마다 따로 가리지 않는다. */
-    Map<String, Object> guarded(McpCaller caller, Map<String, Object> result) {
-        return boundary.withoutIdentity(caller, result);
+    Map<String, Object> guarded(McpCaller caller, String tool, Map<String, Object> result) {
+        var masked = boundary.withoutIdentity(caller, result);
+        if (!READ.equals(tool)) {
+            return masked;
+        }
+        var value = RECEIPT_JSON.valueToTree(masked);
+        var content = value.path("content");
+        if (value.size() != 2 || !value.path("isError").isBoolean() || value.path("isError").asBoolean() || !content.isArray() || content.size() != 1
+            || content.path(0).size() != 2 || !"text".equals(content.path(0).path("type").asString("")) || !content.path(0).path("text").isString()) {
+            return masked;
+        }
+        String text = content.path(0).path("text").asString();
+        String finished = readReceipts.finish(caller, text, candidate -> boundary.withoutIdentity(caller, new McpToolResult(candidate, false)).text());
+        return text.equals(finished) ? masked : McpToolService.success(finished);
+    }
+
+
+    void beginReadReceipt(McpCaller caller) {
+        readReceipts.begin(caller);
+    }
+
+
+    void endReadReceipt() {
+        readReceipts.end();
     }
 
 

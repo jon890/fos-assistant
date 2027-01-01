@@ -11,10 +11,18 @@ import static org.mockito.Mockito.RETURNS_DEEP_STUBS;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.mcp.application.TestToolCatalogs;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
+import com.bifos.assistant.browser.application.dto.PageRead;
+import com.bifos.assistant.browser.application.dto.PageReadStatus;
+import com.bifos.assistant.browser.application.dto.ScreenRead;
+import com.bifos.assistant.browser.domain.BrowserKey;
+import java.time.Clock;
+import com.bifos.assistant.mcp.browser.application.service.ScreenReadReceipts;
+import com.bifos.assistant.mcp.browser.domain.ScreenReadReceiptStatus;
 import com.bifos.assistant.mcp.registry.application.McpToolRegistry;
 import com.bifos.assistant.mcp.registry.application.dto.McpToolDefinition;
 import com.bifos.assistant.mcp.registry.application.dto.McpToolResult;
@@ -38,7 +46,8 @@ class McpReportToolTest {
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private final WorkViews works = mock();
     private final McpCaller caller = mock(RETURNS_DEEP_STUBS);
-    private final McpToolRegistry registry = TestToolCatalogs.registryOf(new McpReportTool(works));
+    private final ScreenReadReceipts receipts = mock();
+    private final McpToolRegistry registry = TestToolCatalogs.registryOf(new McpReportTool(works, receipts));
 
 
     @Test
@@ -86,6 +95,82 @@ class McpReportToolTest {
         assertThat(report("{\"summary\": \"끝\", \"achieved\": null}").text()).isEqualTo("{\"saved\":true}");
         assertThat(report("{\"summary\": \"끝\", \"connection_not_needed\": true}").text())
             .isEqualTo("{\"saved\":false,\"note\":\"필요 없는 연결 카드를 닫았다. 결과는 답 글로 돌려준다\"}");
+    }
+
+
+    @Test
+    @DisplayName("화면 읽기 번호의 확인 결과는 보고를 바꾸거나 다시 시키지 않는다")
+    void returnsReceiptObservationAfterSavedReport() {
+        when(works.recordReport(any(), any(), any(), anyBoolean())).thenReturn(ReportOutcome.saved());
+        when(receipts.observe(eq(caller), eq("unknown"))).thenReturn(ScreenReadReceiptStatus.UNAVAILABLE);
+        JsonNode result = JSON.readTree(report("""
+            {"summary":"접수 확인", "verified":true, "evidence":"접수됨", "read_receipt":"unknown"}
+            """).text());
+        assertThat(result.path("saved").asBoolean()).isTrue();
+        assertThat(result.path("read_receipt_status").asString()).isEqualTo("UNAVAILABLE");
+        ArgumentCaptor<SubtaskReport> raw = ArgumentCaptor.captor();
+        verify(works).recordReport(any(), any(), raw.capture(), eq(false));
+        assertThat(raw.getValue().verified()).isTrue();
+        assertThat(raw.getValue().evidence()).isEqualTo("접수됨");
+    }
+
+
+    @Test
+    @DisplayName("내장 하위 session 에서는 읽기 번호를 제시해도 보고나 확인을 할 수 없다")
+    void rejectsNestedSessionBeforeCheckingReceipt() {
+        when(caller.context().sessionId()).thenReturn("child");
+        when(caller.context().rootSessionId()).thenReturn("root");
+        McpToolResult result = registry.call(McpToolName.AGENT_REPORT, caller,
+            JSON.readTree("{\"summary\":\"끝\",\"read_receipt\":\"unknown\"}"));
+        assertThat(result.error()).isTrue();
+        verifyNoInteractions(works, receipts);
+    }
+
+
+    @Test
+    @DisplayName("같은 읽기 번호가 확인되어도 완료 문구와 이번 신청을 찾지 못한 목록을 결과 판단으로 대신하지 않는다")
+    void keepsModelJudgementWithMatchedReceipt() {
+        ScreenReadReceipts actual = new ScreenReadReceipts(Clock.systemUTC());
+        McpToolRegistry actualRegistry = TestToolCatalogs.registryOf(new McpReportTool(works, actual));
+        when(works.recordReport(any(), any(), any(), anyBoolean())).thenReturn(ReportOutcome.saved());
+        when(caller.user().id()).thenReturn(1L);
+        when(caller.executionId()).thenReturn(2L);
+        when(caller.originExecution().conversationId()).thenReturn(3L);
+        when(caller.originExecution().agentId()).thenReturn(4L);
+        when(caller.browserKey()).thenReturn(new BrowserKey(1L, "work"));
+        when(caller.context().rootSessionId()).thenReturn("root");
+        when(caller.context().sessionId()).thenReturn("root");
+
+        when(caller.context().toolCallId()).thenReturn("read1");
+        String completion = readReceipt(actual, "완료 문구", "a".repeat(64));
+        when(caller.context().toolCallId()).thenReturn("report1");
+        var completed = JSON.createObjectNode().put("summary", "완료 문구 확인, 볼 내역 없음").put("verified", true)
+            .put("evidence", "완료 문구를 봄, 내역 확인 아님").put("read_receipt", completion);
+        assertThat(JSON.readTree(actualRegistry.call(McpToolName.AGENT_REPORT, caller, completed).text())
+            .path("read_receipt_status").asString()).isEqualTo("MATCHED");
+
+        when(caller.context().toolCallId()).thenReturn("read2");
+        String partial = readReceipt(actual, "지난 신청 한 건", "b".repeat(64));
+        when(caller.context().toolCallId()).thenReturn("report2");
+        var unchecked = JSON.createObjectNode().put("summary", "이번 신청은 확인하지 못함").put("verified", false)
+            .put("evidence", "다른 신청만 보임").put("read_receipt", partial);
+        assertThat(JSON.readTree(actualRegistry.call(McpToolName.AGENT_REPORT, caller, unchecked).text())
+            .path("read_receipt_status").asString()).isEqualTo("MATCHED");
+
+        ArgumentCaptor<SubtaskReport> raw = ArgumentCaptor.captor();
+        verify(works, times(2)).recordReport(any(), any(), raw.capture(), eq(false));
+        assertThat(raw.getAllValues()).extracting(SubtaskReport::verified, SubtaskReport::evidence)
+            .containsExactly(tuple(true, "완료 문구를 봄, 내역 확인 아님"), tuple(false, "다른 신청만 보임"));
+        assertThat(raw.getAllValues().get(1).undone()).isFalse();
+    }
+
+
+    private String readReceipt(ScreenReadReceipts actual, String pageText, String document) {
+        var page = new PageRead(PageReadStatus.OK, "example.com", "응모", pageText, false, List.of(), false, document);
+        String body = JSON.writeValueAsString(JSON.createObjectNode().put("status", "ok").put("page_text", pageText));
+        actual.begin(caller);
+        String prepared = actual.prepare(caller, new ScreenRead("tab", page, null), body);
+        return JSON.readTree(actual.finish(caller, prepared, value -> value)).path("read_receipt").asString();
     }
 
 
