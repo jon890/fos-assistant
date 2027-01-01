@@ -228,7 +228,7 @@ To run it on a server, see [self-hosting](docs/self-hosting.md) for the environm
 Issues and pull requests are welcome in Korean or English. Internal documents and commit messages are in Korean.
 
 - **To connect a service you use,** see [writing a plugin](connectors/README.md). [`connectors/gmail/`](connectors/gmail) is the example to follow.
-- **To change the code,** start with the reading order and rules in [`AGENTS.md`](AGENTS.md). Run `node scripts/dev/check-local.ts --fast` from the repository root before you push.
+- **To change the code,** start with the development and verification rules in [`AGENTS.md`](AGENTS.md). Run `node scripts/dev/check-local.ts --fast` from the repository root before you push.
 - **If you got stuck while using it,** open an issue saying what you were trying to do and where it stopped. Leave out personal details such as accounts and orders.
 
 ## License

@@ -641,7 +641,7 @@ plugin은 requestId를 만들거나 교체하지 않으며 같은 전송 재시�
 ##### 공유 profile 에서 두 사용자의 호출을 실제로 확인하는 절차
 
 가짜 Hermes 검사는 플러그인을 흉내 내므로, 실제 Hermes 와 실제 플러그인에서 한 번 더 확인한다.
-환경과 실행 방법은 `fos-home-infra` 가 갖는다. 여기에는 무엇을 보고 무엇이 나와야 하는지만 적는다.
+여기에는 무엇을 보고 무엇이 나와야 하는지만 적는다.
 
 준비할 것이다.
 
@@ -794,7 +794,7 @@ hook 은 결과 줄이 부모 session 에 남기 전에 불린다([`hermes/docs/
 
 ##### 하위 에이전트를 실제로 확인하는 절차
 
-환경과 실행 방법은 `fos-home-infra` 가 갖는다. 고정한 Hermes 버전(`hermes/tests/hermes_contract.py` 의 `HERMES_VERSION`)의 일회용 Hermes 에서 본다.
+고정한 Hermes 버전(`hermes/tests/hermes_contract.py` 의 `HERMES_VERSION`)의 일회용 Hermes 에서 본다.
 
 | 순서 | 할 것 | 기대하는 것 |
 | --- | --- | --- |

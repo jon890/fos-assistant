@@ -182,7 +182,7 @@ CSV 와 TSV 의 줄 상한과 따옴표 처리는 `web/src/components/workspace/
 | `assistant.sandbox-workspace.delete-socket` | `ASSISTANT_SANDBOX_WORKSPACE_DELETE_SOCKET` | 기동한다. 지우기가 `WORKSPACE_DELETE_UNAVAILABLE` 이고 상태 조회는 `deletable: false` 다 |
 
 `root` 는 실행 공간 정책의 `workspace_root` 와 같은 디렉터리를 Control Plane 에서 본 경로다. 읽기 전용으로 붙인다.
-붙이는 일은 `fos-home-infra` 가 한다. 루트가 링크가 아닌 디렉터리가 아니어도 `WORKSPACE_UNAVAILABLE` 이다.
+붙이는 일은 운영 환경에서 처리한다. 루트가 링크가 아닌 디렉터리가 아니어도 `WORKSPACE_UNAVAILABLE` 이다.
 
 ### 경로 규칙
 
@@ -287,7 +287,7 @@ Control Plane 은 경로 규칙을 먼저 검사하고 읽기 마운트에서 �
 
 루트 확인(503 `WORKSPACE_UNAVAILABLE`)과 예상하지 못한 입출력 오류(500)는 위 "API" 절과 같다.
 
-**권한 도우미와의 계약.** 도우미는 `fos-home-infra` 가 만들고 운영한다. 이 저장소는 아래 계약만 갖는다.
+**권한 도우미와의 계약.** 도우미는 운영 환경에서 별도로 만들어 관리한다. 이 저장소는 아래 계약만 갖는다.
 
 - socket 은 unix stream socket 이다. Control Plane 만 열 수 있게 둔다. 망에 열지 않는다
 - 요청 하나에 연결 하나다. Control Plane 이 UTF-8 JSON 한 줄을 `\n` 으로 끝내 보내고, 도우미가 JSON 한 줄로 답한 뒤 연결을 닫는다

@@ -240,7 +240,7 @@ Google은 OAuth 허락을 프로젝트 단위로 취소한다. Google 연결이 
 | 5 | backend, connectors | 파일 결과의 선언, "내 파일" 저장, `download_file_content` 열기 | 내려받기가 된다 |
 
 - PR 2 는 연결의 비밀값과 권한을 다뤄 머지 전에 로컬 실제 검증을 한다. 너무 크면 대시보드 plugin 과 Control Plane 을 나누되 짝으로 배포한다.
-- PR 4 뒤 운영 목록에 공식 서버의 주소를 넣는 일과 Google 프로젝트에서 API 를 켜는 일은 운영 저장소 `fos-home-infra` 의 절차를 따른다.
+- PR 4 뒤 운영 목록에 공식 서버의 주소를 넣는 일과 Google 프로젝트에서 API 를 켜는 일은 운영 환경의 절차를 따른다.
 
 ## Gmail 과 캘린더에도 쓸 수 있나
 

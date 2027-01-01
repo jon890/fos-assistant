@@ -10,7 +10,7 @@
 | --- | --- | --- |
 | PR1 | REQ1, REQ2, REQ10 | 대시보드 plugin 의 껐다 켜기, Control Plane 의 껐다 켜기 단계와 실패 표시(`apply_failed_at`). 정의 어긋남 점검이 껐다 켜기 바인딩을 관리자 알림에서 뺀다 |
 | PR2 | REQ3, REQ4, REQ7 의 재시작 대기 확인 | 대시보드 plugin 의 gateway 기동 시각 조회, Control Plane 의 재시작 감지와 재시작 대기 줄의 다시 확인 |
-| PR3 | REQ5, REQ6, REQ7, REQ8, REQ9 | 운영 정기 작업이 쓸 조회, 24시간 알림, 연결 응답의 실패 칸, 화면과 관리자 문구, `fos-home-infra` 요청 본문 |
+| PR3 | REQ5, REQ6, REQ7, REQ8, REQ9 | 운영 정기 작업이 쓸 조회, 24시간 알림, 연결 응답의 실패 칸, 화면과 관리자 문구, 운영 요청 본문 |
 
 ## 지금 구조
 
@@ -155,7 +155,7 @@
 
 ### Control Plane: 운영 조회(PR3)
 
-`GET /internal/ops/connector-restart` 를 연다. 서비스 Bearer 토큰 하나로 인증하고, 토큰은 새 환경 변수로 받는다(이름은 plan 이 정하고 값과 자리는 `fos-home-infra` 가 갖는다). `/internal/connector-executions/support` 의 서비스 인증과 같은 방식이다.
+`GET /internal/ops/connector-restart` 를 연다. 서비스 Bearer 토큰 하나로 인증하고, 토큰은 새 환경 변수로 받는다(이름은 plan 이 정하고 값과 자리는 운영 환경에서 따로 관리한다). `/internal/connector-executions/support` 의 서비스 인증과 같은 방식이다.
 
 ```json
 {"restartWaiting": 2, "oldestWaitingSince": "2026-11-20T09:00:00Z", "runningExecutions": 0}
@@ -165,7 +165,7 @@
 - `restartWaiting` 은 재시작 감지와 같이 `restart_required_since` 가 빈 옛 줄도 빼고, 연결 사용자가 없거나 접근이 철회된 줄도 뺀다. 재시작 감지가 사용자 잠금에서 거절해 재시작으로 풀리지 않기 때문이다. `oldestWaitingSince` 는 그 가운데 가장 이른 `restart_required_since` 다.
 - `runningExecutions` 는 turn 자리, 원격 종료 확인 자리, `RUNNING` 줄 전부의 합이다. `RUNNING` 줄을 먼저 읽고 메모리 자리를 뒤에 읽어, 줄을 끝내며 원격 종료 확인으로 넘어가는 실행을 놓치지 않는다. 대화 turn 의 루트 줄이 turn 자리와 겹쳐 실제보다 많이 세지만, 재기동 뒤 turn 자리 없이 남은 루트 줄을 놓치지 않는다. 많이 세면 재시작이 늦어질 뿐이다.
 - 토큰은 환경 변수 `CONNECTOR_OPS_TOKEN`(설정 `assistant.connector.ops.token`)으로 받는다. 비어 있으면 조회는 늘 401 이다.
-- 재시작 여부, 6시간 상한, 재시작 뒤 확인은 운영 정기 작업이 정한다. 요청 본문은 PR3 이 써서 `fos-home-infra` 에 넘긴다. 이 저장소에는 두지 않는다.
+- 재시작 여부, 6시간 상한, 재시작 뒤 확인은 운영 정기 작업이 정한다. 요청 본문은 PR3 이 써서 운영 담당자에게 넘긴다. 이 저장소에는 두지 않는다.
 
 ### Control Plane: 알림과 연결 응답(PR3)
 
@@ -200,7 +200,7 @@
 
 | 요구사항 | 경계와 환경 |
 | --- | --- |
-| REQ1 | plugin 단위 테스트가 표의 경우와 끄기 기록, 최소 시간, 「운영자가 바꾼 서버」 검사의 예외를 확인한다. 같은 profile 에 다른 바인딩이 있을 때 그 설치와 조회가 계속 되는지도 본다. Control Plane 통합 테스트가 가짜 대시보드로 `IDLE_WAIT` → `OFF` → 반영 예정 → `READY` 를 사람 조작 없이 지나는지, 끄기 중 등록이 끼어든 경우를 본다. 배포 뒤 실제 값 교체 한 번을 왕복시킨다(`fos-home-infra` 절차) |
+| REQ1 | plugin 단위 테스트가 표의 경우와 끄기 기록, 최소 시간, 「운영자가 바꾼 서버」 검사의 예외를 확인한다. 같은 profile 에 다른 바인딩이 있을 때 그 설치와 조회가 계속 되는지도 본다. Control Plane 통합 테스트가 가짜 대시보드로 `IDLE_WAIT` → `OFF` → 반영 예정 → `READY` 를 사람 조작 없이 지나는지, 끄기 중 등록이 끼어든 경우를 본다. 배포 뒤 실제 값 교체 한 번을 왕복시킨다(운영 절차) |
 | REQ2 | plugin 테스트가 끄기 설치에서 소유 기록, 같은 profile 의 다른 서버 항목, 다른 profile 파일이 바이트 그대로인지 본다 |
 | REQ3, REQ4 | plugin 테스트가 가짜 `/proc` 와 pid 로 시각과 `null` 을, 정리 없는 부름을 본다. Control Plane 통합 테스트가 가짜 기동 시각의 앞뒤 바인딩, 실패 표시가 있는 바인딩, 404 와 `null`, 로그가 상태가 바뀔 때만 남는지를 본다. `hermes_contract.py` 의 새 지점은 CI 의 hermes job 이 Hermes 소스와 대조한다 |
 | REQ5 | Control Plane 웹 통합 테스트가 토큰 없음, 틀린 토큰, 대기와 실행과 실패의 조합을 본다 |
@@ -232,4 +232,4 @@ MySQL 의 새 칸은 PR CI 의 실제 MySQL 검사가 확인한다.
 | 결정 | 종류 | 선택 이유를 남길 ADR | 현재 규칙의 원본 |
 | --- | --- | --- | --- |
 | 스펙 DECISION3, 설계 DECISION1 부터 DECISION4 | architecture | [ADR-20261204 / connector-apply](../../../../connectors/docs/adr/ADR-20261204-connector-apply.md) | 이 설계, [플러그인 연결](flow.md) 의 "바인딩의 반영 맞추기", `hermes/plugins/dashboard-profile-api/README.md` |
-| 스펙 DECISION5, 설계 DECISION6 | architecture, areas: operations | 같은 ADR | 운영 정기 작업은 `fos-home-infra` |
+| 스펙 DECISION5, 설계 DECISION6 | architecture, areas: operations | 같은 ADR | 정기 작업은 운영 환경에서 실행한다 |

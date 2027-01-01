@@ -16,4 +16,4 @@ covers: `backend/core/src/main/java/com/bifos/assistant/orchestration/work/appli
 
 ## 배포 뒤 확인
 
-Hermes 와 주고받는 것을 바꿨으므로 배포한 뒤 평가 계정으로 한 번씩 왕복한다. 항목과 통과 기준은 [스펙](spec.md) 의 「배포 뒤 왕복 확인」 이 갖고, 실행 방법과 운영 값은 `fos-home-infra` 가 갖는다.
+Hermes 와 주고받는 것을 바꿨으므로 배포한 뒤 평가 계정으로 한 번씩 왕복한다. 항목과 통과 기준은 [스펙](spec.md)의 「배포 뒤 왕복 확인」을 따른다.

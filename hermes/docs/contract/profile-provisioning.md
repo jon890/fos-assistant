@@ -261,7 +261,7 @@ key 를 넣고 gateway 를 다시 띄우지 않은 채로 불렀다.
 #### 파일로만 되는 것이 남는다
 
 Control Plane 이 읽는 key 파일은 Hermes 밖의 파일이고 Hermes 의 API 로 쓸 수 없다.
-그 파일을 두는 자리는 `fos-home-infra` 가 소유한다.
+그 파일을 두는 자리는 운영 환경에서 관리한다.
 `config.yaml` 전체를 우리 템플릿으로 덮는 것은 `PUT /api/config/raw` 가 열려 있지만 확인하지 않았다.
 
 #### 대시보드 인증이 켜지는 조건

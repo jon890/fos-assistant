@@ -438,7 +438,7 @@ E2E 가짜 Hermes(`test/e2e/fake-hermes`)는 답 중 글 판단 session 에 새 
 
 ### 운영 확인과 켜기
 
-스펙의 "운영 확인 항목" 그대로다. 확인 방법은 `fos-home-infra` 가 갖는다. 이 설계가 더하는 것은 아래다.
+스펙의 "운영 확인 항목" 그대로다. 이 설계가 더하는 것은 아래다.
 
 - 1번의 걸린 시간은 `INTENT_JUDGED` 의 `elapsedMs` 로 센다. 최댓값이 판단 상한 기본값을 넘으면 상한을 올린다
 - 2번의 일치 비율은 `INTENT_JUDGED` 의 `intent` 와 대화의 글을 대조해 센다

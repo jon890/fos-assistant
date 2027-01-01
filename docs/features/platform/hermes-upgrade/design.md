@@ -15,7 +15,7 @@
 | REQ7 | `hermes_contract.py` 의 선언을 버전별 기대값으로 나누고, 테스트가 소스의 `pyproject.toml` 버전 계열(major.minor)로 기대값을 고른다. 본문 없는 요청 진단 두 묶음은 PR4 의 표지 파일로 v0.23 계열에서만 돈다 |
 | REQ8 | 대시보드 plugin 코드는 바꾸지 않는다. 계약의 지점 선언이 두 버전의 annotation 표기와 의존성 경고 함수 이름을 함께 받는다 |
 | REQ9 | PR1 이 ADR-061 과 계약 문서의 Runs 절을, PR2 가 [ADR-20261008 / execute-code-unattended](../../../../hermes/docs/adr/ADR-20261008-execute-code-unattended.md) 와 승인 절을, PR3 이 버전 기준 절을 고친다 |
-| REQ10 | 코드 변경 없음. 스펙의 「적용 조건」 을 `fos-home-infra` 가 쓴다 |
+| REQ10 | 코드 변경 없음. 스펙의 「적용 조건」 을 배포 전에 확인한다 |
 | REQ11 | 코드 변경 없음. 스펙의 「배포 뒤 왕복 확인」 을 코디네이터가 운영에서 본다 |
 | REQ12 | 코드 변경 없음. `check-hermes-contract.ts <tag>` 를 그대로 쓴다 |
 | REQ13 | 관리 bootstrap 의 내부 경계를 `hermes_scope` 의 scope 상태와 `bind_profile_scope` 로 다시 선언한다. 아래 "PR4" 절 개정(2026-12-02, 사용자): 폐기. 운영에 붙이지 않은 본문 없는 요청 진단 addon 과 계약 검사를 지웠다([본문 없는 요청 진단](../../../../hermes/docs/contract/runs-api.md#본문-없는-요청-진단)). |
@@ -167,7 +167,7 @@ E2E 의 가짜 Hermes(`test/e2e/fake-hermes`)에 v0.23.2 모양을 켜는 설정
 - 해제한 뒤 실행 줄을 적기 전에 Control Plane 이 내려가면, 다시 뜬 재기동 정리는 `cancelled` 를 읽는다. 종료 사건이 없고 중지 기록도 없으므로 `interrupted` 로 적는다. 실패로 적히므로 스펙과 맞다.
 - Hermes 가 오래 내려가 있어 도는 turn 이 상한에 걸리면 그 turn 은 지금처럼 시간 초과로 실패한다. 잃은 run 은 그 대화의 다음 제출 직전에 풀린다.
 - 배포 순서: PR1, PR2 는 v0.21.6 에서 지금 동작을 바꾸지 않는다(위험 명령 거절만 기다림이 사라지고, 미리 풀기는 v0.21.6 에서 `unknown` 이 없어 아무것도 하지 않는다). 운영 Hermes 를 올리기 전에 배포한다([rule-66](../../../code-rules/rule-66.md)). PR3 이 v0.21.6 분기를 걷어 낸다.
-- 되돌리기: Control Plane 을 옛 버전으로 되돌리면 v0.23.2 의 `unknown` 을 도는 중으로 읽어 그 대화가 실행 한도까지 기다린다. 그래서 운영 Hermes 를 올린 뒤에는 PR1 을 되돌리지 않는다. `fos-home-infra` 의 되돌리기는 Hermes 이미지와 데이터를 함께 되돌린다.
+- 되돌리기: Control Plane 을 옛 버전으로 되돌리면 v0.23.2 의 `unknown` 을 도는 중으로 읽어 그 대화가 실행 한도까지 기다린다. 그래서 운영 Hermes 를 올린 뒤에는 PR1 을 되돌리지 않는다. 운영 복구 시 Hermes 이미지와 데이터를 함께 되돌린다.
 
 ## 검증 전략
 
@@ -219,7 +219,7 @@ writer 설치 경계(helper 시그니처와 code, lazy forward, 세 호출부, �
 - **resolver 는 `hermes_scope.current_scope()` 로 현재 profile 을 확인한다.** 묶인 scope 가 local 이고 `scope.home()` 이 등록된 agent 의 profile home 과 같을 때만 목적지를 준다. 그 밖(scope 없음, 다른 profile, hosted scope)은 `None` 이고 writer 는 아무것도 쓰지 않는다. secret 의 stamp(`current_secret_scope_home`)는 실행 profile 을 묶을 때 비어 있어(`stamp_home=False`) 확인에 쓰지 않는다.
 - **지문을 둘 함수는 `BODYLESS_MANAGED_FUNCTIONS` 가 갖는다.** 묶기 경로(`bind_profile_scope`, `scope_for_profile`, `_bind_whole_profile`, `bind_state`, `owner_secret_scope`, `launch_secret_scope`, `_is_process_home`), scope 상태(`current_state`, `current_scope`, `push_state`, `pop_state`, `_fold`), 위임의 profile 경로(`delegated_profile_scope`, `legacy_switch`), 기존 lifecycle 과 cron 함수, 새 `finish_worker_boot` 다. scope 상태의 저장소와 값 타입은 `BODYLESS_MANAGED_MODULE_NODES` 에 둔다. 옛 setter 는 선언에서 뺀다.
 - **위임 자식의 capability 규칙은 그대로다.** 자식을 만들 때 묶인 scope 가 부모 profile 과 다르면 부모 capability 를 넘기지 않고 생성 전에 거절한다. 그래서 관리 interpreter 에서는 owner 가 그 profile 의 바인딩을 갖기 전까지 profile 경로 위임이 막힌다. 운영에 연결하지 않아 지금 영향은 없다.
-- **cron relaunch 는 private 활성화 수락 조건으로 넘긴다.** relaunch 된 interpreter 는 관리 bootstrap 을 거치지 않을 수 있다. 이미지에 끝나지 않은 source update 가 없어 relaunch 가 일어나지 않는지는 `fos-home-infra` 의 활성화 수락에서 본다.
+- **cron이 다시 시작되는지는 운영에 적용하기 전에 확인한다.** relaunch 된 interpreter 는 관리 bootstrap 을 거치지 않을 수 있다. 이미지에 끝나지 않은 source update 가 없어 relaunch 가 일어나지 않는지는 운영에서 켜기 전에 확인한다.
 - **계약 테스트는 표지 파일로 계열을 고른다.** `BODYLESS_SOURCE_LINE` 의 표지(`agent/runtime_scope.py`)가 없는 소스(v0.21.6)에서는 세 source 묶음을 건너뛴다. 기준 버전을 올리는 PR3 이 표지 검사를 지운다. PR2 의 계열 선택이 먼저 들어오면 그 표지로 바꾼다.
 - 공개 addon 코드(`hermes/runtime/`)와 설치 API 는 바꾸지 않는다.
 
