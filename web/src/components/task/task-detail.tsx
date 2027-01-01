@@ -238,8 +238,10 @@ export function TaskDetail({ taskId }: { taskId: string }) {
       ) : null}
       {task?.lastCheck?.blocked ? (
         <Notice variant="warning" className="mb-4">
-          사이트가 접근을 막아 멈췄어요. 다시 켜면 다음 시각에 그 사이트에 다시
-          가요.
+          사이트가 접근을 막아 멈췄어요.{" "}
+          {task.ended
+            ? "종료일을 뒤로 미루거나 비워 저장한 뒤 다시 켜 주세요."
+            : "다시 켜면 다음 시각에 그 사이트에 다시 가요."}
         </Notice>
       ) : null}
       {task ? (
