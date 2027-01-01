@@ -61,7 +61,7 @@ class BuildRevisionRouteTest {
     @DisplayName("관리자에게는 커밋 값과 모르는 값만 보내고 캐시에 저장하지 않는다")
     void adminReadsOnlyRevision() throws Exception {
         signIn(ADMIN);
-        when(revision.sourceCommit()).thenReturn(COMMIT, null);
+        when(revision.sourceCommit()).thenReturn(COMMIT).thenReturn(null);
 
         mvc.perform(get(PATH)).andExpect(status().isOk()).andExpect(header().string("Cache-Control", "no-store"))
             .andExpect(jsonPath("$.sourceCommit").value(COMMIT));
