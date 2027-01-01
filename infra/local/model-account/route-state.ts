@@ -1,10 +1,14 @@
 // 모델 전환이 기억하는 파일을 읽고 쓴다. 슬롯마다의 상태 파일과 모든 슬롯이 함께 쓰는 쉬게 함 파일이다.
 // 공용 로그인 파일은 읽기만 하고, 이 파일들과 함께 provider-route.ts 의 판단에 넘긴다.
+import { randomUUID } from "node:crypto";
 import {
+  closeSync,
   existsSync,
   mkdirSync,
+  openSync,
   readFileSync,
   renameSync,
+  rmSync,
   writeFileSync,
 } from "node:fs";
 import { dirname, join } from "node:path";
@@ -32,6 +36,22 @@ export type RoutePaths = {
 };
 
 const stateFile = (paths: RoutePaths) => join(paths.run, "provider-route.json");
+
+/** PID 가 다시 쓰여도 옛 임시 파일을 덮어쓰지 않는다. 같은 폴더의 독점 생성 파일로 완성 글만 교체한다. */
+function writeStateFile(file: string, value: unknown, mode: number): void {
+  const draft = `${file}.${randomUUID()}`;
+  const fd = openSync(draft, "wx", mode);
+  try {
+    try {
+      writeFileSync(fd, JSON.stringify(value, null, 2) + "\n");
+    } finally {
+      closeSync(fd);
+    }
+    renameSync(draft, file);
+  } finally {
+    rmSync(draft, { force: true });
+  }
+}
 
 /** 쉬게 할 수 있는 것은 공용 계정이다. Claude 구독은 마지막으로 갈 곳이라 쉬게 하지 않는다. */
 function restable(names: string[]): LocalProvider[] {
@@ -63,9 +83,7 @@ export function setRested(
     if (rest) rested[provider] ??= now;
     else delete rested[provider];
   mkdirSync(dirname(file), { recursive: true });
-  const draft = `${file}.${process.pid}`;
-  writeFileSync(draft, JSON.stringify(rested, null, 2) + "\n");
-  renameSync(draft, file);
+  writeStateFile(file, rested, 0o666);
   return rested;
 }
 
@@ -96,9 +114,7 @@ export function readRoute(paths: RoutePaths): RouteState {
 /** 상태 파일은 맥에서만 읽고 쓴다. 임시 파일에 쓰고 이름을 바꿔 읽는 쪽이 반만 쓴 파일을 보지 않게 한다. */
 export function writeRoute(paths: RoutePaths, state: RouteState): void {
   const file = stateFile(paths);
-  const draft = `${file}.${process.pid}`;
-  writeFileSync(draft, JSON.stringify(state, null, 2) + "\n", { mode: 0o600 });
-  renameSync(draft, file);
+  writeStateFile(file, state, 0o600);
 }
 
 export function readStates(

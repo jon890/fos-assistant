@@ -51,7 +51,11 @@ function requireTrustedAncestors(anchor: string): void {
     const stat = lstatSync(path);
     const owned = stat.uid === 0 || stat.uid === process.getuid?.();
     const stickySystem = stat.uid === 0 && (stat.mode & 0o1000) !== 0;
-    if (!stat.isDirectory() || !owned || ((stat.mode & 0o022) !== 0 && !stickySystem))
+    if (
+      !stat.isDirectory() ||
+      !owned ||
+      ((stat.mode & 0o022) !== 0 && !stickySystem)
+    )
       throw new Error("합성 검증 홈의 상위 폴더를 신뢰할 수 없다");
     if (path === dirname(path)) break;
   }
@@ -78,7 +82,12 @@ export class DisposableClaims {
     this.root = resolve(root);
     this.anchor = resolve(anchor);
     const nested = relative(this.anchor, this.root);
-    if (!nested || isAbsolute(nested) || nested === ".." || nested.startsWith("../"))
+    if (
+      !nested ||
+      isAbsolute(nested) ||
+      nested === ".." ||
+      nested.startsWith("../")
+    )
       throw new Error("합성 검증 기록은 신뢰하는 홈 아래에 있어야 한다");
   }
 
@@ -135,7 +144,9 @@ export class DisposableClaims {
         stat.size > 4096
       )
         throw new Error("합성 검증 소유표의 모양을 확인할 수 없다");
-      const claim = JSON.parse(readFileSync(fd, "utf8")) as Partial<DisposableClaim> | null;
+      const claim = JSON.parse(
+        readFileSync(fd, "utf8"),
+      ) as Partial<DisposableClaim> | null;
       if (
         !claim ||
         claim.version !== 1 ||
@@ -168,7 +179,11 @@ export class DisposableClaims {
       adminEmail: SYNTHETIC_ADMIN_EMAIL,
     };
     const temp = join(this.directory(), "." + randomUUID() + ".tmp");
-    const fd = openSync(temp, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL, 0o600);
+    const fd = openSync(
+      temp,
+      constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL,
+      0o600,
+    );
     try {
       try {
         writeFileSync(fd, JSON.stringify(claim) + "\n");

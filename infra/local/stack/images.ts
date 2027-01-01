@@ -116,7 +116,8 @@ function slotComposeEnvs(): string[] {
   const slots = existsSync(SLOTS_ROOT) ? readdirSync(SLOTS_ROOT) : [];
   const roots = [
     DEFAULT_DATA_ROOT,
-    ...slots.filter((name) => isOrdinarySlotData(name, join(SLOTS_ROOT, name)))
+    ...slots
+      .filter((name) => isOrdinarySlotData(name, join(SLOTS_ROOT, name)))
       .map((name) => join(SLOTS_ROOT, name)),
   ];
   return [

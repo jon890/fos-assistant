@@ -36,6 +36,7 @@ import {
   dataPaths,
   knownSlots,
   isOrdinarySlotData,
+  requireOrdinaryControlFile,
   resolveSlot,
 } from "../shared/config.ts";
 import { runningProjects } from "./containers.ts";
@@ -97,22 +98,25 @@ if answer.get("refused"):
  * 대시보드는 설정이 없는 것으로 본다. 컨테이너 안에서 바꾸면 그 틈이 사실상 없다.
  */
 export const CONFIG_WRITE = `
-import json, os, sys
+import json, os, sys, tempfile
 call = json.load(sys.stdin)
 changed = []
 for name, change in call["files"].items():
     path = os.path.join(call["root"], name)
-    draft = path + ".route"
-    with open(os.open(draft, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "wb") as file:
-        file.write(change["to"].encode())
-    os.chmod(draft, os.stat(path).st_mode & 0o777)
-    with open(path, "rb") as file:
-        same = file.read() == change["from"].encode()
-    if same:
-        os.replace(draft, path)
-    else:
-        os.remove(draft)
-        changed.append(name)
+    fd, draft = tempfile.mkstemp(prefix=os.path.basename(path) + ".route-", dir=os.path.dirname(path))
+    try:
+        with os.fdopen(fd, "wb") as file:
+            file.write(change["to"].encode())
+        os.chmod(draft, os.stat(path).st_mode & 0o777)
+        with open(path, "rb") as file:
+            same = file.read() == change["from"].encode()
+        if same:
+            os.replace(draft, path)
+        else:
+            changed.append(name)
+    finally:
+        if os.path.lexists(draft):
+            os.remove(draft)
 if changed:
     sys.exit("맞추는 사이 바뀐 설정이 있어 다음 주기에 다시 한다: " + ", ".join(changed))
 `;
@@ -237,6 +241,7 @@ export function setRestedLocked(
   names: string[],
   on: boolean,
 ): ReturnType<typeof setRested> {
+  requireOrdinaryControlFile(file);
   return withBuildLock(
     "쉬게 함 저장",
     () => setRested(file, names, on),
@@ -258,7 +263,11 @@ export function restProviders(names: string[], on: boolean): void {
   log(`쉬는 provider: ${labels.join(", ") || "없음"}`);
   const running = runningProjects();
   const slots = knownSlots()
-    .filter((slot) => isOrdinarySlotData(slot.name, slot.dataRoot) && running.has(slot.project))
+    .filter(
+      (slot) =>
+        isOrdinarySlotData(slot.name, slot.dataRoot) &&
+        running.has(slot.project),
+    )
     .map((slot) => ({
       name: slot.name,
       paths: { ...routePaths(), run: dataPaths(slot.dataRoot).run },

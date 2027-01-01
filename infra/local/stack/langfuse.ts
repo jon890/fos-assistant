@@ -22,7 +22,13 @@ import {
   sdkMismatch,
   withLangfuseEnabled,
 } from "../langfuse/langfuse.ts";
-import { LANGFUSE_PORT, NETWORK, parseEnvFile } from "../shared/config.ts";
+import {
+  LANGFUSE_PORT,
+  NETWORK,
+  parseEnvFile,
+  requireOrdinaryControlFile,
+} from "../shared/config.ts";
+import { requireOrdinaryDataRoot } from "../shared/disposable-namespace.ts";
 import { composeArgs, langfuseComposeArgs } from "./compose.ts";
 import {
   LANGFUSE,
@@ -114,10 +120,12 @@ export function syncLangfuseProfiles(): void {
     )
       continue;
     const config = join(dir, "config.yaml");
+    requireOrdinaryControlFile(config);
+    const plugin = join(dir, "plugins/langfuse");
+    requireOrdinaryDataRoot(plugin);
     const before = readFileSync(config, "utf-8");
     const after = withLangfuseEnabled(before, on);
     if (after !== before) writeFileSync(config, after);
-    const plugin = join(dir, "plugins/langfuse");
     const had = existsSync(plugin);
     rmSync(plugin, { recursive: true, force: true });
     if (on)
