@@ -48,6 +48,14 @@ public class ResultDeliveryReads {
     }
 
 
+    /** 실패한 일 카드가 이동할 수 있는 결과 답의 실행 번호만 모아서 확인한다. */
+    @Transactional(readOnly = true)
+    public Set<Long> ownedAnswers(Long userId, Long conversationId, List<Long> executionIds) {
+        return executionIds.isEmpty() ? Set.of()
+            : Set.copyOf(messages.findOwnedAssistantExecutionIdsAmong(userId, conversationId, executionIds));
+    }
+
+
     /**
      * 알림 줄도 결과 답도 없어 단추를 그릴 자리가 없는 {@code FAILED}, {@code STOPPED} 묶음이다. 결과 답 turn 이 실패하면 답 메시지가
      * 저장되지 않아 이리로 온다. 카드 응답이 실패한 자리와 함께 내고 화면이 다시 전달 단추로 그린다. 번호순이고 일 묶음은 뺀다.

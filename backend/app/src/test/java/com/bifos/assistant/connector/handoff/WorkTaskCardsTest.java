@@ -21,7 +21,9 @@ import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.browser.lock.application.BrowserTurns;
 import com.bifos.assistant.browser.lock.application.BrowserTurnSeats;
+import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
+import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.chat.delivery.application.ResultDeliveryRecorder;
 import com.bifos.assistant.chat.delivery.application.dto.DeliveryAttemptRef;
@@ -121,6 +123,9 @@ class WorkTaskCardsTest {
 
     @Autowired
     ResultDeliveryRecorder deliveries;
+
+    @Autowired
+    ChatMessageRepository messages;
 
     @Autowired
     AgentExecutionRepository executions;
@@ -1297,11 +1302,99 @@ class WorkTaskCardsTest {
         jdbc.update("UPDATE delegated_subtask SET status = 'FAILED', current_execution_id = ?, work_finished_at = ? WHERE id = ?",
             run.id(), Timestamp.from(NOW), row.id());
         clock.advance(Duration.ofSeconds(31));
-        assertThat(onlyCard().summarizing()).isTrue();
+        assertThat(onlyCard()).satisfies(card -> {
+            assertThat(card.summarizing()).isTrue();
+            assertThat(card.resultExecutionId()).isNull();
+        });
 
         jdbc.update("UPDATE agent_execution SET result_delivered_at = ?, result_received_by_execution_id = ? WHERE id = ?",
             Timestamp.from(NOW), answer.id(), run.id());
-        assertThat(onlyCard().summarizing()).isFalse();
+        assertThat(onlyCard()).satisfies(card -> {
+            assertThat(card.summarizing()).isFalse();
+            assertThat(card.state()).isEqualTo(TaskCardState.FAILED);
+            assertThat(card.resultExecutionId()).isNull();
+        });
+        messages.save(ChatMessage.fromAssistant(conversation.id(), "조회하지 못한 까닭을 정리했어요", answer.id(), NOW));
+        assertThat(onlyCard().resultExecutionId()).isEqualTo(answer.id());
+
+        jdbc.update("UPDATE agent_execution SET result_received_by_execution_id = NULL WHERE id = ?", run.id());
+        assertThat(onlyCard().resultExecutionId()).isNull();
+    }
+
+
+    @Test
+    @DisplayName("실패한 일의 결과 번호는 결과를 전한 줄만 쓰고 서로 다른 수신 기록은 링크하지 않는다")
+    void failedWorkIgnoresEarlierStoppedReceipt() {
+        List<DelegatedSubtask> rows = work(2, List.of(List.of(), List.of()));
+        AgentExecution earlierAnswer = execution(null, null, NOW.minusSeconds(12), NOW.minusSeconds(11), ExecutionStatus.SUCCEEDED);
+        AgentExecution earlier = execution(answer, rows.getFirst(), NOW.minusSeconds(10), NOW.minusSeconds(5), ExecutionStatus.FAILED);
+        AgentExecution failed = execution(answer, rows.getLast(), NOW.minusSeconds(4), NOW.minusSeconds(2), ExecutionStatus.FAILED);
+        jdbc.update("UPDATE delegated_subtask SET status = 'STOPPED', current_execution_id = ?, work_finished_at = ? WHERE id = ?",
+            earlier.id(), Timestamp.from(NOW), rows.getFirst().id());
+        jdbc.update("UPDATE delegated_subtask SET status = 'FAILED', current_execution_id = ?, work_finished_at = ? WHERE id = ?",
+            failed.id(), Timestamp.from(NOW), rows.getLast().id());
+        jdbc.update("UPDATE agent_execution SET result_delivered_at = ?, result_received_by_execution_id = ? WHERE id = ?",
+            Timestamp.from(NOW), earlierAnswer.id(), earlier.id());
+        jdbc.update("UPDATE agent_execution SET result_delivered_at = ?, result_received_by_execution_id = ? WHERE id = ?",
+            Timestamp.from(NOW), answer.id(), failed.id());
+        messages.save(ChatMessage.fromAssistant(conversation.id(), "앞의 다른 답", earlierAnswer.id(), NOW.minusSeconds(11)));
+        messages.save(ChatMessage.fromAssistant(conversation.id(), "이번 조회 실패 까닭", answer.id(), NOW));
+
+        assertThat(onlyCard()).satisfies(card -> {
+            assertThat(card.state()).isEqualTo(TaskCardState.FAILED);
+            assertThat(card.resultExecutionId()).isEqualTo(answer.id());
+        });
+
+        jdbc.update("UPDATE delegated_subtask SET status = 'FAILED' WHERE id = ?", rows.getFirst().id());
+        assertThat(onlyCard().resultExecutionId()).isNull();
+    }
+
+
+    @Test
+    @DisplayName("모두 실패한 일도 결과 답을 전한 뒤에만 그 답의 실행 번호를 준다")
+    void failedWorkResultAfterDelivery() {
+        List<DelegatedSubtask> rows = work(2, List.of(List.of(), List.of()));
+        Long workId = rows.getFirst().workId();
+        for (DelegatedSubtask row : rows) {
+            AgentExecution run = execution(answer, row, NOW.minusSeconds(10), NOW.minusSeconds(5), ExecutionStatus.FAILED);
+            jdbc.update("UPDATE delegated_subtask SET status = 'FAILED', current_execution_id = ?, work_finished_at = ? WHERE id = ?",
+                run.id(), Timestamp.from(NOW), row.id());
+        }
+        assertThat(onlyCard()).satisfies(card -> {
+            assertThat(card.state()).isEqualTo(TaskCardState.RUNNING);
+            assertThat(card.resultExecutionId()).isNull();
+        });
+
+        DeliveryAttemptRef attempt = deliveries.openForWork(
+            conversation.id(), List.of(new DeliveryItemRef("WORK", String.valueOf(workId))), null, workId, NOW);
+        AgentExecution resultAnswer = execution(null, null, NOW, NOW.plusSeconds(1), ExecutionStatus.SUCCEEDED);
+        deliveries.attachExecution(attempt, resultAnswer.id());
+        assertThat(onlyCard().resultExecutionId()).isNull();
+
+        deliveries.finish(attempt, DeliveryAttemptStatus.FAILED, "INTERNAL_ERROR");
+        assertThat(onlyCard()).satisfies(card -> {
+            assertThat(card.state()).isEqualTo(TaskCardState.FAILED);
+            assertThat(card.resultDelivery().status()).isEqualTo("FAILED");
+            assertThat(card.resultExecutionId()).isNull();
+        });
+
+        jdbc.update("UPDATE result_delivery SET status = 'DELIVERED', last_attempt_status = 'SUCCEEDED' WHERE id = ?", attempt.deliveryId());
+        assertThat(onlyCard()).satisfies(card -> {
+            assertThat(card.state()).isEqualTo(TaskCardState.FAILED);
+            assertThat(card.resultExecutionId()).isNull();
+        });
+        messages.save(ChatMessage.fromAssistant(conversation.id(), "두 조회 모두 열리지 않았어요", resultAnswer.id(), NOW.plusSeconds(1)));
+        assertThat(onlyCard().resultExecutionId()).isEqualTo(resultAnswer.id());
+
+        AppUser other = users.save(AppUser.of("failed-result-other@example.com", "다른 주인", 1L, UserRole.MEMBER));
+        Conversation otherRoom = conversations.save(Conversation.startedBy(other.id(), "다른 대화", agent.id(), NOW));
+        AgentExecution unrelated = executions.save(AgentExecution.builder().userId(other.id()).conversationId(otherRoom.id())
+            .agentId(agent.id()).profileName(PROFILE).costMode(CostMode.SUBSCRIPTION).status(ExecutionStatus.SUCCEEDED)
+            .timing(NOW, NOW.plusSeconds(1)).build());
+        messages.save(ChatMessage.fromAssistant(otherRoom.id(), "다른 대화의 답", unrelated.id(), NOW.plusSeconds(1)));
+        // 잘못 연결된 영수증도 다른 대화의 결과 답을 가리켜서는 안 된다.
+        jdbc.update("UPDATE result_delivery SET last_attempt_execution_id = ? WHERE id = ?", unrelated.id(), attempt.deliveryId());
+        assertThat(onlyCard().resultExecutionId()).isNull();
     }
 
 

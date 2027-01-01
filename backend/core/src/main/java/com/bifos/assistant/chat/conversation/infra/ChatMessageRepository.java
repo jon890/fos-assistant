@@ -157,6 +157,19 @@ public interface ChatMessageRepository extends JpaRepository<ChatMessage, Long>,
         @Param("conversationId") Long conversationId, @Param("executionIds") Collection<Long> executionIds);
 
 
+    /** 실패한 일 카드에서 결과 답으로 이동할 수 있는 같은 사용자의 같은 대화 실행만 읽는다. */
+    @Query("""
+            select distinct m.executionId from ChatMessage m
+            where m.conversationId = :conversationId
+                and m.role = com.bifos.assistant.chat.conversation.domain.type.MessageRole.ASSISTANT
+                and m.executionId in :executionIds
+                and exists (select 1 from AgentExecution e where e.id = m.executionId
+                    and e.userId = :userId and e.conversationId = :conversationId)
+            """)
+    List<Long> findOwnedAssistantExecutionIdsAmong(
+        @Param("userId") Long userId, @Param("conversationId") Long conversationId, @Param("executionIds") Collection<Long> executionIds);
+
+
     /** 대화에서 그 역할이 처음 남긴 메시지를 읽는다. */
     Optional<ChatMessage> findFirstByConversationIdAndRoleOrderByIdAsc(Long conversationId, MessageRole role);
 

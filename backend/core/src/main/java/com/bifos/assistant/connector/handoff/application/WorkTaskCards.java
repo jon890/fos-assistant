@@ -143,6 +143,11 @@ class WorkTaskCards {
             cards.add(card(userId, work, inputs, byWork.get(work.getFirst().workId()), labels, steps,
                 planned.get(work.getFirst().workId())));
         }
+        List<Long> failedAnswers = cards.stream().filter(card -> card.state() == TaskCardState.FAILED)
+            .map(TaskCardView::resultExecutionId).filter(Objects::nonNull).distinct().toList();
+        Set<Long> confirmed = deliveries.ownedAnswers(userId, conversationId, failedAnswers);
+        cards.replaceAll(card -> card.state() == TaskCardState.FAILED && card.resultExecutionId() != null && !confirmed.contains(card.resultExecutionId())
+            ? card.withResultExecutionId(null) : card);
         return new WorkCardsView(cards, recheckAt);
     }
 
@@ -327,7 +332,7 @@ class WorkTaskCards {
             handoffIds,
             approvalIds,
             null,
-            state == TaskCardState.SUCCEEDED ? resultExecutionId(work, runById, delivery, receivedByAnswer) : null,
+            resultExecutionId(work, runById, delivery, receivedByAnswer, state),
             state == TaskCardState.RUNNING || state == TaskCardState.NEEDS_ACTION ? latestProgress(work, lineStates, lineProgress, runById) : null,
             first.workId(),
             first.originExecutionId() == null ? first.questionMessageId() : null,
@@ -358,7 +363,19 @@ class WorkTaskCards {
 
     /** 끝난 카드의 「결과 보기」 가 갈 답의 실행 번호다. 결과 답이 아직 전해지지 않았으면 null 이다. */
     private static Long resultExecutionId(
-        List<WorkSubtaskView> work, Map<Long, AgentExecution> runById, ResultDelivery delivery, boolean receivedByAnswer) {
+        List<WorkSubtaskView> work, Map<Long, AgentExecution> runById, ResultDelivery delivery, boolean receivedByAnswer, TaskCardState state) {
+        if (state != TaskCardState.SUCCEEDED && state != TaskCardState.FAILED) {
+            return null;
+        }
+        if (receivedByAnswer && state == TaskCardState.FAILED) {
+            // 실제 결과를 받아 간 줄마다 같은 실행 번호를 적었을 때만 링크한다. 앞서 그만둔 줄의 옛 영수증은 쓰지 않는다.
+            List<Long> receivers = work.stream()
+                .filter(line -> SubtaskStatus.answerable(line.status(), line.currentExecutionId()))
+                .map(line -> runById.get(line.currentExecutionId()))
+                .map(run -> run == null ? null : run.resultReceivedByExecutionId())
+                .distinct().toList();
+            return receivers.size() == 1 ? receivers.getFirst() : null;
+        }
         if (receivedByAnswer) {
             // 다음 turn 이 고쳐 받아 간 일은 처음 맡긴 답이 아니라 받아 간 답이 결과다
             return work.stream().map(line -> runById.get(line.currentExecutionId())).filter(Objects::nonNull)
