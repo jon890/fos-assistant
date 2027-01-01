@@ -55,6 +55,34 @@
 
 `test/repo/connector-neutral.test.ts` 가 Control Plane, 웹, Hermes plugin 의 운영 코드에 서비스 이름이 들어오지 않는지 본다([rule-65](code-rules/rule-65.md)).
 
+#### 런타임에 도구를 둘 기준
+
+2026-12-29 결정([#3772](https://github.com/jon890/fos-assistant/issues/3772)): **데이터와 권한은 Control Plane, 런타임 표현만 Hermes plugin** 이 맡는다. 위 표의 서비스별 플러그인(`connectors/`)과 런타임에 붙이는 Hermes plugin(`hermes/plugins/`)은 다른 자리다.
+
+| 도구의 자리 | 선택 기준 |
+| --- | --- |
+| 런타임의 기본 도구 | 파일·셸·웹 검색처럼 이미 런타임에 있는 범용 능력은 먼저 그 도구를 쓰고 같은 도구를 만들지 않는다. 실행 공간과 [호출 판정](../hermes/plugins/fos-ctx/tool_guard.py)의 안전 목록·승인·보고 경계는 그대로 둔다. CP 가 모든 읽기 호출을 매번 원격으로 판정한다는 뜻은 아니다 |
+| Control Plane MCP 도구 | 우리 비서의 사용자·대화·기억·작업·파일·브라우저·승인처럼 주인과 실행을 확인하고 기록해야 하는 기능이다. 새 도구는 [도구 등록부](../backend/core/src/main/java/com/bifos/assistant/mcp/registry/application/McpToolRegistry.java)에 두고 [요청자 판정](../backend/core/src/main/java/com/bifos/assistant/mcp/application/McpCallerResolver.java)을 지킨다. 옛 직접 등록의 이전은 별도다. 서비스마다 다른 세부 기능·지식은 위 표처럼 플러그인이 갖는다 |
+| Hermes plugin 의 도구 | 같은 능력을 CP MCP 결과나 런타임 기본 도구로 표현할 수 없을 때만 그 표현을 맡긴다. 원본 자료와 권한, 쓰기 승인, 예산 및 감사 기록의 원본을 CP 와 중복해 갖지 않는다. 런타임 전용 형식·hook 의 세부 방어 경계는 유지한다 |
+| 서비스 플러그인 | 서비스의 도구·스킬·위험 선언은 `connectors/` 에 둔다. 연결 주인의 권한 판정은 [Control Plane 의 연결 정책](../backend/core/src/main/java/com/bifos/assistant/connector/approval/application/ConnectorPolicyService.java)이 맡는다 |
+
+새 도구를 등록하거나 기존 도구의 자리를 바꾸는 PR 에서 아래 근거를 설계에 남긴다.
+
+- 어느 능력을 제공하는지, 런타임 또는 공식 도구에 이미 있는지, CP 데이터나 사용자 권한이 필요한지, 전달 형식 때문에 런타임 안에 남아야 하는지.
+- 요청자·출처·승인·한도·오류·기록을 누가 책임지는지, 갈아 끼울 때 기존 안전 경계를 지키는 계약 검사와 차이를 무엇으로 확인할지.
+- 도구의 자리와 위험 경계만 정한다. 여러 도구를 언제 어떻게 묶을지나 답의 업무적 판단은 모델과 스킬의 몫이다. 기능마다 고정 실행 순서를 새로 만들지 않는다.
+
+**현재 등록을 읽은 결과(2027-01-01, main `92ffd75a`)**: 이 저장소의 Hermes plugin 에서 모델이 직접 부를 도구 등록은 [fos-ctx 등록 함수](../hermes/plugins/fos-ctx/__init__.py)의 두 개다. 이 목록은 소스 확인이며 운영에 설치된 도구 전체나 실제 모델 수용 확인은 아니다.
+
+| 지금 도구 | 실제 책임과 근거 | 둘 자리의 판단 |
+| --- | --- | --- |
+| `attachment_inspect` | [Control Plane 의 원본 조회](../backend/core/src/main/java/com/bifos/assistant/mcp/tool/attachment/application/AttachmentInspectService.java)가 요청자·실행·첨부·조회 상한을 검사하고 원본·영역을 내준다. [Hermes 의 도구](../hermes/plugins/fos-ctx/attachment_inspect.py)는 반환 이미지를 native 형식으로 전달하며 변환 상한·재검증을 지킨다 | 런타임 표현 때문에 유지. 근거는 [원본 사진 도구 ADR](adr/ADR-20261202-attachment-inspect-tool.md); 다른 런타임에서 같은 결과를 낼 수 있는지는 별도 검증 |
+| `product_page_read` | [현재 도구](../hermes/plugins/fos-ctx/product_page.py)는 무료 읽기 공급자와 URL·이동 안전 검사, CP 의 [브라우저 읽기](../backend/core/src/main/java/com/bifos/assistant/mcp/browser/application/McpProductPageBrowser.java)를 써 사진 후보·읽기 근거를 JSON 으로 내준다. 원본 픽셀을 native 이미지로 전달하는 도구가 아니다 | CP MCP 로 옮길 후보. 현 공급자·브라우저 경로의 권한, 비용·시간·크기 상한, 이동 검사, 출처와 실패 결과가 같은지 계약 검사로 확인하기 전에는 옮기지 않는다 |
+
+`found_links`, 그림 결과 변환, 호출 전후 판정과 하위 실행 등록은 런타임 사건의 접착·전달 hook 이지 별도의 모델 도구가 아니다. [dashboard-profile-api](../hermes/plugins/dashboard-profile-api/__init__.py)는 관리 API 어댑터다. 이 둘의 관리·실행 경계는 [런타임 추상화 설계](features/platform/runtime-abstraction/design.md)가 소유하며, 관리 기능을 모델 도구로 새로 열지 않는다.
+
+이 표는 둘 자리의 기준과 현재 등록에 대한 판정이다. 이전이나 새로운 승인 규칙을 구현한 것이 아니며, 공식 도구와의 기능·권한 동등성, 실제 모델이 읽는 결과의 동등성, 이전 후 검증은 별도다.
+
 #### 알려진 예외와 정리할 곳
 
 아래는 지금 Control Plane 에 남은 서비스 전용 흔적이다. 고치지 않고 적어 두며, 그 기능을 고치는 PR 이 플러그인 선언으로 옮긴다.
