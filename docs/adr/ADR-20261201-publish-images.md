@@ -16,6 +16,12 @@
 - **배포 신호**: 묶음의 태그 하나다. 이 태그가 보이면 같은 커밋의 세 이미지와 증명이 모두 있다.
 - **태그**: 40자리 커밋 SHA 하나만 쓴다. `latest` 는 없다.
 - **이미지**: `ghcr.io/jon890/fos-assistant-backend`, `-web`, `-bundle` 세 개이고 `linux/amd64` 만 만든다.
+- **빌드 커밋**: 게시할 SHA 와 깨끗한 checkout 의 HEAD 가 같을 때만 backend 와 web 을 빌드한다.
+  두 이미지에 같은 OCI revision 라벨을 붙이고, backend JAR 의 `META-INF/fos-source-commit.txt` 와 web standalone 의 `fos-source-commit.txt` 에 각각 기록한다.
+  실행할 때의 환경 값은 읽지 않는다. 로컬에서 빌드 인자를 주지 않으면 모르는 값(빈 문자열 또는 파일 없음)이다.
+  이 값은 응답하는 산출물의 소스 커밋이며 배포 성공, 모든 복제본, 이미지 digest 를 증명하지 않는다. 출처 증명과 digest 대조는 그대로 남긴다.
+  웹 이미지에 기록되는 값은 관련 PR 의 `web-build-revision.yml` 에서 실제 이미지 두 개와 빌드 인자 없는 이미지로 견준다.
+  같은 빌더를 쓰고 실행 환경 값이 달라도 기록된 값이 바뀌지 않는지 확인한다. 이 검사는 이미지를 게시하지 않는다.
 - **같은 digest**: 증명을 붙인 이미지와 태그가 가리키는 이미지가 같아야 한다. 그래서 buildx 의 자체 provenance 와 SBOM 을 끄고, 태그를 단 뒤 digest 를 다시 견준다.
 - **증명의 자리**: GitHub 의 증명 API 에만 둔다. 레지스트리에도 올리면 태그 없는 버전과 이벤트가 더 생긴다.
 - **배포 묶음**: 실행하지 않는 이미지다. 커넥터와 Hermes 묶음, 마이그레이션, 버전 정보 `/release.json` 을 담고 모양은 `release-bundle.ts` 가 갖는다.

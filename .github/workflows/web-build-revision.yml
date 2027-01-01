@@ -1,0 +1,60 @@
+name: Web build revision
+
+# 게시와는 별개다. 실제 웹 이미지를 같은 빌더에서 두 SHA 로 만들고, 로컬 이미지의 출처 값을 읽는다.
+# 관련 PR 에서만 돌고 이미지를 게시하지 않는다. 결과는 PR 을 고친 사람이 본다.
+on:
+  pull_request:
+    paths:
+      - 'web/Dockerfile'
+      - '.github/workflows/publish-images.yml'
+      - '.github/workflows/web-build-revision.yml'
+      - 'scripts/ci/release/publish-images.test.ts'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  web-build-revision:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - name: 실제 웹 이미지에 기록된 두 커밋과 실행 환경 값의 무관함 확인
+        run: |
+          first="$(printf 'a%.0s' {1..40})"
+          second="$(printf 'b%.0s' {1..40})"
+          forged="$(printf 'c%.0s' {1..40})"
+          for sha in "$first" "$second"; do
+            image="web-revision-probe:$sha"
+            docker buildx build --load --build-context repo=. \
+              --build-arg "SOURCE_COMMIT=$sha" \
+              --label "org.opencontainers.image.revision=$sha" \
+              --tag "$image" web
+            label="$(docker image inspect --format '{{ index .Config.Labels "org.opencontainers.image.revision" }}' "$image")"
+            test "$label" = "$sha"
+            printf '%s\n' "$sha" > "$RUNNER_TEMP/expected-web-revision"
+            container="$(docker create --network none "$image")"
+            docker cp "$container:/app/fos-source-commit.txt" "$RUNNER_TEMP/copied-web-revision"
+            docker rm "$container"
+            cmp "$RUNNER_TEMP/expected-web-revision" "$RUNNER_TEMP/copied-web-revision"
+            docker run --rm --network none --read-only --env "SOURCE_COMMIT=$forged" \
+              --entrypoint node "$image" -e 'process.stdout.write(require("node:fs").readFileSync("fos-source-commit.txt"))' \
+              > "$RUNNER_TEMP/actual-web-revision"
+            cmp "$RUNNER_TEMP/expected-web-revision" "$RUNNER_TEMP/actual-web-revision"
+          done
+      - name: 로컬 빌드에는 알 수 없는 커밋만 남긴다
+        run: |
+          docker buildx build --load --build-context repo=. --tag web-revision-probe:local web
+          docker run --rm --network none --read-only --env SOURCE_COMMIT=not-a-build-commit \
+            --entrypoint node web-revision-probe:local \
+            -e 'process.stdout.write(require("node:fs").readFileSync("fos-source-commit.txt"))' \
+            > "$RUNNER_TEMP/local-web-revision"
+          printf '\n' > "$RUNNER_TEMP/expected-local-revision"
+          cmp "$RUNNER_TEMP/expected-local-revision" "$RUNNER_TEMP/local-web-revision"

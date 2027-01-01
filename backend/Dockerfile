@@ -19,7 +19,9 @@ COPY app ./app
 # 이 Dockerfile 은 저장소 root 를 repo 문맥으로 주어야 빌드된다(build-contexts: repo=.).
 COPY --from=repo contracts /contracts
 COPY --from=repo browser/service/synthetic/synthetic-stores.json /browser/service/synthetic/synthetic-stores.json
-RUN gradle :app:bootJar --no-daemon
+# 게시 때 받은 SHA 는 gradle 이 검사해 JAR 안에 기록한다. 로컬 빌드는 빈 값으로 둔다.
+ARG SOURCE_COMMIT
+RUN gradle :app:bootJar --no-daemon "-PsourceCommit=$SOURCE_COMMIT"
 
 # Stage 2: runtime
 # glibc 이미지다. 파일 읽기와 결과물 저장이 SecureDirectoryStream(openat+O_NOFOLLOW)으로 링크 바꿔치기 경쟁을
