@@ -433,6 +433,8 @@ paths:
     $ref: './admin/browser.yaml#/paths/~1api~1v1~1admin~1browsers~1{id}'
   /api/v1/admin/browsers/{id}/stop:
     $ref: './admin/browser.yaml#/paths/~1api~1v1~1admin~1browsers~1{id}~1stop'
+  /api/v1/admin/build-revision:
+    $ref: './admin/build-revision.yaml#/paths/~1api~1v1~1admin~1build-revision'
   /api/v1/admin/caches:
     $ref: './admin/cache.yaml#/paths/~1api~1v1~1admin~1caches'
   /api/v1/admin/caches/refresh:
