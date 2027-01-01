@@ -13,6 +13,7 @@ import {
   WEB_PORT,
   parseEnvFile,
 } from "../shared/config.ts";
+import { upTouchesBackend } from "./backend-jar.ts";
 import { DOCKER_CACHE_STEPS, pruneBuildCache } from "./build-cache.ts";
 import { composeArgs } from "./compose.ts";
 import { containerStartedAt, projectRunning } from "./containers.ts";
@@ -36,13 +37,14 @@ import {
   modelRouteProblem,
   prepareModelRoute,
 } from "./model-route.ts";
-import { LANGFUSE, PATHS } from "./paths.ts";
+import { LANGFUSE, PATHS, ROOT } from "./paths.ts";
 import { prepare } from "./prepare.ts";
 import { StackError, log, longRun, sh, tryRun } from "./process.ts";
 import { reattachEnv } from "./secrets.ts";
 import { SANDBOX_LABEL, SANDBOX_NETWORK } from "./side-containers.ts";
 import { lockedStart } from "./slot-memory.ts";
 import { claimSlot, startClaimed } from "./slot-owner.ts";
+import { ensureWebImage, webComposeEnv } from "./web-build.ts";
 
 /** `hermes/bundle.sh` 가 쓰는 PyYAML 이 없으면 설치 방법을 돌려준다. 원본을 받은 뒤에 멈추지 않게 up 맨 앞에서 본다. */
 export function pyYamlProblem(
@@ -54,15 +56,6 @@ export function pyYamlProblem(
         "`python3 -m pip install --user pyyaml` 로 설치한다. " +
         "pip 이 externally-managed-environment 로 거절하면 `brew install pyyaml`(맥)이나 " +
         "`sudo apt install python3-yaml`(Debian, Ubuntu)을 쓴다";
-}
-
-/** Control Plane 도 띄우는가. web 은 backend 에 기대므로 --no-deps 가 아니면 compose 가 backend 도 다시 만든다. */
-function startsBackend(services: string[], noDeps: boolean): boolean {
-  return (
-    services.length === 0 ||
-    services.includes("backend") ||
-    (services.includes("web") && !noDeps)
-  );
 }
 
 export function parseUpArgs(args: string[]): {
@@ -84,7 +77,7 @@ export function parseUpArgs(args: string[]): {
       throw new StackError(
         `up 에서 띄울 수 없는 서비스 또는 옵션이다: ${service}`,
       );
-  const withBackend = startsBackend(services, noDeps);
+  const withBackend = upTouchesBackend(services, noDeps);
   if (noReattach && !withBackend)
     throw new StackError(
       "--no-reattach 는 backend 를 함께 띄울 때만 쓴다(up --no-reattach, up backend --no-reattach)",
@@ -122,7 +115,11 @@ export async function up(
       log(
         "--no-reattach 가 없어 연결을 기본 비서에 다시 붙이는 예약이 Control Plane 을 다시 만들 때 켜진다",
       );
-    const values = prepare(services, !noReattach);
+    const values = prepare(services, !noReattach, noDeps);
+    const web = {
+      sourceTag: values.WEB_TAG,
+      sourceCommit: values.WEB_SOURCE_COMMIT,
+    };
     if (!tryRun("docker", ["network", "inspect", SANDBOX_NETWORK])) {
       sh("docker", [
         "network",
@@ -140,9 +137,9 @@ export async function up(
       );
     if (missing().length > 0)
       withBuildLock("build-images", () => {
-        const builds = missing();
-        if (builds.length > 0)
-          longRun("build-images", "docker", composeArgs(["build", ...builds]));
+        if (!imageExists(images.hermes))
+          longRun("build-images", "docker", composeArgs(["build", "hermes"]));
+        ensureWebImage(web);
       });
     if (langfuseEnabled(PATHS.langfuse)) startLangfuse(images.hermes);
     syncLangfuseProfiles();
@@ -157,7 +154,7 @@ export async function up(
     hermesStartedBefore = containerStartedAt(`${CONTAINER_PREFIX}hermes`);
     logOffsets = agentLogOffsets();
     // web 만 바꿔 띄우는 때처럼 Control Plane 을 건드리지 않으면 건너뛴다
-    if (startsBackend(services, noDeps)) ensureEvalDb();
+    if (upTouchesBackend(services, noDeps)) ensureEvalDb();
     longRun(
       "compose-up",
       "docker",
@@ -170,6 +167,8 @@ export async function up(
         ...(noDeps ? ["--no-deps"] : []),
         ...services,
       ]),
+      ROOT,
+      webComposeEnv(web),
     );
   };
   startClaimed({

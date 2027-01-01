@@ -36,7 +36,7 @@ ENV AUTH_GOOGLE_SECRET=build-time-placeholder
 ARG NEXT_PUBLIC_VIEW_TRANSITION
 ENV NEXT_PUBLIC_VIEW_TRANSITION=${NEXT_PUBLIC_VIEW_TRANSITION}
 RUN pnpm build
-# 빌드 인자는 실행 환경으로 넘기지 않고 standalone 산출물 안에 기록한다. 로컬에서는 빈 값으로 둔다.
+# 빌드 인자는 실행 환경으로 넘기지 않고 standalone 산출물 안에 기록한다. 원본 커밋을 모르면 빈 값으로 둔다.
 # SHA 만 달라지면 앞의 웹 빌드 층은 다시 사용한다.
 ARG SOURCE_COMMIT
 RUN case "$SOURCE_COMMIT" in \
