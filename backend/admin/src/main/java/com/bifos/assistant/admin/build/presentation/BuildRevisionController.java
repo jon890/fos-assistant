@@ -1,10 +1,9 @@
 package com.bifos.assistant.admin.build.presentation;
 
 import com.bifos.assistant.admin.build.application.BuildRevisionService;
+import com.bifos.assistant.admin.build.presentation.BuildRevisionAdminDtos.BuildRevisionView;
 import com.bifos.assistant.shared.auth.CurrentUserProvider;
-import com.fasterxml.jackson.annotation.JsonInclude;
 import lombok.RequiredArgsConstructor;
-import org.jspecify.annotations.Nullable;
 import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -25,10 +24,5 @@ public class BuildRevisionController {
         currentUser.requireAdmin();
         return ResponseEntity.ok().cacheControl(CacheControl.noStore())
             .body(new BuildRevisionView(revision.sourceCommit()));
-    }
-
-
-    /** 빌드 기록을 알 수 없어도 빈 응답이 아니라 null 을 보인다. */
-    public record BuildRevisionView(@JsonInclude(JsonInclude.Include.ALWAYS) @Nullable String sourceCommit) {
     }
 }
