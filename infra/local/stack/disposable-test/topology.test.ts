@@ -7,6 +7,8 @@ import { DisposableClaims } from "../disposable-claims.ts";
 import {
   cleanupTopology,
   fixtureLabels,
+  fixtureBindMounts,
+  sameMountRoster,
   verifyTopology,
   verifyCreatedNetwork,
   verifyCreatedVolume,
@@ -844,4 +846,132 @@ test("필수 identity/권한/망/마운트 projection 누락이나 틀린 타입
   } finally {
     rmSync(home, { recursive: true, force: true });
   }
+});
+
+test("같은 제품의 Docker mount 읽기 순서만 달라져도 동일한 소유 자원이다", () => {
+  const a = fixture(),
+    b = fixture();
+  a.product = true;
+  for (const role of ["backend", "hermes"] as const)
+    a.containers[role].mounts = fixtureBindMounts(role, a.dataRoot, true).map(
+      (m) => ({
+        ...m,
+        Driver: "",
+        Mode: m.RW ? "" : "ro",
+        Propagation: "rprivate",
+      }),
+    );
+  const reordered = inventory(a, b);
+  for (const role of ["backend", "hermes"] as const)
+    reordered.containers
+      .find((it) => it.id === a.containers[role].id)!
+      .mounts.reverse();
+  assert.doesNotThrow(() => verifyTopology(a, reordered));
+  assert.equal(
+    sameMountRoster(
+      reordered.containers.find((it) => it.id === a.containers.backend.id)!
+        .mounts,
+      a.containers.backend.mounts,
+    ),
+    true,
+  );
+  // Unknown receipt still makes no cleanup writes even after unordered mounts are proven.
+  const calls: string[] = [];
+  assert.equal(
+    cleanupTopology(a, {
+      ...steps(a, b, undefined, calls),
+      inventory: () => reordered,
+    }),
+    false,
+  );
+  assert.deepEqual(calls, []);
+  const receipt = {
+    requestId: a.generation,
+    runId: randomUUID(),
+    status: "FINISHED",
+    cleaned: true,
+  };
+  const bBefore = structuredClone(b);
+  const authorized: string[] = [];
+  assert.equal(
+    cleanupTopology(a, {
+      ...steps(a, b, receipt, authorized),
+      inventory: () => reordered,
+    }),
+    true,
+  );
+  assert.equal(authorized[0], "begin");
+  assert.equal(authorized.at(-1), "finish");
+  assert(authorized.every((action) => !action.includes(b.project)));
+  assert.deepEqual(b, bBefore);
+  const variants: ((m: Container["mounts"]) => void)[] = [
+    (m) => {
+      m[0]!.Source = "/foreign";
+    },
+    (m) => {
+      m[0]!.RW = !m[0]!.RW;
+    },
+    (m) => {
+      m[0]!.Type = "volume";
+    },
+    (m) => {
+      m[0]!.Name = "foreign";
+    },
+    (m) => {
+      Object.assign(m[0]!, { Propagation: "shared" });
+    },
+    (m) => {
+      m[0]!.Destination = m[1]!.Destination;
+    },
+    (m) => {
+      m.pop();
+    },
+    (m) => {
+      m.push({ ...m[0]! });
+    },
+  ];
+  for (const change of variants) {
+    const bad = structuredClone(reordered);
+    const mounts = bad.containers.find(
+      (it) => it.id === a.containers.backend.id,
+    )!.mounts;
+    change(mounts);
+    assert.equal(sameMountRoster(mounts, a.containers.backend.mounts), false);
+    const writes: string[] = [];
+    assert.throws(
+      () =>
+        cleanupTopology(a, {
+          ...steps(a, b, receipt, writes),
+          inventory: () => bad,
+        }),
+      (error) =>
+        diagnosticReason(error) === "OWNERSHIP_REJECTED:BACKEND_MOUNTS",
+    );
+    assert.deepEqual(writes, []);
+  }
+});
+
+test("소유권 오류의 고정 범주만 공개하고 실제 경로나 사용자 값은 내지 않는다", () => {
+  assert.equal(
+    diagnosticReason(new Error("fixture ownership conflict: backend mounts")),
+    "OWNERSHIP_REJECTED:BACKEND_MOUNTS",
+  );
+  assert.equal(
+    diagnosticReason(
+      new Error("fixture ownership conflict: hermes network/ports"),
+    ),
+    "OWNERSHIP_REJECTED:HERMES_NETWORK_PORTS",
+  );
+  assert.equal(
+    diagnosticReason(
+      new Error("fixture ownership conflict: foreign volume use"),
+    ),
+    "OWNERSHIP_REJECTED:FOREIGN_VOLUME_USE",
+  );
+  assert.equal(
+    diagnosticReason(
+      new Error("fixture ownership conflict: backend mounts /private/value"),
+    ),
+    "OWNERSHIP_REJECTED",
+  );
 });

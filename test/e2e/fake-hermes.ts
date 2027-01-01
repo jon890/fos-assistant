@@ -40,6 +40,7 @@ export function startFakeHermes(
   label?: string,
   initialApiServerToolsets: Record<string, string[]> = {},
   skillRoot?: string,
+  listen?: { host: "0.0.0.0"; port: number },
 ): Promise<FakeHermes> {
   const state = createFakeHermesState(
     profileKeys,
@@ -100,7 +101,7 @@ export function startFakeHermes(
 
   return new Promise((resolve, reject) => {
     server.once("error", reject);
-    server.listen(0, "127.0.0.1", () => {
+    server.listen(listen?.port ?? 0, listen?.host ?? "127.0.0.1", () => {
       const address = server.address();
       if (address === null || typeof address === "string") {
         reject(new Error("fake Hermes 의 포트를 알 수 없다"));

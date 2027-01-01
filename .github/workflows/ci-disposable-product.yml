@@ -1,0 +1,76 @@
+name: Disposable synthetic product
+on:
+  pull_request:
+    paths:
+      - "infra/local/stack/disposable-full/**"
+      - "infra/local/stack/disposable-test/**"
+      - "infra/local/stack/disposable-claims.ts"
+      - "infra/local/shared/disposable-namespace.ts"
+      - "test/e2e/fake-hermes.ts"
+      - "test/e2e/fake-hermes/**"
+      - "test/e2e/fixtures/quality-bundles/**"
+      - "backend/core/src/testFixtures/resources/pricing/**"
+      - ".github/workflows/ci-disposable-product.yml"
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  disposable-product:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      GRADLE_BUILD_ACTION_CACHE_KEY_JOB: ci-gradle
+      GRADLE_BUILD_ACTION_CACHE_KEY_JOB_INSTANCE: shared
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: 검사할 PR 커밋 확인
+        env:
+          EXPECTED_SHA: ${{ github.sha }}
+        run: test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version-file: .tool-versions
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+        with:
+          cache-read-only: true
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version-file: .tool-versions
+          package-manager-cache: false
+      - name: 합성 제품 계약 단위 검사
+        run: node --test infra/local/stack/disposable-full/product.test.ts infra/local/stack/disposable-test/topology.test.ts infra/local/stack/disposable-test/fake-runtime.test.ts
+      - name: 제품 빌드 전 실제 Docker 저장소·cgroup·작업 공간 확인
+        run: node infra/local/stack/disposable-full/run.ts --capacity-only
+      - name: 실제 Control Plane 실행 JAR 빌드
+        working-directory: backend
+        run: |
+          set -eu
+          ./gradlew --no-daemon :app:bootJar "-PsourceCommit=$GITHUB_SHA"
+          set -- app/build/libs/*.jar
+          test "$#" -eq 1 && test -f "$1"
+          test "$(unzip -p "$1" META-INF/fos-source-commit.txt)" = "$GITHUB_SHA"
+          if [ "$1" != app/build/libs/app.jar ]; then mv "$1" app/build/libs/app.jar; fi
+      - name: 실제 Web standalone 이미지 빌드 (게시하지 않음)
+        env:
+          DOCKER_BUILDKIT: "1"
+        run: |
+          set -eu
+          export DOCKER_CONFIG="$(mktemp -d)"
+          chmod 700 "$DOCKER_CONFIG"
+          trap 'rm -rf "$DOCKER_CONFIG"' EXIT
+          docker --host unix:///var/run/docker.sock build --build-context repo=. \
+            --build-arg "SOURCE_COMMIT=$GITHUB_SHA" --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+            --tag "fos-fixture-web:$GITHUB_SHA" web
+          # The unchanged standalone runtime may bundle Auth.js without exposing the package to a separate Node process.
+          # Export the existing cached deps stage for the synthetic marker's codec only; no auth dependency is added to the product image.
+          docker --host unix:///var/run/docker.sock build --target deps --build-context repo=. \
+            --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+            --tag "fos-fixture-auth:$GITHUB_SHA" web
+      - name: 실제 제품 A 와 합성 sentinel B 검증
+        run: node infra/local/stack/disposable-full/run.ts --synthetic-ci

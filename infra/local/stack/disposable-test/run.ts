@@ -40,6 +40,8 @@ import {
   referencesVolume,
   verifyBeforeCreate,
   verifyContainerRoster,
+  verifyFixtureBindMounts,
+  sameMountRoster,
   type CleanedReceipt,
   type Container,
   type Inventory,
@@ -47,7 +49,15 @@ import {
   type Topology,
 } from "./topology.ts";
 
-const REPO = resolve(import.meta.dirname, "../../../..");
+import {
+  productSeed,
+  productDatabaseSql,
+  productContainer,
+  type ProductInputs,
+  type ProductSeed,
+} from "../disposable-full/product-plan.ts";
+
+export const REPO = resolve(import.meta.dirname, "../../../..");
 const ENTRY = "/fixture/infra/local/stack/disposable-test/";
 const RECEIPT_ADDRESS = `import { readSyntheticReceiptUrl } from "${ENTRY}fake-receipt-server.ts";const u=readSyntheticReceiptUrl();`;
 const ROLES: Role[] = [
@@ -73,7 +83,7 @@ function syncDir(path: string): void {
   }
 }
 
-function durable(path: string, value: unknown): void {
+export function durable(path: string, value: unknown): void {
   const fd = openSync(path, "wx", 0o600);
   try {
     writeFileSync(fd, JSON.stringify(value) + "\n");
@@ -91,7 +101,7 @@ function labels(values: Record<string, string>): string[] {
   ]);
 }
 
-function copyCode(dataRoot: string): string {
+function copyCode(dataRoot: string, product = false): string {
   const code = join(dataRoot, "fixture-code");
   const target = join(code, "test/e2e");
   mkdirSync(target, { recursive: true, mode: 0o700 });
@@ -110,16 +120,25 @@ function copyCode(dataRoot: string): string {
   mkdirSync(entry, { recursive: true, mode: 0o700 });
   for (const file of ["fake-runtime.ts", "fake-receipt-server.ts"])
     cpSync(join(import.meta.dirname, file), join(entry, file));
+  if (product) {
+    const full = join(code, "infra/local/stack/disposable-full");
+    mkdirSync(full, { recursive: true, mode: 0o700 });
+    cpSync(
+      join(REPO, "infra/local/stack/disposable-full/fake-runtime.ts"),
+      join(full, "fake-runtime.ts"),
+    );
+  }
   return code;
 }
 
-type Fixture = {
+export type Fixture = {
   claim: DisposableClaimView;
   project: string;
   receiptDir: string;
   password: string;
   topology: Topology;
   databases: ReturnType<typeof fixtureDatabaseNames>;
+  product?: ProductSeed;
 };
 
 function unique<T>(values: T[], pred: (value: T) => boolean): T {
@@ -184,13 +203,24 @@ function absent(
   );
 }
 
-async function create(
+export function requireHostedFixture(): void {
+  if (
+    process.env.GITHUB_ACTIONS !== "true" ||
+    process.env.RUNNER_ENVIRONMENT !== "github-hosted" ||
+    process.platform !== "linux" ||
+    process.argv.slice(2).join(" ") !== "--synthetic-ci"
+  )
+    throw new Error("hosted synthetic CI only");
+}
+export async function create(
   docker: FixtureDocker,
   store: DisposableClaims,
   root: string,
   images: { node: string; mysql: string },
   round: "A" | "B",
+  productInputs?: ProductInputs,
 ): Promise<Fixture> {
+  requireHostedFixture();
   type Step =
     | "claim"
     | "namespace"
@@ -245,7 +275,10 @@ async function create(
     kind: "host-data",
   });
   at("copy-fixtures");
-  const code = copyCode(claim.dataRoot);
+  const code = copyCode(claim.dataRoot, !!productInputs);
+  const product = productInputs
+    ? productSeed(productInputs, claim, REPO)
+    : undefined;
   const generation = claim.generation;
   const lab = (role: string) =>
     labels(fixtureLabels(generation, project, role));
@@ -338,8 +371,6 @@ async function create(
       );
     } else {
       args.push(
-        "--memory",
-        "256m",
         "--cap-drop",
         "ALL",
         "--user",
@@ -349,8 +380,14 @@ async function create(
         "--env",
         "FIXTURE_GENERATION=" + generation,
       );
-      if (role === "backend" || role === "hermes") {
+      const productRole = product
+        ? productContainer(role, product, claim, project, images.node)
+        : undefined;
+      if (productRole) args.push(...productRole.args);
+      else if (role === "backend" || role === "hermes") {
         args.push(
+          "--memory",
+          "256m",
           "--mount",
           "type=bind,source=" + code + ",target=/fixture,readonly",
           images.node,
@@ -358,13 +395,26 @@ async function create(
           ENTRY +
             (role === "hermes" ? "fake-runtime.ts" : "fake-receipt-server.ts"),
         );
-      } else args.push(images.node, "node", "-e", "setInterval(()=>{},1000)");
+      } else
+        args.push(
+          "--memory",
+          "256m",
+          images.node,
+          "node",
+          "-e",
+          "setInterval(()=>{},1000)",
+        );
     }
     at(`${role}-create`);
     const id = docker.run(
       args,
       undefined,
-      role === "mysql" ? { MYSQL_ROOT_PASSWORD: password } : {},
+      role === "mysql"
+        ? { MYSQL_ROOT_PASSWORD: password }
+        : product
+          ? (productContainer(role, product, claim, project, images.node)
+              ?.env ?? {})
+          : {},
     );
     assert.match(id, /^[0-9a-f]{64}$/);
     ids[role] = id;
@@ -396,18 +446,12 @@ async function create(
     } else {
       assert.equal(container.user, user);
       assert.deepEqual(container.capDrop, ["ALL"]);
-      if (role === "backend" || role === "hermes") {
-        assert.equal(container.mounts.length, 1);
-        assert.deepEqual(
-          container.mounts.map(({ Type, Source, Destination, RW }) => ({
-            Type,
-            Source,
-            Destination,
-            RW,
-          })),
-          [{ Type: "bind", Source: code, Destination: "/fixture", RW: false }],
-        );
-      } else assert.equal(container.mounts.length, 0);
+      verifyFixtureBindMounts(
+        role,
+        container.mounts,
+        claim.dataRoot,
+        !!product,
+      );
     }
     at(`${role}-network-proof`);
     // Docker 는 시작 전 NetworkID 를 아직 쓰지 않을 수 있다. 이름/ID 중 정확한 한 망만 허용한다.
@@ -445,6 +489,27 @@ async function create(
       docker.containersInventory(),
     );
     docker.run(["start", id]);
+    if (role === "mysql" && product) {
+      await readyMysql(docker, id, password);
+      docker.run(
+        mysqlFixtureArgs(id, false),
+        productDatabaseSql(generation, product),
+        { MYSQL_PWD: password },
+      );
+    }
+    if (role === "hermes" && product) {
+      for (let i = 0; i < 30; i++) {
+        try {
+          readProfileById(docker, id);
+          break;
+        } catch (error) {
+          rethrowCapacity(error);
+          if (i === 29)
+            throw new Error("synthetic product Hermes startup timeout");
+          await sleep(1000);
+        }
+      }
+    }
   }
   at("topology-proof");
   const inventory = docker.inventory();
@@ -452,6 +517,7 @@ async function create(
     generation,
     project,
     dataRoot: claim.dataRoot,
+    ...(product ? { product: true as const } : {}),
     main: unique(inventory.networks, (it) => it.id === mainId),
     sandbox: unique(inventory.networks, (it) => it.id === sandboxId),
     database: unique(inventory.volumes, (it) => it.name === volume),
@@ -472,13 +538,22 @@ async function create(
   at("mysql-ready");
   await readyMysql(docker, topology.containers.mysql.id, password);
   const databases = fixtureDatabaseNames(generation);
-  const fixture = { claim, project, receiptDir, password, topology, databases };
+  const fixture = {
+    claim,
+    project,
+    receiptDir,
+    password,
+    topology,
+    databases,
+    ...(product ? { product } : {}),
+  };
   at("database-sentinels");
-  sql(
-    docker,
-    fixture,
-    `CREATE DATABASE ${databases.app}; CREATE DATABASE ${databases.evaluation}; CREATE TABLE ${databases.app}.sentinel(id CHAR(36)); INSERT INTO ${databases.app}.sentinel VALUES ('${generation}'); CREATE TABLE ${databases.evaluation}.sentinel(id CHAR(36)); INSERT INTO ${databases.evaluation}.sentinel VALUES ('${generation}');`,
-  );
+  if (!product)
+    sql(
+      docker,
+      fixture,
+      `CREATE DATABASE ${databases.app}; CREATE DATABASE ${databases.evaluation}; CREATE TABLE ${databases.app}.sentinel(id CHAR(36)); INSERT INTO ${databases.app}.sentinel VALUES ('${generation}'); CREATE TABLE ${databases.evaluation}.sentinel(id CHAR(36)); INSERT INTO ${databases.evaluation}.sentinel VALUES ('${generation}');`,
+    );
   at("hermes-ready");
   for (let i = 0; i < 30; i++) {
     try {
@@ -491,25 +566,26 @@ async function create(
     }
   }
   at("receipt-ready");
-  for (let i = 0; i < 30; i++) {
-    try {
-      docker.run([
-        "exec",
-        topology.containers.backend.id,
-        "node",
-        "--input-type=module",
-        "-e",
-        RECEIPT_ADDRESS +
-          "fetch(u+'/receipt/'+process.argv[1]).then(r=>{if(r.status!==404)process.exit(1)})",
-        generation,
-      ]);
-      break;
-    } catch (error) {
-      rethrowCapacity(error);
-      if (i === 29) throw new Error("synthetic receipt startup timeout");
-      await sleep(1000);
+  if (!product)
+    for (let i = 0; i < 30; i++) {
+      try {
+        docker.run([
+          "exec",
+          topology.containers.backend.id,
+          "node",
+          "--input-type=module",
+          "-e",
+          RECEIPT_ADDRESS +
+            "fetch(u+'/receipt/'+process.argv[1]).then(r=>{if(r.status!==404)process.exit(1)})",
+          generation,
+        ]);
+        break;
+      } catch (error) {
+        rethrowCapacity(error);
+        if (i === 29) throw new Error("synthetic receipt startup timeout");
+        await sleep(1000);
+      }
     }
-  }
   at("side-sentinels");
   for (const role of ["browser", "sandbox"] as const)
     docker.run([
@@ -542,16 +618,19 @@ async function create(
 }
 
 function readProfile(docker: FixtureDocker, fixture: Fixture): string {
+  return readProfileById(docker, fixture.topology.containers.hermes.id);
+}
+function readProfileById(docker: FixtureDocker, id: string): string {
   return docker.run([
     "exec",
-    fixture.topology.containers.hermes.id,
+    id,
     "node",
     "-e",
     "const u=require('node:fs').readFileSync('/tmp/fixture-hermes-url','utf8');fetch(u+'/api/profiles',{headers:{Authorization:'Bearer fake-dashboard-token'}}).then(async r=>{if(!r.ok)process.exit(1);console.log(JSON.stringify((await r.json()).profiles))})",
   ]);
 }
 
-function sentinel(docker: FixtureDocker, fixture: Fixture) {
+export function sentinel(docker: FixtureDocker, fixture: Fixture) {
   const current = docker.inventory();
   verifyTopology(fixture.topology, current);
   return {
@@ -593,7 +672,7 @@ function sentinel(docker: FixtureDocker, fixture: Fixture) {
   };
 }
 
-function start(docker: FixtureDocker, fixture: Fixture): void {
+export function start(docker: FixtureDocker, fixture: Fixture): void {
   verifyTopology(fixture.topology, docker.inventory());
   durable(join(fixture.receiptDir, "AUTHORIZED.json"), {
     requestId: fixture.claim.generation,
@@ -637,7 +716,11 @@ function receipt(docker: FixtureDocker, fixture: Fixture): unknown {
   }
 }
 
-function cleanup(docker: FixtureDocker, fixture: Fixture): boolean {
+export function cleanup(
+  docker: FixtureDocker,
+  fixture: Fixture,
+  exactReceipt = () => receipt(docker, fixture),
+): boolean {
   const topology = JSON.parse(
     readFileSync(join(fixture.receiptDir, "READY.json"), "utf8"),
   ) as Topology;
@@ -659,7 +742,7 @@ function cleanup(docker: FixtureDocker, fixture: Fixture): boolean {
     assert.equal(actual.name, expected.name);
     assert.equal(hasNoNewPrivileges(actual.securityOpt), true);
     assert.deepEqual(actual.labels, expected.labels);
-    assert.deepEqual(actual.mounts, expected.mounts);
+    assert.equal(sameMountRoster(actual.mounts, expected.mounts), true);
     assert.equal(Object.keys(actual.ports ?? {}).length, 0);
     assert.equal(ownedNetworkSubset(actual, expected), true);
   };
@@ -683,7 +766,7 @@ function cleanup(docker: FixtureDocker, fixture: Fixture): boolean {
     );
   };
   return cleanupTopology(topology, {
-    exactReceipt: () => receipt(docker, fixture),
+    exactReceipt,
     inventory: () => docker.inventory(),
     begin: (proof) => durable(join(fixture.receiptDir, "CLEANING.json"), proof),
     stop: (id) => {
@@ -728,7 +811,7 @@ function cleanup(docker: FixtureDocker, fixture: Fixture): boolean {
   });
 }
 
-async function complete(
+export async function complete(
   docker: FixtureDocker,
   fixture: Fixture,
 ): Promise<void> {
@@ -829,21 +912,22 @@ async function main() {
   );
 }
 
-main().catch((error: unknown) => {
-  const message = error instanceof Error ? error.message : "";
-  const code =
-    message === "ENV_CAPACITY"
-      ? "ENV_CAPACITY"
-      : message === "hosted synthetic CI only"
-        ? "HOSTED_ONLY"
-        : "SYNTHETIC_TOPOLOGY_FAILED";
-  console.error(
-    code +
-      " (" +
-      phase +
-      "): " +
-      diagnosticReason(error) +
-      "; unresolved fixture retained",
-  );
-  process.exitCode = 1;
-});
+if (import.meta.main)
+  main().catch((error: unknown) => {
+    const message = error instanceof Error ? error.message : "";
+    const code =
+      message === "ENV_CAPACITY"
+        ? "ENV_CAPACITY"
+        : message === "hosted synthetic CI only"
+          ? "HOSTED_ONLY"
+          : "SYNTHETIC_TOPOLOGY_FAILED";
+    console.error(
+      code +
+        " (" +
+        phase +
+        "): " +
+        diagnosticReason(error) +
+        "; unresolved fixture retained",
+    );
+    process.exitCode = 1;
+  });
