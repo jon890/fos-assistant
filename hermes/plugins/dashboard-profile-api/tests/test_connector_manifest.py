@@ -135,6 +135,47 @@ class ConnectorGateCase(unittest.TestCase):
         return body
 
 
+class ConnectorRecoveryTest(ConnectorGateCase):
+    def setUp(self):
+        super().setUp()
+        logging.disable(logging.NOTSET)
+        self.addCleanup(logging.disable, logging.CRITICAL)
+
+    def assert_missing_once(self):
+        with self.assertLogs(level="WARNING") as logs:
+            for _ in range(2):
+                self.assertIsNone(self.plugin._connector_manifest(DEMO))
+        self.assertEqual(len(logs.output), 1)
+        self.assertIn("설치 디렉터리 부재", logs.output[0])
+        self.assertNotIn(str(self.base), logs.output[0])
+
+    def test_recovered_root_warns_again_on_removal(self):
+        """정상 설치를 확인하고 다시 사라진 폴더는 부재가 이어지는 동안 한 번만 새로 경고한다."""
+        saved = self.connector_root.rename(self.base / "saved")
+        self.assert_missing_once()
+        saved.rename(self.connector_root)
+        self.assertIsNotNone(self.plugin._connector_manifest(DEMO))
+        self.connector_root.rename(saved)
+        self.assert_missing_once()
+
+    def test_recovery_only_resets_the_matching_registration(self):
+        """같은 이름의 다른 경로와 무관한 점검은 한 폴더가 복구돼도 다시 경고하지 않는다."""
+        common = sys.modules[self.plugin.__name__ + ".common"]
+        other = self.base / "other"
+        with mock.patch.dict(os.environ, {ROOTS_ENV: json.dumps({DEMO: str(other)})}):
+            self.assert_missing_once()
+        with self.assertLogs(level="WARNING"):
+            common._warn_once("별도 점검", ValueError())
+        saved = self.connector_root.rename(self.base / "saved")
+        self.assert_missing_once()
+        saved.rename(self.connector_root)
+        self.assertIsNotNone(self.plugin._connector_manifest(DEMO))
+        self.operator_list({DEMO: str(other)})
+        with self.assertNoLogs(level="WARNING"):
+            self.assertIsNone(self.plugin._connector_manifest(DEMO))
+            common._warn_once("별도 점검", ValueError())
+
+
 class ConnectorCatalogTest(ConnectorGateCase):
     def test_private_snapshot_activation_is_not_an_install_manifest_parameter(self):
         """snapshot 선언이 없어도 private 인자와 예약 env는 공개 설치에서 거절한다."""

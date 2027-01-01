@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import threading
 from .connector.guard.core import _guard_manifest
 from .connector.declaration.description import _tool_descriptions, _tool_summaries
 from .connector_appearance import _tool_arg_labels
@@ -37,8 +38,9 @@ from .connector_policy import (
     _tool_identifiers,
 )
 
-from .connector_manifest_io import (_connector_roots, _connector_command, _read_assistant_json, _read_connector_json,
-                                    _read_mcp_definition, _read_plugin_manifest, _read_plugin_manifests)
+from .connector_manifest_io import (_MissingPluginRoot, _connector_roots, _connector_command,
+                                    _read_assistant_json, _read_connector_json, _read_mcp_definition,
+                                    _read_plugin_manifest, _read_plugin_manifests)
 from .connector_release import RELEASE_FIELDS, _release_fields
 from .connector_schema import (
     BIND_MODE,
@@ -342,19 +344,35 @@ def _load_connector(connector_id: str, entry: dict) -> dict:
     }
 
 
+# 일반 점검 경고와 별도로, 정상 설치를 아직 확인하지 못한 등록 항목만 기억한다.
+_missing_roots = set()
+_missing_roots_lock = threading.Lock()
+
+
 def _connector_manifest(connector_id: str) -> dict | None:
-    """운영 목록에 있고 검증을 통과한 플러그인의 manifest 다. 아니면 경고 한 줄을 남기고 None 이다."""
+    """운영 목록에 있고 검증을 통과한 플러그인의 manifest 다. 설치 폴더 부재는 복구 전까지 한 번만 경고한다."""
     entry = _connector_roots().get(connector_id)
     if entry is None:
         logger.warning("dashboard-profile-api: 플러그인 %r 가 운영 목록에 없다", connector_id)
         return None
+    registration = (connector_id, entry["root"])
     try:
-        return _guard_manifest(_load_connector(connector_id, entry), _read_assistant_json(entry["root"]) or {})
+        manifest = _guard_manifest(_load_connector(connector_id, entry), _read_assistant_json(entry["root"]) or {})
+    except _MissingPluginRoot:
+        with _missing_roots_lock:
+            if registration in _missing_roots:
+                return None
+            _missing_roots.add(registration)
+        logger.warning("dashboard-profile-api: 플러그인 %r 의 설치 디렉터리 부재", connector_id)
+        return None
     except Exception as error:
         # 파일 내용과 운영 경로를 로그에 싣지 않는다. 직접 낸 사유만 그대로 적는다.
         reason = str(error) if type(error) is ValueError else type(error).__name__
         logger.warning("dashboard-profile-api: 플러그인 %r 를 쓸 수 없다: %s", connector_id, reason)
         return None
+    with _missing_roots_lock:
+        _missing_roots.discard(registration)
+    return manifest
 
 
 def _connector_catalog() -> dict[str, dict]:

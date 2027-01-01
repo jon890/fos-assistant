@@ -238,6 +238,49 @@ class ConnectorEnvironmentTest(unittest.TestCase):
         self.environment(**{AGENT_ROOT_ENV: str(alias)})
         self.assertEqual(self.plugin._connector_roots(), {})
 
+    def test_absent_root_and_missing_manifest_are_distinct(self):
+        """등록한 폴더가 없으면 한 번만 경고하고, 폴더가 생긴 뒤 명세가 없으면 매번 오류를 남긴다."""
+        root = self.bundle() / "demo-absent"
+        self.environment(**{ROOTS_ENV: json.dumps({root.name: str(root)})})
+        logging.disable(logging.NOTSET)
+        self.addCleanup(logging.disable, logging.CRITICAL)
+        with self.assertLogs(level="WARNING") as logs:
+            for _ in range(2):
+                self.assertEqual(self.plugin._connector_catalog(), {})
+        self.assertEqual(len(logs.output), 1)
+        self.assertIn("설치 디렉터리 부재", logs.output[0])
+        self.assertNotIn(str(root), logs.output[0])
+
+        root.mkdir()
+        with self.assertLogs(level="WARNING") as logs:
+            for _ in range(2):
+                self.assertEqual(self.plugin._connector_catalog(), {})
+        self.assertEqual(len(logs.output), 2)
+        for line in logs.output:
+            self.assertIn("플러그인 manifest 가 없다", line)
+            self.assertNotIn(str(root), line)
+
+        self.manifest(root, "{")
+        with self.assertLogs(level="WARNING") as logs:
+            for _ in range(2):
+                self.assertEqual(self.plugin._connector_catalog(), {})
+        self.assertEqual(len(logs.output), 2)
+        for line in logs.output:
+            self.assertIn("JSONDecodeError", line)
+            self.assertNotIn(str(root), line)
+
+    def test_broken_root_link_is_not_an_absent_directory(self):
+        """끊어진 링크는 미설치로 분류하지 않고 경로 검증 오류로 남긴다."""
+        root = self.bundle() / "demo-link"
+        root.symlink_to(root.with_name("missing"), target_is_directory=True)
+        self.environment(**{ROOTS_ENV: json.dumps({root.name: str(root)})})
+        logging.disable(logging.NOTSET)
+        self.addCleanup(logging.disable, logging.CRITICAL)
+        with self.assertLogs(level="WARNING") as logs:
+            self.assertEqual(self.plugin._connector_catalog(), {})
+        self.assertIn("심볼릭 링크", logs.output[0])
+        self.assertNotIn(str(root), logs.output[0])
+
     def test_directories_with_a_wrong_manifest_are_skipped_without_paths_in_the_log(self):
         """manifest 가 없거나 틀리거나 이름이 다른 디렉터리만 뺀다. 같은 실패는 한 번만, 경로 없이 남긴다."""
         root = self.bundle("demo-notes")
