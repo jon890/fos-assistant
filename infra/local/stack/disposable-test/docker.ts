@@ -1,0 +1,247 @@
+// hosted Ubuntu 합성 검사 전용이다. 호스트의 기본 Docker context 또는 로그인 설정을 읽지 않는다.
+import { spawnSync } from "node:child_process";
+import { mkdirSync, readFileSync, statfsSync } from "node:fs";
+import { join } from "node:path";
+import type { Container, Inventory, Network, Volume } from "./topology.ts";
+
+const CONTAINER =
+  '{"id":{{json .Id}},"name":{{json .Name}},"labels":{{json .Config.Labels}},"networks":{{json .NetworkSettings.Networks}},"mounts":{{json .Mounts}},"ports":{{json .HostConfig.PortBindings}},"running":{{json .State.Running}},"user":{{json .Config.User}},"privileged":{{json .HostConfig.Privileged}},"capDrop":{{json .HostConfig.CapDrop}},"networkMode":{{json .HostConfig.NetworkMode}},"hostMounts":{{json .HostConfig.Mounts}},"securityOpt":{{json .HostConfig.SecurityOpt}}}';
+const NETWORK =
+  '{"id":{{json .Id}},"name":{{json .Name}},"labels":{{json .Labels}},"internal":{{json .Internal}},"ipv6":{{json .EnableIPv6}},"containers":{{json .Containers}}}';
+const VOLUME =
+  '{"name":{{json .Name}},"labels":{{json .Labels}},"createdAt":{{json .CreatedAt}},"driver":{{json .Driver}},"scope":{{json .Scope}},"options":{{json .Options}}}';
+
+function rows(text: string): string[] {
+  return text.trim().split("\n").filter(Boolean);
+}
+
+function jsonRecords<T>(text: string): T[] {
+  return rows(text).map((line) => JSON.parse(line) as T);
+}
+
+/** Docker 오류 원문에는 환경 정보가 있을 수 있다. 디스크·메모리 부족만 코드로 분류한다. */
+export function dockerFailureCode(stderr: string, errorCode?: string): string {
+  return errorCode === "ENOSPC" ||
+    /no space left on device|disk quota exceeded|cannot allocate memory|out of memory|not enough memory/i.test(
+      stderr,
+    )
+    ? "ENV_CAPACITY"
+    : "SYNTHETIC_DOCKER_FAILED";
+}
+
+/** cap-drop ALL 인 fixture 는 private bind mount 의 호스트 소유자와 같은 신분으로 읽는다. */
+export function fixtureUser(
+  uid: number | undefined,
+  gid: number | undefined,
+): string {
+  if (
+    !Number.isSafeInteger(uid) ||
+    !Number.isSafeInteger(gid) ||
+    uid! <= 0 ||
+    gid! < 0
+  )
+    throw new Error("synthetic fixture user unavailable");
+  return `${uid}:${gid}`;
+}
+
+/** mysql 이미지의 초기 임시 서버는 Unix socket 만 열므로 최종 기동 확인은 컨테이너 내부 TCP 로 한다. */
+export function mysqlFixtureArgs(id: string, readiness: boolean): string[] {
+  return [
+    "exec",
+    ...(readiness ? [] : ["--interactive"]),
+    "--env",
+    "MYSQL_PWD",
+    id,
+    "mysql",
+    "--protocol=TCP",
+    "-h127.0.0.1",
+    "--connect-timeout=2",
+    "-uroot",
+    "-N",
+    ...(readiness ? ["-e", "SELECT 1"] : []),
+  ];
+}
+
+export class FixtureDocker {
+  private readonly env: NodeJS.ProcessEnv;
+
+  constructor(home: string) {
+    const config = join(home, "docker-config");
+    mkdirSync(config, { mode: 0o700 });
+    this.env = {
+      PATH: process.env.PATH,
+      HOME: home,
+      DOCKER_CONFIG: config,
+      LANG: "C",
+    };
+  }
+
+  run(
+    args: string[],
+    input?: string,
+    extraEnv: NodeJS.ProcessEnv = {},
+  ): string {
+    const result = spawnSync(
+      "docker",
+      ["--host", "unix:///var/run/docker.sock", ...args],
+      {
+        input,
+        env: { ...this.env, ...extraEnv },
+        encoding: "utf8",
+        timeout: 180_000,
+      },
+    );
+    if (result.status !== 0) {
+      const code = dockerFailureCode(
+        result.stderr ?? "",
+        (result.error as NodeJS.ErrnoException | undefined)?.code,
+      );
+      throw new Error(
+        code === "ENV_CAPACITY"
+          ? code
+          : "synthetic Docker step failed: " + args[0],
+      );
+    }
+    return result.stdout.trim();
+  }
+
+  inventory(): Inventory {
+    const containers = rows(this.run(["ps", "-aq", "--no-trunc"]));
+    const networks = rows(this.run(["network", "ls", "-q", "--no-trunc"]));
+    const volumes = rows(this.run(["volume", "ls", "-q"]));
+    return {
+      containers: containers.length
+        ? jsonRecords<Container>(
+            this.run([
+              "container",
+              "inspect",
+              "--format",
+              CONTAINER,
+              ...containers,
+            ]),
+          ).map((it) => ({
+            ...it,
+            name: it.name.replace(/^\//, ""),
+            labels: it.labels ?? {},
+            networks: it.networks ?? {},
+            mounts: it.mounts ?? [],
+          }))
+        : [],
+      networks: networks.length
+        ? jsonRecords<Network>(
+            this.run(["network", "inspect", "--format", NETWORK, ...networks]),
+          ).map((it) => ({ ...it, labels: it.labels ?? {} }))
+        : [],
+      volumes: volumes.length
+        ? jsonRecords<Volume>(
+            this.run(["volume", "inspect", "--format", VOLUME, ...volumes]),
+          ).map((it) => ({ ...it, labels: it.labels ?? {} }))
+        : [],
+    };
+  }
+
+  /** 이미지·계정 캐시를 공유하지 않고 public 이미지의 실제 digest 로 고정한다. */
+  image(tag: string): string {
+    this.run(["pull", tag]);
+    const digest = this.run([
+      "image",
+      "inspect",
+      "--format",
+      "{{index .RepoDigests 0}}",
+      tag,
+    ]);
+    if (!/^[a-z0-9./_-]+@sha256:[0-9a-f]{64}$/.test(digest))
+      throw new Error("synthetic image digest missing");
+    return digest;
+  }
+
+  slotBytes(ids: string[]): number {
+    const measured = rows(
+      this.run(["stats", "--no-stream", "--format", "{{.MemUsage}}", ...ids]),
+    );
+    if (measured.length !== ids.length) throw new Error("ENV_CAPACITY");
+    const units: Record<string, number> = {
+      B: 1,
+      KiB: 1024,
+      MiB: 1024 ** 2,
+      GiB: 1024 ** 3,
+      TiB: 1024 ** 4,
+    };
+    return measured.reduce((total, line) => {
+      const match = /^([0-9.]+)(B|KiB|MiB|GiB|TiB)\s*\//.exec(line);
+      if (!match) throw new Error("ENV_CAPACITY");
+      return total + Number(match[1]) * units[match[2]!]!;
+    }, 0);
+  }
+
+  capacity(
+    home: string,
+    minimumGiB: number,
+  ): { memoryBytes: number; availableBytes: number; diskBytes: number } {
+    const info = this.run([
+      "info",
+      "--format",
+      "{{.MemTotal}}\t{{.DockerRootDir}}",
+    ]);
+    const [rawMemory, dockerRoot] = info.split("\t");
+    const memory = Number(rawMemory);
+    let available =
+      Number(
+        /^MemAvailable:\s+(\d+) kB$/m.exec(
+          readFileSync("/proc/meminfo", "utf8"),
+        )?.[1],
+      ) * 1024;
+    let limit = Infinity;
+    try {
+      const value = readFileSync("/sys/fs/cgroup/memory.max", "utf8").trim();
+      if (value !== "max") {
+        limit = Number(value);
+        available = Math.min(
+          available,
+          limit -
+            Number(
+              readFileSync("/sys/fs/cgroup/memory.current", "utf8").trim(),
+            ),
+        );
+      }
+    } catch {
+      /* Linux cgroup v1 의 Docker 메모리 값으로 확인한다. */
+    }
+    const fs = (path: string) => {
+      const stat = statfsSync(path);
+      return stat.bavail * stat.bsize;
+    };
+    // Docker 내부 디렉터리는 읽지 않는다. 커널이 공개하는 해당 마운트의 여유 공간을 확인한다.
+    const mounts = readFileSync("/proc/self/mountinfo", "utf8")
+      .split("\n")
+      .map((line) => line.split(" ")[4])
+      .filter(
+        (mount): mount is string =>
+          !!mount &&
+          (dockerRoot === mount ||
+            dockerRoot?.startsWith(mount === "/" ? "/" : mount + "/")),
+      )
+      .sort((a, b) => b.length - a.length);
+    if (!dockerRoot?.startsWith("/") || !mounts[0])
+      throw new Error("ENV_CAPACITY");
+    const disk = Math.min(fs(home), fs(mounts[0]));
+    const memoryBytes = Math.min(memory, limit);
+    const measured = {
+      memoryBytes,
+      availableBytes: available,
+      diskBytes: disk,
+    };
+    console.log(
+      JSON.stringify({ kind: "synthetic-capacity", minimumGiB, ...measured }),
+    );
+    if (
+      !Number.isFinite(memoryBytes) ||
+      !Number.isFinite(available) ||
+      Math.min(memoryBytes, available) < minimumGiB * 1024 ** 3 ||
+      !Number.isFinite(disk) ||
+      disk < 2 * 1024 ** 3
+    )
+      throw new Error("ENV_CAPACITY");
+    return measured;
+  }
+}

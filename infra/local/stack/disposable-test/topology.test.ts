@@ -1,0 +1,483 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { randomUUID } from "node:crypto";
+import {
+  cleanupTopology,
+  fixtureLabels,
+  verifyTopology,
+  verifyCreatedNetwork,
+  verifyCreatedVolume,
+  ownedNetworkSubset,
+  hasNoExternalDefaultRoute,
+  hasNoNewPrivileges,
+  type CleanupSteps,
+  type Container,
+  type Inventory,
+  type Role,
+  type Topology,
+} from "./topology.ts";
+
+import { dockerFailureCode, fixtureUser, mysqlFixtureArgs } from "./docker.ts";
+
+function fixture(): Topology {
+  const generation = randomUUID();
+  const project = "fixture-" + generation.slice(0, 8);
+  const id = (role: string) => project + "-" + role;
+  const networkId = (role: string) =>
+    generation.replaceAll("-", "") + role.repeat(32 / role.length).slice(0, 32);
+  const labels = (role: string) => fixtureLabels(generation, project, role);
+  const main = {
+    id: networkId("a"),
+    name: project,
+    labels: labels("main"),
+    internal: true,
+    ipv6: false,
+    containers: {} as Record<string, unknown>,
+  };
+  const sandbox = {
+    id: networkId("b"),
+    name: project + "-sandbox",
+    labels: labels("sandbox"),
+    internal: true,
+    ipv6: false,
+    containers: {} as Record<string, unknown>,
+  };
+  const volume = {
+    name: project + "-mysql",
+    labels: labels("mysql-data"),
+    createdAt: "fixture-time",
+    driver: "local",
+    scope: "local",
+    options: null,
+  };
+  const dataRoot = "/synthetic/" + project;
+  const roles: Role[] = [
+    "mysql",
+    "hermes",
+    "backend",
+    "web",
+    "browser",
+    "sandbox",
+  ];
+  const containers = Object.fromEntries(
+    roles.map((role) => {
+      const network = role === "sandbox" ? sandbox : main;
+      network.containers[id(role)] = {};
+      const mounts =
+        role === "mysql"
+          ? [
+              {
+                Type: "volume",
+                Name: volume.name,
+                Source: "synthetic",
+                Destination: "/var/lib/mysql",
+                RW: true,
+              },
+            ]
+          : role === "hermes" || role === "backend"
+            ? [
+                {
+                  Type: "bind",
+                  Source: dataRoot + "/fixture-code",
+                  Destination: "/fixture",
+                  RW: false,
+                },
+              ]
+            : [];
+      return [
+        role,
+        {
+          id: id(role),
+          name: id(role),
+          labels: labels(role),
+          networks: { [network.name]: { NetworkID: network.id } },
+          mounts,
+          ports: null,
+          running: true,
+          user: role === "mysql" ? "" : "1001:1001",
+          privileged: false,
+          capDrop: role === "mysql" ? null : ["ALL"],
+          networkMode: network.id,
+          securityOpt: ["no-new-privileges"],
+          hostMounts:
+            role === "mysql"
+              ? [
+                  {
+                    Type: "volume",
+                    Source: volume.name,
+                    Target: "/var/lib/mysql",
+                    VolumeOptions: { NoCopy: true },
+                  },
+                ]
+              : null,
+        },
+      ];
+    }),
+  ) as Record<Role, Container>;
+  return {
+    generation,
+    project,
+    main,
+    sandbox,
+    database: volume,
+    dataRoot,
+    containers,
+  };
+}
+
+function inventory(...topologies: Topology[]): Inventory {
+  return structuredClone({
+    networks: topologies.flatMap((t) => [t.main, t.sandbox]),
+    volumes: topologies.map((t) => t.database),
+    containers: topologies.flatMap((t) => Object.values(t.containers)),
+  });
+}
+
+function steps(
+  a: Topology,
+  b: Topology,
+  receipt: unknown,
+  calls: string[],
+): CleanupSteps {
+  return {
+    exactReceipt: () => receipt,
+    inventory: () => inventory(a, b),
+    begin: () => calls.push("begin"),
+    stop: (id) => calls.push("stop:" + id),
+    removeContainer: (id) => calls.push("rm:" + id),
+    removeNetwork: (id) => calls.push("network:" + id),
+    removeVolume: (volume) => calls.push("volume:" + volume.name),
+    finish: () => calls.push("finish"),
+  };
+}
+
+test("정확한 접수를 읽지 못하면 정리 쓰기는 한 번도 하지 않는다", () => {
+  const a = fixture(),
+    b = fixture();
+  const clean = {
+    requestId: a.generation,
+    runId: randomUUID(),
+    status: "FINISHED",
+    cleaned: true,
+  };
+  for (const receipt of [
+    undefined,
+    null,
+    true,
+    { ...clean, requestId: b.generation },
+    { ...clean, cleaned: false },
+    { ...clean, status: "ACTIVE" },
+    { ...clean, runId: "?" },
+  ]) {
+    const calls: string[] = [];
+    assert.equal(cleanupTopology(a, steps(a, b, receipt, calls)), false);
+    assert.deepEqual(calls, []);
+  }
+});
+
+test("다른 세대의 망·부속·볼륨·추가 마운트가 섞였으면 정리 전 거절한다", () => {
+  const a = fixture(),
+    b = fixture();
+  const variants: ((value: Inventory) => void)[] = [
+    (inv) => (inv.networks.find((it) => it.id === a.main.id)!.internal = false),
+    (inv) => (inv.networks.find((it) => it.id === a.main.id)!.ipv6 = true),
+    (inv) =>
+      (inv.containers.find(
+        (it) => it.id === a.containers.mysql.id,
+      )!.hostMounts![0]!.VolumeOptions!.NoCopy = false),
+    (inv) =>
+      (inv.volumes.find((it) => it.name === a.database.name)!.options = {
+        type: "none",
+        o: "bind",
+        device: "/other",
+      }),
+    (inv) =>
+      inv.containers.push({
+        ...structuredClone(b.containers.browser),
+        id: "foreign",
+        name: a.project + "-foreign",
+        labels: {},
+        networks: {},
+        mounts: [],
+        running: false,
+      }),
+    (inv) =>
+      (inv.containers.find((it) => it.id === a.containers.backend.id)!.user =
+        "0:0"),
+    (inv) =>
+      (inv.containers.find(
+        (it) => it.id === a.containers.backend.id,
+      )!.privileged = true),
+    (inv) =>
+      (inv.volumes.find((it) => it.name === a.database.name)!.createdAt =
+        "changed"),
+    (inv) =>
+      (inv.containers.find((it) => it.id === a.containers.browser.id)!.labels =
+        {}),
+    (inv) =>
+      (inv.containers.find((it) => it.id === b.containers.browser.id)!.networks[
+        a.main.name
+      ] = {
+        NetworkID: a.main.id,
+      }),
+    (inv) =>
+      inv.containers
+        .find((it) => it.id === b.containers.mysql.id)!
+        .mounts.push({
+          Type: "volume",
+          Name: a.database.name,
+          Source: "x",
+          Destination: "/x",
+          RW: true,
+        }),
+    (inv) =>
+      (inv.containers.find((it) => it.id === a.containers.backend.id)!.ports = {
+        "80/tcp": [],
+      }),
+    (inv) =>
+      inv.containers
+        .find((it) => it.id === a.containers.backend.id)!
+        .mounts.push({
+          Type: "bind",
+          Source: "/other",
+          Destination: "/x",
+          RW: true,
+        }),
+  ];
+  for (const change of variants) {
+    const inv = inventory(a, b);
+    change(inv);
+    const calls: string[] = [];
+    const s = steps(
+      a,
+      b,
+      {
+        requestId: a.generation,
+        runId: randomUUID(),
+        status: "FINISHED",
+        cleaned: true,
+      },
+      calls,
+    );
+    s.inventory = () => inv;
+    assert.throws(() => cleanupTopology(a, s), /ownership conflict/);
+    assert.deepEqual(calls, []);
+  }
+  assert.doesNotThrow(() => verifyTopology(a, inventory(a, b)));
+});
+
+test("생산자, 부속, 본체 순서로 정확한 A 자원만 정리한다", () => {
+  const a = fixture(),
+    b = fixture(),
+    calls: string[] = [];
+  const receipt = {
+    requestId: a.generation,
+    runId: randomUUID(),
+    status: "FINISHED",
+    cleaned: true,
+  };
+  assert.equal(cleanupTopology(a, steps(a, b, receipt, calls)), true);
+  assert.deepEqual(calls, [
+    "begin",
+    ...["web", "backend", "hermes"].map(
+      (role) => "stop:" + a.containers[role as Role].id,
+    ),
+    "stop:" + a.containers.browser.id,
+    "rm:" + a.containers.browser.id,
+    "stop:" + a.containers.sandbox.id,
+    "rm:" + a.containers.sandbox.id,
+    "network:" + a.sandbox.id,
+    "stop:" + a.containers.mysql.id,
+    ...["web", "backend", "hermes", "mysql"].map(
+      (role) => "rm:" + a.containers[role as Role].id,
+    ),
+    "network:" + a.main.id,
+    "volume:" + a.database.name,
+    "finish",
+  ]);
+  assert.equal(
+    calls.some((it) => it.includes(b.project)),
+    false,
+  );
+});
+
+test("새 볼륨과 망은 사용 전에 정확한 이름, 라벨, 내부망, 옵션을 확인한다", () => {
+  const a = fixture(),
+    b = fixture();
+  const main = { ...a.main, containers: {} };
+  assert.doesNotThrow(() =>
+    verifyCreatedNetwork(main, a.generation, a.project, "main", main.id),
+  );
+  for (const bad of [
+    { ...main, ipv6: true },
+    { ...main, labels: b.main.labels },
+    { ...main, containers: { foreign: {} } },
+    { ...main, id: b.main.id },
+  ])
+    assert.throws(() =>
+      verifyCreatedNetwork(bad, a.generation, a.project, "main", main.id),
+    );
+  assert.doesNotThrow(() =>
+    verifyCreatedVolume(a.database, a.generation, a.project),
+  );
+  for (const bad of [
+    { ...a.database, labels: b.database.labels },
+    { ...a.database, options: { type: "none", o: "bind", device: "/foreign" } },
+    { ...a.database, scope: "global" },
+    { ...a.database, createdAt: "" },
+  ])
+    assert.throws(() => verifyCreatedVolume(bad, a.generation, a.project));
+});
+
+test("정리 도중 같은 망 이름이어도 다른 실제 번호는 거절한다", () => {
+  const a = fixture(),
+    b = fixture(),
+    expected = a.containers.backend;
+  assert(ownedNetworkSubset(expected, expected));
+  assert(ownedNetworkSubset({ ...expected, networks: {} }, expected));
+  assert(
+    !ownedNetworkSubset(
+      { ...expected, networks: { [a.main.name]: { NetworkID: b.main.id } } },
+      expected,
+    ),
+  );
+});
+
+test("가짜 컨테이너는 호스트 소유자와 같은 비관리자 계정, 외부 기본 경로 없음", () => {
+  assert.equal(fixtureUser(1001, 1001), "1001:1001");
+  assert.throws(() => fixtureUser(0, 0));
+  assert.throws(() => fixtureUser(undefined, 1001));
+  const header =
+    "Iface Destination Gateway Flags RefCnt Use Metric Mask MTU Window IRTT";
+  const loopback =
+    "0".repeat(32) +
+    " 00 " +
+    "0".repeat(32) +
+    " 00 " +
+    "0".repeat(32) +
+    " ffffffff 00000001 00000000 00200200 lo";
+  assert(
+    hasNoExternalDefaultRoute(
+      header + "\neth0 0000FE0A 00000000 0001",
+      loopback,
+    ),
+  );
+  assert(
+    !hasNoExternalDefaultRoute(
+      header + "\neth0 00000000 0100000A 0003",
+      loopback,
+    ),
+  );
+  assert(!hasNoExternalDefaultRoute(header, loopback.replace(/lo$/, "eth0")));
+  assert(!hasNoExternalDefaultRoute("unreadable", ""));
+});
+
+test("용량 오류는 원문이나 환경 정보 없이 정해진 코드만 돌린다", () => {
+  assert.equal(
+    dockerFailureCode("path secret: no space left on device"),
+    "ENV_CAPACITY",
+  );
+  assert.equal(dockerFailureCode("", "ENOSPC"), "ENV_CAPACITY");
+  assert.equal(dockerFailureCode("secret: failed"), "SYNTHETIC_DOCKER_FAILED");
+});
+
+test("MySQL 임시 socket 서버가 아니라 컨테이너 내부 TCP 최종 서버만 준비 완료로 본다", () => {
+  const same = [
+    "--env",
+    "MYSQL_PWD",
+    "fixture-db",
+    "mysql",
+    "--protocol=TCP",
+    "-h127.0.0.1",
+    "--connect-timeout=2",
+    "-uroot",
+    "-N",
+  ];
+  assert.deepEqual(mysqlFixtureArgs("fixture-db", true), [
+    "exec",
+    ...same,
+    "-e",
+    "SELECT 1",
+  ]);
+  assert.deepEqual(mysqlFixtureArgs("fixture-db", false), [
+    "exec",
+    "--interactive",
+    ...same,
+  ]);
+});
+
+test("실제 Docker no-new-privileges 읽기 결과가 참일 때만 허용한다", () => {
+  for (const options of [
+    ["no-new-privileges"],
+    ["no-new-privileges:true"],
+    ["no-new-privileges=true"],
+  ])
+    assert(hasNoNewPrivileges(options));
+  for (const options of [
+    null,
+    [],
+    ["no-new-privileges=false"],
+    ["no-new-privileges", "no-new-privileges:false"],
+  ])
+    assert(!hasNoNewPrivileges(options));
+  const a = fixture(),
+    b = fixture(),
+    current = inventory(a, b);
+  current.containers.find(
+    (it) => it.id === a.containers.backend.id,
+  )!.securityOpt = [];
+  assert.throws(() => verifyTopology(a, current), /ownership conflict/);
+});
+
+test("시작 전의 외부 컨테이너 설정에만 남은 망이나 볼륨 참조도 삭제 전에 멈춘다", () => {
+  const a = fixture(),
+    b = fixture();
+  for (const mode of [a.main.name, a.main.id, a.sandbox.name, a.sandbox.id]) {
+    const current = inventory(a, b),
+      foreign = current.containers.find(
+        (it) => it.id === b.containers.browser.id,
+      )!;
+    foreign.running = false;
+    foreign.networks = {};
+    foreign.networkMode = mode;
+    const calls: string[] = [];
+    const s = steps(
+      a,
+      b,
+      {
+        requestId: a.generation,
+        runId: randomUUID(),
+        status: "FINISHED",
+        cleaned: true,
+      },
+      calls,
+    );
+    s.inventory = () => current;
+    assert.throws(() => cleanupTopology(a, s), /foreign network use/);
+    assert.deepEqual(calls, []);
+  }
+  const current = inventory(a, b),
+    foreign = current.containers.find(
+      (it) => it.id === b.containers.browser.id,
+    )!;
+  foreign.running = false;
+  foreign.mounts = [];
+  foreign.hostMounts = [
+    { Type: "volume", Source: a.database.name, Target: "/other" },
+  ];
+  const calls: string[] = [];
+  const s = steps(
+    a,
+    b,
+    {
+      requestId: a.generation,
+      runId: randomUUID(),
+      status: "FINISHED",
+      cleaned: true,
+    },
+    calls,
+  );
+  s.inventory = () => current;
+  assert.throws(() => cleanupTopology(a, s), /foreign volume use/);
+  assert.deepEqual(calls, []);
+});
