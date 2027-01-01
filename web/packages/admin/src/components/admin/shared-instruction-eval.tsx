@@ -5,17 +5,8 @@ import { useState } from "react";
 import { Button } from "@fos/shared/components/ui/button.tsx";
 import { Notice } from "@fos/shared/components/ui/notice.tsx";
 import { QualityEvalStart } from "./quality-eval-start.tsx";
-import {
-  fetchEvalBundles,
-  fetchQualityEval,
-  startQualityEval,
-  type EvalBundle,
-} from "../../lib/quality-api.ts";
-import {
-  readEvalReceipt,
-  startOutcome,
-  type QualityEvalMessage,
-} from "../../lib/quality-eval-outcome.ts";
+import { fetchEvalBundles, type EvalBundle } from "../../lib/quality-api.ts";
+import { useEvalStartReceipt } from "../../lib/quality-eval-request.ts";
 
 const QUALITY_LINK = (
   <Link
@@ -33,21 +24,31 @@ const QUALITY_LINK = (
  */
 export function SharedInstructionEval({
   qualityBundles,
+  viewerId,
 }: {
   qualityBundles: readonly string[];
+  viewerId: number;
 }) {
   const [bundles, setBundles] = useState<EvalBundle[] | null>(null);
   const [opened, setOpened] = useState(0);
   const [open, setOpen] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState<QualityEvalMessage | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [bundleError, setBundleError] = useState(false);
+  const { ready, busy, message, start, refresh } = useEvalStartReceipt(
+    viewerId,
+    "품질 화면에",
+  );
   const receipt = message?.receipt;
   const blocked =
-    busy || message?.uncertain === true || receipt?.status === "RUNNING";
+    !ready ||
+    busy ||
+    loading ||
+    message?.uncertain === true ||
+    receipt?.status === "RUNNING";
 
   async function openStart() {
-    setMessage(null);
-    setBusy(true);
+    setBundleError(false);
+    setLoading(true);
     try {
       const response = await fetchEvalBundles();
       if (!response.ok) throw new Error(String(response.status));
@@ -56,47 +57,15 @@ export function SharedInstructionEval({
       setOpened((value) => value + 1);
       setOpen(true);
     } catch {
-      setMessage({
-        error: true,
-        text: "평가 묶음 목록을 불러오지 못했어요. 품질 화면에서 시작해 주세요.",
-      });
+      setBundleError(true);
     } finally {
-      setBusy(false);
+      setLoading(false);
     }
   }
 
-  async function start(chosen: string[], tier: string | null) {
-    setBusy(true);
-    const outcome = await startOutcome(
-      startQualityEval(chosen, tier),
-      "품질 화면에",
-    );
-    setMessage(outcome);
+  async function submit(chosen: string[], tier: string | null) {
+    await start(chosen, tier);
     setOpen(false);
-    if (outcome.receipt) {
-      const observed = await readEvalReceipt(
-        fetchQualityEval(outcome.receipt.publicId),
-        outcome.receipt.publicId,
-      );
-      if (observed) setMessage({ ...outcome, receipt: observed });
-    }
-    setBusy(false);
-  }
-
-  async function refreshReceipt() {
-    if (!receipt) return;
-    setBusy(true);
-    const observed = await readEvalReceipt(
-      fetchQualityEval(receipt.publicId),
-      receipt.publicId,
-    );
-    if (observed)
-      setMessage((current) =>
-        current?.receipt?.publicId === observed.publicId
-          ? { ...current, receipt: observed }
-          : current,
-      );
-    setBusy(false);
   }
 
   return (
@@ -124,6 +93,11 @@ export function SharedInstructionEval({
           </Button>
         </>
       )}
+      {bundleError ? (
+        <Notice variant="error" role="alert">
+          평가 묶음 목록을 불러오지 못했어요. 품질 화면에서 시작해 주세요.
+        </Notice>
+      ) : null}
       {message ? (
         <Notice
           variant={message.error ? "error" : "info"}
@@ -143,15 +117,19 @@ export function SharedInstructionEval({
           ) : (
             QUALITY_LINK
           )}
-          {receipt ? (
+          {receipt || message.uncertain ? (
             <>
               {" "}
-              {receipt.status === "RUNNING" ? "평가 진행 중" : "평가 종료"}
+              {receipt
+                ? receipt.status === "RUNNING"
+                  ? "평가 진행 중"
+                  : "평가 종료"
+                : null}
               <Button
                 variant="outline"
                 size="sm"
                 disabled={busy}
-                onClick={() => void refreshReceipt()}
+                onClick={() => void refresh()}
               >
                 기록 다시 확인
               </Button>
@@ -167,7 +145,7 @@ export function SharedInstructionEval({
           initialBundles={qualityBundles}
           busy={busy}
           onOpenChange={setOpen}
-          onStart={(chosen, tier) => void start(chosen, tier)}
+          onStart={(chosen, tier) => void submit(chosen, tier)}
         />
       ) : null}
     </section>

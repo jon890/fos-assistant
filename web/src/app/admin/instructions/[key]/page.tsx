@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import { auth } from "@/auth";
-import { redirectMemberHome } from "@/lib/me";
+import { readMe, redirectMemberHome } from "@/lib/me";
 import { INSTRUCTION_KEY } from "@fos/admin/lib/instructions-api.ts";
 import { SharedInstructionEditor } from "@fos/admin/components/admin/shared-instruction-editor.tsx";
 
@@ -17,5 +17,12 @@ export default async function SharedInstructionPage({
   await redirectMemberHome();
   const { key } = await params;
   if (!INSTRUCTION_KEY.test(key)) notFound();
-  return <SharedInstructionEditor instructionKey={key} key={key} />;
+  const viewer = await readMe();
+  return viewer?.role === "ADMIN" ? (
+    <SharedInstructionEditor
+      instructionKey={key}
+      key={`${viewer.id}:${key}`}
+      viewerId={viewer.id}
+    />
+  ) : null;
 }

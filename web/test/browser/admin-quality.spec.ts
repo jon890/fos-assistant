@@ -933,6 +933,9 @@ async function fakeEvals(page: Page, evals: () => unknown[]): Promise<void> {
   await page.route("**/api/admin/quality/eval-bundles", (route) =>
     route.fulfill({ status: 200, json: BUNDLES }),
   );
+  await page.route("**/api/admin/quality/eval-start-receipts/*", (route) =>
+    route.fulfill({ status: 404, json: { code: "QUALITY_EVAL_NOT_FOUND" } }),
+  );
   await page.route("**/api/admin/quality/evals", (route) =>
     route.request().method() === "GET"
       ? route.fulfill({
@@ -981,7 +984,11 @@ test("「지금 돌리기」 는 고른 묶음과 단계로 평가를 시작하�
       /\/api\/admin\/quality\/evals$/,
     );
 
-    expect(body).toEqual({ bundles: [] });
+    expect(body).toEqual({
+      bundles: [],
+      requestId: expect.stringMatching(/^[0-9a-f-]{36}$/),
+      expectedAdminId: expect.any(Number),
+    });
     await expect(
       page.getByRole("status").filter({ hasText: "접수된 평가가 끝났어요." }),
     ).toBeVisible();
@@ -1001,7 +1008,12 @@ test("「지금 돌리기」 는 고른 묶음과 단계로 평가를 시작하�
       /\/api\/admin\/quality\/evals$/,
     );
 
-    expect(body).toEqual({ bundles: ["answer-quality"], tier: "PRO" });
+    expect(body).toEqual({
+      bundles: ["answer-quality"],
+      tier: "PRO",
+      requestId: expect.stringMatching(/^[0-9a-f-]{36}$/),
+      expectedAdminId: expect.any(Number),
+    });
     await expect(page.getByRole("dialog")).toHaveCount(0);
     await expect(
       page.getByRole("status").filter({ hasText: "접수된 평가가 끝났어요." }),
@@ -1106,7 +1118,7 @@ for (const response of [
   "empty-204",
   "network",
 ] as const) {
-  test(`평가 시작 여부가 불확실하면 목록만 다시 읽는다: ${response}`, async ({
+  test(`평가 시작 여부가 불확실하면 다시 시작하지 않고 접수 번호를 조회한다: ${response}`, async ({
     page,
   }) => {
     let posts = 0;
@@ -1149,6 +1161,65 @@ for (const response of [
     expect(posts).toBe(1);
   });
 }
+
+test("응답을 잃고 새로 읽어도 같은 요청 번호만 조회하고 새 평가를 시작하지 않는다 @both", async ({
+  page,
+}) => {
+  let posts = 0;
+  let requestId: string | null = null;
+  let found = false;
+  let reads = 0;
+  await fakeQuality(page, () => READY, []);
+  await fakeEvals(page, () => []);
+  await page.route("**/api/admin/quality/evals", (route) => {
+    if (route.request().method() !== "POST") return route.fallback();
+    posts++;
+    requestId = route.request().postDataJSON().requestId as string;
+    expect(requestId).toMatch(/^[0-9a-f-]{36}$/);
+    return route.abort();
+  });
+  await page.route("**/api/admin/quality/eval-start-receipts/*", (route) => {
+    reads++;
+    expect(new URL(route.request().url()).pathname).toBe(
+      `/api/admin/quality/eval-start-receipts/${requestId}`,
+    );
+    return found
+      ? route.fulfill({ status: 200, json: FINISHED_EVAL })
+      : route.fulfill({
+          status: 404,
+          json: { code: "QUALITY_EVAL_NOT_FOUND" },
+        });
+  });
+  await page.goto("/admin/quality/runs");
+  await page.getByRole("button", { name: "지금 돌리기" }).click();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "평가 시작" })
+    .click();
+  await expect(
+    page
+      .getByRole("alert")
+      .filter({ hasText: "평가 시작 여부를 확인하지 못했어요" }),
+  ).toBeVisible();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await page.reload();
+  await expect(
+    page
+      .getByRole("alert")
+      .filter({ hasText: "평가 시작 여부를 확인하지 못했어요" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "지금 돌리기" }),
+  ).toBeDisabled();
+  found = true;
+  await page.getByRole("button", { name: "기록 다시 확인" }).click();
+  await expect(
+    page.getByRole("link", { name: "접수된 평가 보기" }),
+  ).toHaveAttribute("href", `/admin/quality/runs/${FINISHED_EVAL.publicId}`);
+  await expect(page.getByRole("button", { name: "지금 돌리기" })).toBeEnabled();
+  expect(posts).toBe(1);
+  expect(reads).toBe(3);
+});
 
 test("평가 서버가 보낸 명시적 거절은 다시 볼 수 있게 남긴다", async ({
   page,

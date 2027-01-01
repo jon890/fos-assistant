@@ -358,11 +358,24 @@ export function evalQuestionHref(
 export function startQualityEval(
   bundles: string[],
   tier: string | null,
+  requestId: string,
+  expectedAdminId: number,
 ): Promise<Response> {
   return fetch("/api/admin/quality/evals", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(tier ? { bundles, tier } : { bundles }),
+    body: JSON.stringify(
+      tier
+        ? { bundles, tier, requestId, expectedAdminId }
+        : { bundles, requestId, expectedAdminId },
+    ),
+  });
+}
+
+/** 시작 번호로 이 관리자가 접수한 평가를 조회한다. 실행하지 않는다. */
+export function fetchEvalStartReceipt(requestId: string): Promise<Response> {
+  return fetch(`/api/admin/quality/eval-start-receipts/${requestId}`, {
+    cache: "no-store",
   });
 }
 
