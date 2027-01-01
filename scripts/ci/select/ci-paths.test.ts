@@ -2044,7 +2044,7 @@ test("백엔드 job 은 앞 검사가 실패해도 나머지를 돌리고, 파�
     app: ":app:test :admin:test",
     mysql: "check-mysql-migration.ts",
     "icon-node": "actions/setup-node@",
-    "icon-jar": "run: ./gradlew :app:bootJar",
+    "icon-jar": './gradlew :app:bootJar "-PsourceCommit=$source_commit"',
     icon: "check-login-icon-image.ts --image",
   };
   const passed = Object.fromEntries(

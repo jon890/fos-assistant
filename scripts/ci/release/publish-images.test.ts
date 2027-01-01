@@ -1,6 +1,16 @@
 // 이미지 게시 workflow 는 main 에서만 돌아 PR 에서 깨져도 드러나지 않는다. 운영 저장소가 기대는 계약을 모양으로 지킨다.
 import assert from "node:assert/strict";
-import { existsSync, readFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import test from "node:test";
 
 const text = readFileSync(".github/workflows/publish-images.yml", "utf8");
@@ -62,6 +72,174 @@ test("CI 통과를 확인한 뒤에만 빌드하고 증명과 태그를 붙이�
       1,
       `${scope} 는 게시 job 한 곳에만 둔다`,
     );
+  }
+});
+
+test("backend 와 web 의 빌드 인자와 OCI 라벨은 확인한 게시 SHA 하나다", () => {
+  const publish = jobs().get("publish") ?? "";
+  const verified = publish.indexOf("name: 빌드 커밋 확인");
+  assert.ok(verified > 0);
+  for (const component of ["backend", "web"]) {
+    const start = publish.indexOf(`id: ${component}\n`);
+    assert.ok(start > verified);
+    const end = publish.indexOf("\n      - name:", start);
+    const step = publish.slice(start, end);
+    assert.match(
+      step,
+      /^ {10}build-args: SOURCE_COMMIT=\$\{\{ github\.sha \}\}$/m,
+    );
+    assert.match(
+      step,
+      /^ {10}labels: org\.opencontainers\.image\.revision=\$\{\{ github\.sha \}\}$/m,
+    );
+  }
+  const docker = readFileSync("backend/Dockerfile", "utf8");
+  assert.match(
+    docker,
+    /ARG SOURCE_COMMIT\nRUN gradle :app:bootJar --no-daemon "-PsourceCommit=\$SOURCE_COMMIT"/,
+  );
+  const gradle = readFileSync("backend/build.gradle.kts", "utf8");
+  assert.match(
+    gradle,
+    /providers\.gradleProperty\("sourceCommit"\)\.orElse\(""\)\.get\(\)/,
+  );
+  assert.match(gradle, /Regex\("\[0-9a-f\]\{40\}"\)\.matches\(sourceCommit\)/);
+  assert.match(gradle, /inputs\.property\("sourceCommit", sourceCommit\)/);
+  assert.match(gradle, /filesMatching\("META-INF\/fos-source-commit\.txt"\)/);
+  assert.equal(
+    readFileSync(
+      "backend/app/src/main/resources/META-INF/fos-source-commit.txt",
+      "utf8",
+    ),
+    "${sourceCommit}\n",
+  );
+});
+
+test("게시 SHA 검사는 실제 checkout 과 다르거나 파일이 바뀌었으면 막는다", (t) => {
+  const directory = mkdtempSync(join(tmpdir(), "fos-build-commit-"));
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  const git = (...args: string[]) => {
+    const result = spawnSync("git", ["-C", directory, ...args], {
+      encoding: "utf8",
+    });
+    assert.equal(result.status, 0, result.stderr);
+    return result.stdout.trim();
+  };
+  git("init", "-q");
+  git(
+    "-c",
+    "user.name=fixture",
+    "-c",
+    "user.email=fixture@example.invalid",
+    "-c",
+    "commit.gpgSign=false",
+    "commit",
+    "--allow-empty",
+    "-qm",
+    "fixture",
+  );
+  const sha = git("rev-parse", "HEAD");
+  const script =
+    /^ {6}- name: 빌드 커밋 확인\n {8}run: \|\n((?: {10}[^\n]*\n)+)/m.exec(
+      text,
+    )?.[1];
+  assert.ok(script);
+  const check = (value: string) =>
+    spawnSync("bash", ["-e", "-c", script], {
+      cwd: directory,
+      env: { ...process.env, GITHUB_SHA: value },
+    }).status;
+  assert.equal(check(sha), 0);
+  assert.notEqual(check("f".repeat(40)), 0);
+  assert.notEqual(check(""), 0);
+  assert.notEqual(check(sha.toUpperCase()), 0);
+  writeFileSync(join(directory, "untracked"), "fixture");
+  assert.notEqual(check(sha), 0);
+});
+
+test("web 빌드 산출물의 커밋은 다음 빌드 때 바뀌며 실행 환경에서는 바뀌지 않는다", (t) => {
+  const directory = mkdtempSync(join(tmpdir(), "fos-web-revision-"));
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  const docker = readFileSync("web/Dockerfile", "utf8");
+  const script = /ARG SOURCE_COMMIT\nRUN ([\s\S]*?)\n\n/.exec(docker)?.[1];
+  assert.ok(script);
+  assert.match(docker, /COPY --from=builder \/app\/\.next\/standalone \.\//);
+  assert.doesNotMatch(docker, /^ENV SOURCE_COMMIT/m);
+  // 실제 Next 빌드 뒤 생기는 디렉터리를 대신 만들고, SHA 기록 층만 그대로 실행한다.
+  assert.ok(
+    docker.indexOf("RUN pnpm build") < docker.indexOf("ARG SOURCE_COMMIT"),
+  );
+  mkdirSync(join(directory, ".next/standalone"), { recursive: true });
+  const artifact = join(directory, ".next/standalone/fos-source-commit.txt");
+  const build = (value: string) =>
+    spawnSync("sh", ["-e", "-c", script], {
+      cwd: directory,
+      env: {
+        ...process.env,
+        SOURCE_COMMIT: value,
+      },
+      encoding: "utf8",
+    });
+  for (const sha of ["a".repeat(40), "b".repeat(40), ""]) {
+    const result = build(sha);
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(readFileSync(artifact, "utf8"), `${sha}\n`);
+    const read = spawnSync("cat", [artifact], {
+      env: { ...process.env, SOURCE_COMMIT: "c".repeat(40) },
+      encoding: "utf8",
+    });
+    assert.equal(read.status, 0);
+    assert.equal(read.stdout, `${sha}\n`);
+  }
+  for (const invalid of [
+    "a".repeat(39),
+    "A".repeat(40),
+    "a".repeat(40) + "\n",
+  ]) {
+    assert.notEqual(build(invalid).status, 0);
+    assert.equal(readFileSync(artifact, "utf8"), "\n");
+  }
+});
+
+test("실제 웹 이미지 출처 검사는 관련 PR 에서만 로컬 이미지로 돈다", () => {
+  const proof = readFileSync(
+    ".github/workflows/web-build-revision.yml",
+    "utf8",
+  );
+  assert.match(
+    proof,
+    /^on:\n  pull_request:\n    paths:\n      - 'web\/Dockerfile'\n      - '\.github\/workflows\/publish-images\.yml'\n      - '\.github\/workflows\/web-build-revision\.yml'\n      - 'scripts\/ci\/release\/publish-images\.test\.ts'\n\npermissions:\n  contents: read\n/m,
+  );
+  assert.doesNotMatch(
+    proof,
+    /workflow_dispatch:|workflow_run:|schedule:|push:|pull_request_target:|secrets\.|docker\/login-action|--push|docker push|ghcr\.io/,
+  );
+  assert.match(proof, /persist-credentials: false/);
+  assert.match(proof, /runs-on: ubuntu-latest/);
+  assert.match(proof, /for sha in "\$first" "\$second"; do/);
+  assert.match(proof, /docker buildx build --load --build-context repo=\./);
+  assert.match(proof, /--build-arg "SOURCE_COMMIT=\$sha"/);
+  assert.match(proof, /--label "org\.opencontainers\.image\.revision=\$sha"/);
+  assert.match(proof, /test "\$label" = "\$sha"/);
+  assert.match(proof, /docker cp "\$container:\/app\/fos-source-commit\.txt"/);
+  assert.match(
+    proof,
+    /docker run --rm --network none --read-only --env "SOURCE_COMMIT=\$forged"/,
+  );
+  assert.match(
+    proof,
+    /cmp "\$RUNNER_TEMP\/expected-web-revision" "\$RUNNER_TEMP\/actual-web-revision"/,
+  );
+  assert.match(
+    proof,
+    /docker buildx build --load --build-context repo=\. --tag web-revision-probe:local web/,
+  );
+  for (const match of proof.matchAll(/^ {8}run: \|\n((?: {10}[^\n]*\n)+)/gm)) {
+    const syntax = spawnSync("bash", ["-n"], {
+      input: match[1],
+      encoding: "utf8",
+    });
+    assert.equal(syntax.status, 0, syntax.stderr);
   }
 });
 

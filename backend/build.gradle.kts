@@ -868,6 +868,17 @@ project(":app") {
     extensions.configure<org.springframework.boot.gradle.dsl.SpringBootExtension>("springBoot") {
         buildInfo()
     }
+    // 실행 환경 값이 아니라 빌드 인자에서 읽는다. 로컬 빌드는 모르는 값으로 둔다.
+    val sourceCommit = providers.gradleProperty("sourceCommit").orElse("").get()
+    require(sourceCommit.isEmpty() || Regex("[0-9a-f]{40}").matches(sourceCommit)) {
+        "sourceCommit 은 40자리 소문자 16진수여야 한다"
+    }
+    tasks.named<ProcessResources>("processResources") {
+        inputs.property("sourceCommit", sourceCommit)
+        filesMatching("META-INF/fos-source-commit.txt") {
+            expand("sourceCommit" to sourceCommit)
+        }
+    }
     // 실행 가능한 jar 는 bootJar 하나다. plain jar 를 끄면 build/libs 에 bootJar 만 남는다.
     tasks.named<Jar>("jar") {
         enabled = false

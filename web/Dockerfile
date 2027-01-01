@@ -36,6 +36,15 @@ ENV AUTH_GOOGLE_SECRET=build-time-placeholder
 ARG NEXT_PUBLIC_VIEW_TRANSITION
 ENV NEXT_PUBLIC_VIEW_TRANSITION=${NEXT_PUBLIC_VIEW_TRANSITION}
 RUN pnpm build
+# 빌드 인자는 실행 환경으로 넘기지 않고 standalone 산출물 안에 기록한다. 로컬에서는 빈 값으로 둔다.
+# SHA 만 달라지면 앞의 웹 빌드 층은 다시 사용한다.
+ARG SOURCE_COMMIT
+RUN case "$SOURCE_COMMIT" in \
+      "") ;; \
+      *[!0-9a-f]*) echo "SOURCE_COMMIT 이 40자리 소문자 16진수가 아니다" >&2; exit 1 ;; \
+      *) [ "${#SOURCE_COMMIT}" -eq 40 ] || { echo "SOURCE_COMMIT 이 40자리 소문자 16진수가 아니다" >&2; exit 1; } ;; \
+    esac \
+    && printf '%s\n' "$SOURCE_COMMIT" > .next/standalone/fos-source-commit.txt
 
 # Stage 3: runtime
 FROM node:26.15.1-alpine AS runner

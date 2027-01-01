@@ -50,6 +50,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: node scripts/ci/release/publish-start.ts check
+      # 빌드 산출물과 라벨에 같은 SHA 를 넣기 전에 실제 checkout 을 대조한다.
+      - name: 빌드 커밋 확인
+        run: |
+          [[ "$GITHUB_SHA" =~ ^[0-9a-f]{40}$ ]]
+          [[ "$(git rev-parse HEAD)" == "$GITHUB_SHA" ]]
+          checkout_status="$(git status --porcelain --untracked-files=all)"
+          [[ -z "$checkout_status" ]]
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
@@ -69,6 +76,8 @@ jobs:
           platforms: linux/amd64
           provenance: false
           sbom: false
+          build-args: SOURCE_COMMIT=${{ github.sha }}
+          labels: org.opencontainers.image.revision=${{ github.sha }}
           outputs: type=image,name=${{ env.IMAGE_PREFIX }}-backend,push-by-digest=true,name-canonical=true,push=true
       # 빌드가 계약(contracts/)에서 타입을 만들어 저장소 root 를 repo 문맥으로 준다(web/Dockerfile).
       - name: web 이미지 게시(태그 없음)
@@ -80,6 +89,8 @@ jobs:
           platforms: linux/amd64
           provenance: false
           sbom: false
+          build-args: SOURCE_COMMIT=${{ github.sha }}
+          labels: org.opencontainers.image.revision=${{ github.sha }}
           outputs: type=image,name=${{ env.IMAGE_PREFIX }}-web,push-by-digest=true,name-canonical=true,push=true
 
       # 배포 묶음 디렉터리를 채운다. 커넥터 묶음은 운영 배포에 쓰던 Dockerfile 의 bundle 단계를 그대로 빌드해 꺼낸다.

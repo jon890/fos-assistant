@@ -133,7 +133,10 @@ jobs:
         id: icon-jar
         if: ${{ !cancelled() && env.BACKEND_LOGIN_ICON_IMAGE == 'true' && steps.icon-node.outcome == 'success' }}
         working-directory: backend
-        run: ./gradlew :app:bootJar
+        run: |
+          source_commit="$(git rev-parse HEAD)"
+          ./gradlew :app:bootJar "-PsourceCommit=$source_commit"
+          test "$(unzip -p app/build/libs/*.jar BOOT-INF/classes/META-INF/fos-source-commit.txt)" = "$source_commit"
       # Dockerfile 의 builder 단계를 위에서 만든 JAR 로 바꾼다. Docker 안의 Gradle 은 캐시가 없어 Maven Central 이 429 로 막을 수 있다.
       - name: 로그인 파비콘을 실제 서버 이미지에서 변환
         id: icon
