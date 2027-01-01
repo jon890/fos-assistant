@@ -324,6 +324,16 @@ export function diagnosticReason(error: unknown): string {
       error.message,
     );
   if (projection) return "INSPECT_PROJECTION_REJECTED:" + projection[1];
+  // Only fixed proof categories, never IDs, paths, labels or returned data.
+  const ownership =
+    /^fixture ownership conflict: ((?:mysql|hermes|backend|web|browser|sandbox)(?: mounts| mount policy| isolated user\/caps| network\/ports)?|(?:main|sandbox) (?:network|members)|new network|new database volume|container roster|foreign network use|foreign volume use|previous container stopped|network roster|network identity|network membership|volume roster|database volume identity|database volume missing|exact inspect|missing command output)$/.exec(
+      error.message,
+    );
+  if (ownership)
+    return (
+      "OWNERSHIP_REJECTED:" +
+      ownership[1]!.replace(/[^a-z]/g, "_").toUpperCase()
+    );
   if (error.message.startsWith("fixture ownership conflict: "))
     return "OWNERSHIP_REJECTED";
   if (error.message.startsWith("synthetic Docker step failed: "))

@@ -1,4 +1,5 @@
 // 합성 topology 검사 전용 계약. 제품 스택이나 실제 평가 실행을 여는 코드가 아니다.
+import { isDeepStrictEqual } from "node:util";
 export const GENERATION_LABEL = "fos.regress.generation";
 export const PROJECT_LABEL = "fos.regress.project";
 export const ROLE_LABEL = "fos.regress.role";
@@ -366,6 +367,19 @@ export function verifyBeforeCreate(
   );
 }
 
+/** Docker Linux GetMountPoints emits map iteration order, not identity. Compare the complete mount records after destination ordering. */
+export function sameMountRoster(actual: Mount[], expected: Mount[]): boolean {
+  if (
+    actual.length !== expected.length ||
+    new Set(actual.map((it) => it.Destination)).size !== actual.length ||
+    new Set(expected.map((it) => it.Destination)).size !== expected.length
+  )
+    return false;
+  const ordered = (mounts: Mount[]) =>
+    [...mounts].sort((a, b) => a.Destination.localeCompare(b.Destination));
+  return isDeepStrictEqual(ordered(actual), ordered(expected));
+}
+
 /** Trusted synthetic product mode has a fixed mount roster, never caller-selected host paths. */
 export function fixtureBindMounts(
   role: Role,
@@ -534,7 +548,7 @@ export function verifyTopology(expected: Topology, current: Inventory): void {
       role + " network/ports",
     );
     requireCondition(
-      JSON.stringify(actual.mounts) === JSON.stringify(container.mounts),
+      sameMountRoster(actual.mounts, container.mounts),
       role + " mounts",
     );
     if (role === "mysql") {

@@ -213,7 +213,7 @@ async function main() {
   }
   assert.equal(initial?.status, 200);
   assert.deepEqual(initial?.body, { items: [], nextCursor: null });
-  stage = "evaluation-prepare";
+  stage = "evaluation-bundles";
   const bundles = productRequest(
     docker,
     a,
@@ -225,6 +225,7 @@ async function main() {
     Array.isArray(bundles.body) &&
       bundles.body.some((it) => it.id === "e2e" && it.questionCount === 2),
   );
+  stage = "evaluation-prepare";
   const prepared = productRequest(
     docker,
     a,

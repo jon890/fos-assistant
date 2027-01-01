@@ -41,6 +41,7 @@ import {
   verifyBeforeCreate,
   verifyContainerRoster,
   verifyFixtureBindMounts,
+  sameMountRoster,
   type CleanedReceipt,
   type Container,
   type Inventory,
@@ -741,7 +742,7 @@ export function cleanup(
     assert.equal(actual.name, expected.name);
     assert.equal(hasNoNewPrivileges(actual.securityOpt), true);
     assert.deepEqual(actual.labels, expected.labels);
-    assert.deepEqual(actual.mounts, expected.mounts);
+    assert.equal(sameMountRoster(actual.mounts, expected.mounts), true);
     assert.equal(Object.keys(actual.ports ?? {}).length, 0);
     assert.equal(ownedNetworkSubset(actual, expected), true);
   };
