@@ -219,6 +219,7 @@ export async function create(
   images: { node: string; mysql: string },
   round: "A" | "B",
   productInputs?: ProductInputs,
+  generationId?: string,
 ): Promise<Fixture> {
   requireHostedFixture();
   type Step =
@@ -246,7 +247,7 @@ export async function create(
     phase = `create-${round}:${step}`;
   };
   at("claim");
-  const claim = store.claim(randomUUID(), REPO);
+  const claim = store.claim(generationId ?? randomUUID(), REPO);
   const project = "fos-local-" + claim.slot;
   const receiptDir = join(root, "topology", claim.slot);
   at("namespace");
