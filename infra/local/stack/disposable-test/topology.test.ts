@@ -13,6 +13,8 @@ import {
   ownedNetworkSubset,
   hasNoExternalDefaultRoute,
   hasNoNewPrivileges,
+  verifyBeforeCreate,
+  verifyContainerRoster,
   type CleanupSteps,
   type Container,
   type Inventory,
@@ -27,6 +29,7 @@ import {
   newSyntheticHome,
   fixtureDatabaseNames,
   diagnosticReason,
+  FixtureDocker,
 } from "./docker.ts";
 
 function fixture(): Topology {
@@ -552,4 +555,144 @@ test("합성 실패 원문을 내지 않고 고정 이유만 고른다", () => {
     ),
     "PROOF_REJECTED",
   );
+});
+
+test("전체 충돌 확인 후 새 컨테이너와 망은 정확한 번호만 직접 읽고 관계없는 목록 실패는 구분한다", () => {
+  const a = fixture(),
+    home = newSyntheticHome(),
+    calls: string[][] = [];
+  const own = a.containers.web;
+  const output = (value: unknown) => ({
+    status: 0,
+    stdout: JSON.stringify(value),
+    stderr: "",
+  });
+  const docker = new FixtureDocker(home, (args) => {
+    calls.push([...args]);
+    if (args[0] === "ps") return { status: 0, stdout: own.id, stderr: "" };
+    if (args[0] === "container" && args[1] === "inspect") return output(own);
+    if (args[0] === "network" && args[1] === "inspect") return output(a.main);
+    if (args[0] === "network" && args[1] === "ls")
+      return { status: 0, stdout: a.main.id, stderr: "" };
+    return {
+      status: 1,
+      stdout: "",
+      stderr: "No such volume: private fixture value",
+    };
+  });
+  try {
+    assert.throws(
+      () => docker.inventory(),
+      (error) =>
+        diagnosticReason(error) ===
+        "DOCKER_COMMAND_FAILED:VOLUME_LIST:RESOURCE_MISSING",
+    );
+    calls.length = 0;
+    assert.deepEqual(docker.container(own.id), own);
+    assert.deepEqual(docker.network(a.main.id), a.main);
+    assert.doesNotThrow(() =>
+      verifyContainerRoster(a, [own.id], docker.containersInventory()),
+    );
+    assert.deepEqual(
+      calls.map((args) => args.slice(0, 2)),
+      [
+        ["container", "inspect"],
+        ["network", "inspect"],
+        ["ps", "-aq"],
+        ["container", "inspect"],
+      ],
+    );
+    assert.equal(calls[0]!.at(-1), own.id);
+    assert.equal(calls[1]!.at(-1), a.main.id);
+    // 필수 전체 검사가 실패했으면 새 create 는 허용하지 않는다. 직접 조회가 이를 대신하지 않는다.
+    assert.throws(() => docker.inventory());
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test("create 직전 전체 소유표가 바뀌거나 외부 볼륨/망 참조가 생기면 시작하거나 장착하지 않는다", () => {
+  const a = fixture(),
+    b = fixture();
+  const partial = inventory(a, b),
+    previous = { mysql: a.containers.mysql.id };
+  partial.containers = partial.containers.filter(
+    (it) =>
+      it.id === previous.mysql ||
+      !Object.values(a.containers).some((v) => v.id === it.id),
+  );
+  partial.networks.find((it) => it.id === a.main.id)!.containers = {
+    [previous.mysql]: {},
+  };
+  partial.networks.find((it) => it.id === a.sandbox.id)!.containers = {};
+  assert.doesNotThrow(() => verifyBeforeCreate(a, previous, partial));
+  const collided = structuredClone(partial);
+  const foreign = collided.containers.find(
+    (it) => it.id === b.containers.browser.id,
+  )!;
+  foreign.hostMounts = [
+    { Type: "volume", Source: a.database.name, Target: "/other" },
+  ];
+  assert.throws(
+    () => verifyBeforeCreate(a, previous, collided),
+    /foreign volume use/,
+  );
+  const networkRef = structuredClone(partial);
+  const stopped = networkRef.containers.find(
+    (it) => it.id === b.containers.browser.id,
+  )!;
+  stopped.networks = {};
+  stopped.networkMode = a.main.id;
+  stopped.running = false;
+  assert.throws(
+    () => verifyBeforeCreate(a, previous, networkRef),
+    /foreign network use/,
+  );
+  assert.throws(
+    () => verifyContainerRoster(a, [previous.mysql], networkRef.containers),
+    /foreign network use/,
+  );
+});
+
+test("실패 명령과 종류만 공개하고 실제 오류 값은 포함하지 않는다", () => {
+  const home = newSyntheticHome();
+  try {
+    const scenarios = [
+      {
+        args: ["container", "inspect", "private-id"],
+        message: "template parsing error: raw private value",
+        expected: "DOCKER_COMMAND_FAILED:CONTAINER_INSPECT:INSPECT_SCHEMA",
+      },
+      {
+        args: ["network", "inspect", "private-id"],
+        message: "Cannot connect to the Docker daemon: raw private value",
+        expected: "DOCKER_COMMAND_FAILED:NETWORK_INSPECT:DAEMON_UNAVAILABLE",
+      },
+      {
+        args: ["volume", "inspect", "private-id"],
+        message: "No such volume: raw private value",
+        expected: "DOCKER_COMMAND_FAILED:VOLUME_INSPECT:RESOURCE_MISSING",
+      },
+      {
+        args: ["private-verb", "private-id"],
+        message: "raw private value",
+        expected: "DOCKER_COMMAND_FAILED:OTHER:COMMAND_REJECTED",
+      },
+    ];
+    for (const [i, scenario] of scenarios.entries()) {
+      const child = join(home, "case-" + i);
+      mkdirSync(child);
+      const docker = new FixtureDocker(child, () => ({
+        status: 1,
+        stdout: "raw stdout",
+        stderr: scenario.message,
+      }));
+      assert.throws(
+        () => docker.run(scenario.args),
+        (error) => diagnosticReason(error) === scenario.expected,
+      );
+    }
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
 });

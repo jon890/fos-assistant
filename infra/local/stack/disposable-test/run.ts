@@ -38,6 +38,8 @@ import {
   hasNoNewPrivileges,
   referencesNetwork,
   referencesVolume,
+  verifyBeforeCreate,
+  verifyContainerRoster,
   type CleanedReceipt,
   type Container,
   type Inventory,
@@ -292,8 +294,11 @@ async function create(
   const user = fixtureUser(process.getuid?.(), process.getgid?.());
   const password = randomBytes(24).toString("hex");
   const ids: Partial<Record<Role, string>> = {};
+  const namespace = { generation, project, main, sandbox, database };
   for (const role of ROLES) {
     at(`${role}-precreate`);
+    const before = docker.inventory();
+    verifyBeforeCreate(namespace, ids, before);
     const network = role === "sandbox" ? sandboxId : mainId;
     const args = [
       "create",
@@ -314,7 +319,7 @@ async function create(
       args.push("--label", "fos-local-sandbox-slot=" + project + "-sandbox");
     if (role === "mysql") {
       // volume create 는 이미 있는 이름을 돌려줄 수 있다. 쓰기 마운트 직전까지 정확한 새 볼륨인지 읽는다.
-      const current = docker.inventory();
+      const current = before;
       const actual = unique(current.volumes, (it) => it.name === volume);
       verifyCreatedVolume(actual, generation, project);
       assert.deepEqual(actual, database);
@@ -365,8 +370,7 @@ async function create(
     ids[role] = id;
     // 시작 전 생성한 컨테이너와 마운트, 네트워크를 확인한다. 외부 자원으로 바뀌었으면 시작하지 않는다.
     at(`${role}-proof`);
-    const created = docker.inventory();
-    const container = unique(created.containers, (it) => it.id === id);
+    const container = docker.container(id);
     assert.equal(container.name, project + "-" + role);
     assert.equal(container.running, false);
     at(`${role}-security-proof`);
@@ -378,10 +382,7 @@ async function create(
     assert.equal(container.labels["fos.regress.role"], role);
     at(`${role}-mount-proof`);
     if (role === "mysql") {
-      assert.deepEqual(
-        unique(created.volumes, (it) => it.name === volume),
-        database,
-      );
+      assert.deepEqual(docker.volume(volume), database);
       assert.equal(container.mounts.length, 1);
       assert.equal(container.mounts[0]?.Type, "volume");
       assert.equal(container.mounts[0]?.Name, volume);
@@ -421,15 +422,28 @@ async function create(
       assert([expectedNetwork.name, expectedNetwork.id].includes(name));
       assert(["", expectedNetwork.id].includes(network.NetworkID));
     }
-    const actualNetwork = unique(
-      created.networks,
-      (it) => it.id === expectedNetwork.id,
-    );
+    const actualNetwork = docker.network(expectedNetwork.id);
     assert.equal(actualNetwork.name, expectedNetwork.name);
     assert.equal(actualNetwork.internal, true);
     assert.equal(actualNetwork.ipv6, false);
     assert.deepEqual(actualNetwork.labels, expectedNetwork.labels);
+    const members = Object.entries(ids)
+      .filter(([name]) => (name === "sandbox") === (role === "sandbox"))
+      .map(([, value]) => value);
+    const connected = Object.keys(actualNetwork.containers ?? {});
+    assert(connected.every((value) => members.includes(value)));
+    assert(
+      members
+        .filter((value) => value !== id)
+        .every((value) => connected.includes(value)),
+    );
+    // 다른 이름의 멈춘 컨테이너 참조까지 시작 직전에 다시 읽는다. 읽지 못하면 시작하지 않는다.
     at(`${role}-start`);
+    verifyContainerRoster(
+      namespace,
+      Object.values(ids),
+      docker.containersInventory(),
+    );
     docker.run(["start", id]);
   }
   at("topology-proof");

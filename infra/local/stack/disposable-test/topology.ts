@@ -253,6 +253,117 @@ export function hasNoExternalDefaultRoute(ipv4: string, ipv6: string): boolean {
     });
 }
 
+type Namespace = Pick<
+  Topology,
+  "generation" | "project" | "main" | "sandbox" | "database"
+>;
+
+/** 모든 컨테이너의 이름/소유표와 멈춘 설정까지 확인한다. 새 자원을 시작하기 전에도 같은 경계다. */
+export function verifyContainerRoster(
+  expected: Namespace,
+  expectedIds: readonly string[],
+  containers: Container[],
+): void {
+  const owned = containers.filter(
+    (it) =>
+      it.name.startsWith(expected.project + "-") ||
+      it.labels[GENERATION_LABEL] === expected.generation ||
+      it.labels[PROJECT_LABEL] === expected.project ||
+      it.labels["com.docker.compose.project"] === expected.project,
+  );
+  requireCondition(
+    sameSet(
+      owned.map((it) => it.id),
+      [...expectedIds],
+    ),
+    "container roster",
+  );
+  for (const foreign of containers.filter(
+    (it) => !expectedIds.includes(it.id),
+  )) {
+    requireCondition(
+      !referencesNetwork(foreign, expected.main) &&
+        !referencesNetwork(foreign, expected.sandbox),
+      "foreign network use",
+    );
+    requireCondition(
+      !referencesVolume(foreign, expected.database.name),
+      "foreign volume use",
+    );
+  }
+}
+
+/** 새 create 직전 전체 목록을 대조한다. 뒤의 직접 inspect 는 이 검사를 대체하지 않는다. */
+export function verifyBeforeCreate(
+  expected: Namespace,
+  previous: Partial<Record<Role, string>>,
+  current: Inventory,
+): void {
+  const ids = Object.values(previous);
+  verifyContainerRoster(expected, ids, current.containers);
+  requireCondition(
+    current.containers
+      .filter((it) => ids.includes(it.id))
+      .every((it) => it.running),
+    "previous container stopped",
+  );
+  const networks = current.networks.filter(
+    (it) =>
+      it.name === expected.main.name ||
+      it.name === expected.sandbox.name ||
+      it.labels[GENERATION_LABEL] === expected.generation ||
+      it.labels[PROJECT_LABEL] === expected.project,
+  );
+  requireCondition(
+    sameSet(
+      networks.map((it) => it.id),
+      [expected.main.id, expected.sandbox.id],
+    ),
+    "network roster",
+  );
+  for (const [role, network] of [
+    ["main", expected.main],
+    ["sandbox", expected.sandbox],
+  ] as const) {
+    const actual = networks.find((it) => it.id === network.id);
+    requireCondition(
+      !!actual &&
+        actual.name === network.name &&
+        actual.internal &&
+        actual.ipv6 === false &&
+        exactLabels(actual.labels, network.labels),
+      "network identity",
+    );
+    requireCondition(
+      sameSet(
+        Object.keys(actual.containers ?? {}),
+        Object.entries(previous)
+          .filter(([name]) => (name === "sandbox") === (role === "sandbox"))
+          .map(([, id]) => id),
+      ),
+      "network membership",
+    );
+  }
+  const volumes = current.volumes.filter(
+    (it) =>
+      it.name === expected.database.name ||
+      it.labels[GENERATION_LABEL] === expected.generation ||
+      it.labels[PROJECT_LABEL] === expected.project,
+  );
+  requireCondition(
+    volumes.length === 1 && volumes[0]!.name === expected.database.name,
+    "volume roster",
+  );
+  const volume = volumes[0]!;
+  verifyCreatedVolume(volume, expected.generation, expected.project);
+  requireCondition(
+    volume.createdAt === expected.database.createdAt &&
+      JSON.stringify(volume.options ?? {}) ===
+        JSON.stringify(expected.database.options ?? {}),
+    "database volume identity",
+  );
+}
+
 /** A 의 이름/라벨만 믿지 않고 실제 자원 번호·망·볼륨·마운트를 모두 대조한다. */
 export function verifyTopology(expected: Topology, current: Inventory): void {
   const members = Object.values(expected.containers);

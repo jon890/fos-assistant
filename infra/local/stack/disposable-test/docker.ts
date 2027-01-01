@@ -104,9 +104,99 @@ export function fixtureDatabaseNames(generation: string) {
   return { app: `fixture_app_${suffix}`, evaluation: `fixture_eval_${suffix}` };
 }
 
+/** 정해진 명령 이름과 오류 종류만 공개한다. 경로나 값, Docker 원문은 기록하지 않는다. */
+function dockerOperation(args: readonly string[]): string {
+  const [first, second] = args;
+  if (first === "ps") return "CONTAINER_LIST";
+  if (first === "container" && second === "inspect") return "CONTAINER_INSPECT";
+  if (first === "network") {
+    if (second === "ls") return "NETWORK_LIST";
+    if (second === "inspect") return "NETWORK_INSPECT";
+    if (second === "create") return "NETWORK_CREATE";
+    if (second === "rm") return "NETWORK_REMOVE";
+  }
+  if (first === "volume") {
+    if (second === "ls") return "VOLUME_LIST";
+    if (second === "inspect") return "VOLUME_INSPECT";
+    if (second === "create") return "VOLUME_CREATE";
+    if (second === "rm") return "VOLUME_REMOVE";
+  }
+  if (first === "image" && second === "inspect") return "IMAGE_INSPECT";
+  switch (first) {
+    case "create":
+      return "CONTAINER_CREATE";
+    case "start":
+      return "CONTAINER_START";
+    case "stop":
+      return "CONTAINER_STOP";
+    case "rm":
+      return "CONTAINER_REMOVE";
+    case "exec":
+      return "CONTAINER_EXEC";
+    case "pull":
+      return "IMAGE_PULL";
+    case "stats":
+      return "STATS";
+    case "info":
+      return "INFO";
+    default:
+      return "OTHER";
+  }
+}
+
+function dockerFailureKind(stderr: string, errorCode?: string): string {
+  if (dockerFailureCode(stderr, errorCode) === "ENV_CAPACITY")
+    return "ENV_CAPACITY";
+  if (errorCode === "ENOBUFS") return "OUTPUT_LIMIT";
+  if (
+    errorCode === "ETIMEDOUT" ||
+    /context deadline exceeded|timed out/i.test(stderr)
+  )
+    return "TIMEOUT";
+  if (errorCode === "ENOENT") return "CLI_MISSING";
+  if (
+    errorCode === "EACCES" ||
+    errorCode === "EPERM" ||
+    /permission denied|access denied/i.test(stderr)
+  )
+    return "ACCESS_REJECTED";
+  if (
+    /template parsing error|can't evaluate field|executing .* at/i.test(stderr)
+  )
+    return "INSPECT_SCHEMA";
+  if (
+    /cannot connect to the docker daemon|error during connect|connection (?:reset|refused)|broken pipe|unexpected eof/i.test(
+      stderr,
+    )
+  )
+    return "DAEMON_UNAVAILABLE";
+  if (
+    /no such (?:container|object|network|volume|image)|not found/i.test(stderr)
+  )
+    return "RESOURCE_MISSING";
+  if (/already exists|already in use|conflict/i.test(stderr))
+    return "RESOURCE_EXISTS";
+  if (/is not running|container.*stopped/i.test(stderr))
+    return "RESOURCE_STOPPED";
+  return "COMMAND_REJECTED";
+}
+
+class FixtureDockerError extends Error {
+  readonly operation: string;
+  readonly kind: string;
+  constructor(args: readonly string[], stderr: string, errorCode?: string) {
+    const kind = dockerFailureKind(stderr, errorCode);
+    super(kind === "ENV_CAPACITY" ? kind : "synthetic Docker step failed");
+    this.kind = kind;
+    this.operation = dockerOperation(args);
+  }
+}
+
 /** stdout/stderr, 실제·기대값, 파일명은 드러내지 않는다. 이미 알려진 실패 종류만 정해진 값으로 내보낸다. */
 export function diagnosticReason(error: unknown): string {
   if (!(error instanceof Error)) return "UNKNOWN";
+  if (error instanceof FixtureDockerError)
+    return `DOCKER_COMMAND_FAILED:${error.operation}:${error.kind}`;
   if (error.message === "ENV_CAPACITY") return "ENV_CAPACITY";
   if (error.message === "hosted synthetic CI only") return "HOSTED_ONLY";
   if (error.message === "synthetic temp anchor unavailable")
@@ -123,10 +213,31 @@ export function diagnosticReason(error: unknown): string {
   return "UNKNOWN";
 }
 
+type DockerResult = {
+  status: number | null;
+  stdout: string | null;
+  stderr: string | null;
+  error?: Error;
+};
+type ExecuteDocker = (
+  args: string[],
+  input: string | undefined,
+  env: NodeJS.ProcessEnv,
+) => DockerResult;
+const executeDocker: ExecuteDocker = (args, input, env) =>
+  spawnSync("docker", ["--host", "unix:///var/run/docker.sock", ...args], {
+    input,
+    env,
+    encoding: "utf8",
+    timeout: 180_000,
+    maxBuffer: 4 * 1024 * 1024,
+  });
+
 export class FixtureDocker {
   private readonly env: NodeJS.ProcessEnv;
-
-  constructor(home: string) {
+  private readonly execute: ExecuteDocker;
+  constructor(home: string, execute: ExecuteDocker = executeDocker) {
+    this.execute = execute;
     const config = join(home, "docker-config");
     mkdirSync(config, { mode: 0o700 });
     this.env = {
@@ -136,68 +247,75 @@ export class FixtureDocker {
       LANG: "C",
     };
   }
-
   run(
     args: string[],
     input?: string,
     extraEnv: NodeJS.ProcessEnv = {},
   ): string {
-    const result = spawnSync(
-      "docker",
-      ["--host", "unix:///var/run/docker.sock", ...args],
-      {
-        input,
-        env: { ...this.env, ...extraEnv },
-        encoding: "utf8",
-        timeout: 180_000,
-      },
-    );
-    if (result.status !== 0) {
-      const code = dockerFailureCode(
+    const result = this.execute(args, input, { ...this.env, ...extraEnv });
+    if (result.status !== 0)
+      throw new FixtureDockerError(
+        args,
         result.stderr ?? "",
         (result.error as NodeJS.ErrnoException | undefined)?.code,
       );
-      throw new Error(
-        code === "ENV_CAPACITY"
-          ? code
-          : "synthetic Docker step failed: " + args[0],
-      );
-    }
+    if (typeof result.stdout !== "string")
+      throw new Error("fixture ownership conflict: missing command output");
     return result.stdout.trim();
   }
-
+  private containers(ids: string[]): Container[] {
+    return ids.length
+      ? jsonRecords<Container>(
+          this.run(["container", "inspect", "--format", CONTAINER, ...ids]),
+        ).map((it) => ({
+          ...it,
+          name: it.name.replace(/^\//, ""),
+          labels: it.labels ?? {},
+          networks: it.networks ?? {},
+          mounts: it.mounts ?? [],
+        }))
+      : [];
+  }
+  private networks(ids: string[]): Network[] {
+    return ids.length
+      ? jsonRecords<Network>(
+          this.run(["network", "inspect", "--format", NETWORK, ...ids]),
+        ).map((it) => ({ ...it, labels: it.labels ?? {} }))
+      : [];
+  }
+  private volumes(names: string[]): Volume[] {
+    return names.length
+      ? jsonRecords<Volume>(
+          this.run(["volume", "inspect", "--format", VOLUME, ...names]),
+        ).map((it) => ({ ...it, labels: it.labels ?? {} }))
+      : [];
+  }
+  private exact<T>(values: T[], matches: (value: T) => boolean): T {
+    if (values.length !== 1 || !matches(values[0]!))
+      throw new Error("fixture ownership conflict: exact inspect");
+    return values[0]!;
+  }
+  /** 전체 충돌 검사 뒤 실제로 시작할 자원은 반환된 번호로 직접 확인한다. */
+  container(id: string): Container {
+    return this.exact(this.containers([id]), (it) => it.id === id);
+  }
+  network(id: string): Network {
+    return this.exact(this.networks([id]), (it) => it.id === id);
+  }
+  volume(name: string): Volume {
+    return this.exact(this.volumes([name]), (it) => it.name === name);
+  }
+  containersInventory(): Container[] {
+    return this.containers(rows(this.run(["ps", "-aq", "--no-trunc"])));
+  }
   inventory(): Inventory {
-    const containers = rows(this.run(["ps", "-aq", "--no-trunc"]));
+    const containers = this.containersInventory();
     const networks = rows(this.run(["network", "ls", "-q", "--no-trunc"]));
     const volumes = rows(this.run(["volume", "ls", "-q"]));
     return {
-      containers: containers.length
-        ? jsonRecords<Container>(
-            this.run([
-              "container",
-              "inspect",
-              "--format",
-              CONTAINER,
-              ...containers,
-            ]),
-          ).map((it) => ({
-            ...it,
-            name: it.name.replace(/^\//, ""),
-            labels: it.labels ?? {},
-            networks: it.networks ?? {},
-            mounts: it.mounts ?? [],
-          }))
-        : [],
-      networks: networks.length
-        ? jsonRecords<Network>(
-            this.run(["network", "inspect", "--format", NETWORK, ...networks]),
-          ).map((it) => ({ ...it, labels: it.labels ?? {} }))
-        : [],
-      volumes: volumes.length
-        ? jsonRecords<Volume>(
-            this.run(["volume", "inspect", "--format", VOLUME, ...volumes]),
-          ).map((it) => ({ ...it, labels: it.labels ?? {} }))
-        : [],
+      containers,
+      networks: this.networks(networks),
+      volumes: this.volumes(volumes),
     };
   }
 
