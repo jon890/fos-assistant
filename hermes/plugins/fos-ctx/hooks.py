@@ -27,8 +27,8 @@ from .handoff import LOGIN_CARD_RESULT, RELOGGED_RESULT, report_handoff
 from .handoff import RELOGGED as HANDOFF_RELOGGED
 from .generated_image import TOOL as IMAGE_TOOL, _failed as image_upload_failed, publish as publish_image, strip_title
 from .image_source import (
-    FAILED as SOURCE_FAILED, found_links_for as source_found_links_for, links_for as source_links_for,
-    message as source_message, prepare as prepare_sources, preview_note_for as source_preview_note_for,
+    FAILED as SOURCE_FAILED, consume_image_sources,
+    message as source_message, prepare as prepare_sources,
     release as release_sources,
 )
 from .tool_guard import GUARD_BLOCK_MESSAGE, VISION_TOOL, tool_guard
@@ -100,10 +100,10 @@ def _delegate_images_allowed(args):
 def pre_tool_call(tool_name="", args=None, session_id="", tool_call_id="", task_id="", **_):
     # plugin 이 gateway 의 로깅 설정보다 먼저 적재됐으면 여기서 표준 출력 정책을 붙인다. 이미 붙었으면 바로 돌아온다
     ensure_stdout_log_policy()
-    decision = _pre_tool_call(tool_name, args, session_id, tool_call_id, task_id)
-    # 판정에서 막혀 prepare 가 불리지 않더라도 이 키의 지난 사진 영수증을 지운다.
-    if decision is not None and tool_name in (IMAGE_TOOL, VISION_TOOL) and session_id and tool_call_id:
+    # 이 키의 현재 기록은 판정을 기다리기 전에만 지운다. 늦은 판정이나 받기 실패가 새 기록을 지우지 않는다.
+    if tool_name in (IMAGE_TOOL, VISION_TOOL) and session_id and tool_call_id:
         release_sources(session_id, tool_call_id)
+    decision = _pre_tool_call(tool_name, args, session_id, tool_call_id, task_id)
     if decision is None and tool_name == IMAGE_TOOL:
         return _image_generate(args, session_id or "", tool_call_id or "")
     if decision is None and tool_name == VISION_TOOL:
@@ -121,10 +121,9 @@ def pre_tool_call(tool_name="", args=None, session_id="", tool_call_id="", task_
 
 def _prepare_image_sources(args, session_id: str, tool_call_id: str, *, vision=False):
     try:
-        return prepare_sources(args, session_id, tool_call_id, vision=vision)
+        return prepare_sources(args, session_id, tool_call_id, vision=vision, clear_previous=False)
     except Exception as exc:  # noqa: BLE001 - 예외를 던지면 가리킴이 그대로 Hermes 로 간다
         logger.warning("fos-ctx: 사진을 받지 못했다: %s", type(exc).__name__)
-        release_sources(session_id, tool_call_id)
         return source_message([SOURCE_FAILED], vision=vision)
 
 
@@ -305,14 +304,10 @@ def transform_tool_result(tool_name="", result=None, session_id="", tool_call_id
     웹 검색과 페이지 읽기 결과의 주소는 Control Plane 에 알린다(`found_links.py`).
     """
     if tool_name == IMAGE_TOOL:
-        # 참고한 링크는 사본을 지우면 함께 잊으므로 먼저 읽어 둔다. 그림 올리기에 함께 보낸다.
-        links = source_links_for(session_id, tool_call_id)
-        found = source_found_links_for(session_id, tool_call_id)
-        # 대표 사진 대신 페이지의 다른 사진을 썼으면 모델이 답에 알리게 한 줄을 붙인다(fos-assistant 스펙 tool-fallback REQ5).
-        note = source_preview_note_for(session_id, tool_call_id)
-        # 바탕 사진의 사본은 결과가 어떻든 지운다. 그 뒤 만든 그림을 올린다.
+        # 같은 호출 키가 겹쳐도 지금 결과의 사본에 해당하는 링크와 후보만 한 번에 꺼내고 지운다.
+        links, found, note = (), (), ""
         try:
-            release_sources(session_id, tool_call_id)
+            links, found, note = consume_image_sources(session_id, tool_call_id, args)
         except Exception as exc:  # noqa: BLE001 - 남은 사본은 다음 받기가 나이로 지운다
             logger.warning("fos-ctx: 그림 바탕 사진의 사본을 지우지 못했다: %s", type(exc).__name__)
         # 만든 그림을 Control Plane 에 올리고 경로 없는 결과로 바꾼다. 예외를 던지면 Hermes 가 경로가 든 원래 결과를 모델에게 준다.

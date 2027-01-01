@@ -14,6 +14,8 @@ import os
 import pathlib
 import sys
 import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
 from unittest.mock import patch
 
 import test_fos_ctx as base
@@ -93,10 +95,21 @@ class GeneratedImageFixture(base.PluginFixture):
     def result(self, path):
         return json.dumps({"success": True, "image": str(path), "modality": "text"})
 
-    def transform(self, result, prompt=PROMPT, call="call_1", session=None):
+    def transform(self, result, prompt=PROMPT, call="call_1", session=None, source=None):
+        args = {"prompt": prompt}
+        if source is not None:
+            args["image_url"] = source
         return self.plugin.transform_tool_result(
-            tool_name="image_generate", result=result, args={"prompt": prompt},
+            tool_name="image_generate", result=result, args=args,
             session_id=base.VECTOR_SESSION if session is None else session, tool_call_id=call)
+
+    def remember_sources(self, links, found=(), previews=()):
+        sources = sys.modules[self.plugin.__name__ + ".image_source"]
+        folder = sources._copy_dir()
+        folder.mkdir(parents=True, exist_ok=True)
+        path = sources._write_copy(folder, PNG, "image/png")
+        sources._remember(base.VECTOR_SESSION, "call_1", [path], links, found, previews, image=True)
+        return path
 
 
 class TitleLineTest(GeneratedImageFixture):
@@ -275,9 +288,9 @@ class PublishTest(GeneratedImageFixture):
     def test_remembered_links_are_uploaded_with_eighth_signature_line(self):
         """링크를 받아 둔 호출의 결과 hook 은 사본을 지우기 전에 링크를 읽어 `source_links` 와 여덟째 서명 줄로 올린다."""
         sources = sys.modules[self.plugin.__name__ + ".image_source"]
-        sources._remember(base.VECTOR_SESSION, "call_1", [], LINKS)
+        source = self.remember_sources(LINKS)
 
-        result = json.loads(self.transform(self.result(self.image()), prompt="제목: 양말 신은 아이\n" + PROMPT))
+        result = json.loads(self.transform(self.result(self.image()), prompt="제목: 양말 신은 아이\n" + PROMPT, source=source))
 
         meta = json.loads(self.uploads[0]["parts"]["meta"])
         self.assertEqual(meta["source_links"], LINKS)
@@ -290,19 +303,250 @@ class PublishTest(GeneratedImageFixture):
         self.assertEqual(sources.links_for(base.VECTOR_SESSION, "call_1"), [], "올린 뒤에는 잊는다")
 
     def test_source_sites_do_not_echo_url_credentials_or_path_query_fragment(self):
-        sources = sys.modules[self.plugin.__name__ + ".image_source"]
         links = [
             "https://synthetic-user:synthetic-password@example.com/private-path?sig=test-query#test-fragment",
             "https://example.com/another",
         ]
-        sources._remember(base.VECTOR_SESSION, "call_1", [], links)
-        result = json.loads(self.transform(self.result(self.image())))
+        source = self.remember_sources(links)
+        result = json.loads(self.transform(self.result(self.image()), source=source))
         meta = json.loads(self.uploads[0]["parts"]["meta"])
         self.assertEqual(meta["source_links"], links)
         self.assertEqual(result["source_sites"], ["example.com"])
         self.assertNotIn("source_links", result)
         for value in ("synthetic-user", "synthetic-password", "private-path", "test-query", "test-fragment"):
             self.assertNotIn(value, json.dumps(result))
+
+    def test_overlapping_same_key_result_keeps_newer_source_receipt(self):
+        """앞 그림 결과가 늦게 오면 같은 키로 받은 뒤 그림의 링크와 사본을 가져가지 않는다."""
+        sources = sys.modules[self.plugin.__name__ + ".image_source"]
+        first_link, second_link = LINKS
+
+        def fetched(_url, _token, _ctx, source, _deadline):
+            link = source.removeprefix("link:")
+            return PNG, "image/png", None, link, link == second_link, "json-ld" if link == second_link else None
+
+        with patch.object(sources, "_fetch", side_effect=fetched):
+            def prepare(link):
+                args = {"prompt": PROMPT, "image_url": "link:" + link}
+                decision = self.plugin.pre_tool_call(tool_name="image_generate", args=args,
+                        session_id=base.VECTOR_SESSION, tool_call_id="call_1")
+                self.assertEqual(decision["action"], "modify")
+                return {**args, **decision["args"]}
+
+            first, second = prepare(first_link), prepare(second_link)
+        second_copy = pathlib.Path(second["image_url"])
+        self.assertNotEqual(first["image_url"], second["image_url"])
+        late = json.loads(self.plugin.transform_tool_result(tool_name="image_generate", args=first,
+                  result=self.result(self.image("late.png")), session_id=base.VECTOR_SESSION, tool_call_id="call_1"))
+        first_meta = json.loads(self.uploads[0]["parts"]["meta"])
+        self.assertEqual(first_meta["source_links"], [first_link])
+        self.assertNotIn("found_links", first_meta)
+        self.assertEqual(late["source_sites"], ["shop.example.com"])
+        self.assertTrue(second_copy.exists())
+        latest = json.loads(self.plugin.transform_tool_result(tool_name="image_generate", args=second,
+                    result=self.result(self.image("latest.png")), session_id=base.VECTOR_SESSION, tool_call_id="call_1"))
+        meta = json.loads(self.uploads[1]["parts"]["meta"])
+        self.assertEqual(meta["source_links"], [second_link])
+        self.assertEqual(meta["found_links"], [second_link])
+        self.assertEqual(latest["source_sites"], ["img.example.com"])
+        self.assertIn("상품 정보의 사진", latest["message"])
+        self.assertFalse(second_copy.exists())
+
+    def test_overlapping_prepare_completions_do_not_mix_source_metadata(self):
+        sources = sys.modules[self.plugin.__name__ + ".image_source"]
+        entered, resume = threading.Event(), threading.Event()
+
+        def fetch(_url, _token, _ctx, source, _deadline):
+            link = source.removeprefix("link:")
+            if link == LINKS[0]:
+                entered.set()
+                self.assertTrue(resume.wait(timeout=5))
+            return PNG, "image/png", None, link, link == LINKS[1], "json-ld" if link == LINKS[1] else None
+
+        def prepare(link):
+            args = {"prompt": PROMPT, "image_url": "link:" + link}
+            decision = self.plugin.pre_tool_call(tool_name="image_generate", args=args,
+                        session_id=base.VECTOR_SESSION, tool_call_id="call_1")
+            self.assertEqual(decision["action"], "modify")
+            return {**args, **decision["args"]}
+
+        with patch.object(sources, "_fetch", side_effect=fetch), ThreadPoolExecutor(1) as pool:
+            future = pool.submit(prepare, LINKS[0])
+            try:
+                self.assertTrue(entered.wait(timeout=5))
+                second = prepare(LINKS[1])
+            finally:
+                resume.set()
+            first = future.result(timeout=5)
+        for args, name in ((second, "second.png"), (first, "first.png")):
+            self.plugin.transform_tool_result(tool_name="image_generate", args=args,
+                        result=self.result(self.image(name)), session_id=base.VECTOR_SESSION, tool_call_id="call_1")
+        metas = [json.loads(upload["parts"]["meta"]) for upload in self.uploads]
+        self.assertEqual(metas[0]["source_links"], [LINKS[1]])
+        self.assertEqual(metas[0]["found_links"], [LINKS[1]])
+        self.assertEqual(metas[1]["source_links"], [LINKS[0]])
+        self.assertNotIn("found_links", metas[1])
+
+    def test_older_failed_prepare_does_not_release_newer_receipt(self):
+        sources = sys.modules[self.plugin.__name__ + ".image_source"]
+        entered, resume = threading.Event(), threading.Event()
+
+        def fetch(_url, _token, _ctx, source, _deadline):
+            if source == "attachment:11":
+                return PNG, "image/png", None, None, False, None
+            link = source.removeprefix("link:")
+            if link == LINKS[0]:
+                entered.set()
+                self.assertTrue(resume.wait(timeout=5))
+                raise RuntimeError("synthetic old fetch failure")
+            return PNG, "image/png", None, link, True, "json-ld"
+
+        def prepare(link):
+            args = {"prompt": PROMPT, "image_url": "link:" + link}
+            if link == LINKS[0]:
+                args.update(image_url="attachment:11", reference_image_urls=["link:" + link])
+            decision = self.plugin.pre_tool_call(tool_name="image_generate", args=args,
+                        session_id=base.VECTOR_SESSION, tool_call_id="call_1")
+            return args, decision
+
+        with patch.object(sources, "_fetch", side_effect=fetch), ThreadPoolExecutor(1) as pool:
+            old = pool.submit(prepare, LINKS[0])
+            try:
+                self.assertTrue(entered.wait(timeout=5))
+                old_copies = list(sources._copy_dir().iterdir())
+                self.assertEqual(len(old_copies), 1)
+                args, decision = prepare(LINKS[1])
+                self.assertEqual(decision["action"], "modify")
+                args.update(decision["args"])
+                self.assertTrue(pathlib.Path(args["image_url"]).exists())
+            finally:
+                resume.set()
+            self.assertEqual(old.result(timeout=5)[1]["action"], "block")
+        self.assertFalse(old_copies[0].exists())
+        self.assertTrue(pathlib.Path(args["image_url"]).exists())
+        self.assertEqual(sources.links_for(base.VECTOR_SESSION, "call_1"), [LINKS[1]])
+        result = json.loads(self.plugin.transform_tool_result(tool_name="image_generate", args=args,
+                     result=self.result(self.image()), session_id=base.VECTOR_SESSION, tool_call_id="call_1"))
+        meta = json.loads(self.uploads[0]["parts"]["meta"])
+        self.assertEqual(meta["source_links"], [LINKS[1]])
+        self.assertEqual(meta["found_links"], [LINKS[1]])
+        self.assertIn("상품 정보의 사진", result["message"])
+        self.assertFalse(pathlib.Path(args["image_url"]).exists())
+
+    def test_older_blocked_guard_does_not_release_newer_receipt(self):
+        hooks = sys.modules[self.plugin.__name__ + ".hooks"]
+        sources = sys.modules[self.plugin.__name__ + ".image_source"]
+        guard = hooks._pre_tool_call
+        entered, resume = threading.Event(), threading.Event()
+
+        def delayed_guard(tool_name, args, session_id, tool_call_id, task_id):
+            if args.get("image_url") == "link:" + LINKS[0]:
+                entered.set()
+                self.assertTrue(resume.wait(timeout=5))
+                return {"action": "block", "message": "synthetic old guard"}
+            return guard(tool_name, args, session_id, tool_call_id, task_id)
+
+        def prepare(link):
+            args = {"prompt": PROMPT, "image_url": "link:" + link}
+            decision = self.plugin.pre_tool_call(tool_name="image_generate", args=args,
+                        session_id=base.VECTOR_SESSION, tool_call_id="call_1")
+            return args, decision
+
+        with patch.object(hooks, "_pre_tool_call", side_effect=delayed_guard), \
+             patch.object(sources, "_fetch", return_value=(PNG, "image/png", None, LINKS[1], True, "json-ld")), \
+             ThreadPoolExecutor(1) as pool:
+            old = pool.submit(prepare, LINKS[0])
+            try:
+                self.assertTrue(entered.wait(timeout=5))
+                args, result = prepare(LINKS[1])
+                args.update(result["args"])
+            finally:
+                resume.set()
+            self.assertEqual(old.result(timeout=5)[1]["action"], "block")
+        self.assertTrue(pathlib.Path(args["image_url"]).exists())
+        self.plugin.transform_tool_result(tool_name="image_generate", args=args, result=self.result(self.image()),
+                                         session_id=base.VECTOR_SESSION, tool_call_id="call_1")
+        self.assertEqual(json.loads(self.uploads[0]["parts"]["meta"])["source_links"], [LINKS[1]])
+        self.assertFalse(pathlib.Path(args["image_url"]).exists())
+
+    def test_old_or_missing_args_error_does_not_consume_new_receipt(self):
+        sources = sys.modules[self.plugin.__name__ + ".image_source"]
+        with patch.object(sources, "_fetch", side_effect=lambda _u, _t, _c, source, _d:
+                          (PNG, "image/png", None, source.removeprefix("link:"), True, "json-ld")):
+            def prepare(link):
+                args = {"prompt": PROMPT, "image_url": "link:" + link}
+                result = self.plugin.pre_tool_call(tool_name="image_generate", args=args,
+                         session_id=base.VECTOR_SESSION, tool_call_id="call_1")
+                return {**args, **result["args"]}
+            first, second = prepare(LINKS[0]), prepare(LINKS[1])
+        path = pathlib.Path(second["image_url"])
+        error = json.dumps({"success": False, "error": "rate limit"})
+        for args in (first, None, {"prompt": PROMPT}):
+            self.assertIsNone(self.plugin.transform_tool_result(tool_name="image_generate", args=args,
+                      result=error, session_id=base.VECTOR_SESSION, tool_call_id="call_1"))
+            self.assertTrue(path.exists())
+            self.assertEqual(sources.links_for(base.VECTOR_SESSION, "call_1"), [LINKS[1]])
+        self.assertIsNone(self.plugin.transform_tool_result(tool_name="image_generate", args=second,
+                  result=error, session_id=base.VECTOR_SESSION, tool_call_id="call_1"))
+        self.assertFalse(path.exists())
+        self.assertEqual(sources.links_for(base.VECTOR_SESSION, "call_1"), [])
+        self.assertEqual(self.uploads, [])
+
+    def test_simultaneous_result_callbacks_consume_receipt_once(self):
+        sources = sys.modules[self.plugin.__name__ + ".image_source"]
+        args = {"prompt": PROMPT, "image_url": "link:" + LINKS[1]}
+        with patch.object(sources, "_fetch", return_value=(PNG, "image/png", None, LINKS[1], True, "json-ld")):
+            decision = self.plugin.pre_tool_call(tool_name="image_generate", args=args,
+                         session_id=base.VECTOR_SESSION, tool_call_id="call_1")
+        args.update(decision["args"])
+        barrier = threading.Barrier(2)
+        paths = [self.image("first.png"), self.image("second.png")]
+
+        def finished(path):
+            barrier.wait(timeout=5)
+            return json.loads(self.plugin.transform_tool_result(tool_name="image_generate", args=args,
+                     result=self.result(path), session_id=base.VECTOR_SESSION, tool_call_id="call_1"))
+
+        with ThreadPoolExecutor(2) as pool:
+            results = list(pool.map(finished, paths))
+        self.assertTrue(all(result["success"] for result in results))
+        metas = [json.loads(upload["parts"]["meta"]) for upload in self.uploads]
+        self.assertEqual(sum(meta.get("source_links") == [LINKS[1]] for meta in metas), 1)
+        self.assertEqual(sum(meta.get("found_links") == [LINKS[1]] for meta in metas), 1)
+        self.assertEqual(sum("상품 정보의 사진" in result["message"] for result in results), 1)
+        self.assertFalse(pathlib.Path(args["image_url"]).exists())
+
+    def test_evicted_receipt_keeps_own_copy_until_existing_sweep(self):
+        sources = sys.modules[self.plugin.__name__ + ".image_source"]
+        with patch.object(sources, "MAX_CALLS", 1), patch.object(sources, "_fetch", side_effect=lambda _u, _t, _c, source, _d:
+                          (PNG, "image/png", None, source.removeprefix("link:"), False, None)):
+            def prepare(link):
+                args = {"prompt": PROMPT, "image_url": "link:" + link}
+                decision = self.plugin.pre_tool_call(tool_name="image_generate", args=args,
+                             session_id=base.VECTOR_SESSION, tool_call_id="call_1")
+                return {**args, **decision["args"]}
+            first, second = prepare(LINKS[0]), prepare(LINKS[1])
+        prior = pathlib.Path(first["image_url"])
+        self.assertTrue(prior.exists(), "상한에서 영수증을 잊더라도 진행 중인 사본은 지우지 않는다")
+        self.plugin.transform_tool_result(tool_name="image_generate", args=first, result=self.result(self.image("old.png")),
+                                          session_id=base.VECTOR_SESSION, tool_call_id="call_1")
+        self.assertNotIn("source_links", json.loads(self.uploads[0]["parts"]["meta"]))
+        self.assertTrue(pathlib.Path(second["image_url"]).exists())
+        expired = time.time() - sources.STALE_SECONDS - 1
+        os.utime(prior, (expired, expired))
+        sources._sweep(sources._copy_dir())
+        self.assertFalse(prior.exists())
+        self.plugin.transform_tool_result(tool_name="image_generate", args=second, result=self.result(self.image("new.png")),
+                                          session_id=base.VECTOR_SESSION, tool_call_id="call_1")
+        self.assertEqual(json.loads(self.uploads[1]["parts"]["meta"])["source_links"], [LINKS[1]])
+        self.assertFalse(pathlib.Path(second["image_url"]).exists())
+
+    def test_receipt_without_live_copy_identity_is_not_provenance(self):
+        sources = sys.modules[self.plugin.__name__ + ".image_source"]
+        sources._remember(base.VECTOR_SESSION, "call_1", [], LINKS, FOUND, ["json-ld"])
+        result = json.loads(self.transform(self.result(self.image())))
+        self.assertNotIn("source_sites", result)
+        self.assertNotIn("source_links", json.loads(self.uploads[0]["parts"]["meta"]))
 
     def test_reused_call_without_reference_has_no_stale_provenance(self):
         sources = sys.modules[self.plugin.__name__ + ".image_source"]
@@ -330,9 +574,9 @@ class PublishTest(GeneratedImageFixture):
     def test_found_links_are_uploaded_with_ninth_signature_line(self):
         """찾은 주소로 받은 링크는 `found_links` 와 아홉째 서명 줄로 함께 올린다(스펙 agent-found-image REQ5)."""
         sources = sys.modules[self.plugin.__name__ + ".image_source"]
-        sources._remember(base.VECTOR_SESSION, "call_1", [], LINKS, FOUND)
+        source = self.remember_sources(LINKS, FOUND)
 
-        self.transform(self.result(self.image()), prompt="제목: 양말 신은 아이\n" + PROMPT)
+        self.transform(self.result(self.image()), prompt="제목: 양말 신은 아이\n" + PROMPT, source=source)
 
         meta = json.loads(self.uploads[0]["parts"]["meta"])
         self.assertEqual((meta["source_links"], meta["found_links"]), (LINKS, FOUND))
@@ -343,20 +587,18 @@ class PublishTest(GeneratedImageFixture):
 
     def test_links_without_found_have_no_found_links(self):
         """사용자가 보낸 링크만 쓴 그림은 `found_links` 없이 여덟 줄 서명이다. 옛 Control Plane 과 같은 모양이다."""
-        sources = sys.modules[self.plugin.__name__ + ".image_source"]
-        sources._remember(base.VECTOR_SESSION, "call_1", [], LINKS)
+        source = self.remember_sources(LINKS)
 
-        self.transform(self.result(self.image()), prompt="제목: 양말 신은 아이\n" + PROMPT)
+        self.transform(self.result(self.image()), prompt="제목: 양말 신은 아이\n" + PROMPT, source=source)
 
         self.assertNotIn("found_links", json.loads(self.uploads[0]["parts"]["meta"]))
 
     def test_other_candidate_adds_one_line_to_the_result(self):
         """대표 사진이 아닌 후보를 쓴 그림은 결과 글 끝에 한 줄이 붙는다. 결과는 여전히 JSON 이다(스펙 tool-fallback REQ5)."""
-        sources = sys.modules[self.plugin.__name__ + ".image_source"]
         saved = sys.modules[self.plugin.__name__ + ".generated_image"].SAVED_MESSAGE
-        sources._remember(base.VECTOR_SESSION, "call_1", [], LINKS, (), ["json-ld"])
+        source = self.remember_sources(LINKS, (), ["json-ld"])
 
-        noted = json.loads(self.transform(self.result(self.image())))
+        noted = json.loads(self.transform(self.result(self.image()), source=source))
         plain = json.loads(self.transform(self.result(self.image()), call="call_2"))
 
         self.assertEqual(noted["message"],
