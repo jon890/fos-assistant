@@ -19,12 +19,49 @@ import {
 import { CONTAINER_PREFIX } from "../shared/config.ts";
 import { withBuildLock } from "./locks.ts";
 import { PATHS, ROOT } from "./paths.ts";
-import { StackError, longRun } from "./process.ts";
+import { StackError, longRun, sh } from "./process.ts";
+
+type BackendJarBuild = { sourceTag: string; sourceCommit: string };
+
+/** 커밋하지 않은 변경이 있으면 빌드 원본을 한 커밋으로 나타낼 수 없다. 그때는 판별할 수 없는 값으로 둔다. */
+function backendJarSourceCommit(root = ROOT): string {
+  const commit = sh("git", ["rev-parse", "HEAD"], root);
+  const changes = sh(
+    "git",
+    [
+      "status",
+      "--porcelain=v1",
+      "--untracked-files=normal",
+      "--ignore-submodules=none",
+    ],
+    root,
+  );
+  return changes === "" ? commit : "";
+}
+
+/** 내용이 같아도 다른 커밋의 jar 나 전에 커밋 값을 넣지 않은 jar 를 다시 쓰지 않는다. */
+export function backendJarBuild(
+  contentTag: string,
+  root = ROOT,
+): BackendJarBuild {
+  const sourceCommit = backendJarSourceCommit(root);
+  return {
+    sourceTag: `${contentTag}-${sourceCommit || "unknown"}`,
+    sourceCommit,
+  };
+}
 
 /** 저장소의 Java 로 bootJar 를 만드는 호출이다. 그 Java 가 없으면 Gradle 을 부르지 않고 안내하며 멈춘다. */
-export function backendJarGradle(search?: JavaSearch): GradleInvocation {
+export function backendJarGradle(
+  sourceCommit: string,
+  search?: JavaSearch,
+): GradleInvocation {
   try {
-    return gradleInvocation(ROOT, ["--quiet", ":app:bootJar"], search);
+    return gradleInvocation(
+      ROOT,
+      ["--quiet", ":app:bootJar", `-PsourceCommit=${sourceCommit}`],
+      search,
+    );
   } catch (error) {
     if (!(error instanceof JavaNotFoundError)) throw error;
     throw new StackError(error.message);
@@ -35,19 +72,27 @@ export function backendJarGradle(search?: JavaSearch): GradleInvocation {
  * Control Plane 실행 묶음(bootJar)을 원본 내용 값의 이름으로 데이터 자리에 둔다. 그 이름이 이미 있으면 빌드하지 않는다.
  * 도는 JVM 이 연 jar 를 덮어쓰면 클래스를 읽지 못해 요청이 멈춘다(실측). 그래서 새 이름으로 두고 컨테이너를 바꾼다.
  */
-export function buildBackendJar(sourceTag: string): void {
-  const target = join(PATHS.backend, `app-${sourceTag}.jar`);
+export function buildBackendJar(build: BackendJarBuild): void {
+  const target = join(PATHS.backend, `app-${build.sourceTag}.jar`);
   if (existsSync(target)) return;
-  const gradle = backendJarGradle();
-  withBuildLock("build-backend", () =>
+  const gradle = backendJarGradle(build.sourceCommit);
+  const checkSource = () => {
+    if (build.sourceCommit && backendJarSourceCommit() !== build.sourceCommit)
+      throw new StackError(
+        "Control Plane 빌드의 원본 커밋이 바뀌었다. 다시 up 한다",
+      );
+  };
+  withBuildLock("build-backend", () => {
+    checkSource();
     longRun(
       "build-backend",
       gradle.command,
       gradle.args,
       join(ROOT, "backend"),
       gradle.env,
-    ),
-  );
+    );
+    checkSource();
+  });
   const libs = join(ROOT, "backend/app/build/libs");
   const jar = readdirSync(libs).find(
     (name) => name.endsWith(".jar") && !name.endsWith("-plain.jar"),
