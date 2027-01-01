@@ -10,7 +10,6 @@ import {
   loginScreenSource,
 } from "../../service/login/login-screen.ts";
 import { pageExpression } from "../../service/page/page-read.ts";
-import { paymentNavigation } from "../../service/payment/payment-navigation.ts";
 import { photoExpression } from "../../service/page/photo-check.ts";
 import { screenParts } from "../../service/page/screen-parts.ts";
 
@@ -448,50 +447,6 @@ test(
         ["synthetic-id", "synthetic"],
         name,
       );
-    }
-  },
-);
-
-test(
-  "칸 이름이 양식의 속성 이름과 같아도 확정 단추로 보낸 양식의 실제 목적지만 받는다",
-  { skip: !process.env.TEST_CHROMIUM, timeout: 60_000 },
-  async (t) => {
-    const session = await open(t);
-    const page = session.page;
-    let name = "";
-    let sent: boolean[] = [];
-    let navigation = paymentNavigation(session, { ownedSites: [] });
-    await page.route("**/*", (route) => {
-      const request = route.request();
-      if (request.method() === "POST")
-        sent = [SITE + "other", request.url()].map((address) =>
-          navigation.allowed({
-            top: true,
-            method: "POST",
-            url: address,
-            requestId: "1",
-          } as Parameters<typeof navigation.allowed>[0]),
-        );
-      return route.fulfill({
-        contentType: "text/html; charset=utf-8",
-        body: `<form method="post" action="/next"><input type="hidden" name="${name}" value="1"><button>다음</button></form>`,
-      });
-    });
-    await session.send("Runtime.enable");
-    for (name of ["plain", "action", "method", "target", "addEventListener"]) {
-      await page.goto(SITE);
-      sent = [];
-      navigation = paymentNavigation(session, { ownedSites: [] });
-      await navigation.click(
-        { ref: "e1", kind: "button", label: "다음" } as Parameters<
-          typeof navigation.click
-        >[0],
-        async () => {
-          await page.locator("button").click();
-          await page.waitForURL(SITE + "next");
-        },
-      );
-      assert.deepEqual(sent, [false, true], name);
     }
   },
 );

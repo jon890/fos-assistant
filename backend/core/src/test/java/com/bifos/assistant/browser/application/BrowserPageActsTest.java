@@ -818,7 +818,6 @@ class BrowserPageActsTest {
             acts.act(browser(OWNER), view, screen, buy, false, true, URL, LOG, PURCHASE_SCOPE),
             acts.act(browser(OWNER), view, screen, buy, false, true, URL, LOG, null),
             acts.prepareCheckout(browser(OWNER), view, screen, buy, false, URL, List.of(), LOG),
-            acts.confirmPayment(browser(OWNER), seen, "e4", screen, LOG, PURCHASE_SCOPE),
             acts.dismissPaymentPopup(browser(OWNER), view, "e4", LOG, PURCHASE_SCOPE),
             acts.actApproved(browser(OWNER), view, screen, buy, false, LOG)))
                 .extracting(PageActResult::status).containsOnly(PageActStatus.UNKNOWN_TAB);
@@ -1070,7 +1069,7 @@ class BrowserPageActsTest {
 
 
     @Test
-    @DisplayName("주문서 확정은 예전 구매 허락으로 거절하고 확정 전용 경로로 같은 탭과 문서에서만 한 번 보낸다")
+    @DisplayName("주문서의 사람 몫 결제 확정은 구매 허락이나 일반 조작으로 보내지 않는다")
     void confirmedPaymentOnly() {
         allowPurchaseTab();
         when(checkoutPages.blocked()).thenReturn(url -> true);
@@ -1079,44 +1078,11 @@ class BrowserPageActsTest {
             {"ref":"e2","kind":"button","label":"7","effect":"locked","human_only":true,"reason":"secret"},
             {"ref":"e3","kind":"button","label":"가입하기","effect":"locked"}]""";
         show(elements);
-        ScreenRead seen = tabs.read(browser(OWNER), PURCHASE_SCOPE, List.of());
         var steps = List.of(PageStep.click("e1"));
         String screen = screen(elements, steps);
         assertThat(acts.act(browser(OWNER), unread(), screen, steps, false, true, URL, LOG, PURCHASE_SCOPE).done()).isZero();
         assertThat(acts.act(browser(OWNER), unread(), screen, steps, false, LOG).done()).isZero();
-        assertThat(acts.confirmPayment(browser(OWNER), seen, "e3", seen.read().screen(List.of("e3")), LOG, PURCHASE_SCOPE).done()).isZero();
-        assertThat(acts.confirmPayment(browser(OWNER), seen, "e2", seen.read().screen(List.of("e2")), LOG, PURCHASE_SCOPE).done()).isZero();
-        assertThat(acts.confirmPayment(browser(OWNER), seen, "e1", "다른 문서", LOG, PURCHASE_SCOPE).done()).isZero();
-        assertThat(acts.confirmPayment(browser(OWNER), seen, "e1", screen, LOG, PURCHASE_SCOPE).done()).isOne();
-        when(keptTabs.protection(OWNER, "T1", NOW, PURCHASE_SCOPE)).thenReturn(BrowserTabProtection.FREE);
-        assertThat(acts.confirmPayment(browser(OWNER), seen, "e1", screen, LOG, PURCHASE_SCOPE).done()).isZero();
-        assertThat(service.acts).singleElement().satisfies(act -> assertThat(act.steps()).extracting(ActStep::effect).containsExactly("payment-confirm"));
-    }
-
-
-    @Test
-    @DisplayName("결제 화면에서는 이름이 정확히 맞지 않는 결제 단추도 확정 전용 경로로 누르고, 키패드와 결제 화면 밖 단추는 거절한다")
-    void confirmsJudgedButtonOnPaymentScreen() {
-        allowPurchaseTab();
-        when(checkoutPages.blocked()).thenReturn(url -> true);
-        String elements = """
-            [{"ref":"e1","kind":"button","label":"동의하고 결제하기","effect":"locked"},
-            {"ref":"e2","kind":"button","label":"7","effect":"locked","human_only":true,"reason":"secret"},
-            {"ref":"e3","kind":"button","label":"이용 약관","effect":"locked","disabled":true}]""";
-        cdp.responses.put("Runtime.evaluate", read(elements).replace("\"title\"", "\"payment_screen\":true,\"title\""));
-        ScreenRead seen = tabs.read(browser(OWNER), PURCHASE_SCOPE, List.of());
-        assertThat(seen.read().paymentConfirmation("e1")).isTrue();
-        assertThat(acts.confirmPayment(browser(OWNER), seen, "e2", seen.read().screen(List.of("e2")), LOG, PURCHASE_SCOPE).done()).isZero();
-        assertThat(acts.confirmPayment(browser(OWNER), seen, "e3", seen.read().screen(List.of("e3")), LOG, PURCHASE_SCOPE).done()).isZero();
-        assertThat(acts.confirmPayment(browser(OWNER), seen, "e1", seen.read().screen(List.of("e1")), LOG, PURCHASE_SCOPE).done()).isOne();
-        assertThat(service.acts).singleElement().satisfies(act -> assertThat(act.steps()).extracting(ActStep::effect).containsExactly("payment-confirm"));
-
-        // 같은 단추라도 결제 화면이 아니면 확정으로 받지 않는다
-        show(elements);
-        ScreenRead plain = tabs.read(browser(OWNER), PURCHASE_SCOPE, List.of());
-        assertThat(plain.read().paymentConfirmation("e1")).isFalse();
-        assertThat(acts.confirmPayment(browser(OWNER), plain, "e1", plain.read().screen(List.of("e1")), LOG, PURCHASE_SCOPE).done()).isZero();
-        assertThat(service.acts).hasSize(1);
+        assertThat(service.acts).isEmpty();
     }
 
 

@@ -352,7 +352,6 @@ class PaymentFlowsTest extends ProductOfferTestBase {
         assertThat(lookup.lookup().entry()).as("마침 단추 뒤 규칙으로 읽는다").isEqualTo(PaymentEntry.FINISH);
         assertThat(reload(waiting).handoff().outcome()).isEqualTo(HandoffOutcome.STOPPED);
         verify(paymentScreens, never()).judge(any(), any(), any(), any(), any());
-        verify(paymentScreens, never()).confirmTarget(any(), any(), any(), any(), any());
         verify(continuations).request(any(), any());
 
         flows.report(user.id(), conversationId(), null, lookup.lookup().lookupId(), report(List.of()));
@@ -393,7 +392,6 @@ class PaymentFlowsTest extends ProductOfferTestBase {
 
         assertThat(flowOf(waiting).phase()).isEqualTo(PaymentPhase.LOOKUP);
         assertThat(flowOf(waiting).lookup().entry()).isEqualTo(PaymentEntry.FINISH);
-        verify(paymentScreens, never()).confirmTarget(any(), any(), any(), any(), any());
     }
 
 
@@ -410,7 +408,6 @@ class PaymentFlowsTest extends ProductOfferTestBase {
         assertThat(flowOf(waiting).phase()).isEqualTo(PaymentPhase.LOOKUP);
         assertThat(flowOf(waiting).lookup().entry()).isEqualTo(PaymentEntry.FINISH);
         verify(paymentScreens, times(1)).judge(any(), any(), any(), any(), any());
-        verify(paymentScreens, never()).confirmTarget(any(), any(), any(), any(), any());
     }
 
 

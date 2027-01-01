@@ -275,12 +275,7 @@ test(
     const seen = await read();
     drifted(seen, await read());
     // 승인 카드와 맡긴 구매, 결제의 누르기는 담긴 줄까지 같아야 한다
-    for (const effect of [
-      "approved",
-      "delegated",
-      "payment-confirm",
-      "payment-dismiss",
-    ])
+    for (const effect of ["approved", "delegated", "payment-dismiss"])
       await assert.rejects(
         press(seen, named(seen.rows, "확인")[0], effect),
         /page_changed/,

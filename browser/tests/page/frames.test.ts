@@ -781,28 +781,17 @@ test(
     };
 
     await t.test(
-      "끼운 화면의 결제 확정 단추를 누르고, 누르기 직전에 최상위나 끼운 화면 하나만 바뀌어도 누르지 않는다",
+      "끼운 화면도 이전 승인으로 결제 확정을 누르지 않는다",
       async () => {
         const sheet = `<h1>주문서</h1>${frame()}`;
         const pane = `<h2>결제 수단</h2><label><input type="radio" name="pay" checked>카드</label>${button("결제 확정")}`;
-        const push = (at: number) => async () =>
-          void (await page
-            .frames()
-            [at].evaluate(() => history.pushState(null, "", "/moved")));
-        for (const [name, between, done] of [
-          ["그대로", undefined, 1],
-          ["최상위만 바뀜", push(0), 0],
-          ["끼운 화면만 바뀜", push(1), 0],
-        ] as const) {
-          await open(sheet, { [INNER]: pane });
-          const seen = await facts(false);
-          assert.equal(seen.frames[0].page!.payment_screen, true);
-          const row = rowsOf(seen.frames[0]).at(-1)!;
-          const result = await actOn(seen, [row], "payment-confirm", between);
-          assert.equal(result.done, done, name);
-          assert.equal(result.stopped, done ? undefined : "changed", name);
-          assert.deepEqual(await titles(), ["", done ? "결제 확정|" : ""]);
-        }
+        await open(sheet, { [INNER]: pane });
+        const seen = await facts(false);
+        const row = rowsOf(seen.frames[0]).at(-1)!;
+        const result = await actOn(seen, [row], "payment-confirm");
+        assert.equal(result.done, 0);
+        assert.equal(result.stopped, "changed");
+        assert.deepEqual(await titles(), ["", ""]);
       },
     );
 

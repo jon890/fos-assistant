@@ -39,7 +39,6 @@
 | --- | --- | --- | --- |
 | `act` 5,183 | `navigation` 121, `openings` 268, `submissions` 102, `document-guard` 250, `opened-window` 531, `text-input` 76, `targets` 342, `dialog-guard` 352, `dialogs` 620, `files` 443, `acts` 가운데 465, `value-fill` 가운데 100 | `filled-values` 267, `find-value` 444, `character-names` 70, `acts` 가운데 200(효과에 따른 허용), `value-fill` 가운데 359(계정 대조, 새 비밀번호 화면) | `acts` 가운데 104(`payment_screen`, 키패드 거절), 펼치기 요소 다시 찾기 69(`acts`, `targets`) |
 | `page` 5,239 | `page-around` 159, `page-command` 309, `page-cover` 44, `page-element` 249, `document` 137, `read-values` 16. 섞인 것에서 `screen-parts` 430, `frames` 197, `page-list` 156, `page-read` 150, `screenshot` 90, `page-values` 30 | `page-heading` 218(이체), `page-press` 142, `page-text` 68, `photo-check` 272, `typed-codes` 101, `page-address` 37, `text-lines` 157, `text-pages` 289. 섞인 것에서 `page-list` 300, `screen-parts` 167, `page-payment` 119(이체), `screenshot` 85, `frames` 84, `page-values` 74, `page-read` 68 | `page-keypad` 336, `page-payment` 가운데 200(결제 이름), `page-secret` 444(비밀 칸 옆의 양식과 키패드, 인증 화면), `page-read` 가운데 30, 펼치기 요소 규칙 81(`page-press` 65, 나머지 셋 16) |
-| `payment` 155 | | `payment-navigation` 155 | |
 | `server` 3,647 | `action-log` 255, `auth` 117, `blocked-tab` 74, `connection` 401, `operations` 196, `protocol` 368, `server` 561, `windows` 397, `screen-service` 가운데 750 | `sites` 87, `screen-service` 가운데 300 | `screen-service` 가운데 141 |
 | `stream` 1,035 | 모두 | | |
 | `login` 3,924 | `login-codec` 95(값을 봉인해 받는 부분) | `login-watch` 258(원격 화면에서 사람이 한 로그인을 저장) | 나머지 3,571 |

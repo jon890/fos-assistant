@@ -40,7 +40,6 @@ import {
 } from "../../service/act/targets.ts";
 import { BrowserWindows } from "../../service/server/windows.ts";
 import { idleOpenings } from "../support/idle-openings.ts";
-import { until } from "../support/live-browser.ts";
 
 const fixture = JSON.parse(
   readFileSync(
@@ -886,7 +885,6 @@ function fakeWindows(
     /** 읽기가 답하기 전에 기다릴 것이다. */
     held?: () => Promise<void> | undefined;
     events?: EventEmitter;
-    onBinding?: (name: string) => void;
   } = {},
 ) {
   // hang 이 참이면 답하지 않는 렌더러처럼 읽기가 끝나지 않는다
@@ -906,7 +904,6 @@ function fakeWindows(
         patterns?: { urlPattern: string }[];
       },
     ) => {
-      if (method === "Runtime.addBinding") hooks.onBinding?.(params!.name);
       if (method.startsWith("Fetch."))
         // 문서 요청을 멈춰 세우는 켜기와, 아무 주소도 멈추지 않는 끄기를 나눠 적는다
         calls.push(
@@ -2306,7 +2303,7 @@ test(
 );
 
 test(
-  "격리 Chromium의 주문서에서 결제 전용 명령만 거절과 확정을 한 번씩 누르고, 일반 조작과 키패드는 거절한다",
+  "주문서의 팝업 거절만 허용하고 결제 확정과 키패드는 거절한다",
   { skip: !process.env.TEST_CHROMIUM },
   async () => {
     const { chromium, selectors } = await import("playwright-core");
@@ -2374,16 +2371,15 @@ test(
         0,
       );
       assert.equal(await perform(step("혜택 포기하기")), 0);
-      // 결제 화면 안에서는 이름과 상관없이 판단이 고른 단추를 확정으로 받는다. 어느 단추인지는 Control Plane 의 판단과 일회 권한이 정한다
       assert.equal(await perform(step("결제 확정", "payment-dismiss")), 0);
       assert.equal(await perform(step("7", "payment-confirm")), 0);
       assert.equal(await perform(step("7", "payment-dismiss")), 0);
       assert.equal(await perform(confirm, confirm), 0);
       assert.equal(await perform(dismiss), 1);
-      assert.equal(await perform(confirm), 1);
+      assert.equal(await perform(confirm), 0);
       assert.equal(
         await page.locator("output").textContent(),
-        "혜택 포기하기|결제 확정|",
+        "혜택 포기하기|",
       );
     } finally {
       await browser.close();
@@ -2392,7 +2388,7 @@ test(
 );
 
 test(
-  "격리 Chromium의 결제 화면에서 이름이 정확히 맞지 않는 결제 단추도 확정 명령으로 누르고, 결제 화면이 아니면 확정 명령을 거절한다",
+  "결제 화면과 상품 화면 모두 이전 승인으로 결제 단추를 누를 수 없다",
   { skip: !process.env.TEST_CHROMIUM },
   async () => {
     const { chromium, selectors } = await import("playwright-core");
@@ -2459,11 +2455,8 @@ test(
         <label><input type="radio" name="pay" checked>카드</label>
         <button type="button">동의하고 결제하기</button>${clicked}`);
       assert.equal(sheet.screen, true);
-      assert.equal(sheet.done, 1);
-      assert.equal(
-        await page.locator("output").textContent(),
-        "동의하고 결제하기|",
-      );
+      assert.equal(sheet.done, 0);
+      assert.equal(await page.locator("output").textContent(), "");
       // 결제 화면이 아닌 상품 화면에서는 같은 이름의 단추라도 확정 명령으로 누르지 않는다
       const product = await attempt(
         `<h1>상품</h1><button type="button">동의하고 결제하기</button>${clicked}`,
@@ -3549,20 +3542,8 @@ test(
           );
       });
       const send = session.send.bind(session);
-      /** 양식 제출의 요청이 멈췄다는 알림을 서비스에 늦게 주는 시간이다. */
-      let late = 0;
       const guarded = new Proxy(session, {
         get(target, name) {
-          if (name === "on")
-            return (event: "Fetch.requestPaused", take: (e: never) => void) =>
-              target.on(event, (each) => {
-                const first =
-                  event === "Fetch.requestPaused" &&
-                  each.request.method === "POST" &&
-                  each.responseStatusCode === undefined;
-                if (late && first) setTimeout(take, late, each);
-                else take(each as never);
-              });
           if (name !== "send") return Reflect.get(target, name);
           return async (method: string, params: { requestId: string }) => {
             const key = pending.get(params?.requestId);
@@ -3631,28 +3612,15 @@ test(
       const ordinary = await action("결제 확정", "approved");
       assert.equal((await ordinary()).done, 0);
       assert.deepEqual(sent, []);
-      assert.equal((await confirm()).done, 1);
-      assert.deepEqual(sent, ["POST " + submit, "GET " + receipt]);
-      assert.equal(page.url(), receipt);
-      await assert.rejects(confirm(), { code: "page_changed" });
+      assert.equal((await confirm()).done, 0);
+      assert.deepEqual(sent, []);
       for (const label of ["혜택 포기", "다음에"]) {
         await page.goto(checkout);
         const dismiss = await action(label, "payment-dismiss");
         await dismiss();
       }
-      // 같은 주소라도 확정 양식의 제출을 취소하고 다른 양식을 보내면 거절한다.
-      await page.goto(checkout);
-      await page.setContent(`<form method="post" action="${submit}" onsubmit="new FormData(this);event.preventDefault();document.forms[1].submit()">
-        <button>결제 확정</button></form><form method="post" action="${submit}"></form>`);
-      const replaced = await action("결제 확정", "payment-confirm");
-      await replaced();
-      assert.deepEqual(denied, [
-        "POST " + submit,
-        "GET " + receipt,
-        "POST " + submit,
-      ]);
-      assert.equal(sent.length, 2);
-      // 확정 단추가 끼운 화면에 있으면 그 화면의 양식 제출과 리다이렉트만 보내고 바깥 화면은 두고 온다
+      assert.deepEqual(denied, ["POST " + submit, "GET " + receipt]);
+      assert.deepEqual(sent, []);
       const pane = "https://shop.example.org/pane";
       await context.route(pane, (route) =>
         route.fulfill({
@@ -3685,7 +3653,8 @@ test(
           (el) => el.label === label,
         );
         assert.ok(row, label);
-        return service.run(
+        const started = performance.now();
+        const result = await service.run(
           "screen.act",
           actBody({
             documentUrl: seen.url,
@@ -3697,45 +3666,27 @@ test(
           signal(),
           deadline,
         );
+        const elapsed = performance.now() - started;
+        assert.ok(elapsed < 1000, `${label} 응답 ${elapsed}ms`);
+        return result;
       };
-      assert.equal((await framedAct("결제 확정", "payment-confirm")).done, 1);
-      await until(async () => page.frames()[1].url() === receipt);
-      assert.deepEqual(sent.slice(2), ["POST " + submit, "GET " + receipt]);
-      assert.equal(page.url(), checkout);
-      // 확정이 아닌 단추가 보낸 양식은 끼운 화면에서도 끊는다
-      await framedAct("혜택 포기", "payment-confirm");
-      assert.equal(sent.length, 4);
-      assert.equal(denied.length, 4);
-      // 제출이 시작됐으면 요청의 알림이 1초보다 늦어도 기다려 검사하고 보낸다
-      late = 1500;
-      assert.equal((await framedAct("결제 확정", "payment-confirm")).done, 1);
-      await until(async () => page.frames()[1].url() === receipt);
-      assert.deepEqual(sent.slice(4), ["POST " + submit, "GET " + receipt]);
-      assert.equal(denied.length, 4);
-      // 남은 시간까지 오지 않으면 마감 오류가 아니라 눌렀다고 답하고, 그 뒤에 온 요청은 보내지 않는다
-      late = 6000;
-      const started = performance.now();
-      const waited = await framedAct("결제 확정", "payment-confirm", 4000);
-      assert.equal(waited.done, 1);
-      assert.equal(waited.stopped, undefined);
-      assert.ok(performance.now() - started > 3000);
-      await until(async () => denied.length === 5);
-      assert.equal(sent.length, 6);
-      late = 0;
-      // 제출이 없는 단추는 남은 시간을 다 쓰지 않고 1초 상한에서 끝난다
+      assert.equal((await framedAct("결제 확정", "payment-confirm")).done, 0);
+      assert.deepEqual(sent, []);
+      // 문서 이동이 없는 양식도 클릭하지 않아 지연 제출 타이머가 시작되지 않는다.
       await context.route(pane, (route) =>
         route.fulfill({
           contentType: "text/html; charset=utf-8",
-          body: `<h2>결제 수단</h2><label><input type="radio" checked>카드</label>
-            <button onclick="window.pressedAt=Date.now()">결제하기</button>`,
+          body: `<form action="javascript:void(0)" method="post">
+            <button onclick="window.clicked=true;setTimeout(()=>this.form.submit(),1500)">결제하기</button></form>`,
         }),
       );
-      assert.equal((await framedAct("결제하기", "payment-confirm")).done, 1);
-      const answered = Date.now();
-      const pressedAt = await page
-        .frames()[1]
-        .evaluate(() => (window as unknown as { pressedAt: number }).pressedAt);
-      assert.ok(answered - pressedAt < 3000, `${answered - pressedAt}ms`);
+      const refused = await framedAct("결제하기", "payment-confirm");
+      assert.equal(refused.done, 0);
+      assert.equal(
+        await page.frames()[1].evaluate(() => "clicked" in window),
+        false,
+      );
+      assert.deepEqual(sent, []);
       const product = "https://shop.example.org/product";
       const root = await browser.newBrowserCDPSession();
       await root.send("Target.setDiscoverTargets", { discover: true });
@@ -3830,25 +3781,35 @@ test("일반 저장을 누르는 동안에도 결제와 주문서로 바뀐 제�
   );
 });
 
-test("화면 서비스는 같은 탭과 문서의 제출 하나와 연결된 GET만 허용하고 두 번째 POST와 다른 이동은 거절한다", async () => {
-  const calls: string[] = [];
-  const events = new EventEmitter();
-  const url = "https://shop.example.org/payment/submit";
-  const result = "https://shop.example.org/payment/result";
-  let name = "";
-  const request = (
-    requestId: string,
-    method: string,
-    address: string,
-    redirectedRequestId?: string,
-    frameId = "frame",
-  ) =>
-    events.emit("Fetch.requestPaused", {
-      requestId,
-      frameId,
-      redirectedRequestId,
-      request: { method, url: address },
-    });
+test("이전 승인 확정이 뒤에 섞여도 앞의 일반 조작부터 실행하지 않는다", async () => {
+  const screen = fakeScreen([
+    { ref: "e1", kind: "button", label: "다음" },
+    {
+      ref: "e2",
+      kind: "button",
+      label: "결제 확정",
+      human_only: true,
+      reason: "payment",
+    },
+  ]);
+  const result = await run(
+    screen.driver,
+    request([
+      { action: "click", target: target("e1", "button", "다음") },
+      {
+        action: "click",
+        target: target("e2", "button", "결제 확정", { human: true }),
+        effect: "payment-confirm",
+      },
+    ]),
+  );
+  assert.equal(result.done, 0);
+  assert.equal(result.stopped, "changed");
+  assert.deepEqual(screen.calls, []);
+});
+
+test("이전 승인 확정 요청이 반복돼도 1초 안에 거절하고 지연 제출을 시작하지 않는다", async () => {
+  const clicks: string[] = [];
   const windows = fakeWindows(
     [
       {
@@ -3860,79 +3821,28 @@ test("화면 서비스는 같은 탭과 문서의 제출 하나와 연결된 GET
         effect: "locked",
       },
     ],
-    calls,
-    {
-      events,
-      onBinding: (value) => {
-        name = value;
-      },
-      onClick: () => {
-        events.emit("Runtime.bindingCalled", {
-          name,
-          executionContextId: 2,
-          payload: url,
-        });
-        request("other-document", "POST", url);
-        events.emit("Runtime.bindingCalled", {
-          name,
-          executionContextId: 1,
-          payload: url,
-        });
-        request("iframe", "POST", url, undefined, "child");
-        request("other", "POST", url + "-other");
-        request("submit", "POST", url);
-        events.emit("Runtime.bindingCalled", {
-          name,
-          executionContextId: 1,
-          payload: url,
-        });
-        request("replay", "POST", url);
-        request("repost", "POST", url, "submit");
-        request("unrelated", "GET", result);
-        request("redirect", "GET", result, "submit");
-        request("repeat", "GET", result, "submit");
-      },
-    },
+    [],
+    { onClick: () => clicks.push("click") },
   );
   const service = new ScreenService(windows);
-  const body = actBody({
-    steps: [
-      {
-        action: "click",
-        target: target("e1", "button", "결제 확정", { human: true }),
-        effect: "payment-confirm",
-      },
-    ],
-  });
-  assert.equal(
-    (await service.run("screen.act", body, "tool", signal())).done,
-    1,
-  );
-  assert.deepEqual(
-    calls.filter((c) => c.startsWith("Fetch.") && c.includes(" ")),
-    [
-      "Fetch.failRequest other-document",
-      "Fetch.failRequest iframe",
-      "Fetch.failRequest other",
-      "Fetch.continueRequest submit",
-      "Fetch.failRequest replay",
-      "Fetch.failRequest repost",
-      "Fetch.failRequest unrelated",
-      "Fetch.continueRequest redirect",
-      "Fetch.failRequest repeat",
-    ],
-  );
-  assert.equal(events.listenerCount("Runtime.bindingCalled"), 0);
-  // 끄기 직전에 시작해 늦게 멈춘 제출에도 답하되, 누르기가 끝난 뒤라 보내지 않는다
-  request("late", "POST", url);
-  assert.equal(calls.at(-1), "Fetch.failRequest late");
-  // 보낸 제출의 응답이 누르기보다 늦게 와서 이어지는 GET 은 끝까지 보낸다
-  request("late-redirect", "GET", result, "redirect");
-  request("late-again", "GET", result, "late-redirect");
-  assert.deepEqual(
-    calls.filter((call) => call.includes(" late-")),
-    ["Fetch.continueRequest late-redirect", "Fetch.continueRequest late-again"],
-  );
+  const step = {
+    action: "click",
+    target: target("e1", "button", "결제 확정", { human: true }),
+    effect: "payment-confirm",
+  };
+  for (const steps of [[step], [step], [step, step]]) {
+    const start = performance.now();
+    const result = await service.run(
+      "screen.act",
+      actBody({ steps }),
+      "tool",
+      signal(),
+    );
+    assert.equal(result.done, 0);
+    assert.equal(result.stopped, "changed");
+    assert.ok(performance.now() - start < 1000);
+    assert.deepEqual(clicks, []);
+  }
 });
 
 test(

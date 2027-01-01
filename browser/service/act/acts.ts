@@ -448,6 +448,9 @@ export async function runAct(
     );
     return { ...result, stopped };
   };
+  // 이전 확정 요청이 섞였다면 앞 단계도 실행하지 않는다.
+  if (request.steps.some((step) => step.effect === "payment-confirm"))
+    return stop("changed", "payment_click");
   for (const [index, step] of request.steps.entries()) {
     if (taken()) return stop("taken", "taken");
     if (opened()) return stop("changed", "opened");
@@ -500,11 +503,8 @@ export async function runAct(
       : index === 0
         ? firstRow(rows, step)
         : locate(rows, step.target);
-    // 일회 권한을 소비한 확정과 별도로 판단한 팝업 거절만 받는다. 예전 allowHuman 표시로는 열리지 않는다.
-    // 확정은 결제 화면 안에서 판단이 고른 단추다. 사람 몫이면 결제 확정류만 받고 비밀 칸과 키패드는 받지 않는다
     const delegated = step.effect === "delegated";
-    const confirm = step.effect === "payment-confirm";
-    const payment = confirm || step.effect === "payment-dismiss";
+    const payment = step.effect === "payment-dismiss";
     const paymentScreen =
       (value as { payment_screen?: unknown }).payment_screen === true;
     if (match && paymentScreen) changedClick("payment_screen");
@@ -514,14 +514,7 @@ export async function runAct(
         .authentication_required === true
     )
       changedClick("authentication_required");
-    if (
-      !row ||
-      (confirm
-        ? !(row.reason === "payment" || (paymentScreen && !row.human))
-        : row.human) ||
-      step.allowHuman ||
-      (step.free && !row.free)
-    ) {
+    if (!row || row.human || step.allowHuman || (step.free && !row.free)) {
       if (match) changedClick("human_only,free_click");
       return stop("changed", row ? "human_only,free_click" : "target");
     }

@@ -4,11 +4,6 @@
 import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
 import { setTimeout as pause } from "node:timers/promises";
-import type { CDPSession } from "playwright-core";
-import {
-  type ElementCommand,
-  playwrightDriver,
-} from "../../service/act/acts.ts";
 import {
   BrowserConnection,
   guardSession,
@@ -19,8 +14,6 @@ import {
 } from "../../service/act/document-guard.ts";
 import { gotoThrough } from "../../service/act/navigation.ts";
 import { submittableAddress } from "../../service/page/page-address.ts";
-import { paymentNavigation } from "../../service/payment/payment-navigation.ts";
-import { screenRows } from "../../service/act/targets.ts";
 import { desk, RULES } from "./dialog-desk.ts";
 import { type Answer, SHOP, until } from "../support/live-browser.ts";
 
@@ -234,93 +227,6 @@ test(
       assert.equal(reached("/pay"), 1);
       assert.equal(paused, 1, `가로채기가 남았다(${location})`);
     }
-  },
-);
-
-/** 실제로 나가는 대신 정한 응답을 늦게 돌려주는 세션이다. https 결제사를 밖으로 나가지 않고 흉내 낸다. */
-function answered(session: CDPSession, sent: string[], stops: string[]) {
-  const pending = new Map<string, { key: string; url: string }>();
-  session.on("Fetch.requestPaused", ({ requestId, request, ...event }) => {
-    if (event.responseStatusCode === undefined)
-      pending.set(requestId, {
-        key: `${request.method} ${request.url}`,
-        url: request.url,
-      });
-  });
-  return new Proxy(session, {
-    get(target, name) {
-      if (name !== "send") return Reflect.get(target, name);
-      return async (method: string, params: { requestId: string }) => {
-        const each = pending.get(params?.requestId);
-        if (!each || method !== "Fetch.continueRequest")
-          return target.send(method as "Fetch.enable", params as object);
-        pending.delete(params.requestId);
-        sent.push(each.key);
-        const next = stops[stops.indexOf(each.url) + 1];
-        await pause(400);
-        return target.send("Fetch.fulfillRequest", {
-          requestId: params.requestId,
-          responseCode: next ? 303 : 200,
-          responseHeaders: next
-            ? [{ name: "Location", value: next }]
-            : [{ name: "Content-Type", value: "text/html; charset=utf-8" }],
-          body: Buffer.from("<p>done</p>").toString("base64"),
-        });
-      };
-    },
-  });
-}
-
-test(
-  "실제 Chromium 에서 승인한 결제 제출은 장치를 끄고 다음 동작의 장치를 켠 뒤에도 카드사와 간편결제 주소를 거쳐 끝까지 간다",
-  live,
-  async (t) => {
-    const { page, session } = await attach(t);
-    const stops = [
-      "https://shop.example.org/payment/submit",
-      "https://card.example.net/checkout/auth",
-      "https://pay.example.net/payment/approve",
-      "https://shop.example.org/payment/result",
-    ];
-    await page.route("https://shop.example.org/checkout", (route) =>
-      route.fulfill({
-        contentType: "text/html; charset=utf-8",
-        body: `<form method="post" action="${stops[0]}"><button>결제 확정</button></form>`,
-      }),
-    );
-    await page.goto("https://shop.example.org/checkout");
-    await page.unroute("https://shop.example.org/checkout");
-    const sent: string[] = [];
-    const slow = answered(session, sent, stops);
-    const payment = paymentNavigation(slow, { ownedSites: [] });
-    const guard = await fetchGuard(slow, noWindows, payment.allowed);
-    const raw = await playwrightDriver(page, session, "unused").read();
-    const [row] = screenRows(raw, () => true);
-    const command: ElementCommand = {
-      ref: row.ref,
-      kind: row.kind,
-      label: row.label,
-      effect: "payment-confirm",
-      payment: { url: String(raw.url), human: row.human },
-      seen: { document: String(raw.document), state: row.state, same: 1 },
-    };
-    await payment.click(command, async () => {
-      const box = (await page.getByRole("button").boundingBox())!;
-      await page.mouse.click(box.x + 5, box.y + 5);
-      await until(async () => sent.length === 1, 5000, "결제 제출");
-    });
-    await guard.stop();
-    const next = await fetchGuard(slow, noWindows, () => false);
-    await until(
-      async () => page.url() === stops[3],
-      10_000,
-      () => `결제 결과 화면(${page.url()}, ${sent.join(", ")})`,
-    );
-    assert.deepEqual(sent, [
-      "POST " + stops[0],
-      ...stops.slice(1).map((url) => "GET " + url),
-    ]);
-    assert.deepEqual(await next.stop(), { cut: 0, closed: 0 });
   },
 );
 
