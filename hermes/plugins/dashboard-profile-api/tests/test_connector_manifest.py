@@ -10,9 +10,11 @@ import pathlib
 import shutil
 import sys
 import tempfile
+import threading
 import time
 import types
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from unittest import mock
 
 import shared_path  # noqa: F401
@@ -153,6 +155,49 @@ class ConnectorRecoveryTest(ConnectorGateCase):
         """정상 설치를 확인하고 다시 사라진 폴더는 부재가 이어지는 동안 한 번만 새로 경고한다."""
         saved = self.connector_root.rename(self.base / "saved")
         self.assert_missing_once()
+        saved.rename(self.connector_root)
+        self.assertIsNotNone(self.plugin._connector_manifest(DEMO))
+        self.connector_root.rename(saved)
+        self.assert_missing_once()
+
+    def test_late_success_keeps_newer_missing_warning(self):
+        """정상 검증이 끝난 조회가 뒤늦게 돌아와도 그사이 기록한 폴더 부재를 지우지 않는다."""
+        self.check_late_success(already_missing=False)
+
+    def test_late_recovery_keeps_repeated_absence(self):
+        """복구 확인 도중 다시 부재가 확인되면 기존 경고를 유지한다."""
+        saved = self.connector_root.rename(self.base / "saved")
+        self.assert_missing_once()
+        saved.rename(self.connector_root)
+        self.check_late_success(already_missing=True)
+
+    def check_late_success(self, already_missing):
+        module = sys.modules[self.plugin.__name__ + ".connector_manifest"]
+        guard = module._guard_manifest
+        validated = threading.Event()
+        resume = threading.Event()
+
+        def pause_after_validation(*args):
+            result = guard(*args)
+            validated.set()
+            self.assertTrue(resume.wait(timeout=10))
+            return result
+
+        with mock.patch.object(module, "_guard_manifest", pause_after_validation), ThreadPoolExecutor(1) as pool:
+            pending = pool.submit(self.plugin._connector_manifest, DEMO)
+            try:
+                self.assertTrue(validated.wait(timeout=10))
+                saved = self.connector_root.rename(self.base / "saved")
+                if already_missing:
+                    with self.assertNoLogs(level="WARNING"):
+                        self.assertIsNone(self.plugin._connector_manifest(DEMO))
+                else:
+                    self.assert_missing_once()
+            finally:
+                resume.set()
+            self.assertIsNotNone(pending.result(timeout=10))
+        with self.assertNoLogs(level="WARNING"):
+            self.assertIsNone(self.plugin._connector_manifest(DEMO))
         saved.rename(self.connector_root)
         self.assertIsNotNone(self.plugin._connector_manifest(DEMO))
         self.connector_root.rename(saved)

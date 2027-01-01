@@ -345,7 +345,7 @@ def _load_connector(connector_id: str, entry: dict) -> dict:
 
 
 # 일반 점검 경고와 별도로, 정상 설치를 아직 확인하지 못한 등록 항목만 기억한다.
-_missing_roots = set()
+_missing_roots = {}
 _missing_roots_lock = threading.Lock()
 
 
@@ -356,13 +356,17 @@ def _connector_manifest(connector_id: str) -> dict | None:
         logger.warning("dashboard-profile-api: 플러그인 %r 가 운영 목록에 없다", connector_id)
         return None
     registration = (connector_id, entry["root"])
+    with _missing_roots_lock:
+        previous_missing = _missing_roots.get(registration)
     try:
         manifest = _guard_manifest(_load_connector(connector_id, entry), _read_assistant_json(entry["root"]) or {})
     except _MissingPluginRoot:
         with _missing_roots_lock:
-            if registration in _missing_roots:
+            # 중복 경고를 생략해도, 먼저 시작한 정상 조회가 이번 부재를 지우지 못하게 표식을 바꾼다.
+            already_missing = registration in _missing_roots
+            _missing_roots[registration] = object()
+            if already_missing:
                 return None
-            _missing_roots.add(registration)
         logger.warning("dashboard-profile-api: 플러그인 %r 의 설치 디렉터리 부재", connector_id)
         return None
     except Exception as error:
@@ -370,8 +374,10 @@ def _connector_manifest(connector_id: str) -> dict | None:
         reason = str(error) if type(error) is ValueError else type(error).__name__
         logger.warning("dashboard-profile-api: 플러그인 %r 를 쓸 수 없다: %s", connector_id, reason)
         return None
-    with _missing_roots_lock:
-        _missing_roots.discard(registration)
+    if previous_missing is not None:
+        with _missing_roots_lock:
+            if _missing_roots.get(registration) is previous_missing:
+                del _missing_roots[registration]
     return manifest
 
 
