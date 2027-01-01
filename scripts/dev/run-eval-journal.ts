@@ -116,8 +116,9 @@ function prepareDirectories(path: string, create: boolean): boolean {
 export class EvalJournal {
   readonly #directory: string;
 
-  constructor(baseUrl: string, adminId: number) {
-    const state = process.env.XDG_STATE_HOME;
+  constructor(baseUrl: string, adminId: number, stateRoot?: string) {
+    const state = stateRoot ?? process.env.XDG_STATE_HOME;
+    if (stateRoot !== undefined && !isAbsolute(stateRoot)) unsafe();
     const root =
       state && isAbsolute(state) ? state : join(homedir(), ".local", "state");
     this.#directory = resolve(

@@ -296,16 +296,18 @@ async function call(
   return response;
 }
 
-type Request = (
+export type EvalRequest = (
   method: string,
   path: string,
   body?: unknown,
 ) => Promise<Response>;
 
-async function adminIdOf(request: Request): Promise<number> {
+export async function adminIdOf(request: EvalRequest): Promise<number> {
   let me: { id?: unknown; role?: unknown };
   try {
-    me = (await (await request("GET", "/api/v1/me")).json()) as typeof me;
+    const response = await request("GET", "/api/v1/me");
+    if (!response.ok) throw new Error();
+    me = (await response.json()) as typeof me;
   } catch {
     throw new Error("인증된 관리자를 확인하지 못했다. 평가를 시작하지 않는다.");
   }
@@ -320,7 +322,7 @@ async function adminIdOf(request: Request): Promise<number> {
   return me.id;
 }
 
-async function evalView(response: Response): Promise<EvalView> {
+export async function evalView(response: Response): Promise<EvalView> {
   const view = (await response.json()) as EvalView | null;
   if (
     !view ||
@@ -339,8 +341,8 @@ async function evalView(response: Response): Promise<EvalView> {
   return view;
 }
 
-async function receiptView(
-  request: Request,
+export async function receiptView(
+  request: EvalRequest,
   key: ReceiptKey,
 ): Promise<EvalView> {
   try {
@@ -359,7 +361,7 @@ async function receiptView(
 }
 
 async function waitForResult(
-  request: Request,
+  request: EvalRequest,
   key: ReceiptKey,
   view: EvalView,
   options: Options,
@@ -385,7 +387,7 @@ async function waitForResult(
 }
 
 async function runEvaluation(
-  request: Request,
+  request: EvalRequest,
   journal: EvalJournal,
   adminId: number,
   options: Options,
@@ -484,7 +486,7 @@ async function main(argv: string[]): Promise<number> {
   }
   const env = requireEnv(["FOS_EVAL_BASE_URL", "FOS_EVAL_TOKEN"]);
   const baseUrl = baseUrlOf(env.FOS_EVAL_BASE_URL);
-  const request: Request = (method, path, body) =>
+  const request: EvalRequest = (method, path, body) =>
     call(baseUrl, env.FOS_EVAL_TOKEN, method, path, body);
   const adminId = await adminIdOf(request);
   const journal = new EvalJournal(baseUrl, adminId);

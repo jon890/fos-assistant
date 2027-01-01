@@ -3,6 +3,8 @@ on:
   pull_request:
     paths:
       - "infra/local/stack/disposable-full/**"
+      - "scripts/dev/regress/disposable-evaluation*.ts"
+      - "scripts/dev/run-eval*.ts"
       - "infra/local/stack/disposable-test/**"
       - "infra/local/stack/disposable-claims.ts"
       - "infra/local/shared/disposable-namespace.ts"
@@ -19,7 +21,7 @@ concurrency:
 jobs:
   disposable-product:
     runs-on: ubuntu-24.04
-    timeout-minutes: 35
+    timeout-minutes: 50
     env:
       GRADLE_BUILD_ACTION_CACHE_KEY_JOB: ci-gradle
       GRADLE_BUILD_ACTION_CACHE_KEY_JOB_INSTANCE: shared
@@ -44,7 +46,7 @@ jobs:
           node-version-file: .tool-versions
           package-manager-cache: false
       - name: 합성 제품 계약 단위 검사
-        run: node --test infra/local/stack/disposable-full/product.test.ts infra/local/stack/disposable-test/topology.test.ts infra/local/stack/disposable-test/fake-runtime.test.ts
+        run: node --test infra/local/stack/disposable-full/product.test.ts infra/local/stack/disposable-test/topology.test.ts infra/local/stack/disposable-test/fake-runtime.test.ts scripts/dev/regress/disposable-evaluation.test.ts
       - name: 제품 빌드 전 실제 Docker 저장소·cgroup·작업 공간 확인
         run: node infra/local/stack/disposable-full/run.ts --capacity-only
       - name: 실제 Control Plane 실행 JAR 빌드
