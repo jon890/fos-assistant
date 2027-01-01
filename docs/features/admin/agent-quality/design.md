@@ -505,7 +505,7 @@ PR1 은 운영 코드 상한을 넘어 셋으로 나눈다. 각 PR 이 그 단�
 | `GET /api/v1/admin/quality/eval-bundles/{bundleId}/questions/{questionId}?days=90` | 문항 하나의 차례, 기대, 상한과 기간 안의 결과. 쉬거나 빠진 옛 문항도 결과가 있으면 글 없이 준다 |
 | `GET /api/v1/admin/quality/evals/overview?days=14` | 고른 기간의 합계와 바로 앞 기간, 까닭, 두 번 이상 이어서 막힌 문항, 묶음, 정한 모델마다의 시간과 토큰, 비용, 도는 중인 평가와 지금 차례. 막힌 문항에는 마지막 결과가 멈춘 차례의 번호가 있다. `days` 는 1 부터 90 까지고 벗어나면 400 이다. 까닭 코드의 나눔은 `EvalCause` 한 곳이 정한다 |
 | `GET /api/v1/admin/quality/evals/{publicId}/comparison` | 문항마다 같은 문항을 같은 모델(단계로 돌았으면 같은 단계)로 돌린 바로 앞 결과. 없으면 null |
-| `POST /api/v1/admin/quality/evals` | 본문 `{bundles: [id...], tier, model}`. `model`(`{provider, model, reasoningEffort}`)은 아래 "모델을 고정한 평가" 이고 `tier` 와 함께 주면 400 이다. `bundles` 가 비면 전체, `tier` 가 없으면 평가 사용자에게 걸리는 기본 단계(스펙 DECISION41). 202 와 새 줄. 같은 그룹의 도는 평가가 있으면 새로 만들지 않고 200 과 그 줄(PR1 의 확인 시작과 같다). 화면과 스크립트는 200 이면 "평가가 돌고 있다" 를 보인다. 다른 그룹의 평가나 시나리오, 비우기를 마치지 못한 지난 줄이 실행 슬롯을 쥐었으면 그 줄 없이 409 `QUALITY_RUN_BUSY`. 평가 전용 사용자가 없으면 409 `EVALUATION_USER_MISSING`, 기본 에이전트가 없어 준비가 덜 됐으면 409 `EVALUATION_USER_NOT_READY`. 없는 묶음 id 는 400 `QUALITY_EVAL_BUNDLE_UNKNOWN`, 모르는 단계는 400 |
+| `POST /api/v1/admin/quality/evals` | 본문 `{bundles: [id...], tier, model, requestId, expectedAdminId}`. `model`(`{provider, model, reasoningEffort}`)은 아래 "모델을 고정한 평가" 이고 `tier` 와 함께 주면 400 이다. `bundles` 가 비면 전체, `tier` 가 없으면 평가 사용자에게 걸리는 기본 단계(스펙 DECISION41). 202 와 새 줄. 같은 그룹의 도는 평가가 있으면 새로 만들지 않고 200 과 그 줄(PR1 의 확인 시작과 같다). 화면과 스크립트는 200 이면 "평가가 돌고 있다" 를 보인다. 다른 그룹의 평가나 시나리오, 비우기를 마치지 못한 지난 줄이 실행 슬롯을 쥐었으면 그 줄 없이 409 `QUALITY_RUN_BUSY`. 평가 전용 사용자가 없으면 409 `EVALUATION_USER_MISSING`, 기본 에이전트가 없어 준비가 덜 됐으면 409 `EVALUATION_USER_NOT_READY`. 없는 묶음 id 는 400 `QUALITY_EVAL_BUNDLE_UNKNOWN`, 모르는 단계는 400 |
 | `GET /api/v1/admin/quality/evals?cursor=` | 최근 순 목록. 품질 화면의 「실행 기록」 탭 |
 | `GET /api/v1/admin/quality/evals/{publicId}` | 한 줄과 묶음 결과, 문항 결과. 문항 결과의 `cause` 는 까닭 코드를 `EvalCause` 로 나눈 값이다. `environmentError` 는 PR1 의 확인과 같은 뜻이다(「평가 환경 오류」) |
 | `GET /api/v1/admin/quality/conversations/{publicId}/messages` | 평가 사용자의 대화만 연다. 남겨 둔 실패 대화와 사람 비교 문항의 답을 관리자가 읽는다. 다른 사용자의 대화는 404 다(PR1 의 트리 조회와 같은 이유, 이 문서 DECISION8) |
@@ -516,6 +516,8 @@ PR1 은 운영 코드 상한을 넘어 셋으로 나눈다. 각 PR 이 그 단�
 「지금 돌리기」 는 묶음을 여럿 고르고(기본 전체) 모델 단계를 고르는 작은 창이다. 도는 평가가 있으면 단추를 막고 「평가가 돌고 있다」 와 그 줄로 가는 길을 보인다.
 시작 응답의 평가 번호와 상태가 맞을 때만 접수 안내와 그 평가의 링크를 남긴다. 목록이 아직 비어 있어도 받은 번호를 버리지 않는다.
 시작 여부를 모르는 응답과 연결 오류는 재시작을 막고 기록을 다시 읽는 길을 보인다. 받은 번호가 있으면 같은 번호의 조회로만 상태를 확인한다.
+
+시작 API 의 선택 `requestId` 는 시작 전 만든 UUID 다. 화면을 연 관리자 번호 `expectedAdminId`가 현재 인증된 관리자와 다르면 실행 전에 거절한다. 그룹과 관리자는 인증 결과로만 정한다. 같은 관리자와 그룹에서 같은 번호를 다시 보내면 상태가 끝났어도 원래 접수한 실행만 200 으로 돌려준다. 고른 묶음과 순서, 모델 단계와 고정 모델의 조건이 다른 경우는 400 이다. 새로운 실행이나 이미 도는 같은 그룹의 실행을 선택할 때 접수 줄을 같은 실행 슬롯 잠금 및 평가 DB 트랜잭션에 적는다. 실제 실행을 여는 것은 등록한 새 실행에서 한 번뿐이다. 새 조회 주소 `GET /api/v1/admin/quality/eval-start-receipts/{requestId}` 는 그 관리자와 그룹의 접수 실행만 읽는다. 다른 관리자나 그룹, 없는 번호는 404 다. 404 와 연결 오류는 접수하지 않았다는 증거가 아니다. 새 요청을 자동으로 보내지 않는다. 이 번호를 보내고 화면을 닫아도 다시 확인하는 화면 연동은 후속으로 한다.
 이 안내는 열린 화면에 남으며 서버에 새 접수 기록이나 별도 재시도 요청을 만들지 않는다.
 
 

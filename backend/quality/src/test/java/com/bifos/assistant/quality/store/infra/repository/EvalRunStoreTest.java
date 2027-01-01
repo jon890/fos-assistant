@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.bifos.assistant.quality.domain.EvalResult;
+import com.bifos.assistant.quality.domain.EvalStartReceipt;
 import com.bifos.assistant.quality.domain.EvalResult.ItemResult;
 import com.bifos.assistant.quality.domain.EvalResult.PinnedModel;
 import com.bifos.assistant.quality.domain.EvalResult.TurnTrace;
@@ -118,6 +119,64 @@ class EvalRunStoreTest {
         assertThatThrownBy(() -> store.save(run)).isInstanceOf(RuntimeException.class);
 
         assertThat(store.countRunning()).isZero();
+    }
+
+
+    @Test
+    @DisplayName("접수 기록과 평가를 한 트랜잭션에 적고 그룹과 관리자 번호로만 찾는다")
+    void storesScopedStartReceiptsAtomically() {
+        UUID request = UUID.randomUUID();
+        QualityRun first = database.inTransaction(() -> {
+            QualityRun run = store.save(eval(NOW));
+            store.saveStartReceipt(new EvalStartReceipt(GROUP, 7L, request, "a".repeat(64), run.id()));
+            return run;
+        });
+
+        assertThat(store.findStartReceipt(GROUP, 7L, request)).contains(new EvalStartReceipt(GROUP, 7L, request, "a".repeat(64), first.id()));
+        assertThat(store.findStartReceipt(2L, 7L, request)).isEmpty();
+        assertThat(store.findStartReceipt(GROUP, 8L, request)).isEmpty();
+        assertThatThrownBy(() -> database.inTransaction(() -> {
+            QualityRun run = store.save(eval(NOW));
+            store.saveStartReceipt(new EvalStartReceipt(GROUP, 7L, request, "b".repeat(64), run.id()));
+            return run;
+        })).isInstanceOf(DuplicateKeyException.class);
+        assertThat(store.findRecent(GROUP, QualityRunKind.EVAL, 10)).extracting(QualityRun::id).containsExactly(first.id());
+    }
+
+
+    @Test
+    @DisplayName("같은 요청 번호라도 관리자와 그룹이 다르면 다른 접수 줄이고 다시 접속해도 남는다")
+    void receiptKeysAreScopedAndPersistAcrossReconnect() {
+        String url = EvalTestDatabase.newUrl();
+        UUID request = UUID.randomUUID();
+        Long firstId;
+        Long peerId;
+        Long otherId;
+        EvalDatabase initial = EvalTestDatabase.at(url);
+        try {
+            initial.connect(() -> {
+            });
+            EvalRunStore writer = new EvalRunStore(initial, Clock.systemUTC());
+            firstId = writer.save(eval(NOW)).id();
+            peerId = writer.save(eval(NOW)).id();
+            otherId = writer.save(QualityRun.startEval(2L, QualityRunTrigger.ADMIN, 0, EvalResult.started(null, List.of()), NOW)).id();
+            writer.saveStartReceipt(new EvalStartReceipt(GROUP, 7L, request, "a".repeat(64), firstId));
+            writer.saveStartReceipt(new EvalStartReceipt(GROUP, 8L, request, "b".repeat(64), peerId));
+            writer.saveStartReceipt(new EvalStartReceipt(2L, 7L, request, "c".repeat(64), otherId));
+        } finally {
+            initial.destroy();
+        }
+        EvalDatabase reopened = EvalTestDatabase.at(url);
+        try {
+            reopened.connect(() -> {
+            });
+            EvalRunStore reader = new EvalRunStore(reopened, Clock.systemUTC());
+            assertThat(reader.findStartReceipt(GROUP, 7L, request).orElseThrow().runId()).isEqualTo(firstId);
+            assertThat(reader.findStartReceipt(GROUP, 8L, request).orElseThrow().runId()).isEqualTo(peerId);
+            assertThat(reader.findStartReceipt(2L, 7L, request).orElseThrow().runId()).isEqualTo(otherId);
+        } finally {
+            reopened.destroy();
+        }
     }
 
 

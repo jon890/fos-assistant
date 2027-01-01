@@ -497,6 +497,8 @@ paths:
     $ref: './admin/quality-eval.yaml#/paths/~1api~1v1~1admin~1quality~1eval-import-token'
   /api/v1/admin/quality/evals:
     $ref: './admin/quality-eval.yaml#/paths/~1api~1v1~1admin~1quality~1evals'
+  /api/v1/admin/quality/eval-start-receipts/{requestId}:
+    $ref: './admin/quality-eval.yaml#/paths/~1api~1v1~1admin~1quality~1eval-start-receipts~1{requestId}'
   /api/v1/admin/quality/evals/{publicId}:
     $ref: './admin/quality-eval.yaml#/paths/~1api~1v1~1admin~1quality~1evals~1{publicId}'
   /api/v1/admin/quality/evals/{publicId}/comparison:

@@ -208,9 +208,12 @@ public class QualityAdminController {
     @PostMapping("/evals")
     public ResponseEntity<EvalView> startEval(@RequestBody(required = false) StartEvalRequest request) {
         CurrentUser admin = currentUser.requireAdmin();
+        if (request != null && request.expectedAdminId() != null && !admin.id().equals(request.expectedAdminId())) {
+            throw new ApiException(ErrorCode.FORBIDDEN, "the signed-in admin has changed");
+        }
         StartedEval started = request == null
             ? evals.start(admin, List.of(), null)
-            : evals.start(admin, request.bundles(), request.tier(), request.model());
+            : evals.start(admin, request.bundles(), request.tier(), request.model(), request.requestId());
         return ResponseEntity.status(started.created() ? HttpStatus.ACCEPTED : HttpStatus.OK).body(started.eval());
     }
 
@@ -219,6 +222,13 @@ public class QualityAdminController {
     public EvalPage evalList(@RequestParam(required = false) String cursor) {
         CurrentUser admin = currentUser.requireAdmin();
         return evals.list(admin, cursor);
+    }
+
+
+    /** 시작 번호를 보낸 관리자와 그룹의 접수 실행만 읽는다. */
+    @GetMapping("/eval-start-receipts/{requestId}")
+    public EvalView startReceipt(@PathVariable UUID requestId) {
+        return evals.startReceipt(currentUser.requireAdmin(), requestId);
     }
 
 

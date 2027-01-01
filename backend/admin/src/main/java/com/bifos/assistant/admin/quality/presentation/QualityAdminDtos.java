@@ -77,7 +77,7 @@ public final class QualityAdminDtos {
      * @param tier 모델 단계. 없으면 평가 사용자에게 걸리는 기본 단계다. 모르는 값이면 400
      * @param model 고정할 모델. 있으면 단계 없이 문항 대화의 모든 실행이 이 값으로 돈다. 단계와 함께 주거나 provider 나 모델이 비면 400
      */
-    public record StartEvalRequest(List<String> bundles, ModelTier tier, EvalModelPin model) {
+    public record StartEvalRequest(List<String> bundles, ModelTier tier, EvalModelPin model, UUID requestId, Long expectedAdminId) {
     }
 
     /**

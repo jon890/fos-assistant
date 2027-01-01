@@ -33,6 +33,9 @@ import java.time.Instant;
 import java.util.Date;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import javax.crypto.SecretKey;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -55,6 +58,7 @@ class EvalApiTest {
     private static final SecretKey KEY = Keys.hmacShaKeyFor("test-secret-test-secret-test-secret-test-secret".getBytes(StandardCharsets.UTF_8));
 
     private static final String EVALS = "/api/v1/admin/quality/evals";
+    private static final String RECEIPTS = "/api/v1/admin/quality/eval-start-receipts";
 
     @LocalServerPort
     int port;
@@ -209,6 +213,113 @@ class EvalApiTest {
 
         assertThat(second.statusCode()).isEqualTo(200);
         assertThat(json.readTree(second.body()).path("publicId").asString()).isEqualTo(running.publicId().toString());
+        assertThat(EvalRunRows.all(runs)).hasSize(1);
+    }
+
+
+    @Test
+    @DisplayName("화면을 연 관리자와 현재 로그인한 관리자가 다르면 시작 전에 거절한다")
+    void changedAdminCannotStartFromOldPage() throws Exception {
+        AppUser other = users.save(AppUser.of("other@example.com", "다른 관리자", 1L, UserRole.ADMIN));
+        UUID requestId = UUID.randomUUID();
+        String payload = "{\"requestId\":\"" + requestId + "\",\"expectedAdminId\":" + admin.id() + "}";
+
+        assertThat(api("POST", EVALS, other, payload).statusCode()).isEqualTo(403);
+        assertThat(api("GET", RECEIPTS + "/" + requestId, other, null).statusCode()).isEqualTo(404);
+        assertThat(EvalRunRows.all(runs)).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("새 평가의 접수 번호는 평가가 끝난 뒤에도 같은 실행을 돌려주며 다시 시작하지 않는다")
+    void startedReceiptSurvivesCompletion() throws Exception {
+        primaryAgentOf(evaluationUser());
+        UUID requestId = UUID.randomUUID();
+        String payload = "{\"bundles\":[\"service-concepts\"],\"requestId\":\"" + requestId + "\"}";
+
+        HttpResponse<String> first = api("POST", EVALS, admin, payload);
+        assertThat(first.statusCode()).isEqualTo(202);
+        String publicId = json.readTree(first.body()).path("publicId").asString();
+        backgroundTasks.awaitIdle(Duration.ofSeconds(120));
+
+        HttpResponse<String> found = api("GET", RECEIPTS + "/" + requestId, admin, null);
+        assertThat(found.statusCode()).isEqualTo(200);
+        assertThat(json.readTree(found.body()).path("publicId").asString()).isEqualTo(publicId);
+        assertThat(json.readTree(found.body()).path("status").asString()).isNotEqualTo("RUNNING");
+
+        HttpResponse<String> repeated = api("POST", EVALS, admin, payload);
+        assertThat(repeated.statusCode()).isEqualTo(200);
+        assertThat(json.readTree(repeated.body()).path("publicId").asString()).isEqualTo(publicId);
+        assertThat(EvalRunRows.all(runs)).hasSize(1);
+    }
+
+
+    @Test
+    @DisplayName("같은 시작 번호를 동시에 두 번 보내도 실행은 한 번만 열린다")
+    void sameStartRequestArrivesConcurrently() throws Exception {
+        primaryAgentOf(evaluationUser());
+        UUID requestId = UUID.randomUUID();
+        String payload = "{\"bundles\":[\"service-concepts\"],\"requestId\":\"" + requestId + "\"}";
+        CountDownLatch ready = new CountDownLatch(2);
+        CountDownLatch start = new CountDownLatch(1);
+
+        try (var callers = Executors.newFixedThreadPool(2)) {
+            var one = callers.submit(() -> {
+                ready.countDown();
+                start.await();
+                return api("POST", EVALS, admin, payload);
+            });
+            var two = callers.submit(() -> {
+                ready.countDown();
+                start.await();
+                return api("POST", EVALS, admin, payload);
+            });
+            try {
+                assertThat(ready.await(10, TimeUnit.SECONDS)).isTrue();
+            } finally {
+                start.countDown();
+            }
+            HttpResponse<String> first = one.get(30, TimeUnit.SECONDS);
+            HttpResponse<String> second = two.get(30, TimeUnit.SECONDS);
+            assertThat(List.of(first.statusCode(), second.statusCode())).containsExactlyInAnyOrder(202, 200);
+            assertThat(json.readTree(first.body()).path("publicId").asString())
+                .isEqualTo(json.readTree(second.body()).path("publicId").asString());
+        }
+        backgroundTasks.awaitIdle(Duration.ofSeconds(120));
+        assertThat(EvalRunRows.all(runs)).hasSize(1);
+    }
+
+
+    @Test
+    @DisplayName("이미 도는 평가의 접수 번호도 그 줄에 묶고 다른 조건이나 다른 관리자의 조회는 거절한다")
+    void receiptForExistingEvaluationIsScoped() throws Exception {
+        primaryAgentOf(evaluationUser());
+        AppUser peer = users.save(AppUser.of("peer@example.com", "다른 관리자", 1L, UserRole.ADMIN));
+        AppUser other = users.save(AppUser.of("other@example.com", "다른 그룹 관리자", 2L, UserRole.ADMIN));
+        QualityRun held = QualityRun.startEval(1L, QualityRunTrigger.ADMIN, 1,
+            EvalResult.started("MEDIUM", List.of("service-concepts")), Instant.now());
+        held.occupySlot();
+        runs.save(held);
+        UUID requestId = UUID.randomUUID();
+        String payload = "{\"requestId\":\"" + requestId + "\",\"tier\":\"HIGH\"}";
+
+        HttpResponse<String> reused = api("POST", EVALS, admin, payload);
+        assertThat(reused.statusCode()).isEqualTo(200);
+        assertThat(json.readTree(reused.body()).path("publicId").asString()).isEqualTo(held.publicId().toString());
+
+        held.finish(QualityRunStatus.FAILED, Instant.now());
+        held.markCleaned();
+        held.releaseSlot();
+        runs.save(held);
+        String path = RECEIPTS + "/" + requestId;
+        assertThat(api("GET", path, member, null).statusCode()).isEqualTo(403);
+        assertThat(api("GET", path, peer, null).statusCode()).isEqualTo(404);
+        assertThat(api("GET", path, other, null).statusCode()).isEqualTo(404);
+        HttpResponse<String> found = api("GET", path, admin, null);
+        assertThat(found.statusCode()).isEqualTo(200);
+        assertThat(json.readTree(found.body()).path("publicId").asString()).isEqualTo(held.publicId().toString());
+        assertThat(api("POST", EVALS, admin, payload.replace("HIGH", "MEDIUM")).statusCode()).isEqualTo(400);
+        assertThat(api("POST", EVALS, admin, payload).statusCode()).isEqualTo(200);
         assertThat(EvalRunRows.all(runs)).hasSize(1);
     }
 

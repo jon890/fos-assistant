@@ -922,6 +922,10 @@ action 을 지우면 실행 내용도 지운다(`ON DELETE CASCADE`). 연결·�
 
 평가 DB 의 표다. 배포 뒤 확인, 묶음 평가, 시나리오 확인 한 번이 한 줄이다. JPA 엔티티가 아니라 [`EvalRunStore`](../quality/src/main/java/com/bifos/assistant/quality/store/infra/repository/EvalRunStore.java) 가 [`QualityRun`](../quality/src/main/java/com/bifos/assistant/quality/domain/QualityRun.java) 으로 읽고 쓴다.
 
+### eval_start_receipt
+
+평가 DB 의 표다. 평가 시작 번호 하나가 관리자와 그룹에 묶여 한 줄이다. 요청 조건의 지문과 접수한 실행의 내부 번호를 적는다. 시작 번호를 다시 만났을 때 다른 실행을 열지 않으며, 같은 그룹의 이미 도는 실행을 접수한 경우에도 그 실행을 가리킨다. `eval_run` 과 같은 트랜잭션에서 적고, 비서 DB 로 향하는 외래 키는 없다.
+
 ### eval_item
 
 평가 DB 의 표다. 묶음 평가의 문항 하나를 한 번 돌린 결과가 한 줄이다. `detail` 이 원본이고 나머지 칸은 거기서 뽑는다.
