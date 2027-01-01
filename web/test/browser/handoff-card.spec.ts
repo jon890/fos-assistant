@@ -221,6 +221,48 @@ test("카드는 열기 전에도 멈춘 까닭과 다음 행동을, 결제는 �
   });
 });
 
+test("주문 없음은 새 결제 카드에서 빼고 결과를 모르는 주문만 안내한다 @both", async ({
+  page,
+}, testInfo) => {
+  await narrowToPhone(page, testInfo.project.name);
+  const conversationId = await createConversation(page);
+  const absentOnly = {
+    ...HANDOFF,
+    need: "PAYMENT",
+    finalAmountKrw: 5000,
+    expectedTotalKrw: 5000,
+  };
+  const mixedNote =
+    "앞서 「컵」 결제 결과를 아직 확인하지 못했어요. 같은 주문이 아닌지 확인해 주세요.";
+  const mixed = {
+    ...NEWER,
+    need: "HUMAN_STEP",
+    note: mixedNote,
+    finalAmountKrw: null,
+    expectedTotalKrw: null,
+  };
+  // PaymentReopenTest가 검증한 backend note 계약의 두 결과만 대역한다.
+  await routeHandoffs(page, conversationId, () => [absentOnly, mixed]);
+  await page.goto(`/chat/${conversationId}`);
+  const cards = page.getByTestId("handoff-card");
+  await expect(cards).toHaveCount(2);
+  const cardOf = (handoffId: string) =>
+    cards.filter({
+      has: page.locator(`[data-handoff-open="${handoffId}"]`),
+    });
+
+  const absent = cardOf(absentOnly.handoffId);
+  await expect(absent).toBeVisible();
+  await expect(absent.getByTestId("handoff-note")).toHaveCount(0);
+  await expect(absent).not.toContainText("결제 결과를 아직 확인하지 못했어요");
+
+  const unknown = cardOf(mixed.handoffId);
+  await expect(unknown).toBeVisible();
+  await expect(unknown.getByTestId("handoff-note")).toContainText(mixedNote);
+  await expect(unknown).not.toContainText("「두유」");
+  await expect(unknown).not.toContainText("외 1건");
+});
+
 test("카드의 「화면 열기」 는 넘겨받은 화면을 휴대폰은 전체 화면으로, 데스크톱은 창 오른쪽에 펼치며, 도구 줄 없이 한 줄과 두 단추만 두고 「다 했어요」 가 화면과 카드를 닫으면 서버가 이어 간 답이 붙고, 휴대폰의 뒤로 가기는 화면만 접는다 @both", async ({
   page,
 }, testInfo) => {
