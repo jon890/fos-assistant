@@ -3,6 +3,7 @@ on:
   pull_request:
     paths:
       - 'infra/local/stack/disposable-test/**'
+      - 'infra/local/stack/disposable-full/product-plan.ts'
       - 'infra/local/stack/disposable-claims.ts'
       - 'infra/local/shared/disposable-namespace.ts'
       - 'infra/local/shared/config.ts'

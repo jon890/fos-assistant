@@ -61,6 +61,8 @@ export type Topology = {
   generation: string;
   project: string;
   dataRoot: string;
+  /** 실제 제품 부트 JAR/web 합성 설치는 정해진 별도 마운트만 받는다. */
+  product?: true;
   main: Network;
   sandbox: Network;
   database: Volume;
@@ -364,6 +366,58 @@ export function verifyBeforeCreate(
   );
 }
 
+/** Trusted synthetic product mode has a fixed mount roster, never caller-selected host paths. */
+export function fixtureBindMounts(
+  role: Role,
+  dataRoot: string,
+  product = false,
+): Mount[] {
+  const bind = (source: string, Destination: string, RW: boolean): Mount => ({
+    Type: "bind",
+    Source: dataRoot + "/" + source,
+    Destination,
+    RW,
+  });
+  if (role === "hermes")
+    return product
+      ? [
+          bind("fixture-code", "/fixture", false),
+          bind("product-shared", "/data/shared", true),
+        ]
+      : [bind("fixture-code", "/fixture", false)];
+  if (role === "backend")
+    return product
+      ? [
+          bind("product-artifacts", "/product", false),
+          bind("product-private", "/data/private", true),
+          bind("product-shared", "/data/shared", true),
+        ]
+      : [bind("fixture-code", "/fixture", false)];
+  return [];
+}
+
+export function verifyFixtureBindMounts(
+  role: Role,
+  actual: Mount[],
+  dataRoot: string,
+  product = false,
+): void {
+  const normalized = (mounts: Mount[]) =>
+    mounts
+      .map(({ Type, Source, Destination, RW }) => ({
+        Type,
+        Source,
+        Destination,
+        RW,
+      }))
+      .sort((a, b) => a.Destination.localeCompare(b.Destination));
+  requireCondition(
+    JSON.stringify(normalized(actual)) ===
+      JSON.stringify(normalized(fixtureBindMounts(role, dataRoot, product))),
+    role + " mount policy",
+  );
+}
+
 /** A 의 이름/라벨만 믿지 않고 실제 자원 번호·망·볼륨·마운트를 모두 대조한다. */
 export function verifyTopology(expected: Topology, current: Inventory): void {
   const members = Object.values(expected.containers);
@@ -497,16 +551,13 @@ export function verifyTopology(expected: Topology, current: Inventory): void {
           actual.hostMounts[0]?.VolumeOptions?.NoCopy === true,
         "mysql mount policy",
       );
-    } else if (role === "hermes" || role === "backend") {
-      requireCondition(
-        actual.mounts.length === 1 &&
-          actual.mounts[0]?.Type === "bind" &&
-          actual.mounts[0]?.Source === expected.dataRoot + "/fixture-code" &&
-          actual.mounts[0]?.Destination === "/fixture" &&
-          actual.mounts[0]?.RW === false,
-        role + " mount policy",
+    } else
+      verifyFixtureBindMounts(
+        role,
+        actual.mounts,
+        expected.dataRoot,
+        expected.product === true,
       );
-    } else requireCondition(actual.mounts.length === 0, role + " mount policy");
   }
   // 멈춘 외부 컨테이너도 자기 망이나 볼륨을 가리키면 건드리지 않는다.
   for (const foreign of current.containers.filter(
