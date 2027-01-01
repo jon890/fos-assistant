@@ -38,8 +38,10 @@ type Confirmation = {
 
 export function SharedInstructionEditor({
   instructionKey,
+  viewerId,
 }: {
   instructionKey: string;
+  viewerId: number;
 }) {
   const [result, setResult] = useState<Awaited<
     ReturnType<typeof readInstructionResult<InstructionDetail>>
@@ -58,7 +60,8 @@ export function SharedInstructionEditor({
     };
   }, [instructionKey, load]);
 
-  if (result?.ok) return <InstructionEditor initial={result.data} />;
+  if (result?.ok)
+    return <InstructionEditor initial={result.data} viewerId={viewerId} />;
   return (
     <PageFrame title="지시문" back={BACK} titlePending={result === null}>
       {result === null ? (
@@ -76,7 +79,13 @@ export function SharedInstructionEditor({
   );
 }
 
-function InstructionEditor({ initial }: { initial: InstructionDetail }) {
+function InstructionEditor({
+  initial,
+  viewerId,
+}: {
+  initial: InstructionDetail;
+  viewerId: number;
+}) {
   const [detail, setDetail] = useState(initial);
   const [draft, setDraft] = useState(initial.instruction.body);
   const [busy, setBusy] = useState(false);
@@ -232,7 +241,10 @@ function InstructionEditor({ initial }: { initial: InstructionDetail }) {
             })
           }
         />
-        <SharedInstructionEval qualityBundles={instruction.qualityBundles} />
+        <SharedInstructionEval
+          qualityBundles={instruction.qualityBundles}
+          viewerId={viewerId}
+        />
         {confirmation ? (
           <InstructionGuardDialog
             guards={confirmation.guards}

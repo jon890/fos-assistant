@@ -13,19 +13,13 @@ import { QualityEvalRow } from "./quality-eval-row.tsx";
 import { QualityEvalStart } from "./quality-eval-start.tsx";
 import {
   fetchEvalBundles,
-  fetchQualityEval,
   fetchQualityEvals,
-  startQualityEval,
   type EvalBundle,
   type QualityEval,
   type QualityEvalPage,
 } from "../../lib/quality-api.ts";
 import { readJson } from "../../lib/read-json.ts";
-import {
-  readEvalReceipt,
-  startOutcome,
-  type QualityEvalMessage,
-} from "../../lib/quality-eval-outcome.ts";
+import { useEvalStartReceipt } from "../../lib/quality-eval-request.ts";
 
 /** 도는 평가가 있을 때 목록을 다시 읽는 간격이다. 문항 하나가 보통 1~5분이라 15초면 충분하다. */
 const POLL_MS = 15_000;
@@ -138,12 +132,14 @@ function useQualityEvals() {
  *
  * <p>도는 평가가 있으면 단추를 막고 「평가가 돌고 있다」 와 그 평가의 화면으로 가는 길을 보인다.
  */
-export function QualityEvals() {
+export function QualityEvals({ viewerId }: { viewerId: number }) {
   const { loaded, failed, running, loadingMore, reload, more } =
     useQualityEvals();
   const [open, setOpen] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState<QualityEvalMessage | null>(null);
+  const { ready, busy, message, start, refresh } = useEvalStartReceipt(
+    viewerId,
+    "여기에",
+  );
   const [moreFailed, setMoreFailed] = useState(false);
   const receipt = message?.receipt;
   const listed = loaded?.evals.find(
@@ -152,48 +148,20 @@ export function QualityEvals() {
   const pendingReceipt =
     receipt?.status === "RUNNING" && (!listed || listed.status === "RUNNING");
   const uncertain = message?.uncertain === true;
-  const blocked = busy || running !== null || pendingReceipt || uncertain;
+  const blocked =
+    !ready || busy || running !== null || pendingReceipt || uncertain;
   const titles = Object.fromEntries(
     (loaded?.bundles ?? []).map((bundle) => [bundle.id, bundle.title]),
   );
 
-  async function start(bundles: string[], tier: string | null) {
-    setBusy(true);
-    setMessage(null);
-    const outcome = await startOutcome(
-      startQualityEval(bundles, tier),
-      "여기에",
-    );
-    setMessage(outcome);
+  async function submit(bundles: string[], tier: string | null) {
+    await start(bundles, tier, pendingReceipt ? undefined : receipt?.publicId);
     setOpen(false);
     reload();
-    if (outcome.receipt) {
-      const observed = await readEvalReceipt(
-        fetchQualityEval(outcome.receipt.publicId),
-        outcome.receipt.publicId,
-      );
-      if (observed) setMessage({ ...outcome, receipt: observed });
-    }
-    setBusy(false);
   }
 
   async function refreshReceipt() {
-    if (!receipt) {
-      reload();
-      return;
-    }
-    setBusy(true);
-    const observed = await readEvalReceipt(
-      fetchQualityEval(receipt.publicId),
-      receipt.publicId,
-    );
-    if (observed)
-      setMessage((current) =>
-        current?.receipt?.publicId === observed.publicId
-          ? { ...current, receipt: observed }
-          : current,
-      );
-    setBusy(false);
+    await refresh();
     reload();
   }
 
@@ -304,7 +272,7 @@ export function QualityEvals() {
           bundles={loaded.bundles}
           busy={busy}
           onOpenChange={setOpen}
-          onStart={(bundles, tier) => void start(bundles, tier)}
+          onStart={(bundles, tier) => void submit(bundles, tier)}
         />
       ) : null}
     </section>

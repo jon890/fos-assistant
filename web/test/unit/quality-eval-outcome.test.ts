@@ -29,6 +29,9 @@ test("없는 번호와 상태, HTML, 204, 응답 유실과 서버 오류는 접�
     new Response("<html>not a receipt</html>", { status: 200 }),
     new Response(null, { status: 204 }),
     Response.json({ code: "INTERNAL_ERROR" }, { status: 500 }),
+    Response.json({ code: "UPSTREAM_TIMEOUT" }, { status: 408 }),
+    Response.json({ code: "VALIDATION_FAILED" }, { status: 400 }),
+    Response.json({ code: "QUALITY_RUN_BUSY" }, { status: 429 }),
   ]) {
     const found = await startOutcome(Promise.resolve(response), "여기에");
     assert.equal(found.error, true);

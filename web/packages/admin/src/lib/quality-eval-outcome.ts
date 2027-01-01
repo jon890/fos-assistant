@@ -32,6 +32,18 @@ export function evalReceipt(payload: unknown): EvalReceipt | undefined {
   return { publicId, status };
 }
 
+/** 시작을 열기 전에 명시적으로 거절하는 서버 코드와 상태다. 중계 오류만으로 미접수를 단정하지 않는다. */
+const REJECTIONS: Readonly<Record<string, number>> = {
+  QUALITY_EVAL_BUNDLE_UNKNOWN: 400,
+  UNAUTHENTICATED: 401,
+  ACCESS_REVOKED: 401,
+  FORBIDDEN: 403,
+  EVALUATION_USER_MISSING: 409,
+  EVALUATION_USER_NOT_READY: 409,
+  QUALITY_RUN_BUSY: 409,
+  SERVICE_UPDATING: 409,
+};
+
 const UNKNOWN: QualityEvalMessage = {
   error: true,
   uncertain: true,
@@ -68,10 +80,10 @@ export async function startOutcome(
         message?: unknown;
       };
       if (typeof code !== "string" || !code) return UNKNOWN;
-      if (response.status >= 500)
+      if (REJECTIONS[code] !== response.status)
         return {
           ...UNKNOWN,
-          text: `${describeAdminError(code, "서버 오류가 발생했어요.")} ${UNKNOWN.text}`,
+          text: `${describeAdminError(code, "응답을 확인하지 못했어요.")} ${UNKNOWN.text}`,
         };
       return {
         error: true,

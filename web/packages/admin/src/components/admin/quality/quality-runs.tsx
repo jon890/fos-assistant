@@ -20,7 +20,7 @@ import { readJson } from "../../../lib/read-json.ts";
  *
  * <p>평가 사용자가 없으면 기록 대신 준비 칸만 보인다.
  */
-export function QualityRuns() {
+export function QualityRuns({ viewerId }: { viewerId: number }) {
   const [evaluation, setEvaluation] = useState<EvaluationUserStatus | null>(
     null,
   );
@@ -64,7 +64,7 @@ export function QualityRuns() {
           )}
           {evaluation.missing.includes("USER") ? null : (
             <>
-              <QualityEvals />
+              <QualityEvals viewerId={viewerId} />
               <QualityScenarios ready={evaluation.ready} />
             </>
           )}
