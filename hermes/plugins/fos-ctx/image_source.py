@@ -115,6 +115,9 @@ _links: dict = {}
 _found: dict = {}
 # 호출마다 대표 사진 대신 받은 후보의 이름이다. `_links` 와 같은 키로 기억하고 함께 잊는다.
 _previews: dict = {}
+# 그림 결과는 같은 호출 키라도 실제로 넘긴 사본 경로가 다르다. 이미 시작한 그림의 사본과 영수증은
+# 정확한 결과가 오거나 기존 수명 정리까지 남긴다. 현재 키의 표시와 별개며 같은 상한을 갖는다.
+_image_receipts: dict = {}
 _copies_lock = threading.Lock()
 
 
@@ -201,6 +204,12 @@ def _sweep(folder: pathlib.Path) -> None:
                     entry.unlink()
                     old = str(entry)
                     _copy_users.pop(old, None)
+                    for identity in list(_image_receipts):
+                        if old in identity[2]:
+                            _image_receipts.pop(identity)
+                            old_key = identity[:2]
+                            if tuple(_copies.get(old_key, ())) == identity[2]:
+                                _forget_current(old_key)
                     for paths in _copies.values():
                         if old in paths:
                             paths.remove(old)
@@ -258,15 +267,21 @@ def _fetch(url: str, token: str, ctx: dict, source: str, deadline: float):
         preview if is_link and preview in OTHER_PREVIEWS else None)
 
 
-def _remember(session_id: str, tool_call_id: str, paths, links=(), found=(), previews=()) -> None:
+def _remember(session_id: str, tool_call_id: str, paths, links=(), found=(), previews=(), *, image=False) -> None:
     with _copies_lock:
+        key = (session_id, tool_call_id)
+        if image:
+            while len(_image_receipts) >= MAX_CALLS:
+                oldest = next(iter(_image_receipts))
+                _image_receipts.pop(oldest)
+                # 더 이상 기억하지 않는 사본은 기존 수명 정리가 맡는다. 새 호출이 실행 중인 사본을 지우지 않는다.
+                old_key = oldest[:2]
+                if tuple(_copies.get(old_key, ())) == oldest[2]:
+                    _forget_current(old_key)
+            _image_receipts[(*key, tuple(paths))] = (tuple(links), tuple(found), tuple(previews))
         while len(_copies) >= MAX_CALLS:
             oldest = next(iter(_copies))
-            _copies.pop(oldest)
-            _links.pop(oldest, None)
-            _found.pop(oldest, None)
-            _previews.pop(oldest, None)
-        key = (session_id, tool_call_id)
+            _forget_current(oldest)
         _copies[key] = list(paths)
         for remembered, values in ((_links, links), (_found, found), (_previews, previews)):
             # 같은 호출 키가 다시 오면 앞 호출의 값이 남지 않게 빈 값은 지운다.
@@ -320,15 +335,64 @@ def mask_copy_paths(text: str) -> str:
     return re.sub(folder + r"/[0-9a-f]{32}(?:" + suffixes + r")", "대화 사진", text)
 
 
+def _forget_current(key) -> list:
+    """잠금을 쥔 쪽이 현재 호출 표시만 지운다."""
+    paths = _copies.pop(key, [])
+    _links.pop(key, None)
+    _found.pop(key, None)
+    _previews.pop(key, None)
+    return paths
+
+
 def release(session_id, tool_call_id) -> list:
-    """그 호출의 사본을 지우고 경로 목록을 돌려준다. 결과 hook 이 결과의 경로를 가릴 때 쓴다."""
+    """현재 기록을 지운다. 이미 시작한 그림은 자신의 정확한 결과가 사본을 지운다."""
+    key = (session_id or "", tool_call_id or "")
     with _copies_lock:
-        paths = _copies.pop((session_id or "", tool_call_id or ""), [])
-        _links.pop((session_id or "", tool_call_id or ""), None)
-        _found.pop((session_id or "", tool_call_id or ""), None)
-        _previews.pop((session_id or "", tool_call_id or ""), None)
+        paths = _forget_current(key)
+        if (*key, tuple(paths)) in _image_receipts:
+            return []
     _remove(paths)
     return paths
+
+
+def _result_paths(args):
+    """Hermes 가 결과 hook 에 넘기는 바뀐 인자의 사본 경로다. 순서와 중복 제거는 받기와 같다."""
+    if not isinstance(args, dict):
+        return None
+    base, refs = args.get("image_url"), args.get("reference_image_urls")
+    if refs in (None, ""):
+        refs = []
+    elif isinstance(refs, str):
+        refs = [refs]
+    if not isinstance(refs, list) or (base not in (None, "") and not isinstance(base, str)):
+        return None
+    values = ([base] if base else []) + refs
+    if not all(isinstance(value, str) for value in values):
+        return None
+    return tuple(dict.fromkeys(values))
+
+
+def consume_image_sources(session_id, tool_call_id, args):
+    """결과의 정확한 사본을 확인하고 링크와 후보를 한 번에 꺼낸다.
+
+    같은 호출 키로 다시 받은 뒤 앞 결과가 돌아와도 뒤 호출의 영수증이나 사본을 가져가지 않는다.
+    경로를 확인할 수 없으면 출처를 단정하지 않고 새 기록을 남겨 둔다.
+    """
+    key = (session_id or "", tool_call_id or "")
+    expected = _result_paths(args)
+    with _copies_lock:
+        if not expected:
+            return (), (), ""
+        receipt = _image_receipts.pop((*key, expected), None)
+        current = _copies.get(key)
+        if receipt is not None:
+            links, found, previews = receipt
+            if current and expected == tuple(current):
+                _forget_current(key)
+        else:
+            return (), (), ""
+    _remove(expected)
+    return links, found, _preview_note(previews)
 
 
 def links_for(session_id, tool_call_id) -> list:
@@ -347,19 +411,23 @@ def preview_note_for(session_id, tool_call_id) -> str:
     """대표 사진 대신 다른 후보를 쓴 호출이면 모델에게 알릴 한 줄이다. 결과 hook 이 사본을 지우기 전에 읽는다. 없으면 빈 글이다."""
     with _copies_lock:
         previews = list(_previews.get((session_id or "", tool_call_id or ""), []))
+    return _preview_note(previews)
+
+
+def _preview_note(previews) -> str:
     if not previews:
         return ""
     return "페이지의 대표 사진을 쓰지 못해 다른 사진(%s)을 썼다. 답에 한 줄 알린다." % ", ".join(OTHER_PREVIEWS[name] for name in previews)
 
 
-def prepare(args, session_id: str, tool_call_id: str, *, vision=False):
+def prepare(args, session_id: str, tool_call_id: str, *, vision=False, clear_previous=True):
     """가리킴을 받아 `modify` 에 넣을 인자를 돌려준다. 쓸 수 없으면 막는 글(str)이다. 받을 것이 없으면 None 이다.
 
     하나라도 받지 못하면 받은 사본을 지우고 막는다(스펙 generated-image DECISION32). 예외는 부르는 쪽이 잡아 막는다.
     """
     # 같은 키의 새 준비는 지난 호출의 링크와 사본을 이어 받지 않는다.
     # 결과 hook 이 누락된 경우에도 빈 입력이나 막힌 입력이 옛 영수증을 쓰지 않게 한다.
-    if session_id and tool_call_id:
+    if clear_previous and session_id and tool_call_id:
         release(session_id, tool_call_id)
     if vision:
         source = args.get("image_url") if isinstance(args, dict) else None
@@ -389,21 +457,23 @@ def prepare(args, session_id: str, tool_call_id: str, *, vision=False):
     try:
         problems = _fetch_all(url, token, ctx, ([base] if base else []) + refs, folder, deadline, copies, written, links, found,
                               previews, vision_session=session_id if vision else None)
+        if not problems:
+            if vision:
+                changed = {"image_url": copies[base.strip()]}
+            else:
+                changed = {"reference_image_urls": [copies[value.strip()] for value in refs]}
+                if base:
+                    changed["image_url"] = copies[base.strip()]
+                elif "image_url" in args:
+                    changed["image_url"] = None
     except BaseException:
-        # 쓰기가 실패해도 이미 쓴 사본을 남기지 않는다. 막는 글은 부르는 쪽이 만든다.
+        # 이번에 쓴 사본만 지운다. 같은 키에서 나중에 성공한 호출의 사본은 건드리지 않는다.
         _remove(written)
         raise
     if problems:
         _remove(written)
         return message(problems, vision=vision)
-    _remember(session_id, tool_call_id, written, links, found, previews)
-    if vision:
-        return {"image_url": copies[base.strip()]}
-    changed = {"reference_image_urls": [copies[value.strip()] for value in refs]}
-    if base:
-        changed["image_url"] = copies[base.strip()]
-    elif "image_url" in args:
-        changed["image_url"] = None
+    _remember(session_id, tool_call_id, written, links, found, previews, image=not vision)
     return changed
 
 

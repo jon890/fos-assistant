@@ -385,12 +385,13 @@ class LinkTest(ImageSourceFixture):
         for preview, label in (("twitter", "트위터 카드의 사진"), ("json-ld", "상품 정보의 사진")):
             with self.subTest(preview=preview):
                 self.previews = {"link:shop.example.com/goods/1": preview}
-                self.assertEqual(self.call("link:shop.example.com/goods/1")["action"], "modify")
+                decision = self.call("link:shop.example.com/goods/1")
+                self.assertEqual(decision["action"], "modify")
                 self.assertEqual(self.preview_note(),
                                  "페이지의 대표 사진을 쓰지 못해 다른 사진(%s)을 썼다. 답에 한 줄 알린다." % label)
                 self.plugin.transform_tool_result(
                     tool_name="image_generate", result=json.dumps({"success": False, "error": "rate limit"}),
-                    args={}, session_id=base.VECTOR_SESSION, tool_call_id="call_1")
+                    args=decision["args"], session_id=base.VECTOR_SESSION, tool_call_id="call_1")
                 self.assertEqual(self.preview_note(), "")
 
     def test_same_call_key_forgets_previous_values(self):
@@ -409,7 +410,7 @@ class LinkTest(ImageSourceFixture):
         self.call("attachment:11")
         self.assertEqual((self.remembered_links(), self.remembered_found(), self.preview_note()), ([], [], ""))
 
-    def test_reused_call_with_invalid_source_releases_previous_receipt_and_copy(self):
+    def test_reused_call_with_invalid_source_clears_current_but_preserves_owned_copy(self):
         source = "link:shop.example.com/goods/1"
         self.found = {source}
         self.previews = {source: "json-ld"}
@@ -418,6 +419,9 @@ class LinkTest(ImageSourceFixture):
         self.assertTrue(old_path.is_file())
         self.assertEqual(self.call("/not-a-reference")["action"], "block")
         self.assertEqual((self.remembered_links(), self.remembered_found(), self.preview_note()), ([], [], ""))
+        self.assertTrue(old_path.exists(), "아직 진행 중인 앞 그림의 사본은 결과가 지운다")
+        self.plugin.transform_tool_result(tool_name="image_generate", args=first["args"],
+                result=json.dumps({"success": False}), session_id=base.VECTOR_SESSION, tool_call_id="call_1")
         self.assertFalse(old_path.exists())
 
     def test_reused_call_failed_fetch_clears_previous_receipt(self):
