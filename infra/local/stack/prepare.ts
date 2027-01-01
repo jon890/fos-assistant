@@ -46,6 +46,7 @@ import { writeBundles } from "./quality-bundles.ts";
 import { localSecrets, readUserEnv, writeSecretEnvFiles } from "./secrets.ts";
 import { SANDBOX_NETWORK } from "./side-containers.ts";
 import { checkout, hermesPins } from "./sources.ts";
+import { webBuild } from "./web-build.ts";
 
 /** compose.env 에 적는 값이다. 이미지 이름을 정하는 칸은 빠지면 안 된다. */
 export type ComposeValues = ImageTags & Record<string, string>;
@@ -54,6 +55,7 @@ export type ComposeValues = ImageTags & Record<string, string>;
 export function prepare(
   services: string[] = [],
   reattach = true,
+  noDeps = false,
 ): ComposeValues {
   // 띄울 수 없는 Docker 면 파일을 만들기 전에 멈춘다
   const host = currentDockerHost();
@@ -94,6 +96,7 @@ export function prepare(
       "browser/service/synthetic/synthetic-stores.json",
     ]),
   );
+  const web = webBuild();
   const values: ComposeValues = {
     FOS_LOCAL_PROJECT: SLOT.project,
     FOS_LOCAL_PREFIX: SLOT.containerPrefix,
@@ -129,7 +132,8 @@ export function prepare(
         ? browserBase
         : `${browserBase}-u${host.browserUid}`,
     CONNECTORS_TAG: contentHash(["connectors"]),
-    WEB_TAG: contentHash(["web", "contracts"]),
+    WEB_TAG: web.sourceTag,
+    WEB_SOURCE_COMMIT: web.sourceCommit,
     BACKEND_SOURCE_TAG: backendBuild.sourceTag,
     QUALITY_BUNDLES_TAG: writeBundles(),
     HERMES_BUNDLE_TAG: installHermesBundle(),
@@ -173,6 +177,6 @@ export function prepare(
   values.FAKE_PLUGINS_TAG = installConnectors(images.connectors);
   writeComposeEnv(values);
   // Hermes 만 다시 만드는 up 은 jar 를 만들지도 지우지도 않는다. 다른 워크트리가 띄운 backend 의 jar 를 지우지 않게 한다
-  if (upTouchesBackend(services)) buildBackendJar(backendBuild);
+  if (upTouchesBackend(services, noDeps)) buildBackendJar(backendBuild);
   return values;
 }

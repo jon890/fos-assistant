@@ -290,6 +290,8 @@ services:
       context: ../../web
       additional_contexts:
         repo: ../..
+      args:
+        SOURCE_COMMIT: ${WEB_SOURCE_COMMIT:-}
     ports: ["127.0.0.1:${WEB_PORT}:3000"]
     depends_on:
       backend: { condition: service_healthy }
