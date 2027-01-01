@@ -63,6 +63,7 @@ function MessageBubbleRow({
   bubbleQuotes,
   onOpenArtifact,
   liveActivity,
+  waitingFallback,
   liveImages = [],
   answerFooter,
   memoryUses,
@@ -101,6 +102,8 @@ function MessageBubbleRow({
   onOpenArtifact?(messageId: Turn["id"], path: string, name: string): void;
   /** 답이 흘러나오는 동안의 진행 중 작업 과정이다. 저장된 블록과 같은 자리에 그린다 */
   liveActivity?: React.ReactNode;
+  /** 도구 줄 없이 첫 표시할 답을 기다리는 동안 쓰는 기존 기다림 표시다 */
+  waitingFallback?: React.ReactNode;
   /** 답이 흘러나오는 동안 받은, 아직 답에 묶이지 않은 그림 경로다 */
   liveImages?: string[];
   answerFooter?: React.ReactNode;
@@ -238,6 +241,7 @@ function MessageBubbleRow({
           content={turn.content}
           reveal={turn.reveal}
           streaming={streaming}
+          waitingFallback={waitingFallback}
           bubbles
           replies={askReplies}
           openUntil={askOpenUntil}

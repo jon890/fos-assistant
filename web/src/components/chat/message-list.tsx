@@ -179,6 +179,9 @@ export function MessageList({
     queued: queuedItems,
   });
   const liveCharacter = useLiveAvatar(liveAvatar);
+  const waitingIndicator = (
+    <WaitingIndicator assistantName={assistantName} avatar={liveCharacter} />
+  );
   const liveActivityBlock = activity ? (
     <ActivityBlock
       mode="live"
@@ -319,6 +322,11 @@ export function MessageList({
                             ? liveActivityBlock
                             : undefined
                         }
+                        waitingFallback={
+                          pendingAssistant && sending && !hasLiveActivity
+                            ? waitingIndicator
+                            : undefined
+                        }
                       />
                       {turn.role === "ASSISTANT"
                         ? renderTasks?.(
@@ -364,14 +372,7 @@ export function MessageList({
                       agent={answerAgentOf({}, pendingLabel)}
                       className="animate-message-assistant"
                     >
-                      {pendingActivity ? (
-                        liveActivityBlock
-                      ) : (
-                        <WaitingIndicator
-                          assistantName={assistantName}
-                          avatar={liveCharacter}
-                        />
-                      )}
+                      {pendingActivity ? liveActivityBlock : waitingIndicator}
                       <GeneratedImages
                         images={withLiveImages([], pendingImages)}
                         conversationId={conversationId}
