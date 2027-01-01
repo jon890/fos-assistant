@@ -1,0 +1,37 @@
+name: Disposable synthetic topology
+on:
+  pull_request:
+    paths:
+      - 'infra/local/stack/disposable-test/**'
+      - 'infra/local/stack/disposable-claims.ts'
+      - 'infra/local/shared/disposable-namespace.ts'
+      - 'infra/local/shared/config.ts'
+      - 'test/e2e/fake-hermes.ts'
+      - 'test/e2e/mcp-context.ts'
+      - 'test/e2e/fake-hermes/**'
+      - 'hermes/tests/hermes_contract.py'
+      - 'backend/core/src/testFixtures/resources/hermes/**'
+      - '.github/workflows/ci-disposable-topology.yml'
+permissions:
+  contents: read
+jobs:
+  disposable-topology:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: 검사할 PR 커밋 확인
+        env:
+          EXPECTED_SHA: ${{ github.sha }}
+        run: test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version-file: .tool-versions
+          package-manager-cache: false
+      - name: 합성 소유 경계 단위 검사
+        run: node --test infra/local/stack/disposable-test/topology.test.ts infra/local/stack/disposable-test/fake-runtime.test.ts
+      - name: 계정 없는 A/B Docker topology 검사
+        run: node infra/local/stack/disposable-test/run.ts --synthetic-ci
