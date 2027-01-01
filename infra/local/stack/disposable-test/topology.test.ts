@@ -696,3 +696,152 @@ test("실패 명령과 종류만 공개하고 실제 오류 값은 포함하지 
     rmSync(home, { recursive: true, force: true });
   }
 });
+
+// 공식 Docker CLI 의 raw map fallback(missingkey=error) 과 Go template index 의 누락 map 키 동작을
+// 이 한정된 projection 문법으로 재현한다. 실제 Docker / Go runtime 실행이 아니다.
+function rawInspectProjection(
+  template: string,
+  raw: Record<string, unknown>,
+): string {
+  const object = (value: unknown): value is Record<string, unknown> =>
+    typeof value === "object" && value !== null && !Array.isArray(value);
+  const read = (path: string) =>
+    path
+      .slice(1)
+      .split(".")
+      .reduce<unknown>((value, key) => {
+        if (!object(value) || !Object.hasOwn(value, key))
+          throw new Error("missing strict map key");
+        return value[key];
+      }, raw);
+  return template.replace(
+    /\{\{json (\.[A-Za-z.]+|\(index \.[A-Za-z.]+ "[A-Za-z]+"\))\}\}/g,
+    (_, expr: string) => {
+      const index = /^\(index (\.[A-Za-z.]+) "([A-Za-z]+)"\)$/.exec(expr);
+      if (!index) return JSON.stringify(read(expr));
+      const parent = read(index[1]!);
+      if (!object(parent)) throw new Error("invalid parent");
+      return JSON.stringify(
+        Object.hasOwn(parent, index[2]!) ? parent[index[2]!] : null,
+      );
+    },
+  );
+}
+
+function rawContainer(value: Container): Record<string, unknown> {
+  return {
+    Id: value.id,
+    Name: "/" + value.name,
+    Config: {
+      Labels: value.labels,
+      User: value.user,
+      Env: ["SYNTHETIC_NOT_PROJECTED"],
+    },
+    NetworkSettings: { Networks: value.networks },
+    Mounts: value.mounts,
+    State: { Running: value.running },
+    HostConfig: {
+      PortBindings: value.ports,
+      Privileged: value.privileged,
+      CapDrop: value.capDrop,
+      NetworkMode: value.networkMode,
+      SecurityOpt: value.securityOpt,
+      ...(value.hostMounts === null ? {} : { Mounts: value.hostMounts }),
+    },
+  };
+}
+
+test("빈 HostConfig.Mounts 가 생략된 공식 API web 모양도 선택적 projection 만 허용한다", () => {
+  const a = fixture(),
+    home = newSyntheticHome();
+  const web = a.containers.web,
+    mysql = a.containers.mysql;
+  const raw = rawContainer(web);
+  try {
+    const docker = new FixtureDocker(home, (args) => {
+      assert.deepEqual(args.slice(0, 3), ["container", "inspect", "--format"]);
+      const template = args[3]!;
+      assert(template.includes('index .HostConfig "Mounts"'));
+      // 예전 직접 필드 선택은 omitempty 로 누락된 web 에서 실패한다.
+      const old = template.replace(
+        '(index .HostConfig "Mounts")',
+        ".HostConfig.Mounts",
+      );
+      assert.throws(
+        () => rawInspectProjection(old, raw),
+        /missing strict map key/,
+      );
+      const body = rawInspectProjection(
+        template,
+        args.at(-1) === web.id ? raw : rawContainer(mysql),
+      );
+      assert(!body.includes("SYNTHETIC_NOT_PROJECTED"));
+      return { status: 0, stdout: body, stderr: "" };
+    });
+    assert.equal(docker.container(web.id).hostMounts, null);
+    assert.equal(
+      docker.container(mysql.id).hostMounts?.[0]?.VolumeOptions?.NoCopy,
+      true,
+    );
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test("필수 identity/권한/망/마운트 projection 누락이나 틀린 타입은 빈 목록으로 간주하지 않는다", () => {
+  const a = fixture(),
+    home = newSyntheticHome();
+  try {
+    const valid = a.containers.web;
+    const variants: unknown[] = [];
+    for (const key of [
+      "id",
+      "privileged",
+      "securityOpt",
+      "networkMode",
+      "networks",
+      "mounts",
+      "hostMounts",
+      "ports",
+      "running",
+      "labels",
+      "capDrop",
+      "user",
+    ]) {
+      const missing = { ...valid } as Partial<Container>;
+      delete (missing as Record<string, unknown>)[key];
+      variants.push(missing);
+    }
+    variants.push(
+      { ...valid, privileged: "false" },
+      { ...valid, networks: { fixture: {} } },
+      { ...valid, hostMounts: [{ Type: "volume", Target: "/fixture" }] },
+      {
+        ...valid,
+        hostMounts: [
+          {
+            Type: "volume",
+            Source: "fixture",
+            Target: "/fixture",
+            VolumeOptions: { NoCopy: "true" },
+          },
+        ],
+      },
+    );
+    for (const [i, value] of variants.entries()) {
+      const child = join(home, "case-" + i);
+      mkdirSync(child);
+      const docker = new FixtureDocker(child, () => ({
+        status: 0,
+        stdout: JSON.stringify(value),
+        stderr: "",
+      }));
+      assert.throws(
+        () => docker.container(valid.id),
+        /container inspect projection/,
+      );
+    }
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+});

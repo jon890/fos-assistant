@@ -11,8 +11,12 @@ import {
 import { join } from "node:path";
 import type { Container, Inventory, Network, Volume } from "./topology.ts";
 
+// Moby HostConfig.Mounts 는 빈 배열이면 생략된다(json omitempty). ID 는 Go 필드명과 JSON 키도 다르므로
+// Docker CLI 의 raw map fallback(missingkey=error) 에서 이 선택적 필드만 index 로 읽는다. 필수 필드는 계속 엄격히 읽는다.
+// https://github.com/moby/moby/blob/master/api/types/container/hostconfig.go
+// https://github.com/docker/cli/blob/master/cli/command/inspect/inspector.go
 const CONTAINER =
-  '{"id":{{json .Id}},"name":{{json .Name}},"labels":{{json .Config.Labels}},"networks":{{json .NetworkSettings.Networks}},"mounts":{{json .Mounts}},"ports":{{json .HostConfig.PortBindings}},"running":{{json .State.Running}},"user":{{json .Config.User}},"privileged":{{json .HostConfig.Privileged}},"capDrop":{{json .HostConfig.CapDrop}},"networkMode":{{json .HostConfig.NetworkMode}},"hostMounts":{{json .HostConfig.Mounts}},"securityOpt":{{json .HostConfig.SecurityOpt}}}';
+  '{"id":{{json .Id}},"name":{{json .Name}},"labels":{{json .Config.Labels}},"networks":{{json .NetworkSettings.Networks}},"mounts":{{json .Mounts}},"ports":{{json .HostConfig.PortBindings}},"running":{{json .State.Running}},"user":{{json .Config.User}},"privileged":{{json .HostConfig.Privileged}},"capDrop":{{json .HostConfig.CapDrop}},"networkMode":{{json .HostConfig.NetworkMode}},"hostMounts":{{json (index .HostConfig "Mounts")}},"securityOpt":{{json .HostConfig.SecurityOpt}}}';
 const NETWORK =
   '{"id":{{json .Id}},"name":{{json .Name}},"labels":{{json .Labels}},"internal":{{json .Internal}},"ipv6":{{json .EnableIPv6}},"containers":{{json .Containers}}}';
 const VOLUME =
@@ -24,6 +28,120 @@ function rows(text: string): string[] {
 
 function jsonRecords<T>(text: string): T[] {
   return rows(text).map((line) => JSON.parse(line) as T);
+}
+
+function record(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+function strings(value: unknown): value is string[] {
+  return Array.isArray(value) && value.every((it) => typeof it === "string");
+}
+function stringMap(value: unknown): value is Record<string, string> {
+  return (
+    record(value) && Object.values(value).every((it) => typeof it === "string")
+  );
+}
+type InspectGroup =
+  | "JSON"
+  | "ROSTER"
+  | "IDENTITY"
+  | "NETWORK"
+  | "MOUNTS"
+  | "SECURITY";
+function inspectSchema(group: InspectGroup): never {
+  throw new Error(
+    "fixture ownership conflict: container inspect projection:" + group,
+  );
+}
+
+/** 출력 자체가 잘못된 때도 소유/권한/설정이 비어 있다고 추측하지 않는다. */
+function containerProjection(value: unknown): Container {
+  if (!record(value)) return inspectSchema("JSON");
+  const {
+    id,
+    name,
+    labels,
+    networks,
+    mounts,
+    ports,
+    running,
+    user,
+    privileged,
+    capDrop,
+    networkMode,
+    hostMounts,
+    securityOpt,
+  } = value;
+  if (
+    typeof id !== "string" ||
+    !id ||
+    typeof name !== "string" ||
+    !name ||
+    (labels !== null && !stringMap(labels)) ||
+    typeof running !== "boolean"
+  )
+    return inspectSchema("IDENTITY");
+  if (
+    (networks !== null &&
+      (!record(networks) ||
+        !Object.values(networks).every(
+          (it) => record(it) && typeof it.NetworkID === "string",
+        ))) ||
+    (ports !== null && !record(ports)) ||
+    typeof networkMode !== "string" ||
+    !networkMode
+  )
+    return inspectSchema("NETWORK");
+  if (
+    typeof user !== "string" ||
+    typeof privileged !== "boolean" ||
+    (capDrop !== null && !strings(capDrop)) ||
+    (securityOpt !== null && !strings(securityOpt))
+  )
+    return inspectSchema("SECURITY");
+  if (
+    (mounts !== null &&
+      (!Array.isArray(mounts) ||
+        !mounts.every(
+          (it) =>
+            record(it) &&
+            typeof it.Type === "string" &&
+            typeof it.Source === "string" &&
+            typeof it.Destination === "string" &&
+            typeof it.RW === "boolean" &&
+            (!Object.hasOwn(it, "Name") || typeof it.Name === "string"),
+        ))) ||
+    (hostMounts !== null &&
+      (!Array.isArray(hostMounts) ||
+        !hostMounts.every(
+          (it) =>
+            record(it) &&
+            typeof it.Type === "string" &&
+            typeof it.Source === "string" &&
+            typeof it.Target === "string" &&
+            (!Object.hasOwn(it, "VolumeOptions") ||
+              (record(it.VolumeOptions) &&
+                (!Object.hasOwn(it.VolumeOptions, "NoCopy") ||
+                  typeof it.VolumeOptions.NoCopy === "boolean"))),
+        )))
+  )
+    return inspectSchema("MOUNTS");
+  // projection 의 null 은 API 가 알려 준 빈 목록이다. 필수 키 누락/틀린 타입은 위에서 거절했다.
+  return {
+    id,
+    name: name.replace(/^\//, ""),
+    labels: labels ?? {},
+    networks: (networks ?? {}) as Container["networks"],
+    mounts: (mounts ?? []) as Container["mounts"],
+    ports: ports as Container["ports"],
+    running,
+    user,
+    privileged,
+    capDrop,
+    networkMode,
+    hostMounts: hostMounts as Container["hostMounts"],
+    securityOpt,
+  };
 }
 
 /** Docker 오류 원문에는 환경 정보가 있을 수 있다. 디스크·메모리 부족만 코드로 분류한다. */
@@ -201,6 +319,11 @@ export function diagnosticReason(error: unknown): string {
   if (error.message === "hosted synthetic CI only") return "HOSTED_ONLY";
   if (error.message === "synthetic temp anchor unavailable")
     return "TEMP_ANCHOR_REJECTED";
+  const projection =
+    /^fixture ownership conflict: container inspect projection:(JSON|ROSTER|IDENTITY|NETWORK|MOUNTS|SECURITY)$/.exec(
+      error.message,
+    );
+  if (projection) return "INSPECT_PROJECTION_REJECTED:" + projection[1];
   if (error.message.startsWith("fixture ownership conflict: "))
     return "OWNERSHIP_REJECTED";
   if (error.message.startsWith("synthetic Docker step failed: "))
@@ -264,17 +387,29 @@ export class FixtureDocker {
     return result.stdout.trim();
   }
   private containers(ids: string[]): Container[] {
-    return ids.length
-      ? jsonRecords<Container>(
-          this.run(["container", "inspect", "--format", CONTAINER, ...ids]),
-        ).map((it) => ({
-          ...it,
-          name: it.name.replace(/^\//, ""),
-          labels: it.labels ?? {},
-          networks: it.networks ?? {},
-          mounts: it.mounts ?? [],
-        }))
-      : [];
+    if (!ids.length) return [];
+    const output = this.run([
+      "container",
+      "inspect",
+      "--format",
+      CONTAINER,
+      ...ids,
+    ]);
+    let values: unknown[];
+    try {
+      values = jsonRecords<unknown>(output);
+    } catch {
+      return inspectSchema("JSON");
+    }
+    if (values.length !== ids.length) return inspectSchema("ROSTER");
+    const projected = values.map(containerProjection);
+    if (
+      new Set(ids).size !== ids.length ||
+      new Set(projected.map((it) => it.id)).size !== ids.length ||
+      ids.some((id) => !projected.some((it) => it.id === id))
+    )
+      return inspectSchema("ROSTER");
+    return projected;
   }
   private networks(ids: string[]): Network[] {
     return ids.length
