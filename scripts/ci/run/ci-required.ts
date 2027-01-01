@@ -113,15 +113,21 @@ export function judge(
       result === "skipped" &&
       required.works.length === 1 &&
       REUSABLE.includes(work) &&
-      verifiedReuse.has(work) &&
       needs.changes?.outputs?.[`reuse-${work}`] === "true" &&
       needs.changes?.outputs?.["reuse-run-id"]
     ) {
+      if (verifiedReuse.has(work)) {
+        return {
+          name: required.name,
+          pass: true,
+          reason: "같은 PR 의 merge 에서 성공한 작업을 다시 확인했다",
+          reused: true,
+        };
+      }
       return {
         name: required.name,
-        pass: true,
-        reason: "같은 PR 의 merge 에서 성공한 작업을 다시 확인했다",
-        reused: true,
+        pass: false,
+        reason: `이전 검사 결과 재사용을 재검증하지 못했다. 최신 main을 반영한 새 CI 실행이 필요하다, ${work}=skipped`,
       };
     }
     const verdict = gate({ changes, run, result });
