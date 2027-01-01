@@ -51,6 +51,7 @@ jobs:
       pull-requests: read
     outputs:
       needed: ${{ steps.prepare.outputs.needed }}
+      quotaCheck: ${{ steps.prepare.outputs.quotaCheck }}
       skipped: ${{ steps.prepare.outputs.skipped }}
       head: ${{ steps.prepare.outputs.head }}
       requested: ${{ steps.prepare.outputs.model }}
@@ -153,6 +154,8 @@ jobs:
       # 도구는 읽기뿐이고, 저장소 밖과 토큰이 남는 자리(/proc, .git)는 읽지 못한다.
       - name: Claude 가 읽고 JSON 을 낸다
         id: claude
+        # 기본 브랜치의 기록 단계가 소진과 일반 실패를 구분할 때만 뒤로 넘긴다.
+        continue-on-error: ${{ needs.prepare.outputs.quotaCheck == 'true' }}
         uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1.0.298
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
@@ -167,6 +170,7 @@ jobs:
             --json-schema '${{ needs.prepare.outputs.schema }}'
       - name: 결과와 실제로 쓴 모델 기록
         env:
+          CLAUDE_OUTCOME: ${{ steps.claude.outcome }}
           EXECUTION_FILE: ${{ steps.claude.outputs.execution_file }}
           REVIEW_KEY: ${{ needs.prepare.outputs.key }}
           REVIEW_PART: ${{ matrix.part.number }}

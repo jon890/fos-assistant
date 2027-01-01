@@ -21,6 +21,10 @@ import {
 } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import {
+  actionDiagnostic,
+  isQuotaExhausted,
+} from "./claude-review-diagnostic.ts";
 import { report } from "./pr-size.mjs";
 import {
   git,
@@ -147,6 +151,7 @@ export type Recorded = {
   key: string;
   number: number;
   used: string;
+  quotaExhausted?: true;
 } & Output;
 
 /** 이번 준비에서 나온 결과만 고른다. */
@@ -154,7 +159,9 @@ export function outputsOf(records: Recorded[], key: string) {
   const mine = records.filter((record) => key !== "" && record.key === key);
   return {
     results: new Map(mine.map((record) => [record.number, record])),
-    used: [...new Set(mine.flatMap(({ used }) => used.split(", ")))]
+    used: [
+      ...new Set(mine.flatMap(({ used }) => (used ? used.split(", ") : []))),
+    ]
       .toSorted()
       .join(", "),
   };
@@ -402,6 +409,7 @@ function prepare(directory: string): void {
   const skipped = needed ? "" : skipReason(range.mode, changes.length);
   output({
     needed: String(needed),
+    quotaCheck: "true",
     skipped,
     head,
     model: REVIEW_MODEL,
@@ -449,6 +457,21 @@ function readModels(file: string | undefined): string {
 
 function record(directory: string): void {
   const env = process.env;
+  const failed = env.CLAUDE_OUTCOME === "failure";
+  if (failed) {
+    if (
+      env.REVIEW_RESULT ||
+      !isQuotaExhausted(actionDiagnostic(env.EXECUTION_FILE, env.RUNNER_TEMP))
+    )
+      throw new Error(
+        "Claude 실행이 실패했다. 명시적인 사용량 소진을 확인하지 못했다",
+      );
+  } else if (
+    (env.CLAUDE_OUTCOME != null && env.CLAUDE_OUTCOME !== "success") ||
+    !env.REVIEW_RESULT?.trim()
+  ) {
+    throw new Error("Claude 리뷰 결과가 없다");
+  }
   const number = Number(env.REVIEW_PART);
   if (!Number.isInteger(number) || number < 1)
     throw new Error("부분 번호는 양의 정수여야 한다");
@@ -462,7 +485,8 @@ function record(directory: string): void {
         "utf8",
       ),
     ) as string[],
-    used: readModels(env.EXECUTION_FILE),
+    used: failed ? "" : readModels(env.EXECUTION_FILE),
+    ...(failed ? { quotaExhausted: true } : {}),
   };
   mkdirSync(directory, { recursive: true });
   writeFileSync(
@@ -481,6 +505,50 @@ function readRecords(directory: string): Recorded[] {
     );
 }
 
+/** 소진 외의 실패가 없을 때만 경고로 마친다. 다른 부분에서 확인한 지적은 미완료로 게시한다. */
+export function reviewForPublish(
+  parts: Part[],
+  results: Map<number, Recorded>,
+  threads: Thread[],
+) {
+  if (![...results.values()].some((r) => r.quotaExhausted === true))
+    return mergeResults(parts, results, threads);
+  const assigned = new Set(parts.flatMap((part) => part.threads));
+  if (results.size !== parts.length || threads.some((t) => !assigned.has(t.id)))
+    throw new Error("리뷰 범위가 달라졌다");
+  const skipped = new Set<number>();
+  const unfinished: string[] = [];
+  const reviewed = parts.filter((part) => {
+    const record = results.get(part.number);
+    if (!record) throw new Error("부분 리뷰 결과가 빠졌다");
+    if (record.quotaExhausted !== true) return true;
+    if (record.result !== "")
+      throw new Error("사용량 소진과 리뷰 결과가 함께 기록됐다");
+    for (const id of part.threads) skipped.add(id);
+    unfinished.push(...record.files);
+    return false;
+  });
+  if (!reviewed.length) return null;
+  const result = mergeResults(
+    reviewed,
+    results,
+    threads.filter((t) => !skipped.has(t.id)),
+  );
+  if (
+    result.findings.length ||
+    result.previous.some((p) => p.status === "open")
+  )
+    return {
+      ...result,
+      complete: false,
+      summary:
+        "Claude 사용량 소진으로 일부만 검토했습니다. 확인한 지적을 먼저 남깁니다.",
+      unfinished: [...result.unfinished, ...unfinished],
+    };
+  if (!result.complete) throw new Error("끝까지 보지 못한 부분이 있다");
+  return null;
+}
+
 /** 부분마다 낸 결과를 합친다. */
 function readParts(directory: string, threads: Thread[]) {
   const env = process.env;
@@ -489,7 +557,7 @@ function readParts(directory: string, threads: Thread[]) {
     readRecords(directory),
     env.REVIEW_KEY ?? "",
   );
-  const result = mergeResults(parts, results, threads);
+  const result = reviewForPublish(parts, results, threads);
   if (env.REVIEW_JOB !== "success")
     throw new Error(`리뷰 작업이 성공하지 못했다(${env.REVIEW_JOB})`);
   return { result, used };
@@ -527,6 +595,15 @@ function publish(directory: string): void {
     return;
   }
   const { result, used } = readParts(directory, threads);
+  if (!result) {
+    const warning =
+      "Claude 사용량이 소진돼 리뷰를 마치지 못했습니다. 이 커밋은 별도 검토가 필요합니다.";
+    console.log(
+      `orch-claude-review:v1 Claude 사용량 소진 · PR #${number} · ${head} · 대체 요청 미발송`,
+    );
+    summary(warning);
+    return;
+  }
   const ancestor = git(".", ["merge-base", pull.base.sha, head]).trim();
   const review = buildReview({
     result,
