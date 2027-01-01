@@ -130,6 +130,37 @@ async function routeTasks(
   );
 }
 
+test("실패한 한 줄 작업은 결과 답이 있는 경우에만 결과 보기와 다시 맡기기를 함께 보인다 @both", async ({
+  page,
+}) => {
+  const { conversationId, executionId } = await createConversation(
+    page,
+    `실패한 일 결과 ${Date.now()}`,
+  );
+  let cards = [singleWork(executionId, "FAILED", "FAILED", null)];
+  await routeTasks(page, conversationId, () => cards);
+  await page.goto(`/chat/${conversationId}`);
+  const inline = page.getByTestId("task-card");
+  const result = inline.getByRole("button", { name: "결과 보기" });
+  await expect(
+    inline.getByRole("button", { name: "다시 맡기기" }),
+  ).toBeVisible();
+  await expect(result).toHaveCount(0);
+
+  cards = [
+    singleWork(executionId, "FAILED", "FAILED", null, {
+      resultExecutionId: executionId,
+    }),
+  ];
+  await page.reload();
+  await expect(
+    inline.getByRole("button", { name: "다시 맡기기" }),
+  ).toBeVisible();
+  await expect(result).toBeVisible();
+  await result.click();
+  await expect(page.getByTestId("assistant-message").last()).toBeInViewport();
+});
+
 test("끝난 일 카드는 보고로 머리, 맨 앞, 바뀐 칸, 두 단추를 보이고 작업 과정을 펼치면 목적과 읽은 사이트, 걸린 시간이 비서가 한 일과 같은 줄로 보인다", async ({
   page,
 }, testInfo) => {
