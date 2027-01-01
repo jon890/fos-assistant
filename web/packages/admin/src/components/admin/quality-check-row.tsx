@@ -46,8 +46,9 @@ const FEATURE_TONE: Record<QualityFeatureResult["status"], string> = {
   SKIPPED: "text-muted-foreground",
 };
 
+// 배포와 관리자 화면의 「확인 시작」 은 같은 경로로 시작하여 PIPELINE 이다. 화면에서 시작 계기를 더 좁혀 추측하지 않는다.
 const TRIGGER: Record<QualityCheck["trigger"], string> = {
-  PIPELINE: "배포",
+  PIPELINE: "배포 또는 직접 시작",
   ADMIN: "다시 확인",
 };
 
