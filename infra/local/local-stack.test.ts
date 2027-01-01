@@ -1653,9 +1653,9 @@ test("Control Plane jar 는 셸과 사용자 Gradle 설정이 다른 Java 를 �
     homeDir: join(dir, "home"),
     systemDirs: [join(dir, "system")],
   };
-  assert.throws(() => backendJarGradle(search), /JDK 를 찾지 못했다/);
+  assert.throws(() => backendJarGradle("", search), /JDK 를 찾지 못했다/);
   const wanted = jdk("wanted", `${major}.0.1`);
-  const gradle = backendJarGradle(search);
+  const gradle = backendJarGradle("", search);
   // 명령 줄의 값만 사용자 전역 설정의 org.gradle.java.home 을 이긴다
   assert.equal(gradle.args[0], `-Dorg.gradle.java.home=${wanted}`);
   assert.equal(gradle.env.JAVA_HOME, wanted);

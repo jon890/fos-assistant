@@ -20,7 +20,11 @@ import {
   WEB_PORT,
   localSandboxPolicy,
 } from "../shared/config.ts";
-import { buildBackendJar, upTouchesBackend } from "./backend-jar.ts";
+import {
+  backendJarBuild,
+  buildBackendJar,
+  upTouchesBackend,
+} from "./backend-jar.ts";
 import { linkSharedCodexAuth } from "./codex-login.ts";
 import { composeArgs, writeComposeEnv } from "./compose.ts";
 import { installConnectors } from "./connectors.ts";
@@ -83,6 +87,13 @@ export function prepare(
     ),
   );
   const browserBase = `fos-local-browser:${contentHash(["browser"])}`;
+  const backendBuild = backendJarBuild(
+    contentHash([
+      "backend",
+      "contracts",
+      "browser/service/synthetic/synthetic-stores.json",
+    ]),
+  );
   const values: ComposeValues = {
     FOS_LOCAL_PROJECT: SLOT.project,
     FOS_LOCAL_PREFIX: SLOT.containerPrefix,
@@ -119,11 +130,7 @@ export function prepare(
         : `${browserBase}-u${host.browserUid}`,
     CONNECTORS_TAG: contentHash(["connectors"]),
     WEB_TAG: contentHash(["web", "contracts"]),
-    BACKEND_SOURCE_TAG: contentHash([
-      "backend",
-      "contracts",
-      "browser/service/synthetic/synthetic-stores.json",
-    ]),
+    BACKEND_SOURCE_TAG: backendBuild.sourceTag,
     QUALITY_BUNDLES_TAG: writeBundles(),
     HERMES_BUNDLE_TAG: installHermesBundle(),
     // 묶음 이미지를 만든 뒤 installConnectors 가 채운다
@@ -166,6 +173,6 @@ export function prepare(
   values.FAKE_PLUGINS_TAG = installConnectors(images.connectors);
   writeComposeEnv(values);
   // Hermes 만 다시 만드는 up 은 jar 를 만들지도 지우지도 않는다. 다른 워크트리가 띄운 backend 의 jar 를 지우지 않게 한다
-  if (upTouchesBackend(services)) buildBackendJar(values.BACKEND_SOURCE_TAG);
+  if (upTouchesBackend(services)) buildBackendJar(backendBuild);
   return values;
 }
