@@ -91,7 +91,9 @@ export function WatchList({
               <p className="mt-0.5 text-sm break-words">{checkedLine(task)}</p>
               {task.lastCheck?.blocked ? (
                 <p className="mt-0.5 text-xs text-muted-foreground">
-                  다시 켜면 다음 시각에 그 사이트에 다시 가요.
+                  {task.ended
+                    ? "작업 상세에서 종료일을 뒤로 미루거나 비워 저장한 뒤 다시 켜 주세요."
+                    : "다시 켜면 다음 시각에 그 사이트에 다시 가요."}
                 </p>
               ) : null}
             </div>
