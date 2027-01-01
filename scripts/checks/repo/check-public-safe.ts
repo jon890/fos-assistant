@@ -14,6 +14,7 @@
 // 값 목록은 PUBLIC_REPO_DENYLIST 가 가리키는 파일, 그다음 사용자 설정에서 찾는다.
 // 한 줄에 확장 정규식 하나이고 `#` 로 시작하는 줄은 건너뛴다. 정규식은 git grep -E 가 해석한다.
 // 설정이 없으면 형태 패턴만 검사한다. 설정한 목록을 읽지 못하면 검사 실패다.
+// PUBLIC_REPO_DENYLIST_REQUIRED=1 이면 목록이 없거나 비어 있을 때도 검사 실패다.
 //
 // 사용법: node scripts/checks/repo/check-public-safe.ts
 //
@@ -95,16 +96,26 @@ function main(): number {
   for (const [pattern, reason] of SHAPES) report(grep([pattern]), reason);
 
   // 기본 설정이 끊어진 링크라면 목록이 사라진 것이므로 조용히 건너뛰지 않는다.
-  if (
+  const configured =
     process.env.PUBLIC_REPO_DENYLIST ||
-    lstatSync(denylist, { throwIfNoEntry: false })
+    lstatSync(denylist, { throwIfNoEntry: false });
+  const patterns = configured
+    ? readFileSync(denylist, "utf8")
+        .split(/\r?\n/)
+        .filter((line) => line !== "" && !line.startsWith("#"))
+    : [];
+  if (
+    patterns.length === 0 &&
+    process.env.PUBLIC_REPO_DENYLIST_REQUIRED === "1"
   ) {
-    const patterns = readFileSync(denylist, "utf8")
-      .split(/\r?\n/)
-      .filter((line) => line !== "" && !line.startsWith("#"));
-    if (patterns.length) report(grep(patterns), "비공개 목록에 걸렸다");
-  } else {
-    console.log("알림: 값 목록 설정이 없어 형태 패턴만 검사했다.");
+    console.error(
+      "비공개 값 목록이 없거나 비어 있어 필수 검사를 완료하지 못했다.",
+    );
+    return 2;
+  }
+  if (patterns.length) report(grep(patterns), "비공개 목록에 걸렸다");
+  else {
+    console.log("알림: 값 목록이 없거나 비어 형태 패턴만 검사했다.");
     console.log("  목록 파일은 PUBLIC_REPO_DENYLIST 로 지정한다.");
   }
 

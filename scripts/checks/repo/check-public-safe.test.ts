@@ -30,13 +30,14 @@ function fixture(t: TestContext, content = "fixture-only-node") {
   const config = join(repo, "private-config");
   mkdirSync(join(config, "fos-assistant"), { recursive: true });
   const local = join(config, "fos-assistant", "public-repo-denylist.txt");
-  function check(override?: string) {
+  function check(override?: string, required = false) {
     const result = spawnSync(process.execPath, [script], {
       cwd: repo,
       env: {
         ...process.env,
         XDG_CONFIG_HOME: config,
         PUBLIC_REPO_DENYLIST: override,
+        PUBLIC_REPO_DENYLIST_REQUIRED: required ? "1" : undefined,
       },
       encoding: "utf8",
     });
@@ -91,4 +92,19 @@ test("목록이 없어도 원격 명령 형태를 잡고 명령 원문을 숨긴
   const result = check();
   assert.equal(result.status, 1);
   assert.match(result.output, /운영 서버에서 명령/);
+});
+
+test("비공개 목록 필수 모드는 누락된 목록과 빈 목록을 실패로 처리한다", (t) => {
+  const { check, denylist, local } = fixture(t);
+  assert.equal(check(undefined, true).status, 2);
+  assert.equal(check().status, 0);
+  writeFileSync(local, "# 주석\n\n");
+  assert.equal(check(undefined, true).status, 2);
+  assert.equal(check().status, 0);
+  assert.equal(check(denylist, true).status, 1);
+  writeFileSync(local, "fixture-only-node\n");
+  assert.equal(check(undefined, true).status, 1);
+  writeFileSync(local, "another-node\n");
+  assert.equal(check(undefined, true).status, 0);
+  assert.equal(check(denylist + ".missing", true).status, 2);
 });
