@@ -10,9 +10,11 @@ import pathlib
 import shutil
 import sys
 import tempfile
+import threading
 import time
 import types
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from unittest import mock
 
 import shared_path  # noqa: F401
@@ -133,6 +135,90 @@ class ConnectorGateCase(unittest.TestCase):
         status, body = self.request(CATALOG, "GET")
         self.assertEqual(status, 200)
         return body
+
+
+class ConnectorRecoveryTest(ConnectorGateCase):
+    def setUp(self):
+        super().setUp()
+        logging.disable(logging.NOTSET)
+        self.addCleanup(logging.disable, logging.CRITICAL)
+
+    def assert_missing_once(self):
+        with self.assertLogs(level="WARNING") as logs:
+            for _ in range(2):
+                self.assertIsNone(self.plugin._connector_manifest(DEMO))
+        self.assertEqual(len(logs.output), 1)
+        self.assertIn("설치 디렉터리 부재", logs.output[0])
+        self.assertNotIn(str(self.base), logs.output[0])
+
+    def test_recovered_root_warns_again_on_removal(self):
+        """정상 설치를 확인하고 다시 사라진 폴더는 부재가 이어지는 동안 한 번만 새로 경고한다."""
+        saved = self.connector_root.rename(self.base / "saved")
+        self.assert_missing_once()
+        saved.rename(self.connector_root)
+        self.assertIsNotNone(self.plugin._connector_manifest(DEMO))
+        self.connector_root.rename(saved)
+        self.assert_missing_once()
+
+    def test_late_success_keeps_newer_missing_warning(self):
+        """정상 검증이 끝난 조회가 뒤늦게 돌아와도 그사이 기록한 폴더 부재를 지우지 않는다."""
+        self.check_late_success(already_missing=False)
+
+    def test_late_recovery_keeps_repeated_absence(self):
+        """복구 확인 도중 다시 부재가 확인되면 기존 경고를 유지한다."""
+        saved = self.connector_root.rename(self.base / "saved")
+        self.assert_missing_once()
+        saved.rename(self.connector_root)
+        self.check_late_success(already_missing=True)
+
+    def check_late_success(self, already_missing):
+        module = sys.modules[self.plugin.__name__ + ".connector_manifest"]
+        guard = module._guard_manifest
+        validated = threading.Event()
+        resume = threading.Event()
+
+        def pause_after_validation(*args):
+            result = guard(*args)
+            validated.set()
+            self.assertTrue(resume.wait(timeout=10))
+            return result
+
+        with mock.patch.object(module, "_guard_manifest", pause_after_validation), ThreadPoolExecutor(1) as pool:
+            pending = pool.submit(self.plugin._connector_manifest, DEMO)
+            try:
+                self.assertTrue(validated.wait(timeout=10))
+                saved = self.connector_root.rename(self.base / "saved")
+                if already_missing:
+                    with self.assertNoLogs(level="WARNING"):
+                        self.assertIsNone(self.plugin._connector_manifest(DEMO))
+                else:
+                    self.assert_missing_once()
+            finally:
+                resume.set()
+            self.assertIsNotNone(pending.result(timeout=10))
+        with self.assertNoLogs(level="WARNING"):
+            self.assertIsNone(self.plugin._connector_manifest(DEMO))
+        saved.rename(self.connector_root)
+        self.assertIsNotNone(self.plugin._connector_manifest(DEMO))
+        self.connector_root.rename(saved)
+        self.assert_missing_once()
+
+    def test_recovery_only_resets_the_matching_registration(self):
+        """같은 이름의 다른 경로와 무관한 점검은 한 폴더가 복구돼도 다시 경고하지 않는다."""
+        common = sys.modules[self.plugin.__name__ + ".common"]
+        other = self.base / "other"
+        with mock.patch.dict(os.environ, {ROOTS_ENV: json.dumps({DEMO: str(other)})}):
+            self.assert_missing_once()
+        with self.assertLogs(level="WARNING"):
+            common._warn_once("별도 점검", ValueError())
+        saved = self.connector_root.rename(self.base / "saved")
+        self.assert_missing_once()
+        saved.rename(self.connector_root)
+        self.assertIsNotNone(self.plugin._connector_manifest(DEMO))
+        self.operator_list({DEMO: str(other)})
+        with self.assertNoLogs(level="WARNING"):
+            self.assertIsNone(self.plugin._connector_manifest(DEMO))
+            common._warn_once("별도 점검", ValueError())
 
 
 class ConnectorCatalogTest(ConnectorGateCase):

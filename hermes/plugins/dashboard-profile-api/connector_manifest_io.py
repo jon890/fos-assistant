@@ -132,12 +132,20 @@ def _read_plugin_manifest(root: pathlib.Path) -> dict:
     return _read_plugin_manifests(root)[0]
 
 
+class _MissingPluginRoot(ValueError):
+    """등록한 설치 디렉터리 자체가 없다. 선택 설치 여부는 목록만으로 알 수 없다."""
+
+
 def _read_plugin_manifests(root: pathlib.Path) -> list[dict]:
     """있는 manifest 를 Claude Code, 이식형, Codex 순으로 모두 읽는다. 버전은 이 순서로 찾는다."""
     # 없는 파일과 링크를 가른다. 링크는 `_read_connector_json` 이 거절한다.
     present = [relative for relative in (".claude-plugin/plugin.json", "plugin.json", ".codex-plugin/plugin.json")
                if os.path.lexists(root / relative)]
     if not present:
+        try:
+            root.lstat()
+        except FileNotFoundError as error:
+            raise _MissingPluginRoot("설치 디렉터리가 없다") from error
         raise ValueError("플러그인 manifest 가 없다")
     manifests = [_read_connector_json(root, relative) for relative in present]
     if any(not isinstance(manifest, dict) for manifest in manifests):
