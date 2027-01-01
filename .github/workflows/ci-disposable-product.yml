@@ -67,5 +67,10 @@ jobs:
           docker --host unix:///var/run/docker.sock build --build-context repo=. \
             --build-arg "SOURCE_COMMIT=$GITHUB_SHA" --label "org.opencontainers.image.revision=$GITHUB_SHA" \
             --tag "fos-fixture-web:$GITHUB_SHA" web
+          # The unchanged standalone runtime may bundle Auth.js without exposing the package to a separate Node process.
+          # Export the existing cached deps stage for the synthetic marker's codec only; no auth dependency is added to the product image.
+          docker --host unix:///var/run/docker.sock build --target deps --build-context repo=. \
+            --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+            --tag "fos-fixture-auth:$GITHUB_SHA" web
       - name: 실제 제품 A 와 합성 sentinel B 검증
         run: node infra/local/stack/disposable-full/run.ts --synthetic-ci

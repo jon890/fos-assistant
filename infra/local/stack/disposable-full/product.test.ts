@@ -23,6 +23,7 @@ import { disposableSlotName } from "../../shared/disposable-namespace.ts";
 import type { DisposableClaimView } from "../disposable-claims.ts";
 import {
   PRODUCT_REQUEST,
+  AUTH_HELPER,
   WEB_REVISION,
   allowedProductRequest,
   productCleanedReceipt,
@@ -45,6 +46,7 @@ const seed: ProductSeed = {
   inputs: {
     jar: "/tmp/jar",
     webImage: "sha256:" + "a".repeat(64),
+    authImage: "sha256:" + "d".repeat(64),
     jreImage: "eclipse-temurin@sha256:" + "b".repeat(64),
     sourceCommit: "c".repeat(40),
   },
@@ -55,7 +57,7 @@ const seed: ProductSeed = {
   evalPassword: "d".repeat(64),
 };
 test("제품 binder uses only fixed own directories, no host socket or shared auth", () => {
-  for (const role of ["backend", "hermes", "web"] as const) {
+  for (const role of ["backend", "hermes", "web", "browser"] as const) {
     const expected = fixtureBindMounts(role, claim.dataRoot, true);
     verifyFixtureBindMounts(role, expected, claim.dataRoot, true);
     const plan = productContainer(
@@ -67,6 +69,11 @@ test("제품 binder uses only fixed own directories, no host socket or shared au
     )!;
     assert(!JSON.stringify(plan).includes("/var/run/docker.sock"));
     assert(!JSON.stringify(plan).includes("codex-auth"));
+    if (role === "browser") {
+      assert(plan.args.includes(seed.inputs.authImage));
+      assert(!plan.args.includes("--mount"));
+      assert.deepEqual(plan.env, {});
+    }
     assert(
       !Object.keys(plan.env).some((k) =>
         /^(OPENAI|ANTHROPIC|GROK|CODEX)/.test(k),
@@ -291,7 +298,8 @@ test("actual Web child rejects a non-fixture or mismatched origin before loading
           AUTH_COOKIE_PREFIX: cookiePrefix,
         },
         input: JSON.stringify({
-          email: claim.adminEmail,
+          cookie: "abc..def.ghi.jkl",
+          sourceCommit: seed.inputs.sourceCommit,
           origin: expected,
           cookiePrefix,
         }),
@@ -304,8 +312,11 @@ test("actual Web child rejects a non-fixture or mismatched origin before loading
     ["http://fos-local-rfx-0000000000000000-web:3000", origin],
   ]) {
     const result = run(actual, expected);
-    assert.equal(result.status, 1);
-    assert.equal(result.stdout, "");
+    assert.equal(result.status, 0);
+    assert.deepEqual(JSON.parse(result.stdout), {
+      kind: "ERROR",
+      reason: "WEB_SCOPE_REJECTED",
+    });
   }
 });
 
@@ -317,4 +328,92 @@ test("fake runtime rejects a different disposable generation's backend before li
     }),
     /synthetic runtime configuration rejected/,
   );
+});
+
+test("fixture Auth.js helper identifies a missing dependency without printing input or error details", () => {
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), "synthetic-codec-")));
+  try {
+    const input = JSON.stringify({
+      email: claim.adminEmail,
+      cookiePrefix: `authjs-${slot}`,
+      secret: "a".repeat(64),
+    });
+    const run = () =>
+      spawnSync(process.execPath, ["-e", AUTH_HELPER], {
+        cwd: dir,
+        env: { PATH: process.env.PATH },
+        input,
+        encoding: "utf8",
+      });
+    const missing = run();
+    assert.equal(missing.status, 0);
+    assert.deepEqual(JSON.parse(missing.stdout), {
+      kind: "ERROR",
+      reason: "AUTH_HELPER_MODULE_UNAVAILABLE",
+    });
+    assert.equal(missing.stderr, "");
+    const pkg = join(dir, "node_modules/next-auth");
+    mkdirSync(pkg, { recursive: true });
+    writeFileSync(
+      join(pkg, "package.json"),
+      JSON.stringify({ type: "module", exports: { "./jwt": "./jwt.mjs" } }),
+    );
+    writeFileSync(
+      join(pkg, "jwt.mjs"),
+      `export async function encode({token,secret,salt,maxAge}){if(token.email!==${JSON.stringify(claim.adminEmail)}||secret!==${JSON.stringify("a".repeat(64))}||salt!==${JSON.stringify(`authjs-${slot}.session-token`)}||maxAge!==300)throw Error('synthetic');return 'abc..def.ghi.jkl';}`,
+    );
+    const ready = run();
+    assert.equal(ready.status, 0);
+    assert.deepEqual(JSON.parse(ready.stdout), {
+      kind: "COOKIE",
+      cookie: "abc..def.ghi.jkl",
+    });
+    assert.equal(ready.stderr, "");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("actual standalone HTTP proof needs no Auth.js import and emits only fixed reasons", () => {
+  const origin = `http://fos-local-${slot}-web:3000`,
+    cookiePrefix = `authjs-${slot}`,
+    cookie = "abc..def.ghi.jkl",
+    sourceCommit = seed.inputs.sourceCommit;
+  const input = JSON.stringify({ origin, cookiePrefix, cookie, sourceCommit });
+  const expected = {
+    webSourceCommit: sourceCommit,
+    backendSourceCommit: sourceCommit,
+    backendLookup: "SAMPLED",
+  };
+  const run = (mode: string) =>
+    spawnSync(
+      process.execPath,
+      [
+        "-e",
+        `const assert=require('node:assert/strict');let calls=0;globalThis.fetch=async(url,o)=>{calls++;assert.equal(url,${JSON.stringify(origin + "/api/admin/build-revision")});assert.equal(o.headers.Host,${JSON.stringify(new URL(origin).host)});assert.equal(o.headers.Origin,${JSON.stringify(origin)});const mode=${JSON.stringify(mode)};if(mode==='unready')throw Error('raw synthetic transport detail');if(calls===1){assert(!o.headers.Cookie);return new Response('{}',{status:mode==='anon'?200:401})}assert.equal(o.headers.Cookie,${JSON.stringify(cookiePrefix + ".session-token=" + cookie)});if(mode==='auth')return new Response('{}',{status:403});return new Response(mode==='invalid'?'raw non-JSON':JSON.stringify(mode==='revision'?{webSourceCommit:'wrong',secret:'do not log'}:${JSON.stringify(expected)}),{status:200,headers:{'Cache-Control':'no-store'}})};` +
+          WEB_REVISION,
+      ],
+      {
+        env: {
+          PATH: process.env.PATH,
+          AUTH_URL: origin,
+          AUTH_COOKIE_PREFIX: cookiePrefix,
+        },
+        input,
+        encoding: "utf8",
+      },
+    );
+  for (const [mode, expectedReply] of [
+    ["ok", { kind: "VERIFIED" }],
+    ["unready", { kind: "ERROR", reason: "WEB_HTTP_UNREADY" }],
+    ["anon", { kind: "ERROR", reason: "WEB_ANON_REJECTED" }],
+    ["auth", { kind: "ERROR", reason: "WEB_AUTH_REJECTED" }],
+    ["invalid", { kind: "ERROR", reason: "WEB_RESPONSE_INVALID" }],
+    ["revision", { kind: "ERROR", reason: "WEB_REVISION_REJECTED" }],
+  ]) {
+    const result = run(mode as string);
+    assert.equal(result.status, 0, result.stderr);
+    assert.deepEqual(JSON.parse(result.stdout), expectedReply);
+    assert.equal(result.stderr, "");
+  }
 });

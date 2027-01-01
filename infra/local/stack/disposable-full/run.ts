@@ -29,6 +29,9 @@ import {
   productRequest,
   productCleanedReceipt,
   webRevision,
+  encodeFixtureCookie,
+  standaloneCodecAvailable,
+  webProbeCode,
 } from "./product-request.ts";
 const GIB = 1024 ** 3;
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -100,20 +103,30 @@ async function main() {
     mysql: docker.image("mysql:8.4"),
   };
   const jreImage = docker.image("eclipse-temurin:25-jre");
-  const tag = "fos-fixture-web:" + hash;
-  const webImage = docker.run(["image", "inspect", "--format", "{{.Id}}", tag]);
-  assert.match(webImage, /^sha256:[0-9a-f]{64}$/);
-  assert.equal(
-    docker.run([
-      "image",
-      "inspect",
-      "--format",
-      '{{ index .Config.Labels "org.opencontainers.image.revision" }}',
-      webImage,
-    ]),
-    hash,
-  );
-  const inputs: ProductInputs = { jar, webImage, jreImage, sourceCommit: hash };
+  const localImage = (tag: string) => {
+    const id = docker.run(["image", "inspect", "--format", "{{.Id}}", tag]);
+    assert.match(id, /^sha256:[0-9a-f]{64}$/);
+    assert.equal(
+      docker.run([
+        "image",
+        "inspect",
+        "--format",
+        '{{ index .Config.Labels "org.opencontainers.image.revision" }}',
+        id,
+      ]),
+      hash,
+    );
+    return id;
+  };
+  const webImage = localImage("fos-fixture-web:" + hash),
+    authImage = localImage("fos-fixture-auth:" + hash);
+  const inputs: ProductInputs = {
+    jar,
+    webImage,
+    authImage,
+    jreImage,
+    sourceCommit: hash,
+  };
   const afterImages = docker.capacity(
     home,
     PRODUCT_RESERVE_GIB + SENTINEL_RESERVE_GIB + HOST_RESERVE_GIB,
@@ -147,27 +160,27 @@ async function main() {
   const backend = productRequest(docker, a, "GET", "/admin/build-revision");
   assert.equal(backend.status, 200);
   assert.deepEqual(backend.body, { sourceCommit: hash });
+  stage = "web-auth-cookie";
+  // The real standalone image may bundle Auth.js without an importable package. Record only that capability, then use the same repository dependency codec in the owned fixture marker.
+  console.log(
+    JSON.stringify({
+      kind: "synthetic-web-codec",
+      standaloneAvailable: standaloneCodecAvailable(docker, a),
+    }),
+  );
+  const cookie = encodeFixtureCookie(docker, a);
   stage = "web-ready";
-  let web: unknown;
+  let webReady = false;
   for (let i = 0; i < 30; i++) {
-    try {
-      web = webRevision(docker, a);
+    const result = webRevision(docker, a, cookie);
+    if (result.kind === "VERIFIED") {
+      webReady = true;
       break;
-    } catch {
-      await pause(1000);
     }
+    if (result.reason !== "WEB_HTTP_UNREADY") throw new Error(result.reason);
+    await pause(1000);
   }
-  assert(web);
-  assert.deepEqual(web, {
-    anon: 401,
-    status: 200,
-    cache: "no-store",
-    body: {
-      webSourceCommit: hash,
-      backendSourceCommit: hash,
-      backendLookup: "SAMPLED",
-    },
-  });
+  if (!webReady) throw new Error("WEB_HTTP_UNREADY");
   durable(join(a.receiptDir, "PRODUCT_READY.json"), {
     generation: a.claim.generation,
     adminId: me.id,
@@ -339,7 +352,8 @@ if (import.meta.main)
       "SYNTHETIC_PRODUCT_A_FAILED (" +
         stage +
         "): " +
-        diagnosticReason(error) +
+        (webProbeCode(error instanceof Error ? error.message : undefined) ??
+          diagnosticReason(error)) +
         "; unresolved fixture retained",
     );
     process.exitCode = 1;

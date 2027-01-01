@@ -23,6 +23,7 @@ export const SYNTHETIC_DASHBOARD_TOKEN = "fake-dashboard-token";
 export type ProductInputs = {
   jar: string;
   webImage: string;
+  authImage: string;
   jreImage: string;
   sourceCommit: string;
 };
@@ -50,6 +51,7 @@ export function productSeed(
     !/^[0-9a-f]{40}$/.test(inputs.sourceCommit) ||
     claim.adminEmail !== "regress@quality.invalid" ||
     !/^sha256:[0-9a-f]{64}$/.test(inputs.webImage) ||
+    !/^sha256:[0-9a-f]{64}$/.test(inputs.authImage) ||
     !/^(?:docker\.io\/library\/)?eclipse-temurin@sha256:[0-9a-f]{64}$/.test(
       inputs.jreImage,
     ) ||
@@ -122,10 +124,30 @@ export function productContainer(
   project: string,
   node: string,
 ): { args: string[]; env: Record<string, string> } | undefined {
-  if (role !== "backend" && role !== "hermes" && role !== "web")
+  if (
+    role !== "backend" &&
+    role !== "hermes" &&
+    role !== "web" &&
+    role !== "browser"
+  )
     return undefined;
   if (project !== "fos-local-" + claim.slot)
     throw new Error("synthetic product project invalid");
+  // A's browser is still only a synthetic marker, not Chromium. The fixture-only dependency image also encodes Auth.js cookies; the actual standalone Web image is unchanged.
+  if (role === "browser")
+    return {
+      args: [
+        "--memory",
+        "256m",
+        "--workdir",
+        "/app",
+        seed.inputs.authImage,
+        "node",
+        "-e",
+        "setInterval(()=>{},1000)",
+      ],
+      env: {},
+    };
   const db = fixtureDatabaseNames(claim.generation);
   const env: Record<string, string> =
     role === "backend"
