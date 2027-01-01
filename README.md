@@ -224,7 +224,7 @@ node infra/local/local-stack.ts up
 이슈와 PR 을 한국어와 영어로 모두 받는다. 내부 문서와 커밋은 한국어로 쓴다.
 
 - **쓰는 서비스를 붙이고 싶다면** [플러그인 만들기](connectors/README.md)를 본다. [`connectors/gmail/`](connectors/gmail) 이 따라 할 본보기다.
-- **코드를 고치고 싶다면** [`AGENTS.md`](AGENTS.md) 에서 읽는 순서와 규칙을 본다. 올리기 전에 저장소 root 에서 `node scripts/dev/check-local.ts --fast` 를 돌린다.
+- **코드를 고치고 싶다면** [`AGENTS.md`](AGENTS.md) 에서 변경과 검증 규칙을 본다. 올리기 전에 저장소 root 에서 `node scripts/dev/check-local.ts --fast` 를 돌린다.
 - **써 보다가 막혔다면** 무엇을 하려고 했고 어디서 멈췄는지 이슈로 알려 주면 된다. 계정과 주문 내용 같은 개인 정보는 빼고 적는다.
 
 ## 라이선스
