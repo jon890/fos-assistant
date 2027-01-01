@@ -591,6 +591,12 @@ public class FollowUpService {
     }
 
 
+    /** 주인을 확인한 결제 할 일 한 줄을 입력에 넣을 때도 화면과 같은 상태를 읽는다. */
+    PaymentTodoReadiness paymentReadiness(FollowUp row) {
+        return payments(List.of(row)).getOrDefault(row.paymentActionId(), PaymentTodoReadiness.UNKNOWN);
+    }
+
+
     /** 열린 결제 할 일마다 그 결제를 지금 이어 갈 수 있는지다. */
     private Map<Long, PaymentTodoReadiness> payments(List<FollowUp> rows) {
         List<Long> payments = rows.stream().filter(row -> row.status() == FollowUpStatus.OPEN).map(FollowUp::paymentActionId)

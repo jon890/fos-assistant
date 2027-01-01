@@ -15,6 +15,7 @@ import com.bifos.assistant.connector.handoff.application.dto.SubtaskReportView;
 import com.bifos.assistant.connector.handoff.application.dto.TaskCardBundle;
 import com.bifos.assistant.connector.handoff.application.dto.TaskCardView;
 import com.bifos.assistant.followup.application.FollowUpAgentRequests;
+import com.bifos.assistant.followup.application.dto.PaymentTodoReadiness;
 import com.bifos.assistant.instruction.application.InstructionSets;
 import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
 import com.bifos.assistant.proactive.check.domain.ResumeItems;
@@ -77,8 +78,8 @@ public class BriefingResumeRecords implements ResumeRecords {
         + "미루거나 제목, 기한만 바꾸라는 말이면 일을 시작하지 않고 follow_up_done 에 그 key 와 새 title 이나 due_at 을 주어 고친 뒤, 끝내지 않고 답에 바꾼 것을 적는다. "
         + "결제 할 일은 follow_up_done 으로 끝내지 않는다. 결제했는지는 서버가 주문 내역으로 확인한다.";
     /** 결제 할 일에서 온 글에 붙이는 서버가 아는 사실이다. 앞에 그 할 일의 key 를 적는다. 방향 말풍선만 취소하고 고쳐 다시 보내면 방향이 보통 글로 오므로, 방향이 없어도 붙인다. */
-    static final String PAYMENT_DIRECTION = " 는 결제 할 일이고, 이 결제는 이미 됐을 수 있다. 사용자가 적은 방향이 다시 사거나 결제 방법을 바꾸라는 말이면 이 줄이 앞선다. "
-        + "새로 맡기거나 선택, 승인 카드를 열지 않고, 할 일의 「지금 하기」 를 눌러 주문 내역부터 확인하라고 안내한다.";
+    static final String PAYMENT_DIRECTION = " 는 결제 할 일이고, 이 결제는 이미 됐을 수 있다. 이 결제 할 일은 follow_up_done 으로 끝내지 않는다. 결제했는지는 서버가 주문 내역으로 확인한다. "
+        + "사용자가 적은 방향이 다시 사거나 결제 방법을 바꾸라는 말이면 이 줄이 앞선다. 새로 맡기거나 선택, 승인 카드를 열지 않는다. ";
     /** 시작 글이 든 메시지를 찾을 때 거슬러 보는 사용자 메시지 수다. 이번 질문은 구역을 만들기 전에 저장돼 맨 앞에 있고, 다시 시도한 질문도 가까이 있다. */
     private static final int START_SCAN = 20;
     private static final JsonMapper JSON = JsonMapper.builder().build();
@@ -161,9 +162,20 @@ public class BriefingResumeRecords implements ResumeRecords {
         if (followUps.stream().anyMatch(ResumeRef::writtenByUser)) {
             text.append('\n').append(DIRECTION_INSTRUCTION);
         }
-        followUps.stream().map(ResumeRef::followUp).distinct().filter(id -> followUpRequests.payment(user, UUID.fromString(id)))
-            .forEach(id -> text.append("\nfollow-up:").append(id).append(PAYMENT_DIRECTION));
+        followUps.stream().map(ResumeRef::followUp).distinct().forEach(id -> followUpRequests.paymentReadiness(user, UUID.fromString(id))
+            .ifPresent(readiness -> text.append("\nfollow-up:").append(id).append(PAYMENT_DIRECTION).append(paymentDirection(readiness))));
         return text.append("\n\n").toString();
+    }
+
+
+    /** 서버가 지금 읽은 상태에 맞는 다음 행동만 안내한다. 결제가 됐는지를 이 상태로 판단하지 않는다. */
+    private static String paymentDirection(PaymentTodoReadiness readiness) {
+        return switch (readiness) {
+            case READY -> "할 일의 「지금 하기」 를 눌러 주문 내역부터 확인하라고 안내한다.";
+            case WORK_ENDED -> "맡긴 일이 끝나 이어 갈 수 없다. 주문 내역을 직접 확인한 뒤 할 일을 닫으려면 「하지 않기」 를 누르라고 안내한다.";
+            case WORK_WAITING -> "맡긴 일이 다른 확인을 기다린다. 대화에 남은 카드나 질문이 있으면 먼저 마치고, 없으면 잠시 뒤 다시 확인하라고 안내한다.";
+            case UNKNOWN -> "이어 갈 수 있는지 확인하지 못했다. 누를 수 있는 버튼을 단정하지 않고 할 일의 상태와 주문 내역을 직접 확인하라고 안내한다.";
+        };
     }
 
 

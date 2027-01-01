@@ -7,5 +7,7 @@ public enum PaymentTodoReadiness {
     /** 맡긴 일이 끝났거나 그만둬 이어 갈 일이 없다 */
     WORK_ENDED,
     /** 맡긴 일이 다른 확인을 기다려 바로 시작하지 못한다 */
-    WORK_WAITING
+    WORK_WAITING,
+    /** 결제 할 일이지만 이어 갈 수 있는지는 읽지 못했다. */
+    UNKNOWN
 }
