@@ -339,6 +339,29 @@ flowchart TD
 
 그 대신 되살린 뒤의 제목과 시작을 받은 값과 비교한다. 다르면 `verified` 를 거짓으로 두고 `changed` 에 전과 지금 값을 담아 알린다. 따로 옮겨 둔 하루가 원래 시각으로 돌아올 수 있어서다. 구글이 실제로 그렇게 답하는지는 확인하지 못했다.
 
+### 공식 Google Calendar MCP 비교 (2027-01-01, #3577)
+
+[FOS 현재 선언(73345053)](https://github.com/jon890/fos-assistant/blob/7334505396a7381cc5bb653198aa66084edd864b/connectors/google-calendar/assistant.json)의 8개와 [공식 Google Workspace 도구 목록](https://developers.google.com/workspace/guides/mcp-server-tools)을 대조했다. 공식 Calendar MCP는 전체 9개, 제한 endpoint 8개이며, [서버 설정](https://developers.google.com/workspace/calendar/api/guides/configure-mcp-server)의 공개 주소는 `https://calendarmcp.googleapis.com/mcp/v1` 및 `/mcp/v1self`다. 실제 계정 호출, 연결된 토큰과 설정, 운영 공식 서버 구현 버전은 확인하지 않았다. 아래는 현재 요구를 지킨 전환 후보이지, 배포하거나 권한 변경을 정한 것이 아니다.
+
+| 우리 도구 | 공식 도구 | 전환할 때 같지 않은 계약과 추천 |
+| --- | --- | --- |
+| `list_google_calendars` | [`list_calendars`](https://developers.google.com/workspace/calendar/api/v3/reference/mcp/tools_list/list_calendars) | 읽기 후보. 개인/공유 구분, 현재 접근 역할과 쓰기/바쁨만 허용 여부, 잘림과 페이지를 보존한다. |
+| `list_google_calendar_events` | [`list_events`](https://developers.google.com/workspace/calendar/api/v3/reference/mcp/tools_list/list_events), `search_events` | 읽기 후보. 전자는 한 캘린더의 일정, 후자는 기본 캘린더의 의미 검색이다. 우리 선택/전체 캘린더 검색, 범위·시간대·종일 끝 포함, 반복 날짜별 전개, 0분 일정, 읽지 못한 캘린더와 바쁨만 공개, 250개 및 응답 크기/잘림 처리는 검증이 필요하다. 공식 목록에는 지운 일정을 포함하는 현재 계약이나 etag가 확인되지 않는다. |
+| `get_google_calendar_event` | [`get_event`](https://developers.google.com/workspace/calendar/api/v3/reference/mcp/tools_list/get_event) | 읽기 후보. 공식 공개 응답에 etag가 없다. 쓰기 대상 토큰인 etag가 없는 결과를 현재 수정 도구에 그대로 넘기면 안 된다. 지운 일정 조회/반복 전체/메모·참석자·공개 범위 확인이 필요하다. |
+| `create_google_calendar_event` | [`create_event`](https://developers.google.com/workspace/calendar/api/v3/reference/mcp/tools_list/create_event) | 공식 대응은 있으나 직접 전환 보류. 공식은 참석자·반복·회의·알림 등 더 넓은 입력을 허용하고 알림 기본값은 ALL이다. 현재 일반 1회 일정만, 참석자 초대 없음, 주어진 캘린더 쓰기 가능 여부, 같은 제목·시각 중복 확인, 결과 조회와 알 수 없는 쓰기 처리 조건을 유지한다. |
+| `update_google_calendar_event` | [`update_event`](https://developers.google.com/workspace/calendar/api/v3/reference/mcp/tools_list/update_event) | 직접 전환 보류. 공식 공개 요청에 etag/If-Match나 읽은 제목·시작 조건이 없다. 구글의 승인 인자 결합은 조회 뒤 다른 변경을 막는 버전 검사와 다르다. 현재 대상 다섯과 변경 재확인, 반복/참석자/특수 일정의 금지, 지정한 칸만 수정·조회 검증을 보존할 대안을 정한 뒤 전환한다. |
+| `move_google_calendar_event` | 없음 | 직접 대체 불가. 만들고 지우면 중간 실패와 중복이 생겨 기존 기능과 다르다. 공식 범위 안에서 대안 또는 사용자 결정이 필요하다. |
+| `delete_google_calendar_event` | [`delete_event`](https://developers.google.com/workspace/calendar/api/v3/reference/mcp/tools_list/delete_event) | 직접 전환 보류. v1 전용, 일정 ID와 캘린더·알림 인자만 있고 etag/제목/시작 확인은 공개 계약에 없다. 기존 대상 검사, 반복 전체·참석자·특수 일정 금지, 지우기 전후 확인 및 구글의 확인 카드를 함께 충족해야 한다. |
+| `restore_google_calendar_event` | 없음 | 직접 대체 불가. 지운 값을 새로 만들면 다른 일정이므로 복원 대체로 쓰지 않는다. |
+
+공식 서버의 `respond_to_event`, `suggest_time`, 기본 캘린더의 `search_events` 등 나머지 도구는 현재 범위를 자동으로 넓히는 근거가 아니다. 특히 참석자 응답/초대, 반복 전체, 특수 일정 변경은 현재 범위 밖이다. 기존 대상 검사·소유 범위·승인·중복 방지는 Control Plane과 도구 경계에서 지키고, 어떠한 흐름을 고를지는 모델이 판단한다.
+
+공식 문서의 [list_calendars](https://developers.google.com/workspace/calendar/api/v3/reference/mcp/tools_list/list_calendars)(2026-11-24)는 calendar.calendarlist.readonly를, [list_events](https://developers.google.com/workspace/calendar/api/v3/reference/mcp/tools_list/list_events)(2026-11-24)와 create/update/delete_event(2026-11-24~27)는 calendar.events를 허용한다. 현재 연결이 요청하는 두 범위와 겹친다는 뜻일 뿐, 실제 OAuth 승인이 있음을 입증하지 않는다. [서버 설정](https://developers.google.com/workspace/calendar/api/guides/configure-mcp-server)은 사용자 위임 AI 에이전트 클라이언트와 같은 프로젝트의 API 활성화를 요구하며 새 연결 여부는 기존 Gmail 전환 절차와 함께 확인한다.
+
+[구글 확인 안내](https://developers.google.com/workspace/guides/mcp-elicitation)에 따르면 v1self는 특정 호출의 확인을 생략하지 못할 수 있고 목록도 일부만 준다. v1의 서버 주도 form 확인은 우리 승인/권한 검사와 별개이며, 결정을 받은 인자가 원래 요청과 같아야 한다. 이것은 이벤트 etag 확인을 대체하지 않는다. [캘린더 한도](https://developers.google.com/workspace/calendar/api/guides/quotas)는 양 endpoint의 Standard 일일 5,000건/프로젝트를 합산한다. 도구는 하루 기준 각각 1건이지만 delete_event의 분당 query cost는 10으로 다르다. 외부 AI 에이전트의 Workspace 데이터 접근은 [공식 전환 지침](https://developers.google.com/workspace/guides/quota-usage-tiers)에 따라 2027-02-01부터 공식 MCP 또는 공식 CLI를 사용해야 한다. 범위에 없는 기능을 기존 REST로 계속 쓰는 예외를 전제로 하지 않는다.
+
+**전환 조건:** 읽기 결과/권한/누락/시간대의 일치, 쓰기 대상 버전 검사의 동등한 안전 수단 또는 사용자와의 변경 합의, 공식 서버의 구글 확인 요청을 기존 사용자 카드로 전달하는 검증, 연결/재연결과 기존 앱 해제의 영향 확인이 먼저다. 불명확한 쓰기를 반복하거나 공개된 도구 이름만 보고 권한을 확대하지 않는다. Gmail 설계의 PR 2~3/#3570을 공통 확인 경로로 사용하고, 캘린더 전환과 실제 계정 검증은 #3577에서 별도 진행한다.
+
 ## 타임트리 작업 지식
 
 공용 playbook 으로 아래 절을 둔다. 만들고 고치는 길은 [작업 지식 관리자 기능](../../memory/task-knowledge/README.md#공용-playbook-추가와-수정)이고, 실제 사이트로 확인한 것만 사용자 승인 뒤 넣는다. 저장소에 넣는 PR 은 없다.

@@ -47,7 +47,7 @@
 
 | 일 | 개인 계정에서 구글이 하는 것 |
 | --- | --- |
-| 읽기, 찾기 | 묻지 않는다 |
+| 읽기, 찾기 | 정책에 따라 확인이 필요할 수 있으며 제한 endpoint는 일부 결과만 줄 수 있다 |
 | 초안 만들기처럼 나에게만 걸리는 쓰기 | 대부분 묻지 않는다. 받은편지함을 건너뛰거나 휴지통으로 보내는 필터는 한 번씩 묻는다 |
 | 내 주소로만 보내기 | 묻지 않는다 |
 | 다른 사람에게 보내기, 답장 | 묻는다. "이 사람에게 항상", "이 도구 항상" 을 고를 수 있고 90일 뒤 풀린다 |
@@ -85,6 +85,21 @@
 공식 CLI 의 Gmail 명령도 같은 30개라 첨부 내용과 필터 지우기가 없다.
 
 **열지 않는 공식 도구**: 스팸 처리와 해제, `apply_sensitive_*`, 스레드 통째로 옮기기, 전달. 스팸은 [정한 규칙](README.md#정한-규칙)이 막고, 스레드 통째로 옮기기는 카드에 보이지 않은 메일까지 옮긴다. 전달은 지금도 하지 않는 일이다.
+
+### 공식 문서 재대조 (2027-01-01, #3577)
+
+위 21개 도구의 이름은 [현재 Gmail 선언(73345053)](https://github.com/jon890/fos-assistant/blob/7334505396a7381cc5bb653198aa66084edd864b/connectors/gmail/assistant.json)과 일치한다. [공식 도구 목록](https://developers.google.com/workspace/guides/mcp-server-tools)에서도 전체 30개, 제한 endpoint 25개를 다시 확인했다. 아래는 전환 전 검증할 계약의 차이이며, 위에서 사용자가 정한 방향을 바꾸거나 이미 전환됐다는 뜻이 아니다. 실제 계정 호출, 현재 token의 권한, 운영 공식 서버의 구현 버전과 오류 응답은 확인하지 않았다.
+
+- `/mcp/v1self` 는 승인 없는 서버가 아니다. 도구 이름이 있어도 구글 정책에 따라 확인이 필요할 수 있고, 찾기/목록은 확인 없이 볼 수 있는 결과만 준다. 읽기에도 확인이 필요할 수 있다. 기본 정책의 내게 보내기와 개인 초안은 확인을 생략할 수 있지만, 서버가 주는 실제 확인 요청을 따르고 전송 전에 우리 도구 정책도 적용한다. 휴지통 이동은 항목마다 확인을 받는다. [Google 확인 안내](https://developers.google.com/workspace/guides/mcp-elicitation)
+- `search_threads` 는 최대 50개 스레드/페이지의 어림 전체 수와 일부 메일을 준다. [검색 계약](https://developers.google.com/workspace/gmail/api/reference/mcp/tools_list/search_threads)(2026-11-26)은 스팸, 기밀, 암호화, 의심 메시지가 검색 전에 빠질 수 있고 누락 표시가 없어도 전부 읽었다는 뜻이 아니라고 설명한다. 따라서 `search_messages` 의 정확한 메일 목록이나 확인한 대상 수로 쓰기 전에 스레드 펼치기, 메일별 조건과 보호 라벨 확인, 누락 표시, 페이지 경계를 검증한다.
+- `list_new_messages` 는 메일별 수신 시각의 시작 포함/끝 제외, 받은편지함·탭 조건, 본문 없이 번호/시각/라벨만 제공하는 현재 계약이다. 공식 검색은 스레드/날짜 중심이며 숨기는 메일도 있다. 위의 event_watch 전환 후보는 메일별 내부 시각 후처리, 겹치는 기간에서 중복 제거, 페이지와 오류 뒤 복구를 확인해야 한다. 관측하지 못한 메일을 없다고 단정하지 않는다. 구글 API를 직접 부르는 예외가 성립하는지는 별도로 확인하며 우회하지 않는다.
+- [메일 읽기 계약](https://developers.google.com/workspace/gmail/api/reference/mcp/tools_list/get_message)(2026-12-02)은 일반 본문과 첨부 정보만 제공하고, RAW는 첨부·복합 MIME을 지원하지 않는다. 기존 본문/스레드 길이와 표시 상한, 외부 자료 경계를 유지한다. 첨부 내용 읽기, 필터 지우기, 메일 수까지 포함한 프로필 도구가 없는 점은 위 표와 같다.
+- [메일 발송 계약](https://developers.google.com/workspace/gmail/api/reference/mcp/tools_list/send_message)(2026-11-26)은 첨부나 초안 발송도 허용하고 중복 발송 방지 계약은 문서에 없다. 기존 도구가 받지 않는 인자(첨부 포함)나 수신자 범위를 그대로 넓히지 않는다. 자기 파일 보내기는 여전히 서버가 확인한 자신의 주소만 사용한다. 쓴 결과를 확인하지 못하면 번호와 대상 상태를 다시 대조하고 같은 발송을 재시도하지 않는다.
+- 라벨/휴지통/복원/검색식 묶음은 공식 메일별 도구를 사용하더라도 Control Plane 이 현재 확인한 메일과 보호 조건을 정하고 카드의 선택·결과 기록을 관리한다. 스레드 통째로 옮기기, 스팸, 영구 삭제, 다른 사람에게 파일 보내기로 범위를 늘리지 않는다. 정확히 확인한 대상 수와 부분 처리/결과 모름을 유지한다.
+- [Gmail 설정](https://developers.google.com/workspace/gmail/api/guides/configure-mcp-server)의 사용자 위임 OAuth 클라이언트는 AI 에이전트용 설정과 같은 프로젝트의 관련 API 활성화를 요구한다. 위에서 사용하던 gmail.modify와 gmail.settings.basic은 검토한 읽기/초안/발송/라벨 및 필터 만들기 스코프와 겹친다. [필터 계약](https://developers.google.com/workspace/gmail/api/reference/mcp/tools_list/create_filter)은 settings.basic 또는 settings.filters를 요구한다. 도구 목록 접근만으로 실제 권한을 증명하지 않는다. 새 앱/연결과 기존 앱 해제는 위에서 정한 절차와 별도 사용자 승인대로 처리한다.
+- [Gmail 한도](https://developers.google.com/workspace/gmail/api/guides/quotas)는 두 endpoint 합산 5,000건/하루/프로젝트(태평양 시간 자정 초기화), 사용자당 분당 15,000점, 검색 10건/700점이라고 적는다. 15분마다 검색 한 쪽만 읽어도 사용자당 하루 960건이며, 추가 페이지와 사람의 조회/쓰기는 별도다. 실제 사용자 수·페이지·실패·동시성으로 한도와 시간을 재기 전 처리량을 보장하지 않는다.
+
+[공통 확인 요청 안내](https://developers.google.com/workspace/guides/mcp-elicitation#transport-and-stateless-protocol-requirements)는 stateless Streamable HTTP의 MCP 프로토콜 2026-07-28, 요청마다 clientCapabilities의 form 지원, JSON/SSE 두 응답 처리와 `server/discover`를 명시한다. 중계는 `input_required`를 성공으로 보지 않으며 `requestState`와 같은 인자에 실제 사용자가 고른 값만 붙여 보낸다. 구글과 우리 승인/도구 정책은 별개의 경계다. `-32021` 능력 없음, 사용자 거절, 관리자 차단, HTTP 200 안의 isError와 전송 결과 모름도 구분한다. 구글의 오류 메타데이터가 없을 수 있고 일반 실패/사용자 거절은 자동 재시도하지 않는다. 이 검사의 구현과 계정 테스트는 위 PR 2~6 및 #3570/3577의 남은 작업이다.
 
 ## 구조
 
