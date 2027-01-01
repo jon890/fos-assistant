@@ -159,7 +159,7 @@ export function SingleTaskCardView({
             </span>
           </>
         ) : null}
-        {card.state === "SUCCEEDED" &&
+        {(card.state === "SUCCEEDED" || card.state === "FAILED") &&
         (card.resultMessageId !== null || card.resultExecutionId !== null) ? (
           <Button
             type="button"

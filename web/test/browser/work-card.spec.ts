@@ -1250,6 +1250,54 @@ test("실패로 끝난 카드와 확인 필요 카드는 접지 않고, 움직�
   await expect(inline.getByRole("button", { name: "접기" })).toHaveCount(0);
 });
 
+test("모두 실패한 큰 작업은 결과 답이 전해진 뒤에만 결과 보기로 간다 @both", async ({
+  page,
+}) => {
+  const { conversationId, executionId } = await createConversation(
+    page,
+    `실패한 조회 결과 ${Date.now()}`,
+  );
+  const ended = [
+    line(1, "메뉴 조회", "FAILED"),
+    line(2, "영업시간 조회", "FAILED"),
+  ];
+  let cards = [workCard(executionId, "RUNNING", ended, { summarizing: true })];
+  await routeTasks(page, conversationId, () => cards);
+  await page.goto(`/chat/${conversationId}`);
+  const inline = page.getByTestId("task-card");
+  const result = inline.getByRole("button", { name: "결과 보기" });
+  await expect(inline.getByTestId("task-card-state")).toHaveText("진행 중");
+  await expect(result).toHaveCount(0);
+
+  cards = [
+    workCard(executionId, "FAILED", ended, {
+      resultDelivery: { deliveryId: 41, status: "FAILED" },
+    }),
+  ];
+  await page.reload();
+  await expect(inline.getByTestId("task-card-state")).toHaveText("실패");
+  await expect(result).toHaveCount(0);
+  await expect(
+    inline.getByRole("button", { name: "결과 다시 전달" }),
+  ).toBeVisible();
+
+  cards = [
+    workCard(executionId, "FAILED", ended, {
+      resultDelivery: { deliveryId: 41, status: "DELIVERED" },
+      resultExecutionId: executionId,
+    }),
+  ];
+  await page.reload();
+  await expect(inline.getByTestId("task-card-state")).toHaveText("실패");
+  await expect(inline.getByTestId("work-subtasks")).toBeVisible();
+  await expect(result).toBeVisible();
+  await result.click();
+  await expect(page.getByTestId("assistant-message").last()).toBeInViewport();
+  await expect(
+    inline.getByRole("button", { name: "결과 다시 전달" }),
+  ).toHaveCount(0);
+});
+
 test("로그인 만료로 끝난 단계에서 「다시 열기」를 누르면 그 줄과 뒤 작업이 다시 기다린다 @both", async ({
   page,
 }) => {
