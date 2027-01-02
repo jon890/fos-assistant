@@ -60,12 +60,21 @@ export function useLoginCard(
   screenOpen: boolean,
   shared?: LoginShared,
   /** 사람이 새로 보내거나 눌렀을 때 부른다 */
-  onActed?: () => void,
+  onActed?: (action?: "screen") => void,
 ) {
-  const { state, sending, setState, setSending, sharedRev } = useLoginShare(
-    handoffId,
-    shared,
-  );
+  const {
+    state,
+    sending,
+    setState,
+    setSending,
+    sharedRev,
+    openingScreen,
+    startOpeningScreen,
+    finishOpeningScreen,
+    cancelOpeningScreen,
+    clearScreenFailure,
+    screenFailure,
+  } = useLoginShare(handoffId, shared);
   const { form, setValues, forgetCleared } = useLoginForm(state);
   const { values, site: valuesSite, cleared } = form;
   const [loadFailure, setLoadFailure] = useState<string | null>(null);
@@ -77,7 +86,6 @@ export function useLoginCard(
   const [pressedProvider, setPressedProvider] = useState<string | null>(null);
   const clock = useApprovalClock(state);
   const updateClock = clock.update;
-  const screenOpening = useRef(false);
   // 사람이 보낸 요청의 시작과 끝마다 바꾸는 세대다. 그 앞에 시작한 상태 읽기의 응답이 늦게 오면 새 상태를 덮지 않게 버린다(rule-68)
   const generation = useRef(0);
   // 읽기를 시작한 때의 세대와 제출 번호다. 카드가 다시 그려져도 이어지는 제출 번호까지 같아야 응답을 받는다
@@ -94,29 +102,40 @@ export function useLoginCard(
   });
   // 사람의 요청은 모두 지난 오류를 지우고 시작한다. 그때 위쪽이 들고 있는 다시 열린 까닭도 지운다
   const setFailure = useCallback(
-    (message: string | null, at?: LoginCardState["step"]) => {
-      if (message === null) latest.current.onActed?.();
+    (
+      message: string | null,
+      at?: LoginCardState["step"],
+      action?: "screen",
+    ) => {
+      if (message === null) {
+        latest.current.onActed?.(action);
+        clearScreenFailure();
+      }
       setStepFailure(message, at);
     },
-    [setStepFailure],
+    [setStepFailure, clearScreenFailure],
   );
 
   // 서버가 로그인 탭을 열고 제출 감지를 건 뒤 화면을 연다. 서버가 감지 없이 멈춘 탭을 돌려주면 그 탭으로 열고, 요청이 실패하면 열지 않고
   // 오류를 보여 「화면 열기」 로 다시 요청하게 한다. 감지 없이 연 화면에서 넣은 값은 저장할 기회가 없기 때문이다
   const openScreen = useCallback(() => {
-    if (screenOpening.current) return;
-    screenOpening.current = true;
-    setFailure(null);
+    const started = startOpeningScreen();
+    if (!started) return;
+    setFailure(null, undefined, "screen");
     forgetCleared();
+    if (started === "resumed") return;
     void callLoginStep(conversationId, handoffId, "screen").then((result) => {
-      screenOpening.current = false;
-      if (!result.ok) {
-        setFailure(result.message);
-        return;
-      }
-      latest.current.onScreen();
+      const active = finishOpeningScreen(result.ok ? null : result.message);
+      if (active && result.ok) latest.current.onScreen();
     });
-  }, [conversationId, handoffId, setFailure, forgetCleared]);
+  }, [
+    conversationId,
+    handoffId,
+    setFailure,
+    forgetCleared,
+    startOpeningScreen,
+    finishOpeningScreen,
+  ]);
 
   const accept = useCallback(
     (next: LoginCardState, submitted: boolean) => {
@@ -297,7 +316,15 @@ export function useLoginCard(
         ? clearedText(cleared, valuesSite)
         : null,
     sending,
-    failure,
+    failure:
+      failure ??
+      (screenFailure &&
+      (screenFailure.step === undefined ||
+        screenFailure.step === state?.step ||
+        state?.step === "JUDGING" ||
+        state?.step === "WORKING")
+        ? screenFailure.message
+        : null),
     loadFailure: state === null ? loadFailure : null,
     reload,
     ready,
@@ -307,6 +334,9 @@ export function useLoginCard(
     expired: clock.expired,
     submit,
     workingLine,
+    openingScreen,
+    cancelOpeningScreen,
+    clearFailure: () => setFailure(null),
     openScreen,
     finishScreen,
     finish,

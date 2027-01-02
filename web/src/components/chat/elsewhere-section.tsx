@@ -216,6 +216,15 @@ function ElsewhereConversation({
                 previous?.id === handoff.handoffId ? null : previous,
               )
             }
+            onActed={(action) =>
+              setError((previous) =>
+                previous?.id === handoff.handoffId &&
+                action === "screen" &&
+                previous.code !== "BROWSER_LOGIN_UNCONFIRMED"
+                  ? null
+                  : previous,
+              )
+            }
             onScreenChange={(open) =>
               setLoginScreen(open ? handoff.handoffId : null)
             }

@@ -7,7 +7,7 @@ import {
   STATE,
   cardWithLogin,
 } from "./login-card-fixture.ts";
-import { advanceClockUntil } from "./helpers.ts";
+import { advanceClockUntil, routeHandoffEvents } from "./helpers.ts";
 import { fakeScreen, FRAME } from "./fake-screen.ts";
 import { enterLogin } from "./login-input.ts";
 import { resumeByServer } from "./server-resume.ts";
@@ -15,6 +15,540 @@ import { resumeByServer } from "./server-resume.ts";
 /** 비서가 로그인 알림에 쓴 40자 글이다. 서버가 이미 40자로 잘라 「…」 를 붙였다. */
 const GUIDE =
   "휴대폰으로 온 인증 번호 6자리를 넣고 확인 단추를 눌러 주세요. 그다…";
+
+test("로그인 화면 준비 요청을 기다리는 동안 이유를 보이고 실패 뒤 다시 열 수 있다 @both", async ({
+  page,
+}) => {
+  const fake = await fakeScreen(page);
+  const { card, posts, closes } = await cardWithLogin(
+    page,
+    { ...STATE, step: "UNKNOWN", fields: [], screen: "primary" },
+    [],
+  );
+  let requests = 0;
+  let answer = () => {};
+  const held = new Promise<void>((resolve) => (answer = resolve));
+  await page.route(`**/handoffs/${ID}/login/screen`, async (route) => {
+    requests += 1;
+    if (requests === 1) {
+      await held;
+      return route.fulfill({
+        status: 409,
+        json: { code: "BROWSER_LOGIN_BUSY", message: "raw" },
+      });
+    }
+    return route.fulfill({
+      json: { ...STATE, step: "UNKNOWN", fields: [], tab: "LOGIN9" },
+    });
+  });
+  const open = card.getByRole("button", { name: "화면 열기" });
+  const preparing = card
+    .getByRole("status")
+    .filter({ hasText: "로그인 화면을 준비하고 있어요" });
+  try {
+    await open.click();
+    await expect.poll(() => requests).toBe(1);
+    await expect(preparing).toBeInViewport();
+    await expect(page.getByTestId("login-card-screen")).toHaveCount(0);
+    expect(await fake.opens()).toHaveLength(0);
+    // 같은 요청이 도는 동안 다시 눌러도 준비 요청이나 화면 연결을 더 보내지 않는다.
+    await open.click();
+    expect(requests).toBe(1);
+  } finally {
+    answer();
+  }
+  await expect(card).toContainText(
+    "로그인하는 중이에요. 잠시 뒤 다시 해 주세요.",
+  );
+  await expect(preparing).toHaveCount(0);
+  await expect(page.getByTestId("login-card-screen")).toHaveCount(0);
+
+  await open.click();
+  await expect(page.getByTestId("login-card-screen")).toBeVisible();
+  await expect.poll(fake.opens).toHaveLength(1);
+  await expect(preparing).toHaveCount(0);
+  expect(requests).toBe(2);
+  expect(posts).toEqual([]);
+  expect(closes).toEqual([]);
+});
+
+test("긴 로그인 카드에서 화면 열기 곁에 준비 안내가 보인다 @both", async ({
+  page,
+}) => {
+  // 지원하는 최대 간편 로그인 선택지와 두 칸을 함께 보이는 실제 카드다.
+  const { card } = await cardWithLogin(
+    page,
+    {
+      ...STATE,
+      providers: Array.from({ length: 5 }, (_, index) => ({
+        id: `0123456789abcde${index}`,
+        name: `제공자 ${index}`,
+        label: `제공자 ${index}로 로그인`,
+      })),
+    },
+    [],
+  );
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route(`**/handoffs/${ID}/login/screen`, async (route) => {
+    await held;
+    return route.fulfill({
+      status: 409,
+      json: { code: "BROWSER_LOGIN_BUSY", message: "" },
+    });
+  });
+  await expect(card.getByLabel("아이디")).toBeVisible();
+  await expect(
+    card.getByTestId("login-card-options").getByRole("button"),
+  ).toHaveCount(5);
+  const open = card.getByRole("button", { name: "화면 열기" });
+  const preparing = card
+    .getByRole("status")
+    .filter({ hasText: "로그인 화면을 준비하고 있어요" });
+  try {
+    await open.click();
+    await expect(preparing).toBeInViewport();
+    // 버튼 위치에서 카드 위쪽으로 돌아가지 않아도 안내를 읽을 수 있다.
+    const [buttonBox, statusBox] = await Promise.all([
+      open.boundingBox(),
+      preparing.boundingBox(),
+    ]);
+    expect(Math.abs(buttonBox!.y - statusBox!.y)).toBeLessThan(100);
+  } finally {
+    release();
+  }
+  await expect(preparing).toHaveCount(0);
+});
+
+for (const fails of [false, true]) {
+  test(`로그인 화면 준비 중 카드가 새로 그려져도 요청은 한 번이고 ${fails ? "실패를 알린다" : "화면을 연다"}`, async ({
+    page,
+  }) => {
+    const created = await page.request.post("/api/chat", {
+      data: { text: "사이트에서 확인해 줘", agentCode: "browser" },
+    });
+    expect(created.ok()).toBeTruthy();
+    const { conversationId, executionId } = await created.json();
+    const events = await routeHandoffEvents(page, conversationId);
+    const fake = await fakeScreen(page);
+    const state = { ...STATE, step: "UNKNOWN", fields: [], screen: "primary" };
+    let listed = true;
+    await page.route(
+      `**/api/chat/conversations/${conversationId}/handoffs`,
+      (route) =>
+        route.fulfill({
+          json: listed ? [{ ...HANDOFF, originExecutionId: executionId }] : [],
+        }),
+    );
+    await page.route(`**/handoffs/${ID}/login`, (route) =>
+      route.fulfill({ json: state }),
+    );
+    let requests = 0;
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    await page.route(`**/handoffs/${ID}/login/screen`, async (route) => {
+      requests += 1;
+      await held;
+      return route.fulfill(
+        fails
+          ? { status: 409, json: { code: "BROWSER_LOGIN_BUSY", message: "" } }
+          : { json: state },
+      );
+    });
+    await page.goto(`/chat/${conversationId}?handoff=${conversationId}`);
+    const card = page.getByTestId("login-card");
+    const open = card.getByRole("button", { name: "화면 열기" });
+    const preparing = card
+      .getByRole("status")
+      .filter({ hasText: "로그인 화면을 준비하고 있어요" });
+    try {
+      await open.click();
+      await expect.poll(() => requests).toBe(1);
+      listed = false;
+      await events.bump();
+      await expect(card).toHaveCount(0);
+      listed = true;
+      await events.bump();
+      await expect(preparing).toBeVisible();
+      await open.click();
+      expect(requests).toBe(1);
+    } finally {
+      release();
+    }
+    if (fails) {
+      await expect(card).toContainText(
+        "로그인하는 중이에요. 잠시 뒤 다시 해 주세요.",
+      );
+      expect(await fake.opens()).toHaveLength(0);
+    } else {
+      await expect(page.getByTestId("login-card-screen")).toBeVisible();
+      await expect.poll(fake.opens).toHaveLength(1);
+    }
+    await expect(preparing).toHaveCount(0);
+    expect(requests).toBe(1);
+  });
+}
+
+for (const oldFails of [false, true]) {
+  test(`준비 중 다른 화면에 갔다 오면 지난 ${oldFails ? "실패" : "성공"} 대신 새 요청의 안내와 결과만 이어받는다 @both`, async ({
+    page,
+  }) => {
+    const fake = await fakeScreen(page);
+    const state = { ...STATE, step: "UNKNOWN", fields: [], screen: "primary" };
+    await cardWithLogin(page, state, []);
+    let requests = 0;
+    let first = () => {};
+    let second = () => {};
+    const firstHeld = new Promise<void>((resolve) => (first = resolve));
+    const secondHeld = new Promise<void>((resolve) => (second = resolve));
+    await page.route(`**/handoffs/${ID}/login/screen`, async (route) => {
+      const request = ++requests;
+      await (request === 1 ? firstHeld : secondHeld);
+      return route.fulfill(
+        request === 1 && oldFails
+          ? { status: 409, json: { code: "BROWSER_LOGIN_BUSY", message: "" } }
+          : { json: state },
+      );
+    });
+    const card = page.getByTestId("login-card");
+    const open = card.getByRole("button", { name: "화면 열기" });
+    const preparing = card
+      .getByRole("status")
+      .filter({ hasText: "로그인 화면을 준비하고 있어요" });
+    try {
+      await open.click();
+      await expect(preparing).toBeVisible();
+      await expect.poll(() => requests).toBe(1);
+
+      // 전체 문서를 새로 고치지 않고 다른 화면으로 이동해 이전 대화 화면 저장소를 버린다.
+      await page
+        .getByRole("navigation", { name: "주요 화면" })
+        .getByRole("link", { name: /^할 일/ })
+        .click();
+      await expect(page).toHaveURL(/\/todo$/);
+      await expect(card).toHaveCount(0);
+      await page.goBack();
+      await expect(card).toHaveAttribute("data-expanded", "false");
+      await card.getByRole("button", { name: "로그인하기" }).click();
+      await open.click();
+      await expect(preparing).toBeVisible();
+      await expect.poll(() => requests).toBe(2);
+
+      // 새 요청을 기다리는 동안 지난 화면의 결과가 와도 현재 안내를 지우거나 화면을 열지 않는다.
+      const oldResponse = page.waitForResponse((response) =>
+        response.url().endsWith(`/handoffs/${ID}/login/screen`),
+      );
+      first();
+      await (await oldResponse).finished();
+      await expect(preparing).toBeVisible();
+      await expect(card).not.toContainText(
+        "로그인하는 중이에요. 잠시 뒤 다시 해 주세요.",
+      );
+      await expect(page.getByTestId("login-card-screen")).toHaveCount(0);
+      expect(await fake.opens()).toHaveLength(0);
+      await open.click();
+      expect(requests).toBe(2);
+    } finally {
+      first();
+      second();
+    }
+    await expect(page.getByTestId("login-card-screen")).toBeVisible();
+    await expect.poll(fake.opens).toHaveLength(1);
+    await expect(preparing).toHaveCount(0);
+    expect(requests).toBe(2);
+  });
+}
+
+test("준비 중 카드가 읽은 단계가 바뀌어도 준비 요청의 실패를 알린다 @both", async ({
+  page,
+}) => {
+  await page.clock.install();
+  const fake = await fakeScreen(page);
+  let state: object = {
+    ...STATE,
+    step: "JUDGING",
+    fields: [],
+    screen: "primary",
+  };
+  const { card } = await cardWithLogin(page, state, []);
+  await page.route(`**/handoffs/${ID}/login`, (route) =>
+    route.fulfill({ json: state }),
+  );
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  let requests = 0;
+  await page.route(`**/handoffs/${ID}/login/screen`, async (route) => {
+    requests += 1;
+    await held;
+    return route.fulfill({
+      status: 409,
+      json: { code: "BROWSER_LOGIN_BUSY", message: "" },
+    });
+  });
+  const preparing = card
+    .getByRole("status")
+    .filter({ hasText: "로그인 화면을 준비하고 있어요" });
+  try {
+    await card.getByRole("button", { name: "화면 열기" }).click();
+    await expect(preparing).toBeVisible();
+    state = STATE;
+    await advanceClockUntil(
+      page,
+      POLL_MS,
+      async () => (await card.getByLabel("아이디").count()) > 0,
+      "준비 중 새로 읽은 아이디 칸이 나타나지 않았다",
+    );
+    await expect(card.getByLabel("아이디")).toBeVisible();
+  } finally {
+    release();
+  }
+  await expect(card).toContainText(
+    "로그인하는 중이에요. 잠시 뒤 다시 해 주세요.",
+  );
+  await expect(preparing).toHaveCount(0);
+  expect(requests).toBe(1);
+  expect(await fake.opens()).toHaveLength(0);
+});
+
+for (const fails of [false, true]) {
+  test(`준비 중 그만두기가 거절되면 다시 눌러 원래 준비 응답으로 ${fails ? "실패를 알린다" : "화면을 연다"} @both`, async ({
+    page,
+  }) => {
+    const fake = await fakeScreen(page);
+    const state = { ...STATE, step: "UNKNOWN", fields: [], screen: "primary" };
+    const { card } = await cardWithLogin(page, state, []);
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    let requests = 0;
+    await page.route(`**/handoffs/${ID}/login/screen`, async (route) => {
+      requests += 1;
+      await held;
+      return route.fulfill(
+        fails
+          ? { status: 409, json: { code: "BROWSER_HUMAN_HELD", message: "" } }
+          : { json: state },
+      );
+    });
+    const stops: unknown[] = [];
+    await page.route(`**/handoffs/${ID}/close`, (route) => {
+      stops.push(route.request().postDataJSON());
+      return route.fulfill({
+        status: 409,
+        json: { code: "BROWSER_LOGIN_BUSY", message: "" },
+      });
+    });
+    const open = card.getByRole("button", { name: "화면 열기" });
+    const preparing = card
+      .getByRole("status")
+      .filter({ hasText: "로그인 화면을 준비하고 있어요" });
+    try {
+      await open.click();
+      await expect(preparing).toBeVisible();
+      await card.getByRole("button", { name: "그만할래요" }).click();
+      await expect(card).toContainText(
+        "로그인 완료를 기다리고 있어요. 잠시 뒤 다시 눌러 주세요.",
+      );
+      expect(stops).toEqual([{ outcome: "STOP" }]);
+      expect(await fake.opens()).toHaveLength(0);
+      // 그만두기가 거절됐다고 저절로 열지 않는다. 사람의 다시 누르기로 진행 중인 응답을 이어받는다.
+      await open.click();
+      await expect(card).not.toContainText(
+        "로그인 완료를 기다리고 있어요. 잠시 뒤 다시 눌러 주세요.",
+      );
+      await expect(preparing).toBeVisible();
+      expect(requests).toBe(1);
+    } finally {
+      release();
+    }
+    if (fails) {
+      await expect(card).toContainText(
+        "다른 카드에서 화면을 직접 쓰는 중이에요. 그 카드를 마친 뒤 다시 해 주세요.",
+      );
+      await expect(page.getByTestId("login-card-screen")).toHaveCount(0);
+      expect(await fake.opens()).toHaveLength(0);
+    } else {
+      await expect(page.getByTestId("login-card-screen")).toBeVisible();
+      await expect.poll(fake.opens).toHaveLength(1);
+    }
+    await expect(preparing).toHaveCount(0);
+    expect(requests).toBe(1);
+  });
+}
+
+test("로그인 확인이 거절된 뒤 화면을 열고 접어도 그대로 이어서 할 선택을 남긴다 @both", async ({
+  page,
+}) => {
+  const fake = await fakeScreen(page);
+  const { card, closes } = await cardWithLogin(
+    page,
+    {
+      ...STATE,
+      step: "UNKNOWN",
+      fields: [],
+      screen: "primary",
+    },
+    [],
+  );
+  let denied = 0;
+  await page.route(`**/handoffs/${ID}/close`, (route) =>
+    denied++ === 0
+      ? route.fulfill({
+          status: 409,
+          json: { code: "BROWSER_LOGIN_UNCONFIRMED", message: "" },
+        })
+      : route.fallback(),
+  );
+  await card.getByRole("button", { name: "로그인을 마쳤어요" }).click();
+  const continueButton = card.getByRole("button", {
+    name: "이대로 이어서 할게요",
+  });
+  await expect(continueButton).toBeVisible();
+  await card.getByRole("button", { name: "화면 열기" }).click();
+  const screen = page.getByTestId("login-card-screen");
+  await expect(screen).toBeVisible();
+  await expect.poll(fake.opens).toHaveLength(1);
+  await screen.getByRole("button", { name: "그만할래요" }).click();
+  await expect(screen).toHaveCount(0);
+  await expect(continueButton).toBeVisible();
+  await expect(card).toContainText("로그인됐는지 확인하지 못했어요");
+  expect(denied).toBe(1);
+  await continueButton.click();
+  await expect(page.getByTestId("login-card")).toHaveCount(0);
+  expect(closes).toEqual([{ outcome: "DONE_UNCONFIRMED" }]);
+});
+
+for (const unconfirmed of [false, true]) {
+  test(`로그인 마침이 거절된 뒤 화면 준비 실패를 알리고 ${unconfirmed ? "그대로 이어서 할 선택을 남긴다" : "지난 거절은 지운다"} @both`, async ({
+    page,
+  }) => {
+    const fake = await fakeScreen(page);
+    const state = { ...STATE, step: "UNKNOWN", fields: [], screen: "primary" };
+    const { card } = await cardWithLogin(page, state, []);
+    const closes: unknown[] = [];
+    await page.route(`**/handoffs/${ID}/close`, (route) => {
+      closes.push(route.request().postDataJSON());
+      return route.fulfill({
+        status: 409,
+        json: {
+          code: unconfirmed
+            ? "BROWSER_LOGIN_UNCONFIRMED"
+            : "BROWSER_LOGIN_NOT_DONE",
+          message: "",
+        },
+      });
+    });
+    let opens = 0;
+    await page.route(`**/handoffs/${ID}/login/screen`, (route) => {
+      opens += 1;
+      return route.fulfill({
+        status: 409,
+        json: { code: "BROWSER_HUMAN_HELD", message: "" },
+      });
+    });
+    const old = unconfirmed
+      ? "로그인됐는지 확인하지 못했어요"
+      : "아직 로그인이 안 됐어요";
+    await card.getByRole("button", { name: "로그인을 마쳤어요" }).click();
+    await expect(card).toContainText(old);
+    await card.getByRole("button", { name: "화면 열기" }).click();
+    await expect(card).toContainText(
+      "다른 카드에서 화면을 직접 쓰는 중이에요. 그 카드를 마친 뒤 다시 해 주세요.",
+    );
+    await expect(card).not.toContainText(old);
+    await expect(
+      card.getByRole("button", { name: "이대로 이어서 할게요" }),
+    ).toHaveCount(unconfirmed ? 1 : 0);
+    expect(closes).toEqual([{ outcome: "DONE" }]);
+    expect(opens).toBe(1);
+    expect(await fake.opens()).toHaveLength(0);
+    if (unconfirmed) {
+      // 새 마침 요청이 거절되면 그 앞 화면 준비 실패가 새 거절을 가리지 않는다.
+      await card.getByRole("button", { name: "로그인을 마쳤어요" }).click();
+      await expect(card).toContainText(old);
+      await expect(card).not.toContainText(
+        "다른 카드에서 화면을 직접 쓰는 중이에요",
+      );
+      await expect(
+        card.getByRole("button", { name: "이대로 이어서 할게요" }),
+      ).toBeVisible();
+      expect(closes).toEqual([{ outcome: "DONE" }, { outcome: "DONE" }]);
+      expect(opens).toBe(1);
+    }
+  });
+}
+
+test("로그인 마침 거절 뒤 연 화면에서 새 마침 실패를 알린다 @both", async ({
+  page,
+}) => {
+  const fake = await fakeScreen(page);
+  const { card } = await cardWithLogin(
+    page,
+    { ...STATE, step: "UNKNOWN", fields: [], screen: "primary" },
+    [],
+  );
+  await page.route(`**/handoffs/${ID}/close`, (route) =>
+    route.fulfill({
+      status: 409,
+      json: { code: "BROWSER_LOGIN_NOT_DONE", message: "" },
+    }),
+  );
+  let dones = 0;
+  await page.route(`**/handoffs/${ID}/login/done`, (route) => {
+    dones += 1;
+    return route.fulfill({
+      status: 409,
+      json: { code: "BROWSER_HUMAN_HELD", message: "" },
+    });
+  });
+  await card.getByRole("button", { name: "로그인을 마쳤어요" }).click();
+  await expect(card).toContainText("아직 로그인이 안 됐어요");
+  await card.getByRole("button", { name: "화면 열기" }).click();
+  const screen = page.getByTestId("login-card-screen");
+  await expect(screen).toBeVisible();
+  await expect.poll(fake.opens).toHaveLength(1);
+  await screen.getByRole("button", { name: "다 했어요" }).click();
+  await expect(screen).toContainText(
+    "다른 카드에서 화면을 직접 쓰는 중이에요. 그 카드를 마친 뒤 다시 해 주세요.",
+  );
+  await expect(screen).not.toContainText("아직 로그인이 안 됐어요");
+  expect(dones).toBe(1);
+});
+
+test("로그인 화면 준비 중 카드를 그만두면 뒤늦은 응답으로 안내나 화면이 되살아나지 않는다 @both", async ({
+  page,
+}) => {
+  const fake = await fakeScreen(page);
+  const { card, posts, closes } = await cardWithLogin(
+    page,
+    { ...STATE, step: "UNKNOWN", fields: [], screen: "primary" },
+    [],
+  );
+  let answer = () => {};
+  const held = new Promise<void>((resolve) => (answer = resolve));
+  await page.route(`**/handoffs/${ID}/login/screen`, async (route) => {
+    await held;
+    return route.fulfill({
+      json: { ...STATE, step: "UNKNOWN", fields: [], tab: "LOGIN9" },
+    });
+  });
+  const response = page.waitForResponse((result) =>
+    result.url().endsWith(`/handoffs/${ID}/login/screen`),
+  );
+  try {
+    await card.getByRole("button", { name: "화면 열기" }).click();
+    await expect(card.getByText("로그인 화면을 준비하고 있어요")).toBeVisible();
+    await card.getByRole("button", { name: "그만할래요" }).click();
+    await expect(card).toHaveCount(0);
+  } finally {
+    answer();
+  }
+  await response;
+  await expect(card).toHaveCount(0);
+  await expect(page.getByTestId("login-card-screen")).toHaveCount(0);
+  expect(await fake.opens()).toHaveLength(0);
+  expect(posts).toEqual([]);
+  expect(closes).toEqual([{ outcome: "STOP" }]);
+});
 
 test("로그인 카드는 그 자리에 원격 화면을 열고 비서의 안내와 주소를 보이며 접거나 마친다 @both", async ({
   page,

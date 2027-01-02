@@ -46,6 +46,7 @@ import {
   LoginCollapsed,
   LoginLine,
   PENDING_DOMAIN,
+  ScreenOpeningNotice,
   focusScreenOpen,
 } from "./login-card-parts";
 import { LoginForm, NoticeLive, type FormText } from "./login-form";
@@ -95,7 +96,7 @@ export function LoginCard({
   /** 마침이 거절된 뒤 서버가 다시 끝을 알리면 지난 거절 오류를 지우게 부른다 */
   onErrorClear?: () => void;
   /** 사람이 카드에서 새로 보내거나 눌렀을 때 부른다. 다시 열린 카드의 까닭을 지운다 */
-  onActed?: () => void;
+  onActed?: (action?: "screen") => void;
   /** 위쪽이 넘기기 번호별로 들고 있는 카드 상태다. 카드가 지워졌다 새로 그려져도 이어받는다 */
   shared?: LoginShared;
   onScreenChange: (open: boolean) => void;
@@ -124,7 +125,7 @@ export function LoginCard({
   const waiting =
     WAITING_STEPS.includes(state?.step ?? "UNKNOWN") ||
     state?.step === "WORKING";
-  if (waiting && !expanded) setExpanded(true);
+  if ((waiting || login.openingScreen) && !expanded) setExpanded(true);
   const close = () => {
     onScreenChange(false);
     focusScreenOpen(card.current);
@@ -168,9 +169,27 @@ export function LoginCard({
     favicon: face.favicon,
     domain: state ? face.domain : PENDING_DOMAIN,
   };
-  const shown = error ?? login.failure;
+  // 로그인 확인을 못 했다는 선택은 남겨 두되, 지금 한 화면 요청이 실패했으면 그 까닭을 먼저 보인다.
+  const shown = unconfirmed
+    ? (login.failure ?? error)
+    : (error ?? login.failure);
   const step = state?.step;
-  const stopCard = () => login.finish.stopping(onDone(handoff, stop));
+  // 제출 감지를 준비하는 요청의 응답을 기다리는 동안만 보인다. 화면 연결 상태와 별개다.
+  const opening = login.openingScreen && !screenOpen;
+  const openingNotice = <ScreenOpeningNotice opening={opening} />;
+  const finishCard = (action: HandoffAction) => {
+    login.clearFailure();
+    return onDone(handoff, action);
+  };
+  const stopCard = () => {
+    const allowRetry = login.cancelOpeningScreen();
+    const stopped = finishCard(stop);
+    login.finish.stopping(stopped);
+    if (allowRetry)
+      void stopped.then((end) => {
+        if (!end.closed) allowRetry();
+      });
+  };
   // 서비스 색은 표마다 다른 값이라 클래스로 만들 수 없어 카드 틀과 휴대폰 입력창에 CSS 변수로 둔다
   const markStyle = serviceMarkVars(mark) as CSSProperties;
   const frame = {
@@ -224,6 +243,7 @@ export function LoginCard({
           testId="login-card-working"
           title={login.workingLine}
         />
+        {openingNotice}
         {sheetView}
       </ChatCardFrame>
     );
@@ -239,6 +259,7 @@ export function LoginCard({
           title="다시 로그인하는 중이에요"
           sub={loginCardText(state)}
         />
+        {openingNotice}
         <div className="flex items-center justify-between gap-2">
           <FootLink data-screen-open="" onClick={login.openScreen}>
             화면 열기
@@ -253,6 +274,7 @@ export function LoginCard({
       <ChatCardFrame {...frame} label={`${name} 로그인`} className={BARE}>
         {shown ? <Notice variant="error">{shown}</Notice> : null}
         <LoadFailure message={login.loadFailure} onReload={login.reload} />
+        {openingNotice}
         <LoginCollapsed
           {...shownSite}
           title={siteName ? `${siteName} 로그인하기` : "로그인하기"}
@@ -301,6 +323,7 @@ export function LoginCard({
           <LoginRefused
             state={state}
             busy={login.sending}
+            openingScreen={opening}
             stopLabel={stop.label}
             onScreen={login.openScreen}
             onRetry={login.retryApproval}
@@ -312,11 +335,9 @@ export function LoginCard({
             login={login}
             text={text}
             stopLabel={stop.label}
-            onFinished={() => onDone(handoff, done)}
+            onFinished={() => finishCard(done)}
             onContinue={
-              unconfirmed
-                ? () => onDone(handoff, CONTINUE_UNCONFIRMED)
-                : undefined
+              unconfirmed ? () => finishCard(CONTINUE_UNCONFIRMED) : undefined
             }
             onScreen={login.openScreen}
             onStop={stopCard}
