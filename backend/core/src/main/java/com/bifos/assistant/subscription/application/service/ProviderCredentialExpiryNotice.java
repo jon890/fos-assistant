@@ -25,7 +25,7 @@ import org.springframework.stereotype.Component;
  * 개인 구독 토큰이 끝나기 전에 주인에게 미리 알린다(Claude 구독 스펙 REQ9, 설계 「토큰 보관」 의 {@code expiryNoticeAt}).
  *
  * <p>넣은 날로부터 선언의 {@code lifetimeDays - noticeBeforeDays} 일이 지난 「입력됨」 항목에 알림 하나를 남기고 보낸 시각을 적는다. 관리자가
- * 그 범주를 끈 그룹과 거절됨 항목은 건너뛴다. 거절됨은 이미 다시 넣으라는 알림을 받았다. 선언을 읽지 못했으면 아무것도 하지 않는다.
+ * 그 범주를 끈 그룹과 거절됨 항목, 수명이나 미리 알림이 없는 선언은 건너뛴다. 거절됨은 이미 다시 넣으라는 알림을 받았다. 선언을 읽지 못했으면 아무것도 하지 않는다.
  */
 @Slf4j
 @Component
@@ -91,6 +91,7 @@ public class ProviderCredentialExpiryNotice {
         ModelSetting.PersonalCategory category = setting.personal().get(declaration.id());
         ModelProviderDeclaration.Credential credential = declaration.credential();
         if (item.state() != CredentialState.ACTIVE || item.expiryNoticeAt() != null || credential == null
+            || credential.lifetimeDays() == null || credential.noticeBeforeDays() == null
             || category == null || !category.enabled()) {
             return false;
         }

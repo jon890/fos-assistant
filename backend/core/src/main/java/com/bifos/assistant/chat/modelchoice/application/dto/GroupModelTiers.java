@@ -1,5 +1,6 @@
 package com.bifos.assistant.chat.modelchoice.application.dto;
 
+import com.bifos.assistant.hermes.application.dto.ModelProviderDeclaration;
 import com.bifos.assistant.model.domain.ModelChoice;
 import com.bifos.assistant.model.domain.type.ModelTier;
 import java.util.List;
@@ -36,6 +37,7 @@ public record GroupModelTiers(
      * @param tokenReaders 그 범주의 토큰을 읽는 다른 provider. 화면이 공용 단계 옆 안내에 쓴다
      * @param modelsRead 이번에 모델 목록을 읽었는가
      * @param runtimeVersion 모델 목록을 읽은 실행 프로그램의 버전. 모르면 null 이다
+     * @param omittedModels 목록에서 뺀 모델과 까닭
      * @param addedModels 관리자가 추가한 모델 이름 전체
      */
     public record PersonalCategoryView(
@@ -49,6 +51,7 @@ public record GroupModelTiers(
         List<String> tokenReaders,
         boolean modelsRead,
         String runtimeVersion,
+        List<ModelProviderDeclaration.OmittedModel> omittedModels,
         List<String> addedModels) {
     }
 

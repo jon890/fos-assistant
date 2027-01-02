@@ -79,6 +79,7 @@ public class GroupModelSettingService {
                 declaration.tokenReaders(),
                 declaration.modelsRead(),
                 declaration.catalog() == null ? null : declaration.catalog().runtimeVersion(),
+                declaration.omittedModels(),
                 addedOf(stored)));
         }
         setting.personal().forEach((id, stored) -> {
@@ -86,7 +87,7 @@ public class GroupModelSettingService {
                 personal.add(new GroupModelTiers.PersonalCategoryView(
                     id, id, false, false, stored.enabled(), views(stored.tiers()),
                     stored.addedModels().stream().map(model -> GroupModelTiers.Model.added(model, model)).toList(), List.of(),
-                    false, null, stored.addedModels()));
+                    false, null, List.of(), stored.addedModels()));
             }
         });
         return new GroupModelTiers(
@@ -149,7 +150,8 @@ public class GroupModelSettingService {
      * 남는다. 이미 있는 이름을 추가하거나 없는 이름을 지우면 값이 그대로다.
      *
      * @throws ApiException {@code FORBIDDEN}. 관리자가 아닐 때. {@code VALIDATION_FAILED}. 이름의 형식이 틀렸거나, 개수 상한을
-     * 넘거나, 단계가 쓰는 이름을 지울 때
+     * 넘거나, 단계가 쓰는 이름을 지울 때. {@code MODEL_NO_IMAGE_INPUT} 과 {@code MODEL_NO_TEXT_OUTPUT}. 선언이 그 까닭으로
+     * 목록에서 뺀 모델을 추가할 때
      */
     public void changeAddedModel(CurrentUser user, String categoryId, AddedModelChange change, String model) {
         requireAdmin(user);
@@ -254,9 +256,21 @@ public class GroupModelSettingService {
         if (name.length() > ModelChoice.MODEL_MAX_LENGTH || !declaration.map(it -> it.acceptsModelId(name)).orElse(false)) {
             throw invalid("an added model name does not match the provider's format");
         }
+        declaration.flatMap(it -> it.omission(name)).ifPresent(GroupModelSettingService::requireAddable);
         List<String> next = new ArrayList<>(stored);
         next.add(name);
         return next;
+    }
+
+
+    /** 목록에서 뺀 까닭이 추가도 막는가. 사진 지원을 확인하지 못한 모델은 새로 나온 모델일 수 있어 받는다. */
+    private static void requireAddable(ModelProviderDeclaration.ModelOmission reason) {
+        switch (reason) {
+            case NO_IMAGE_INPUT -> throw new ApiException(ErrorCode.MODEL_NO_IMAGE_INPUT, "the model does not accept images");
+            case NO_TEXT_OUTPUT -> throw new ApiException(ErrorCode.MODEL_NO_TEXT_OUTPUT, "the model does not answer with text");
+            case UNKNOWN -> {
+            }
+        }
     }
 
 

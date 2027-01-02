@@ -84,7 +84,9 @@ public class ModelCategoryAvailability {
         }
         OptionalInt lifetimeDays = declaration(category)
             .map(ModelProviderDeclaration::credential)
-            .map(credential -> OptionalInt.of(credential.lifetimeDays()))
+            // 수명이 없는 연결은 스스로 갱신하므로 만료를 보지 않는다
+            .map(ModelProviderDeclaration.Credential::lifetimeDays)
+            .map(OptionalInt::of)
             .orElse(OptionalInt.empty());
         return reader.rejectedOrExpired(user.id(), category, lifetimeDays);
     }

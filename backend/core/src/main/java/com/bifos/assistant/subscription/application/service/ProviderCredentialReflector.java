@@ -2,6 +2,7 @@ package com.bifos.assistant.subscription.application.service;
 
 import com.bifos.assistant.subscription.application.support.AgentCredentialLocks;
 import com.bifos.assistant.subscription.application.support.ProviderCredentialStore;
+import com.bifos.assistant.subscription.application.support.SubscriptionSecrets;
 import com.bifos.assistant.agent.application.dto.PrivateAgentCreated;
 import com.bifos.assistant.agent.application.port.AgentProfileCredentials;
 import com.bifos.assistant.agent.domain.Agent;
@@ -10,7 +11,6 @@ import com.bifos.assistant.chat.modelchoice.application.ModelOptionsService;
 import com.bifos.assistant.chat.modelchoice.application.ModelSettingStore;
 import com.bifos.assistant.chat.modelchoice.application.dto.ModelSetting;
 import com.bifos.assistant.chat.modelchoice.application.dto.PersonalModelsChanged;
-import com.bifos.assistant.crypto.domain.KeyOwner;
 import com.bifos.assistant.crypto.domain.OwnedTextCipher;
 import com.bifos.assistant.hermes.application.dto.ModelProviderCredentialWrite;
 import com.bifos.assistant.hermes.application.dto.ModelProviderDeclaration;
@@ -150,8 +150,7 @@ public class ProviderCredentialReflector implements AgentProfileCredentials {
             return CredentialRewrite.NOT_WRITTEN;
         }
         try {
-            Optional<String> value = cipher.open(credential.get().keyId(), KeyOwner.user(agent.ownerUserId()),
-                ProviderCredentialService.aad(agent.ownerUserId(), provider), credential.get().sealed());
+            Optional<String> value = SubscriptionSecrets.openAccessToken(cipher, agent.ownerUserId(), credential.get());
             if (value.isEmpty()) {
                 return CredentialRewrite.NOT_WRITTEN;
             }
@@ -408,8 +407,7 @@ public class ProviderCredentialReflector implements AgentProfileCredentials {
         }
         Optional<String> value;
         try {
-            value = cipher.open(credential.keyId(), KeyOwner.user(agent.ownerUserId()),
-                ProviderCredentialService.aad(agent.ownerUserId(), declaration.id()), credential.sealed());
+            value = SubscriptionSecrets.openAccessToken(cipher, agent.ownerUserId(), credential);
         } catch (RuntimeException ex) {
             log.warn("개인 구독 토큰을 풀지 못해 쓰지 않는다 agent={} provider={} kind={}", agent.id(), declaration.id(), ex.getClass().getSimpleName());
             return Outcome.FAILED;

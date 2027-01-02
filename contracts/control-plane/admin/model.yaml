@@ -137,7 +137,9 @@ paths:
         '204':
           description: No Content
         4XX:
-          description: 요청이 거절됐다. 이름의 형식이 틀렸거나 20개를 넘거나 단계가 쓰는 이름을 지우면 VALIDATION_FAILED 다
+          description: >-
+            요청이 거절됐다. 이름의 형식이 틀렸거나 20개를 넘거나 단계가 쓰는 이름을 지우면 VALIDATION_FAILED 다.
+            사진을 받지 않는 모델은 MODEL_NO_IMAGE_INPUT, 글로 답하지 않는 모델은 MODEL_NO_TEXT_OUTPUT 으로 추가를 거절한다
           content:
             application/json:
               schema:
@@ -251,6 +253,20 @@ components:
       type: string
       description: LISTED 는 provider 선언의 목록에서 읽은 모델, ADDED 는 관리자가 이름으로 추가했고 목록에 없는 모델이다
       enum: [LISTED, ADDED]
+    OmittedModel:
+      type: object
+      required: [id, reason]
+      properties:
+        id:
+          type: string
+        reason:
+          $ref: '#/components/schemas/ModelOmission'
+    ModelOmission:
+      type: string
+      description: >-
+        NO_IMAGE_INPUT 은 사진을 받지 않는 모델, NO_TEXT_OUTPUT 은 글로 답하지 않는 모델이라 이름으로도 추가할 수 없다.
+        UNKNOWN 은 사진 지원을 확인하지 못한 모델이고 이름으로 추가할 수 있다
+      enum: [NO_IMAGE_INPUT, NO_TEXT_OUTPUT, UNKNOWN]
     ChangeAddedModelRequest:
       type: object
       required: [change, model]
@@ -268,7 +284,7 @@ components:
       type: object
       required:
         [id, categoryName, declared, installable, enabled, tiers, models, tokenReaders, modelsRead, runtimeVersion,
-         addedModels]
+         omittedModels, addedModels]
       properties:
         id:
           type: string
@@ -301,6 +317,11 @@ components:
           type: string
           nullable: true
           description: 모델 목록을 읽은 실행 프로그램의 버전이다. 모르면 null 이다
+        omittedModels:
+          type: array
+          description: provider 의 목록에 있지만 models 에서 뺀 모델과 까닭이다. modelsRead 가 거짓이면 마지막으로 읽은 값이거나 비었다
+          items:
+            $ref: '#/components/schemas/OmittedModel'
         addedModels:
           type: array
           description: 관리자가 추가한 모델 이름이다. 목록에 나타나 models 에서 LISTED 로 보이는 이름도 남는다

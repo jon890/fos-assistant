@@ -22,6 +22,7 @@ import java.util.regex.Pattern;
  * @param pricing 가격표에서 찾을 이름. 선언에 없으면 null 이고 가격을 찾지 않는다
  * @param failures Hermes 실패 글의 패턴. 앞의 것부터 본다
  * @param catalog 모델 목록을 읽은 결과와 모델 이름의 규칙. 이 칸을 내지 않는 옛 대시보드 plugin 의 선언이면 null 이다
+ * @param appearance 우리가 만든 회사 표식. 선언에 없으면 null 이다
  */
 public record ModelProviderDeclaration(
     String id,
@@ -34,7 +35,8 @@ public record ModelProviderDeclaration(
     Credential credential,
     Pricing pricing,
     List<Failure> failures,
-    ModelCatalog catalog) {
+    ModelCatalog catalog,
+    Appearance appearance) {
 
 
     /** 원문의 {@code {resetAt}} 자리다. Control Plane 이 재설정 시각으로 바꾼다. */
@@ -47,6 +49,23 @@ public record ModelProviderDeclaration(
         models = List.copyOf(models);
         tokenReaders = List.copyOf(tokenReaders);
         failures = List.copyOf(failures);
+    }
+
+
+    /** 표식이 없는 선언이다. */
+    public ModelProviderDeclaration(
+        String id,
+        String categoryName,
+        String providerLabel,
+        String hermesProvider,
+        List<Model> models,
+        List<String> tokenReaders,
+        boolean installable,
+        Credential credential,
+        Pricing pricing,
+        List<Failure> failures,
+        ModelCatalog catalog) {
+        this(id, categoryName, providerLabel, hermesProvider, models, tokenReaders, installable, credential, pricing, failures, catalog, null);
     }
 
 
@@ -108,15 +127,48 @@ public record ModelProviderDeclaration(
      * @param runtimeVersion 목록을 읽은 실행 프로그램의 버전. 모르면 null
      * @param idPattern 관리자가 추가하는 모델 이름의 정규식. null 이면 추가할 수 없다. Java 정규식으로 읽히지 않으면 만들 수 없다
      * @param namePrefix 모델 id 에서 떼고 보일 앞머리. null 이면 id 로 이름을 만들지 않는다
+     * @param omitted 목록에서 뺀 모델과 까닭
      */
-    public record ModelCatalog(boolean read, String runtimeVersion, String idPattern, String namePrefix) {
+    public record ModelCatalog(
+        boolean read, String runtimeVersion, String idPattern, String namePrefix, List<OmittedModel> omitted) {
 
         public ModelCatalog {
+            omitted = List.copyOf(omitted);
             if (idPattern != null) {
                 Pattern.compile(idPattern);
             }
         }
+
+
+        /** 뺀 모델이 없는 목록이다. */
+        public ModelCatalog(boolean read, String runtimeVersion, String idPattern, String namePrefix) {
+            this(read, runtimeVersion, idPattern, namePrefix, List.of());
+        }
     }
+
+    /**
+     * 회사 로고 대신 보일 표식이다. 대시보드 plugin 이 정한 색 이름과 글자만 낸다.
+     *
+     * @param color 화면이 가진 색 이름
+     * @param letters 영문 한두 글자
+     */
+    public record Appearance(String color, String letters) {
+    }
+
+    /** 회사의 목록에 있지만 고를 수 있는 모델에서 뺀 모델이다. */
+    public record OmittedModel(String id, ModelOmission reason) {
+    }
+
+    /** 모델을 목록에서 뺀 까닭이다(ChatGPT 와 Grok 구독 연결 설계 「사진 지원」). */
+    public enum ModelOmission {
+        /** 사진을 받지 않는다. */
+        NO_IMAGE_INPUT,
+        /** 그림이나 동영상을 만들고 글로 답하지 않는다. */
+        NO_TEXT_OUTPUT,
+        /** 사진 지원을 확인하지 못했다. 새로 나온 모델일 수 있어 이름으로 추가하는 것은 막지 않는다. */
+        UNKNOWN
+    }
+
 
     /**
      * 사용자가 넣는 토큰의 선언이다(Claude 구독 설계 「provider 선언」 의 {@code credential}).
@@ -124,16 +176,30 @@ public record ModelProviderDeclaration(
      * <p>서비스 이름이 든 안내 문구도 여기서 온다. Control Plane 과 화면은 이 글을 그대로 보이기만 한다.
      *
      * @param pattern 토큰 형식 정규식. 넣을 때 확인은 이것뿐이다. Java 정규식으로 읽히지 않으면 만들 수 없다
-     * @param lifetimeDays 토큰의 수명 일수
-     * @param noticeBeforeDays 끝나기 며칠 전에 미리 알리는가
+     * @param lifetimeDays 토큰의 수명 일수. 스스로 갱신하는 구독처럼 정해진 수명이 없으면 null 이고 만료를 보지 않는다
+     * @param noticeBeforeDays 끝나기 며칠 전에 미리 알리는가. 없으면 null 이고 미리 알리지 않는다
      * @param howTo 토큰을 만드는 방법 안내. 없으면 null
      * @param notices 구독을 쓸 때 알아 둘 안내. 언제 펼치는지는 화면이 정한다
+     * @param login 회사 화면에서 승인하는 로그인의 종류. null 이면 사용자가 토큰을 붙여 넣는다
      */
-    public record Credential(String pattern, int lifetimeDays, int noticeBeforeDays, String howTo, List<String> notices) {
+    public record Credential(
+        String pattern, Integer lifetimeDays, Integer noticeBeforeDays, String howTo, List<String> notices, String login) {
 
         public Credential {
             Pattern.compile(pattern);
             notices = List.copyOf(notices);
+        }
+
+
+        /** 토큰을 붙여 넣는 구독이다. */
+        public Credential(String pattern, Integer lifetimeDays, Integer noticeBeforeDays, String howTo, List<String> notices) {
+            this(pattern, lifetimeDays, noticeBeforeDays, howTo, notices, null);
+        }
+
+
+        /** 버튼을 눌러 회사 화면에서 승인해 연결하는 구독인가. */
+        public boolean byLogin() {
+            return login != null;
         }
 
 
@@ -194,7 +260,6 @@ public record ModelProviderDeclaration(
         MODEL_REJECTED
     }
 
-
     /**
      * Hermes 실패 글의 패턴 하나와 대화에 보일 안내다.
      *
@@ -242,6 +307,18 @@ public record ModelProviderDeclaration(
     /** 모델 목록을 이번에 읽었는가. 목록 칸을 내지 않는 옛 선언은 파일에 적힌 목록이라 읽은 것으로 본다. */
     public boolean modelsRead() {
         return catalog == null || catalog.read();
+    }
+
+
+    /** 목록에서 뺀 모델이다. 목록 칸을 내지 않는 선언이면 비었다. */
+    public List<OmittedModel> omittedModels() {
+        return catalog == null ? List.of() : catalog.omitted();
+    }
+
+
+    /** 그 모델을 목록에서 뺀 까닭이다. 빼지 않았거나 회사의 목록에 없는 이름이면 비어 있다. */
+    public Optional<ModelOmission> omission(String modelId) {
+        return omittedModels().stream().filter(model -> model.id().equals(modelId)).map(OmittedModel::reason).findFirst();
     }
 
 

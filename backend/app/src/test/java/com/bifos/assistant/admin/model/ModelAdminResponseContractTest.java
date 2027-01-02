@@ -26,6 +26,7 @@ import com.bifos.assistant.chat.modelchoice.application.dto.HiddenModels;
 import com.bifos.assistant.chat.modelchoice.application.dto.ModelSource;
 import com.bifos.assistant.chat.modelchoice.application.dto.ModelTierOptions;
 import com.bifos.assistant.hermes.application.dto.HermesModelCatalog;
+import com.bifos.assistant.hermes.application.dto.ModelProviderDeclaration;
 import com.bifos.assistant.model.domain.type.ModelTier;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.auth.CurrentUserProvider;
@@ -35,6 +36,7 @@ import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.shared.error.GlobalExceptionHandler;
 import com.bifos.assistant.usage.pricing.application.CostEstimator;
 import java.time.Instant;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -228,7 +230,10 @@ class ModelAdminResponseContractTest {
         var personal = new GroupModelTiers.PersonalCategoryView(
             "personal", "개인 구독", true, true, false,
             List.of(new ModelTierOptions.Tier(ModelTier.INSTANT, "Instant", null, "model-a", "Model A", null)),
-            List.of(model), List.of("example"), false, null, List.of("model-b"));
+            List.of(model), List.of("example"), false, null,
+            Arrays.stream(ModelProviderDeclaration.ModelOmission.values())
+                .map(reason -> new ModelProviderDeclaration.OmittedModel("model-" + reason, reason)).toList(),
+            List.of("model-b"));
         when(groupSettings.read(ADMIN))
             .thenReturn(new GroupModelTiers(List.of(emptyTier), ModelTier.INSTANT, "personal", null, null, true, List.of(personal)));
 
@@ -238,6 +243,7 @@ class ModelAdminResponseContractTest {
             .andExpect(jsonPath("$.groupDefaultCategory").value("personal"))
             .andExpect(jsonPath("$.personal[0].models[0].id").value("model-a"))
             .andExpect(jsonPath("$.personal[0].models[0].source").value("LISTED"))
+            .andExpect(jsonPath("$.personal[0].omittedModels[0].reason").value("NO_IMAGE_INPUT"))
             .andExpect(jsonPath("$.personal[0].tiers[0].modelLabel").value("Model A"))
             .andExpect(jsonPath("$.personal[0].runtimeVersion").value(nullValue()));
     }

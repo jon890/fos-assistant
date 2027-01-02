@@ -364,6 +364,27 @@ class GroupModelSettingServiceTest {
 
 
     @Test
+    @DisplayName("사진을 받지 않거나 글로 답하지 않는 모델은 까닭을 알리며 추가를 거절하고, 사진 지원을 모르는 모델은 추가한다")
+    void rejectsAddedModelByOmission() {
+        answer.list = List.of(new ModelProviderDeclaration(CLAUDE, "Claude", "Claude 구독", "claude-subscription", List.of(), List.of(), true,
+            null, null, List.of(), new ModelProviderDeclaration.ModelCatalog(true, null, "^claude-[a-z0-9]+(-[a-z0-9]+)*$", "claude-", List.of(
+                new ModelProviderDeclaration.OmittedModel("claude-text", ModelProviderDeclaration.ModelOmission.NO_IMAGE_INPUT),
+                new ModelProviderDeclaration.OmittedModel("claude-image", ModelProviderDeclaration.ModelOmission.NO_TEXT_OUTPUT),
+                new ModelProviderDeclaration.OmittedModel("claude-new", ModelProviderDeclaration.ModelOmission.UNKNOWN)))));
+
+        assertCode(() -> add("claude-text"), ErrorCode.MODEL_NO_IMAGE_INPUT);
+        assertCode(() -> add("claude-image"), ErrorCode.MODEL_NO_TEXT_OUTPUT);
+        assertThat(store.current().personal()).isEmpty();
+        add("claude-new");
+        add("claude-unlisted");
+
+        assertThat(addedNames()).containsExactly("claude-new", "claude-unlisted");
+        assertThat(service.read(ADMIN).personal().getFirst().omittedModels()).extracting(ModelProviderDeclaration.OmittedModel::id)
+            .containsExactly("claude-text", "claude-image", "claude-new");
+    }
+
+
+    @Test
     @DisplayName("쓰던 모델이 목록에서 사라지거나 목록을 읽지 못해도 다른 값을 저장할 때 그 모델이 그대로 남는다")
     void keepsModelMissingFromList() {
         answer.list = List.of(new ModelProviderDeclaration(CLAUDE, "Claude", "Claude 구독", "claude-subscription", List.of(), List.of(), true,

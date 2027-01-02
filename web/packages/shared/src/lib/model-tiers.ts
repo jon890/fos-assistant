@@ -63,8 +63,8 @@ export type ModelTiers = components["schemas"]["ModelTierOptions"];
 
 type RequestResult<T> =
   | { ok: true; data: T }
-  /** `status` 는 서버가 답한 HTTP 상태다. 답을 받지 못했으면 없다 */
-  | { ok: false; message: string; status?: number };
+  /** `status` 와 `code` 는 서버가 답한 HTTP 상태와 오류 코드다. 답을 받지 못했으면 없다 */
+  | { ok: false; message: string; status?: number; code?: string };
 
 async function request<T>(
   path: string,
@@ -72,12 +72,19 @@ async function request<T>(
 ): Promise<RequestResult<T | null>> {
   try {
     const response = await fetch(path, { cache: "no-store", ...init });
-    if (!response.ok)
+    if (!response.ok) {
+      // 본문이 우리 오류 모양이 아니면 code 가 없다
+      const { code } = (await response
+        .clone()
+        .json()
+        .catch(() => ({}))) as { code?: string };
       return {
         ok: false,
         message: await describeFailure(response),
         status: response.status,
+        code,
       };
+    }
     if (response.status === 204) return { ok: true, data: null };
     return { ok: true, data: (await response.json()) as T };
   } catch {

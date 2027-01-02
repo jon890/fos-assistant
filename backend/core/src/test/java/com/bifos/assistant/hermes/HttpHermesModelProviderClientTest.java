@@ -92,6 +92,26 @@ class HttpHermesModelProviderClientTest {
 
 
     @Test
+    @DisplayName("버튼으로 연결하는 선언은 수명이 없어도 토큰 칸과 로그인 종류, 표식을 읽고, 수명이 숫자가 아니면 토큰 칸만 비운다")
+    void readsLoginDeclaration() {
+        String login = CLAUDE.replace("\"pluginSettings\":{}", "\"appearance\":{\"color\":\"slate\",\"letters\":\"G\"},"
+            + "\"credential\":{\"pattern\":\"^[a-z]+$\",\"login\":\"xai-device\",\"guide\":{\"howTo\":\"연결 방법\",\"notices\":[]}}");
+        String broken = login.replace("\"login\":", "\"lifetimeDays\":\"365\",\"login\":");
+        server.expect(requestTo(URL))
+            .andRespond(withSuccess("{\"providers\":[" + login + "," + broken + "," + CLAUDE + "]}", MediaType.APPLICATION_JSON));
+
+        List<ModelProviderDeclaration> providers = client.listProviders();
+
+        assertThat(providers.get(0).credential())
+            .isEqualTo(new ModelProviderDeclaration.Credential("^[a-z]+$", null, null, "연결 방법", List.of(), "xai-device"));
+        assertThat(providers.get(0).credential().byLogin()).isTrue();
+        assertThat(providers.get(0).appearance()).isEqualTo(new ModelProviderDeclaration.Appearance("slate", "G"));
+        assertThat(providers.get(1).credential()).isNull();
+        assertThat(providers.get(2).appearance()).isNull();
+    }
+
+
+    @Test
     @DisplayName("필수 칸이 빠진 선언은 버리고 나머지를 낸다")
     void dropsIncompleteDeclarations() {
         String broken = CLAUDE.replace("\"hermesProvider\":\"claude-subscription\",", "").replace("claude-subscription", "broken");
@@ -171,6 +191,25 @@ class HttpHermesModelProviderClientTest {
         assertThat(providers.get(2).catalog()).isNull();
         assertThat(providers.get(2).modelsRead()).isTrue();
         assertThat(providers.get(2).acceptsModelId("claude-sonnet-9-9")).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("목록에서 뺀 모델과 까닭을 읽고, 모르는 까닭이나 이름이 없는 항목만 건너뛴다")
+    void readsOmittedModels() {
+        String omitted = CLAUDE.replace("\"pluginSettings\":{}", "\"modelsRead\":true,\"omittedModels\":["
+            + "{\"id\":\"text-1\",\"reason\":\"NO_IMAGE_INPUT\"},{\"id\":\"image-1\",\"reason\":\"NO_TEXT_OUTPUT\"},"
+            + "{\"id\":\"new-1\",\"reason\":\"UNKNOWN\"},{\"id\":\"other-1\",\"reason\":\"LATER\"},{\"reason\":\"UNKNOWN\"}]");
+        server.expect(requestTo(URL))
+            .andRespond(withSuccess("{\"providers\":[" + omitted + "," + CLAUDE + "]}", MediaType.APPLICATION_JSON));
+
+        List<ModelProviderDeclaration> providers = client.listProviders();
+
+        assertThat(providers.get(0).omittedModels()).extracting(ModelProviderDeclaration.OmittedModel::id)
+            .containsExactly("text-1", "image-1", "new-1");
+        assertThat(providers.get(0).omission("text-1")).contains(ModelProviderDeclaration.ModelOmission.NO_IMAGE_INPUT);
+        assertThat(providers.get(0).omission("other-1")).isEmpty();
+        assertThat(providers.get(1).omittedModels()).isEmpty();
     }
 
 

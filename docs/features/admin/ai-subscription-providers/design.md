@@ -119,7 +119,7 @@ Grok 은 만료를 403 이나 200 스트림 안의 오류 `unauthenticated:bad-c
 
 `savedAt` 은 연결한 날이고 갱신으로 바뀌지 않는다. `revision` 은 갱신할 때마다 새로 정한다. 실행 실패를 거절로 볼 때 옛 토큰의 실패를 제외하는 지금 규칙이 그대로 맞는다.
 
-만료 30일 전 알림은 선언에 `lifetimeDays` 가 있을 때만 보낸다. 단추로 연결하는 선언에는 이 값이 없다. 지금 `HttpHermesModelProviderClient` 는 `lifetimeDays` 나 `noticeBeforeDays` 가 없으면 토큰 칸 전체를 읽지 않아 카드가 나오지 않는다. PR2 가 두 값을 선택 값으로 바꾼다.
+만료 30일 전 알림은 선언에 `lifetimeDays` 가 있을 때만 보낸다. 버튼으로 연결하는 선언에는 이 값이 없다. `lifetimeDays` 와 `noticeBeforeDays` 는 없어도 되는 값이고, 수명이 없는 연결은 만료를 보지 않는다.
 
 토큰이 밖으로 나가지 않게 하는 경계는 다음과 같다.
 
@@ -165,6 +165,9 @@ ChatGPT 계정 머리글과 Grok 구독용 머리글은 이름이 아니라 주�
 
 글이 짧은 400 하나만 훅이 답하지 않는다. Hermes 는 이 답을 긴 대화에서만 길이 초과로 보고 대화를 줄여 다시 보내는데, 훅은 대화의 길이를 받지 못한다. 길이에 따라 Hermes 의 답이 갈리면 Hermes 가 정하게 한다. 이 답에서는 profile 틀이 비워 둔 `fallback_providers` 가 넘기기를 막는다.
 
+긴 대화의 연결 끊김은 줄이지 않고 같은 크기로 다시 보낸 뒤 실패로 끝낸다. Hermes 는 이때도 길이 초과로 볼 수 있지만, 공용 provider 로 넘기지 않는 것이 먼저라 훅이 답한다.
+`grok-4.5` 와 `grok-4.6` 은 Hermes 도 이때 줄이지 않아 차이가 없다.
+
 ### 반대 방향과 하위 에이전트
 
 - **공용 실행이 개인 토큰을 쓰는 길**: Hermes 는 플러그인이 선언한 `hostnames` 로도 provider 를 고른다(`provider_route_hooks.py:39-48`). 우리 플러그인은 `hostnames` 를 선언하지 않는다. 선언하면 주소가 같은 공용 실행이 우리 훅을 부를 수 있다.
@@ -203,11 +206,13 @@ ChatGPT 계정 머리글과 Grok 구독용 머리글은 이름이 아니라 주�
 | 두 탭에서 누른다 | 사용자 줄을 잠그고 `WAITING` 이 있으면 그 코드를 돌려준다. 회사에 코드를 받는 요청은 구독 잠금 안에서 하나만 보낸다 |
 | 취소한다 | `logins` 의 줄을 지운다. 그 뒤에 온 승인은 `loginId` 가 없어 저장하지 않는다 |
 | 만료됐다 | `EXPIRED` 로 바꾸고 암호문을 비운다 |
-| Control Plane 이 다시 떴다 | `WAITING` 인 줄을 읽어 다시 묻는다 |
+| Control Plane 이 다시 떴다 | `WAITING` 인 줄을 읽어 다시 묻는다. 같은 `loginId` 를 묻는 일은 하나만 띄운다 |
+| 승인 주소가 회사 밖이다 | 대시보드 plugin 이 토큰을 보낼 주소와 같은 기준으로 보고 `FAILED` 로 답한다. 로그에는 호스트만 남긴다 |
 | Hermes 가 다시 떴다 | 대시보드 plugin 에 상태가 없어 다음에 물을 때 이어진다 |
 | 이미 연결한 구독을 다시 연결한다 | 앞 항목을 그대로 두고, 성공하면 한 트랜잭션에서 바꾼다. 실패하면 앞 항목이 남는다 |
-| 끊는 중(`REMOVING`)에 연결한다 | `CONFLICT` 로 거절하고 잠시 뒤 다시 하라고 안내한다 |
-| 관리자가 그 회사를 껐다 | 기다리는 줄을 지운다 |
+| 끊는 중(`REMOVING`)에 연결한다 | `SUBSCRIPTION_REMOVING` 으로 거절하고 잠시 뒤 다시 하라고 안내한다 |
+| 관리자가 그 회사를 껐다 | 다음에 물을 차례에 회사에 묻지 않고 기다리는 줄을 지운다 |
+| 선언을 읽지 못한다 | 묻지 않고 기다린다. 승인을 받고도 확인과 저장을 하지 못하는 일을 막는다 |
 
 승인된 답을 받은 직후 서버가 꺼지면 그 승인은 잃는다. 코드는 한 번만 쓸 수 있어 만료나 실패로 끝나고, 사용자가 다시 연결한다.
 
@@ -278,7 +283,7 @@ Grok 은 한도 소진과 구독 없음을 같은 403 글로 알린다([실패 �
 | 받지 않는다 | 뺀다 | 까닭을 보이고 거절한다 |
 | 정보가 없다 | 뺀다 | 받는다. 새로 나온 모델을 막지 않기 위해서다. 화면에 사진 지원을 확인하지 못했다고 보인다 |
 
-뺀 모델은 목록과 함께 `omittedModels` 로 낸다. 까닭은 `NO_IMAGE_INPUT`(받지 않는다), `NO_TEXT_OUTPUT`(그림이나 동영상을 만든다), `UNKNOWN`(정보가 없다)이다. 관리자가 직접 추가할 때 Control Plane 이 앞의 둘은 까닭을 보이고 거절하고, `UNKNOWN` 과 어디에도 없는 이름은 받는다.
+뺀 모델은 목록과 함께 `omittedModels` 로 내고, 관리자 화면이 읽는 단계표에도 같은 칸이 있다. 까닭은 `NO_IMAGE_INPUT`(받지 않는다), `NO_TEXT_OUTPUT`(그림이나 동영상을 만든다), `UNKNOWN`(정보가 없다)이다. 관리자가 직접 추가할 때 Control Plane 이 앞의 둘은 `MODEL_NO_IMAGE_INPUT` 과 `MODEL_NO_TEXT_OUTPUT` 으로 거절하고, `UNKNOWN` 과 어디에도 없는 이름은 받는다.
 
 모델 정보 자체를 읽지 못하면 모든 모델이 "정보가 없다" 가 된다. 이때는 빼지 않고 마지막 목록을 `modelsRead: false` 로 낸다. 한 번도 읽지 못했으면 목록이 비고, 이미 정한 단계의 실행은 그대로 된다.
 
@@ -344,8 +349,6 @@ Hermes 에서 자기 구독을 쓰는 것은 회사가 직접 발표했다. 가�
 
 - `hermes/plugins/fos-ctx/model_calls.py` 의 provider 이름 표. 캐시와 추론 토큰이 0 일 때 그 값을 믿을지 정한다. Grok 이 쓰지 않은 칸에도 0 을 적는지 실제 구독으로 보기 전이라 넣지 않는다. 넣지 않으면 0 을 모르는 값으로 본다.
 - `hermes/tests/hermes_contract.py` 의 계약 선언. 이 설계가 기대는 Hermes 훅과 보조 호출 경로를 더해, Hermes 를 올릴 때 바뀐 것을 알게 한다.
-- `HttpHermesModelProviderClient` 와 `ModelProviderDeclaration` 의 수명 칸(PR2). 없어도 되는 값으로 바꾸고 새 선언 칸을 읽는다.
-- `docs/code-architecture.md` 의 "비밀값을 두는 곳" 과 `backend/docs/data-schema.md` 의 `provider_credentials` 줄(PR2). 갱신 토큰과 기다리는 로그인이 이 칸에 들어간다고 적는다.
 - `hermes/docs/contract/` 의 계약 문서와 대시보드 plugin README 의 경로 표.
 - [Claude 구독 설계](../claude-subscription/design.md#codex-계정으로-넓힐-때)의 "Codex 계정으로 넓힐 때". 이 문서로 가는 링크로 바꾼다.
 

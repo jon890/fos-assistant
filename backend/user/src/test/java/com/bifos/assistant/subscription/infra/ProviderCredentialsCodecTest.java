@@ -3,9 +3,12 @@ package com.bifos.assistant.subscription.infra;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.bifos.assistant.subscription.domain.PendingLogin;
 import com.bifos.assistant.subscription.domain.ProviderCredential;
 import com.bifos.assistant.subscription.domain.ProviderCredentials;
+import com.bifos.assistant.subscription.domain.type.SubscriptionRejection;
 import com.bifos.assistant.subscription.domain.type.CredentialState;
+import com.bifos.assistant.subscription.domain.type.LoginState;
 import java.time.Instant;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
@@ -43,6 +46,23 @@ class ProviderCredentialsCodecTest {
 
         assertThat(decoded.items()).containsExactly(credential);
         assertThat(decoded.find("personal-sub").orElseThrow().toString()).doesNotContain("sealed");
+    }
+
+
+    @Test
+    @DisplayName("버튼으로 연결한 항목과 기다리는 로그인을 글로 바꿨다가 다시 읽으면 그대로이고, 토큰 항목이 없어도 로그인만 남는다")
+    void roundTripWithLogin() {
+        ProviderCredential connected = ProviderCredential.connected("login-sub", 7L, "sealed", SAVED, "rev-1", NOTICED);
+        PendingLogin waiting = new PendingLogin(
+            "login-1", "login-sub", LoginState.WAITING, 7L, "sealed-login", "CODE", "https://company.example.test", NOTICED, 5);
+        ProviderCredentials both = new ProviderCredentials(List.of(connected.rejected(NOTICED)), List.of(waiting));
+        ProviderCredentials loginOnly = both.without("login-sub").putLogin(waiting.ended(LoginState.EXPIRED));
+
+        assertThat(ProviderCredentialsCodec.decode(ProviderCredentialsCodec.encode(both))).isEqualTo(both);
+        assertThat(both.items().getFirst().rejection()).isEqualTo(SubscriptionRejection.RELOGIN);
+        assertThat(ProviderCredentialsCodec.decode(ProviderCredentialsCodec.encode(loginOnly))).isEqualTo(loginOnly);
+        assertThat(ProviderCredentialsCodec.encode(loginOnly)).doesNotContain("sealed-login", "CODE");
+        assertThat(waiting.toString()).doesNotContain("sealed-login", "CODE");
     }
 
 

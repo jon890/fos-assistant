@@ -34,6 +34,7 @@ import java.time.Clock;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.OptionalInt;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.ObjectProvider;
@@ -180,6 +181,26 @@ class ModelCategoryAvailabilityTest {
         when(credentialBeans.getIfAvailable()).thenReturn(credentials);
         when(credentials.usable(1L, PERSONAL)).thenReturn(true);
         when(options.unfilteredForAgent(any())).thenReturn(catalog(PROVIDER));
+    }
+
+
+    @Test
+    @DisplayName("수명이 있는 선언은 그 일수로 만료를 보고, 수명이 없는 선언은 거절됐는지만 본다")
+    void looksAtExpiryOnlyWithLifetime() {
+        when(credentialBeans.getIfAvailable()).thenReturn(credentials);
+        when(credentials.rejectedOrExpired(1L, PERSONAL, OptionalInt.of(365))).thenReturn(true);
+        when(credentials.rejectedOrExpired(1L, PERSONAL, OptionalInt.empty())).thenReturn(false);
+
+        for (Integer lifetimeDays : Arrays.asList(365, null)) {
+            HermesModelProviderClient declared = mock(HermesModelProviderClient.class);
+            when(declared.listProviders()).thenReturn(List.of(new ModelProviderDeclaration(
+                PERSONAL, "구독", "구독 이름", PROVIDER, List.of(), List.of(), true,
+                new ModelProviderDeclaration.Credential("^x$", lifetimeDays, null, null, List.of()))));
+            ModelCategoryAvailability judged = new ModelCategoryAvailability(
+                new ModelProviderDeclarations(declared, Clock.systemUTC()), options, credentialBeans);
+
+            assertThat(judged.rejectedOrExpired(OWNER, PERSONAL)).isEqualTo(lifetimeDays != null);
+        }
     }
 
 

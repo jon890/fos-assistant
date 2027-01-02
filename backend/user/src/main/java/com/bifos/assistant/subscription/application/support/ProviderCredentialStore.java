@@ -3,15 +3,18 @@ package com.bifos.assistant.subscription.application.support;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.subscription.application.port.CredentialNotice;
+import com.bifos.assistant.subscription.domain.PendingLogin;
 import com.bifos.assistant.subscription.domain.ProviderCredential;
 import com.bifos.assistant.subscription.domain.ProviderCredentials;
 import com.bifos.assistant.subscription.domain.type.CredentialState;
+import com.bifos.assistant.subscription.domain.type.LoginState;
 import com.bifos.assistant.subscription.infra.ProviderCredentialsCodec;
 import com.bifos.assistant.subscription.infra.repository.ProviderCredentialRepository;
 import java.time.Clock;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.BiFunction;
 import java.util.function.Predicate;
 import java.util.function.UnaryOperator;
 import lombok.RequiredArgsConstructor;
@@ -48,14 +51,95 @@ public class ProviderCredentialStore {
 
     /**
      * 그 선언의 항목을 「지우는 중」 으로 바꾸고 암호문을 비운다. profile 사본은 반영기가 지운 뒤 {@link #removeIfRemoving} 이 항목을 지운다.
-     * 없거나 이미 지우는 중이면 아무것도 하지 않는다.
+     * 기다리는 로그인도 함께 지운다. 둘 다 없으면 아무것도 하지 않는다.
      */
     @Transactional
     public void markRemoving(Long userId, String provider) {
         ProviderCredentials current = lockAndRead(userId);
-        current.find(provider)
+        ProviderCredentials withoutLogin = current.withoutLogin(provider);
+        ProviderCredentials next = withoutLogin.find(provider)
             .filter(credential -> credential.state() != CredentialState.REMOVING)
-            .ifPresent(credential -> repository.storeJson(userId, ProviderCredentialsCodec.encode(current.put(credential.removing()))));
+            .map(credential -> withoutLogin.put(credential.removing()))
+            .orElse(withoutLogin);
+        if (!next.equals(current)) {
+            repository.storeJson(userId, ProviderCredentialsCodec.encode(next));
+        }
+    }
+
+
+    /**
+     * 기다리는 로그인을 둔다. 같은 선언의 앞 로그인은 바뀌고 토큰 항목은 그대로다.
+     *
+     * @return 두었는가. 그 선언의 토큰을 지우는 중이면 두지 않고 거짓이다
+     */
+    @Transactional
+    public boolean putLogin(Long userId, PendingLogin login) {
+        ProviderCredentials current = lockAndRead(userId);
+        if (current.find(login.provider()).filter(credential -> credential.state() == CredentialState.REMOVING).isPresent()) {
+            return false;
+        }
+        repository.storeJson(userId, ProviderCredentialsCodec.encode(current.putLogin(login)));
+        return true;
+    }
+
+
+    /** 그 선언의 로그인을 상태에 관계없이 지운다. 없으면 아무것도 하지 않는다. */
+    @Transactional
+    public void removeLogin(Long userId, String provider) {
+        ProviderCredentials current = lockAndRead(userId);
+        if (current.findLogin(provider).isPresent()) {
+            repository.storeJson(userId, ProviderCredentialsCodec.encode(current.withoutLogin(provider)));
+        }
+    }
+
+
+    /** 아직 기다리는 같은 번호의 로그인일 때만 지운다. 관리자가 그 구독을 껐을 때 쓴다. */
+    @Transactional
+    public boolean removeWaitingLogin(Long userId, String provider, String loginId) {
+        return changeWaiting(userId, provider, loginId, (current, login) -> current.withoutLogin(provider));
+    }
+
+
+    /** 아직 기다리는 같은 번호의 로그인일 때만 끝난 까닭을 적고 암호문과 코드를 비운다. */
+    @Transactional
+    public boolean endLogin(Long userId, String provider, String loginId, LoginState reason) {
+        return changeWaiting(userId, provider, loginId, (current, login) -> current.putLogin(login.ended(reason)));
+    }
+
+
+    /** 아직 기다리는 같은 번호의 로그인일 때만 회사에 묻는 간격을 바꾼다. */
+    @Transactional
+    public boolean slowLogin(Long userId, String provider, String loginId, int intervalSeconds) {
+        return changeWaiting(userId, provider, loginId, (current, login) -> current.putLogin(login.slowed(intervalSeconds)));
+    }
+
+
+    /**
+     * 아직 기다리는 같은 번호의 로그인일 때만 그 로그인을 지우고 토큰 항목을 넣는다. 둘은 한 트랜잭션이다. 그 사이 취소했거나 연결을 끊었거나 새로
+     * 시작했으면 넣지 않는다(rule-68).
+     *
+     * @return 넣었는가. 거짓이면 부르는 쪽은 받은 토큰을 버린다
+     */
+    @Transactional
+    public boolean completeLogin(Long userId, String loginId, ProviderCredential credential) {
+        return changeWaiting(userId, credential.provider(), loginId,
+            (current, login) -> current.withoutLogin(credential.provider()).put(credential));
+    }
+
+
+    private boolean changeWaiting(
+        Long userId, String provider, String loginId, BiFunction<ProviderCredentials, PendingLogin, ProviderCredentials> change) {
+        List<String> rows = repository.lockAndReadJson(userId);
+        if (rows.isEmpty()) {
+            return false;
+        }
+        ProviderCredentials current = ProviderCredentialsCodec.decode(rows.getFirst());
+        Optional<PendingLogin> found = current.findLogin(provider).filter(login -> login.waiting() && login.loginId().equals(loginId));
+        if (found.isEmpty()) {
+            return false;
+        }
+        repository.storeJson(userId, ProviderCredentialsCodec.encode(change.apply(current, found.get())));
+        return true;
     }
 
 
