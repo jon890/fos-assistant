@@ -444,6 +444,7 @@ test("새 팝업의 부모를 가까운 순서로 보내고 다른 세대 입력
     cdp: { pages: async () => [{ id: "A", url: "about:blank" }] },
     hiddenPages: () => new Set(),
     blocked: new BlockedTab(),
+    payments: { leave: () => {} },
     kept: (id: string) => ({ release: () => released.push(id) }),
   } as unknown as BrowserWindows;
   let failures = 0;

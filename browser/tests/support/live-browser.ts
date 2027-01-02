@@ -49,6 +49,7 @@ export interface Result {
       human_only?: boolean;
       expanded?: boolean;
       effect?: string;
+      submits?: { url: string; form: string };
     }[];
   };
   done: number;

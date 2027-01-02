@@ -227,6 +227,60 @@ export const pageElement = ({ parts, text }) => {
   // 양식을 제출하는 단추인가
   const submitsForm = (el) =>
     !!dom.get(el, "form") && ["submit", "image"].includes(dom.get(el, "type"));
+  // 단추가 든 양식을 보내면 가는 곳이다. 보내도 되는지는 서버가 정한다
+  const submissionOf = (el) => {
+    const form = dom.get(el, "form");
+    if (!form) return null;
+    // 같은 주소에 다른 양식이나 주문이 들어와도 앞의 번호를 이어받지 않는다.
+    // 원본에 formdata 사건을 일으키지 않도록 분리한 사본에서 제출 내용을 대조한다.
+    const forms = (globalThis.fosPaymentForms ??= new WeakMap());
+    if (dom.all(form, "input[type=password],input[type=file]").length)
+      return null;
+    const copy = document.implementation
+      .createHTMLDocument()
+      .importNode(form, true);
+    const fields = Array.from(dom.fields(form));
+    const index = fields.indexOf(el);
+    const button = dom.fields(copy)[index];
+    if (
+      !button ||
+      button.form !== copy ||
+      fields.length !== dom.fields(copy).length
+    )
+      return null;
+    const data = new FormData(copy, submitsForm(el) ? button : undefined);
+    let seen = forms.get(el);
+    if (!seen || seen.form !== form || !seen.same(data)) {
+      const entries = Array.from(data);
+      const same = (other) => {
+        const now = Array.from(other);
+        return (
+          now.length === entries.length &&
+          entries.every(
+            ([key, value], i) =>
+              key === now[i][0] &&
+              typeof value === "string" &&
+              value === now[i][1],
+          )
+        );
+      };
+      seen = {
+        form,
+        same,
+        id: Array.from(crypto.getRandomValues(new Uint8Array(16)), (n) =>
+          n.toString(16).padStart(2, "0"),
+        ).join(""),
+      };
+      forms.set(el, seen);
+    }
+    const own = (name) => submitsForm(el) && dom.has(el, "form" + name);
+    return {
+      form: seen.id,
+      url: withoutHash(own("action") ? el.formAction : formAction(form)),
+      method: own("method") ? el.formMethod : dom.get(form, "method"),
+      target: own("target") ? el.formTarget : dom.get(form, "target"),
+    };
+  };
 
   return {
     keySelector,
@@ -245,5 +299,6 @@ export const pageElement = ({ parts, text }) => {
     checkedOf,
     withoutHash,
     submitsForm,
+    submissionOf,
   };
 };

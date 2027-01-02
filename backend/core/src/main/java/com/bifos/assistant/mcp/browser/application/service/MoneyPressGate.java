@@ -235,6 +235,7 @@ public class MoneyPressGate {
         Map<String, Object> target = new LinkedHashMap<>(read.element(ref).orElseGet(Map::of));
         target.keySet().removeAll(PageRead.FIELD_VALUE_KEYS);
         target.remove(PageRead.CLICK_KEY);
+        target.remove(PageRead.SUBMITS);
         target.remove("label");
         return target;
     }

@@ -44,6 +44,8 @@ public record PageRead(
         "value_present", "shown_code");
     /** 사이트가 고칠 수 없는 칸에 띄운 인증번호나 앱에 넣을 코드다. 비서가 사용자에게 그대로 알려 준다(사용자 결정 2026-12-26). */
     public static final String SHOWN_CODE = "shown_code";
+    /** 결제 단추가 든 양식을 보낼 주소다. 확정을 누를 때 서비스가 이 주소로 가는 제출만 보낸다. 모델에게는 주지 않는다. */
+    public static final String SUBMITS = "submits";
     /** 읽은 때 눌리는 자리였는가. 눌리지 않을 때만 거짓으로 있다. 모델에게만 알리고 같은 요소인지 대조하는 데는 쓰지 않는다. */
     public static final String PRESSABLE = "pressable";
     /** 눌리지 않은 까닭({@code covered}, {@code folded}, {@code disabled})이다. {@link #PRESSABLE} 과 함께만 있다. */
@@ -132,6 +134,7 @@ public record PageRead(
             copy.remove(HREF);
             copy.remove(CLICK_KEY);
             copy.remove(DESTINATION);
+            copy.remove(SUBMITS);
             if (!allowedFields.contains(copy.get("ref")) && copy.remove("value") != null) {
                 copy.remove("value_truncated");
                 copy.remove("value_redacted");

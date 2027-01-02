@@ -19,6 +19,11 @@ const WATCH_TYPED = `globalThis.fosTyped ??= (event) => {
 };
 addEventListener("input", globalThis.fosTyped, true);`;
 
+/** 화면을 보기만 하는 입력인가. */
+export const looks = (input: ScreenInput) =>
+  ["wheel", "scroll", "resize"].includes(input.type) ||
+  (input.type === "mouse" && input.action === "move");
+
 type Size = { width: number; height: number };
 type Result = Extract<ScreenEvent, { type: "ack" }>["result"];
 /** 주소로 여는 이동을 보내고 요청이 나가면 끝난다(openings.ts 의 open). 보내지 않았으면 false 다. */

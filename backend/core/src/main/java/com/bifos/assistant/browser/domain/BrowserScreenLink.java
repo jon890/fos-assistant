@@ -217,6 +217,10 @@ public interface BrowserScreenLink {
     record ClickMatch(String key, int names) {
     }
 
+    /** 확정 단추가 속한 양식의 주소와 읽을 때 브라우저가 매긴 식별자다. */
+    record Submission(String url, String form) {
+    }
+
     /**
      * 조작 단계 하나다. 무엇을 해도 되는지는 Control Plane 이 이 칸으로 정해 보낸다.
      *
@@ -226,10 +230,16 @@ public interface BrowserScreenLink {
      * @param href 링크의 목적지. {@code goto} 에만 있다. 서비스는 그 링크의 지금 목적지가 같을 때만 간다
      * @param free 승인 없는 누르기인가. 서비스는 그 요소가 승인 없이 눌러도 되는 요소일 때만 한다
      * @param allowHuman 구매 허락이 연 마지막 사람 몫 단추인가. 까닭이 결제인 단추의 누르기에만 통한다
+     * @param submit 결제 확정이 보내도 되는 양식. 결제 확정에만 있다. 없으면 서비스는 어떤 양식도 보내지 않는다
      * @param files 넣을 파일. {@code upload} 에만 있고 서비스에는 번호만 보낸다
      */
     record ActStep(String action, ActTarget target, String text, String option, String href, boolean free, boolean allowHuman, String effect,
-        List<UploadFile> files) {
+        List<UploadFile> files, Submission submit) {
+
+        public ActStep(String action, ActTarget target, String text, String option, String href, boolean free, boolean allowHuman, String effect, List<UploadFile> files) {
+            this(action, target, text, option, href, free, allowHuman, effect, files, null);
+        }
+
 
         public ActStep(String action, ActTarget target, String text, String option, String href, boolean free, boolean allowHuman, String effect) {
             this(action, target, text, option, href, free, allowHuman, effect, List.of());
@@ -323,6 +333,14 @@ public interface BrowserScreenLink {
         public Acted(String tabId, int done, String stopped, List<ActedStep> steps) {
             this(tabId, done, stopped, steps, null);
         }
+    }
+
+    /**
+     * 멈춤의 결과다.
+     *
+     * @param refused 결제 확정 뒤에 서비스가 승인한 주소와 달라 보내지 않은 요청의 수
+     */
+    record Stopped(int refused) {
     }
 
     /**
@@ -422,8 +440,10 @@ public interface BrowserScreenLink {
     int fitting(Act act, Rules rules);
 
 
-    /** 그 번호의 조작이 남은 일을 하지 않게 한다. 아직 오지 않은 요청이면 와도 시작하지 않는다. */
-    Reply<Void> stop(Target target, String actId);
+    /**
+     * 그 번호의 조작이 남은 일을 하지 않게 한다. 아직 오지 않은 요청이면 와도 시작하지 않는다. 결제 확정이면 누른 뒤의 요청 확인도 끝낸다.
+     */
+    Reply<Stopped> stop(Target target, String actId);
 
 
     /** 딸린 창을 상한에 맞추거나 일이 끝나 지금 화면만 남긴다. */

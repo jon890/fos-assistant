@@ -7,6 +7,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doReturn;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -112,7 +113,7 @@ class PaymentWrapUpTest extends ProductOfferTestBase {
         doNothing().when(continuations).request(any(), any());
         doNothing().when(continuations).wrapUp(any());
         doReturn(new PageActResult(PageActStatus.DONE, 1)).when(pageActs)
-            .confirmPayment(any(), any(ScreenRead.class), anyString(), anyString(), any(PageActLog.class), any());
+            .confirmPayment(any(), any(ScreenRead.class), anyString(), anyString(), any(PageActLog.class), any(), any());
     }
 
 
@@ -129,7 +130,10 @@ class PaymentWrapUpTest extends ProductOfferTestBase {
         assertThat(flowOf(waiting).phase()).isEqualTo(PaymentPhase.DONE);
         assertThat(reload(waiting).status()).isEqualTo(ActionStatus.SUCCEEDED);
         assertThat(contents.findById(waiting.id()).orElseThrow().confirmClaimedAt()).as("확정 claim 을 한 번 적었다").isNotNull();
-        verify(pageActs, times(1)).confirmPayment(any(), any(ScreenRead.class), anyString(), anyString(), any(PageActLog.class), any());
+        verify(pageActs, times(1)).confirmPayment(any(), any(ScreenRead.class), anyString(), anyString(), any(PageActLog.class), any(),
+            eq(waiting.publicId()));
+        background.awaitIdle(Duration.ofSeconds(30));
+        verify(pageActs, times(1).description("결과가 정해지면 확정 뒤의 요청 확인을 끝낸다")).endPayment(any(), eq(waiting.publicId()));
     }
 
 
@@ -144,11 +148,11 @@ class PaymentWrapUpTest extends ProductOfferTestBase {
 
         handoffButtons.close(user, conversationId(), waiting.publicId(), HandoffCloseOutcome.DONE);
         lookForSubmissionTurn();
-        verify(pageActs, never()).confirmPayment(any(), any(ScreenRead.class), anyString(), anyString(), any(PageActLog.class), any());
+        verify(pageActs, never()).confirmPayment(any(), any(ScreenRead.class), anyString(), anyString(), any(PageActLog.class), any(), any());
 
         otherPurchaseEnded(other);
         lookForSubmissionTurn();
-        verify(pageActs, times(1)).confirmPayment(any(), any(ScreenRead.class), anyString(), anyString(), any(PageActLog.class), any());
+        verify(pageActs, times(1)).confirmPayment(any(), any(ScreenRead.class), anyString(), anyString(), any(PageActLog.class), any(), any());
         assertThat(flowOf(waiting).phase()).isEqualTo(PaymentPhase.DONE);
         assertThat(contents.findById(waiting.id()).orElseThrow().confirmClaimedAt()).isNotNull();
         assertThat(retries.free(user.id(), null)).as("2분을 채우지 않고 바로 풀린다").isTrue();
@@ -171,7 +175,7 @@ class PaymentWrapUpTest extends ProductOfferTestBase {
         doReturn(COMPLETED).when(paymentScreens).judge(any(), any(), any(), any(), any());
         otherPurchaseEnded(other);
         lookForSubmissionTurn();
-        verify(pageActs, times(1)).confirmPayment(any(), any(ScreenRead.class), anyString(), anyString(), any(PageActLog.class), any());
+        verify(pageActs, times(1)).confirmPayment(any(), any(ScreenRead.class), anyString(), anyString(), any(PageActLog.class), any(), any());
         assertThat(flowOf(waiting).phase()).isEqualTo(PaymentPhase.DONE);
     }
 
@@ -189,12 +193,12 @@ class PaymentWrapUpTest extends ProductOfferTestBase {
 
         doReturn(false).when(judges).submit(any());
         lookForSubmissionTurn();
-        verify(pageActs, never()).confirmPayment(any(), any(ScreenRead.class), anyString(), anyString(), any(PageActLog.class), any());
+        verify(pageActs, never()).confirmPayment(any(), any(ScreenRead.class), anyString(), anyString(), any(PageActLog.class), any(), any());
 
         runInline();
         doReturn(COMPLETED).when(paymentScreens).judge(any(), any(), any(), any(), any());
         lookForSubmissionTurn();
-        verify(pageActs, times(1)).confirmPayment(any(), any(ScreenRead.class), anyString(), anyString(), any(PageActLog.class), any());
+        verify(pageActs, times(1)).confirmPayment(any(), any(ScreenRead.class), anyString(), anyString(), any(PageActLog.class), any(), any());
         assertThat(flowOf(waiting).phase()).isEqualTo(PaymentPhase.DONE);
     }
 
@@ -214,7 +218,7 @@ class PaymentWrapUpTest extends ProductOfferTestBase {
         otherPurchaseEnded(other);
         lookForSubmissionTurn();
 
-        verify(pageActs, never()).confirmPayment(any(), any(ScreenRead.class), anyString(), anyString(), any(PageActLog.class), any());
+        verify(pageActs, never()).confirmPayment(any(), any(ScreenRead.class), anyString(), anyString(), any(PageActLog.class), any(), any());
         assertThat(contents.findById(waiting.id()).orElseThrow().confirmClaimedAt()).isNull();
     }
 
@@ -232,7 +236,7 @@ class PaymentWrapUpTest extends ProductOfferTestBase {
         clock.advance(Duration.ofMinutes(2));
         lookForSubmissionTurn();
 
-        verify(pageActs, never()).confirmPayment(any(), any(ScreenRead.class), anyString(), anyString(), any(PageActLog.class), any());
+        verify(pageActs, never()).confirmPayment(any(), any(ScreenRead.class), anyString(), anyString(), any(PageActLog.class), any(), any());
         assertThat(contents.findById(waiting.id()).orElseThrow().confirmClaimedAt()).isNull();
         verify(continuations).wrapUp(waiting.paymentRootId());
         assertThat(scheduler.drain()).isEmpty();
@@ -254,7 +258,7 @@ class PaymentWrapUpTest extends ProductOfferTestBase {
         var again = submissions.confirm(waiting.paymentRootId(), waiting.id(), "e1" + "@" + page.screen(List.of("e1")));
 
         assertThat(again).isEqualTo(ConfirmPress.NOT_PRESSED);
-        verify(pageActs, times(1)).confirmPayment(any(), any(ScreenRead.class), anyString(), anyString(), any(PageActLog.class), any());
+        verify(pageActs, times(1)).confirmPayment(any(), any(ScreenRead.class), anyString(), anyString(), any(PageActLog.class), any(), any());
     }
 
 
@@ -269,7 +273,7 @@ class PaymentWrapUpTest extends ProductOfferTestBase {
         handoffButtons.close(user, conversationId(), waiting.publicId(), HandoffCloseOutcome.DONE);
 
         assertThat(contents.findById(waiting.id()).orElseThrow().confirmClaimedAt()).isNull();
-        verify(pageActs, never()).confirmPayment(any(), any(ScreenRead.class), anyString(), anyString(), any(PageActLog.class), any());
+        verify(pageActs, never()).confirmPayment(any(), any(ScreenRead.class), anyString(), anyString(), any(PageActLog.class), any(), any());
     }
 
 
@@ -291,12 +295,12 @@ class PaymentWrapUpTest extends ProductOfferTestBase {
         handoffButtons.close(user, conversationId(), waiting.publicId(), HandoffCloseOutcome.DONE);
 
         assertThat(contents.findById(waiting.id()).orElseThrow().confirmClaimedAt()).as("알림창이 떠 있는 동안 확정 권한을 쓰지 않는다").isNull();
-        verify(pageActs, never()).confirmPayment(any(), any(ScreenRead.class), anyString(), anyString(), any(PageActLog.class), any());
+        verify(pageActs, never()).confirmPayment(any(), any(ScreenRead.class), anyString(), anyString(), any(PageActLog.class), any(), any());
         verify(browserTabs, never()).read(any(), any(), any());
 
         confirmPage(waiting);
         assertThat(submissions.confirm(waiting.paymentRootId(), waiting.id(), "e1" + "@" + page.screen(List.of("e1")))).isEqualTo(ConfirmPress.PRESSED);
-        verify(pageActs, times(1)).confirmPayment(any(), any(ScreenRead.class), anyString(), anyString(), any(PageActLog.class), any());
+        verify(pageActs, times(1)).confirmPayment(any(), any(ScreenRead.class), anyString(), anyString(), any(PageActLog.class), any(), any());
     }
 
 
@@ -311,7 +315,7 @@ class PaymentWrapUpTest extends ProductOfferTestBase {
 
         assertThat(flowOf(waiting).phase()).isEqualTo(PaymentPhase.WRAPPING);
         assertThat(contents.findById(waiting.id()).orElseThrow().confirmClaimedAt()).isNull();
-        verify(pageActs, never()).confirmPayment(any(), any(ScreenRead.class), anyString(), anyString(), any(PageActLog.class), any());
+        verify(pageActs, never()).confirmPayment(any(), any(ScreenRead.class), anyString(), anyString(), any(PageActLog.class), any(), any());
         verify(continuations).wrapUp(waiting.paymentRootId());
     }
 
@@ -326,7 +330,7 @@ class PaymentWrapUpTest extends ProductOfferTestBase {
         handoffButtons.close(user, conversationId(), waiting.publicId(), HandoffCloseOutcome.DONE);
 
         assertThat(contents.findById(waiting.id()).orElseThrow().confirmClaimedAt()).isNull();
-        verify(pageActs, never()).confirmPayment(any(), any(ScreenRead.class), anyString(), anyString(), any(PageActLog.class), any());
+        verify(pageActs, never()).confirmPayment(any(), any(ScreenRead.class), anyString(), anyString(), any(PageActLog.class), any(), any());
     }
 
 
@@ -341,7 +345,7 @@ class PaymentWrapUpTest extends ProductOfferTestBase {
         handoffButtons.close(user, conversationId(), waiting.publicId(), HandoffCloseOutcome.DONE);
 
         assertThat(contents.findById(waiting.id()).orElseThrow().confirmClaimedAt()).isNull();
-        verify(pageActs, never()).confirmPayment(any(), any(ScreenRead.class), anyString(), anyString(), any(PageActLog.class), any());
+        verify(pageActs, never()).confirmPayment(any(), any(ScreenRead.class), anyString(), anyString(), any(PageActLog.class), any(), any());
     }
 
 
@@ -356,7 +360,7 @@ class PaymentWrapUpTest extends ProductOfferTestBase {
         handoffButtons.close(user, conversationId(), waiting.publicId(), HandoffCloseOutcome.DONE);
 
         assertThat(contents.findById(waiting.id()).orElseThrow().confirmClaimedAt()).isNull();
-        verify(pageActs, never()).confirmPayment(any(), any(ScreenRead.class), anyString(), anyString(), any(PageActLog.class), any());
+        verify(pageActs, never()).confirmPayment(any(), any(ScreenRead.class), anyString(), anyString(), any(PageActLog.class), any(), any());
         verify(continuations).wrapUp(waiting.paymentRootId());
     }
 
@@ -371,7 +375,7 @@ class PaymentWrapUpTest extends ProductOfferTestBase {
         handoffButtons.close(user, conversationId(), waiting.publicId(), HandoffCloseOutcome.DONE);
 
         assertThat(contents.findById(waiting.id()).orElseThrow().confirmClaimedAt()).isNotNull();
-        verify(pageActs, times(1)).confirmPayment(any(), any(ScreenRead.class), anyString(), anyString(), any(PageActLog.class), any());
+        verify(pageActs, times(1)).confirmPayment(any(), any(ScreenRead.class), anyString(), anyString(), any(PageActLog.class), any(), any());
         assertThat(flowOf(waiting).phase()).isEqualTo(PaymentPhase.DONE);
     }
 
@@ -392,7 +396,7 @@ class PaymentWrapUpTest extends ProductOfferTestBase {
         assertThat(result).isEqualTo(HandoffCloseResult.ALREADY_CLOSED);
         assertThat(flowOf(waiting).phase()).isEqualTo(PaymentPhase.WRAPPING);
         assertThat(contents.findById(waiting.id()).orElseThrow().confirmClaimedAt()).isEqualTo(claimed);
-        verify(pageActs, times(1)).confirmPayment(any(), any(ScreenRead.class), anyString(), anyString(), any(PageActLog.class), any());
+        verify(pageActs, times(1)).confirmPayment(any(), any(ScreenRead.class), anyString(), anyString(), any(PageActLog.class), any(), any());
     }
 
 
@@ -411,7 +415,7 @@ class PaymentWrapUpTest extends ProductOfferTestBase {
 
         assertThat(flowOf(waiting).phase()).isEqualTo(PaymentPhase.LOOKUP);
         assertThat(contents.findById(waiting.id()).orElseThrow().confirmClaimedAt()).isNull();
-        verify(pageActs, never()).confirmPayment(any(), any(ScreenRead.class), anyString(), anyString(), any(PageActLog.class), any());
+        verify(pageActs, never()).confirmPayment(any(), any(ScreenRead.class), anyString(), anyString(), any(PageActLog.class), any(), any());
     }
 
 
@@ -425,7 +429,7 @@ class PaymentWrapUpTest extends ProductOfferTestBase {
         handoffButtons.close(user, conversationId(), waiting.publicId(), HandoffCloseOutcome.DONE);
 
         assertThat(flowOf(waiting).phase()).isEqualTo(PaymentPhase.LOOKUP);
-        verify(pageActs, times(1)).confirmPayment(any(), any(ScreenRead.class), anyString(), anyString(), any(PageActLog.class), any());
+        verify(pageActs, times(1)).confirmPayment(any(), any(ScreenRead.class), anyString(), anyString(), any(PageActLog.class), any(), any());
         verify(continuations).request(any(), any());
     }
 
@@ -639,7 +643,7 @@ class PaymentWrapUpTest extends ProductOfferTestBase {
 
     /** 사람의 응답을 남기고 내역 읽기로만 갔는지 본다. */
     private void assertOnlyLooksUp(ConnectorAction card) {
-        verify(pageActs, never()).confirmPayment(any(), any(ScreenRead.class), anyString(), anyString(), any(PageActLog.class), any());
+        verify(pageActs, never()).confirmPayment(any(), any(ScreenRead.class), anyString(), anyString(), any(PageActLog.class), any(), any());
         assertThat(flowOf(card).phase()).isEqualTo(PaymentPhase.LOOKUP);
         assertThat(flowOf(card).lookup().entry()).isEqualTo(PaymentEntry.FINISH);
         assertThat(reload(card).handoff().outcome()).isEqualTo(HandoffOutcome.DONE);

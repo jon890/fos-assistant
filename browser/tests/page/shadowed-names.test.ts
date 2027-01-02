@@ -10,7 +10,6 @@ import {
   loginScreenSource,
 } from "../../service/login/login-screen.ts";
 import { pageExpression } from "../../service/page/page-read.ts";
-import { paymentNavigation } from "../../service/payment/payment-navigation.ts";
 import { photoExpression } from "../../service/page/photo-check.ts";
 import { screenParts } from "../../service/page/screen-parts.ts";
 
@@ -196,11 +195,31 @@ const show = (session: CDPSession, html: string) =>
     "화면 넣기",
   );
 
-async function readAll(session: CDPSession, html: string, what: string) {
+async function readAll(
+  session: CDPSession,
+  html: string,
+  what: string,
+  issued: Set<string>,
+) {
   const values: Record<string, unknown> = {};
   for (const [read, expression] of Object.entries(READS)) {
     await show(session, html);
-    values[read] = await run(session, expression, `${what}, ${read}`);
+    const label = `${what}, ${read}`;
+    const result = await run(session, expression, label);
+    // show가 매번 새 양식을 만든다. 같은 화면을 다시 읽어 버튼별 식별자가 유지되는지 먼저 확인한다.
+    if (result?.elements?.some((row: { submits?: unknown }) => row.submits)) {
+      assert.deepEqual(await run(session, expression, label), result, label);
+      for (const row of result.elements) {
+        if (!row.submits) continue;
+        const id = row.submits.form;
+        assert.match(id, /^[a-f0-9]{32}$/, label);
+        assert.ok(!issued.has(id), label);
+        issued.add(id);
+        // 새 양식끼리는 무작위 식별자만 버튼 번호로 맞추고 주소와 방식 등 나머지는 그대로 비교한다.
+        row.submits.form = row.ref;
+      }
+    }
+    values[read] = result;
   }
   return values;
 }
@@ -235,10 +254,11 @@ for (const [screen, html] of Object.entries(SCREENS))
       const session = await open(t);
       const field = (name: string) =>
         html(`<input type="hidden" name="${name}">`);
-      const plain = await readAll(session, field("plain"), "plain");
+      const issued = new Set<string>();
+      const plain = await readAll(session, field("plain"), "plain", issued);
       for (const name of NAMES)
         assert.deepEqual(
-          await readAll(session, field(name), name),
+          await readAll(session, field(name), name, issued),
           plain,
           name,
         );
@@ -453,45 +473,43 @@ test(
 );
 
 test(
-  "칸 이름이 양식의 속성 이름과 같아도 확정 단추로 보낸 양식의 실제 목적지만 받는다",
+  "칸 이름이 양식의 속성 이름과 같아도 확정 단추가 양식을 보내는 실제 주소와 방식을 준다",
   { skip: !process.env.TEST_CHROMIUM, timeout: 60_000 },
   async (t) => {
     const session = await open(t);
-    const page = session.page;
-    let name = "";
-    let sent: boolean[] = [];
-    let navigation = paymentNavigation(session, { ownedSites: [] });
-    await page.route("**/*", (route) => {
-      const request = route.request();
-      if (request.method() === "POST")
-        sent = [SITE + "other", request.url()].map((address) =>
-          navigation.allowed({
-            top: true,
-            method: "POST",
-            url: address,
-            requestId: "1",
-          } as Parameters<typeof navigation.allowed>[0]),
-        );
-      return route.fulfill({
-        contentType: "text/html; charset=utf-8",
-        body: `<form method="post" action="/next"><input type="hidden" name="${name}" value="1"><button>다음</button></form>`,
-      });
-    });
-    await session.send("Runtime.enable");
-    for (name of ["plain", "action", "method", "target", "addEventListener"]) {
-      await page.goto(SITE);
-      sent = [];
-      navigation = paymentNavigation(session, { ownedSites: [] });
-      await navigation.click(
-        { ref: "e1", kind: "button", label: "다음" } as Parameters<
-          typeof navigation.click
-        >[0],
-        async () => {
-          await page.locator("button").click();
-          await page.waitForURL(SITE + "next");
-        },
+    const submits = async (form: string) => {
+      await show(
+        session,
+        `<h2>결제 수단</h2><label><input type="radio" checked>카드</label>${form}`,
       );
-      assert.deepEqual(sent, [false, true], name);
-    }
+      const { elements } = await run(session, pageExpression(), form);
+      const submission = elements.at(-1).submits;
+      if (!submission) return;
+      const { form: identity, ...details } = submission;
+      assert.match(identity, /^[a-f0-9]{32}$/);
+      return details;
+    };
+    for (const name of ["plain", "action", "method", "target"])
+      assert.deepEqual(
+        await submits(
+          `<form method="post" action="/next#top"><input type="hidden" name="${name}" value="1"><button>결제하기</button></form>`,
+        ),
+        { url: SITE + "next", method: "post", target: "" },
+        name,
+      );
+    assert.deepEqual(
+      await submits(
+        `<form action="/next"><button formaction="/pay" formmethod="post" formtarget="_top">결제하기</button></form>`,
+      ),
+      { url: SITE + "pay", method: "post", target: "_top" },
+    );
+    // 양식을 보내지 않는 단추에는 양식의 값을 준다. 스크립트가 그 양식을 보낼 수 있다
+    assert.deepEqual(
+      await submits(
+        `<form method="post" action="/next"><button type="button" formaction="/pay">결제하기</button></form>`,
+      ),
+      { url: SITE + "next", method: "post", target: "" },
+    );
+    assert.equal(await submits("<button>결제하기</button>"), undefined);
   },
 );

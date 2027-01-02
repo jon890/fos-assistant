@@ -29,6 +29,19 @@ export interface NavigationGuard {
   hold(held: () => boolean): Promise<() => Promise<void>>;
   /** 끈다. 여러 번 불러도 같다. */
   stop(): Promise<{ cut: number; closed: number }>;
+  /**
+   * 끈 뒤에도 이 규칙으로 문서 요청을 계속 본다. 그 뒤에 켠 다른 장치가 켜져 있는 동안에는 matches 가 참인 요청만 이 규칙이 맡고
+   * 나머지는 그 장치가 맡는다. 그 장치가 끊은 요청은 cut 으로 알린다. 창마다 마지막에 부른 하나만 남는다.
+   */
+  retain(holder: Holder): void;
+  /** retain 을 끝낸다. 여러 번 불러도 같다. */
+  release(): void;
+}
+
+/** 끈 뒤에도 규칙을 남긴 쪽이다. */
+export interface Holder {
+  matches(request: NavigationRequest): boolean;
+  cut(request: NavigationRequest): void;
 }
 
 /** 그 창이 새로 여는 창을 닫는 감시를 켠다. 끄면 닫은 수를 준다. 실제는 BrowserWindows.closeOpened 다. */
@@ -103,6 +116,8 @@ interface Watch {
   /** 마지막에 켠 장치다. */
   rule: Rule;
   on: boolean;
+  /** 끈 뒤에도 남은 규칙이다. */
+  held?: { rule: Rule; holder: Holder };
   /** 끄기 전에 시작한 요청이 모두 왔는가. 그 뒤에 처음 보는 요청은 사람이나 화면이 새로 시작한 것이다. */
   settled: boolean;
   /** 끈 뒤에도 리다이렉트를 기다리거나 끝나지 않은 화면을 보느라 멈춰 세운 적이 있는가. 없으면 끈 뒤에 멈춘 요청은 모두 끄기 전에 시작한 것이다. */
@@ -135,8 +150,8 @@ const pauseNothing = (session: CDPSession) =>
   pauseDocuments(session, "fos-none:").catch(() => {});
 
 /** 끈 장치가 아직 요청을 멈춰 세워야 하는가. */
-const needed = ({ turning, kept }: Watch): boolean =>
-  turning.size > 0 || kept?.frames.active === true;
+const needed = ({ turning, kept, held }: Watch): boolean =>
+  held !== undefined || turning.size > 0 || kept?.frames.active === true;
 
 /** 끝나지 않은 화면이 없어졌다. 꺼진 장치면 요청을 더 멈춰 세우지 않는다. */
 function rest(session: CDPSession): void {
@@ -204,34 +219,43 @@ function answerPaused(
     else if (watch.settled) kept = elsewhere;
     else if (watch.rule.covers) kept = late;
   }
+  const { held } = watch;
   // 끈 뒤에도 멈춰 세운 동안 함께 멈춘 다른 요청이다. 사람이 연 화면일 수 있어 그대로 보낸다
-  if (!before && !kept && watch.again && watch.settled)
+  if (!before && !kept && !held && watch.again && watch.settled)
     return void answer(true);
-  const rule = before ?? kept ?? watch.rule;
+  const request: NavigationRequest = {
+    requestId,
+    redirectedRequestId: from,
+    method: event.request.method,
+    url: event.request.url,
+    frameId: event.frameId,
+    top: event.frameId === (before ?? watch.rule).top,
+    body: event.request.postData,
+  };
+  const rule =
+    before ??
+    (held &&
+    ((!watch.on && !kept && watch.settled) || held.holder.matches(request))
+      ? held.rule
+      : (kept ?? watch.rule));
   if (from !== undefined) {
     rule.flying.delete(from);
     sent.delete(from);
     turned(from);
   }
-  const top = event.frameId === rule.top;
   let allowed = false;
   try {
-    allowed = rule.allowed({
-      requestId,
-      redirectedRequestId: from,
-      method: event.request.method,
-      url: event.request.url,
-      frameId: event.frameId,
-      top,
-      body: event.request.postData,
-    });
+    allowed = rule.allowed(request);
   } catch {
     // 규칙이 던지면 끊는다
   }
   if (allowed) {
     sent.set(requestId, rule);
-    if (top) rule.flying.add(requestId);
-  } else rule.cut++;
+    if (request.top) rule.flying.add(requestId);
+  } else {
+    rule.cut++;
+    if (held && !before && rule !== held.rule) held.holder.cut(request);
+  }
   void answer(allowed);
 }
 
@@ -391,5 +415,16 @@ export async function fetchGuard(
         for (const { inner } of covered) void inner.stop().catch(() => {});
         return { cut: rule.cut, closed };
       })()),
+    retain: (holder) => {
+      watch.held = { rule, holder };
+    },
+    release: () => {
+      if (watch.held?.rule !== rule) return;
+      watch.held = undefined;
+      if (watch.on) return;
+      // 이미 멈춘 요청은 남은 규칙이 없으니 그대로 보낸다
+      watch.again = true;
+      rest(fetching);
+    },
   };
 }

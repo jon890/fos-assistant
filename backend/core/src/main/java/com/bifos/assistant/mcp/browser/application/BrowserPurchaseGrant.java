@@ -981,6 +981,7 @@ public class BrowserPurchaseGrant {
         private static String exactOf(Map<String, Object> row) {
             row = new LinkedHashMap<>(row);
             row.remove(PageRead.CLICK_KEY);
+            row.remove(PageRead.SUBMITS);
             // 팝업을 닫거나 접힌 곳을 열면 눌림 표시만 달라진다. 원래 단추를 다른 요소로 보지 않는다
             row.remove(PageRead.PRESSABLE);
             row.remove(PageRead.BLOCKED_BY);

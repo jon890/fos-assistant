@@ -13,6 +13,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.Predicate;
 import java.util.regex.Pattern;
@@ -239,6 +240,11 @@ final class PageReadScript {
             if (!href.isEmpty() && allowed.test(href) && !sameDocument(href, value.path("url").asString(""))) {
                 element.put(PageRead.DESTINATION, href);
             }
+            JsonNode form = row.path(PageRead.SUBMITS);
+            String identity = form.path("form").asString("");
+            submits(form.path("method").asString(""), form.path("target").asString(""), form.path("url").asString(""))
+                .filter(allowed).filter(url -> identity.matches("[0-9a-f]{32}"))
+                .ifPresent(url -> element.put(PageRead.SUBMITS, new BrowserScreenLink.Submission(url, identity)));
             String clickKey = row.path(PageRead.CLICK_KEY).asString("");
             if ("button".equals(kind) && !clickKey.isEmpty() && clickKey.length() <= 8192) {
                 element.put(PageRead.CLICK_KEY, clickKey);
@@ -257,6 +263,13 @@ final class PageReadScript {
             value.path("elements_truncated").asBoolean(false), screen(value.path("url").asString(""), value.path("document").asString("")),
             "", value.path("payment_screen").asBoolean(false), value.path("authentication_required").asBoolean(false),
             screenRule(value.path("payment_rule").asString("")), screenRule(value.path("authentication_rule").asString("")));
+    }
+
+
+    /** 단추가 든 화면에서 https 로 보내는 POST 양식의 주소다. 다른 창이나 바깥 화면으로 내는 양식의 주소는 받지 않는다. */
+    private static Optional<String> submits(String method, String target, String url) {
+        return "post".equals(method) && (target.isEmpty() || "_self".equalsIgnoreCase(target)) && url.startsWith("https://")
+            ? Optional.of(url) : Optional.empty();
     }
 
 

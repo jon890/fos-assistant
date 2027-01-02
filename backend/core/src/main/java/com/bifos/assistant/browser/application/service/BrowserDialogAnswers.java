@@ -126,7 +126,7 @@ public class BrowserDialogAnswers {
 
     private void stop(BrowserScreenLink.Target target, String actId) {
         try {
-            if (!(service.stop(target, actId) instanceof BrowserScreenLink.Done<Void>)) {
+            if (!(service.stop(target, actId) instanceof BrowserScreenLink.Done<BrowserScreenLink.Stopped>)) {
                 log.warn("browser dialog answer stop was not delivered");
             }
         } catch (RuntimeException ex) {

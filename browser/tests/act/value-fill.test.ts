@@ -28,6 +28,7 @@ import { ScreenService } from "../../service/server/screen-service.ts";
 import { typedCodes } from "../../service/page/typed-codes.ts";
 import { otherAccount, validateFill } from "../../service/act/value-fill.ts";
 import type { BrowserWindows } from "../../service/server/windows.ts";
+import { PaymentWatches } from "../../service/payment/payment-watch.ts";
 import fixture from "../fixtures/service/fill.json" with { type: "json" };
 import { desk, RULES } from "./dialog-desk.ts";
 import { everywhere, left, SHAPES } from "./filled-screens.ts";
@@ -115,6 +116,7 @@ async function site(t: TestContext, browser: Browser) {
     order: { order: [tabId, "old"] },
     cdp: { close: async (id: string) => void closed.push(id) },
     openings: { ...idleOpenings, clear: async () => false },
+    payments: new PaymentWatches(),
     kept: () => new KeptFrames(),
     exclusive: (_, work) => work(),
     isLogin: () => dedicated,

@@ -9,10 +9,10 @@ import {
   STREAM,
   type CloseReason,
   type ScreenEvent,
-  type ScreenInput,
 } from "../server/protocol.ts";
 import { StreamCodec, request } from "./stream-codec.ts";
 import { loginWatch } from "../login/login-watch.ts";
+import { looks } from "./stream-input.ts";
 import { ScreenSession } from "./stream-session.ts";
 
 // 쓰기 완료를 기다리는 동안 그림은 최신 한 장만 보관한다. 제어 메시지를 먼저 내보낸다.
@@ -70,11 +70,6 @@ export class ScreenOutput {
     });
   }
 }
-
-/** 화면을 보기만 하는 입력인가. */
-const looks = (input: ScreenInput) =>
-  ["wheel", "scroll", "resize"].includes(input.type) ||
-  (input.type === "mouse" && input.action === "move");
 
 export function installStream(
   server: Server,

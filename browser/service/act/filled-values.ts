@@ -46,7 +46,7 @@ const MAX_LABEL = 80;
  * 봉인해 Control Plane 에만 넘기고, 가리면 틀린 비밀번호가 저장된다.
  */
 const OURS = new Set(
-  `ref was text_next passwordField commit kept_radios changed_radios.id marked document documentId tabId currentTabId openerTabIds tabs.id documents.id file.id loader parent frameId identity formIdentity
+  `ref was text_next passwordField commit kept_radios changed_radios.id marked document documentId tabId currentTabId openerTabIds tabs.id documents.id file.id loader parent frameId identity formIdentity submits.form
   signature timeOrigin subscription conversation connectorId service operations kind reason click_kind blocked_by payment_rule authentication_rule
   basic code status stopped state expanded host fields.host
   values.username values.password picture data dataBase64 iv ciphertext event.id event.type event.reason event.result`.split(

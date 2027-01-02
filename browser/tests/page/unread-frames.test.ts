@@ -1126,7 +1126,16 @@ test(
       await enter();
       const { loading } = await press(await look("본문"), first, false);
       assert.equal(loading, true);
-      await press(await look("본문"), label, false, { effect });
+      const seen = await look("본문");
+      await press(seen, label, false, {
+        effect,
+        ...(effect === "payment-confirm"
+          ? {
+              submit: seen.page.elements.find((e) => e.label === label)
+                ?.submits,
+            }
+          : {}),
+      });
       await asked(sent);
     }
   },

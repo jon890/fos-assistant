@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { setTimeout as pause } from "node:timers/promises";
 import type { CDPSession } from "playwright-core";
 import { submittableAddress } from "../page/page-address.ts";
-import { paymentNavigation } from "../payment/payment-navigation.ts";
+import { PaymentWatch } from "../payment/payment-watch.ts";
 import { BrowserWindows } from "./windows.ts";
 import { OpenedWindows, type Press } from "../act/opened-window.ts";
 import { BLANK, DeadlineExceeded } from "./operations.ts";
@@ -291,7 +291,8 @@ export class ScreenService {
       for (const [id, until] of this.stops)
         if (until <= now) this.stops.delete(id);
       this.stops.set(body.actId, now + MAX_DEADLINE_MS);
-      return Promise.resolve({});
+      const refused = this.windows.payments.finish(body.actId);
+      return Promise.resolve(refused === undefined ? {} : { refused });
     }
     const until = this.clock() + deadlineMs;
     return this.windows.exclusive(signal, async () => {
@@ -1047,7 +1048,11 @@ export class ScreenService {
               const confirmation =
                 act.steps.length === 1 &&
                 act.steps[0].effect === "payment-confirm"
-                  ? paymentNavigation(session, siteRules)
+                  ? new PaymentWatch(
+                      session,
+                      siteRules,
+                      act.steps[0].submit?.url,
+                    )
                   : null;
               const dismissing = act.steps.some(
                 (step) => step.effect === "payment-dismiss",
@@ -1094,13 +1099,25 @@ export class ScreenService {
                 await frames.answers(ANSWER_MS);
                 // 승인받은 결제와 맡긴 구매가 보내는 것은 앞 누르기의 판정으로 막지 않는다
                 if (confirmation || delegated) frames.release();
-                if (confirmation)
-                  return confirmation.click(
-                    command,
-                    () => click(command, timeout),
-                    driver.framed?.(command),
-                    () => remaining() - STEP_MARGIN_MS,
+                if (confirmation) {
+                  windows.payments.add(
+                    id,
+                    actId,
+                    confirmation,
+                    windows.order.order,
                   );
+                  const framedCommand = driver.framed?.(command);
+                  const submission = act.steps[0].submit;
+                  return confirmation.click(
+                    guard,
+                    () => click(command, timeout),
+                    framedCommand?.frameId,
+                    submission && {
+                      command: framedCommand?.command ?? command,
+                      form: submission.form,
+                    },
+                  );
+                }
                 // 일반 쓰기의 누르기와 고르기에서만 양식 전송을 허용하고 목적지는 계속 검사한다.
                 const before = writing;
                 writing = command.effect === "write";
@@ -1302,6 +1319,12 @@ export class ScreenService {
                   throw error;
                 }
               signal.throwIfAborted();
+            } else if (act) {
+              const { click, command } = driver;
+              driver.click = (...step) =>
+                windows.payments.during(id, () => click(...step));
+              driver.command = (...step) =>
+                windows.payments.during(id, () => command(...step));
             }
             const running: Promise<object> = runAct(
               guardedDriver(driver, dialogs),

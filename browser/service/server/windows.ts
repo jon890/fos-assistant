@@ -14,6 +14,7 @@ import { ApartFrames } from "../act/apart-frames.ts";
 import { KeptFrames } from "../act/followed-frames.ts";
 import { BlockedTab } from "./blocked-tab.ts";
 import type { BrowserConnection } from "./connection.ts";
+import { PaymentWatches } from "../payment/payment-watch.ts";
 import {
   OpenedWindows,
   type Press,
@@ -93,6 +94,7 @@ export class BrowserWindows {
   private readonly apart = new Map<string, Promise<ApartFrames>>();
   private readonly keeping = new Map<string, KeptFrames>();
   readonly blocked = new BlockedTab();
+  readonly payments = new PaymentWatches();
   readonly openings: Openings;
 
   constructor(

@@ -289,14 +289,11 @@ export class LoginService {
           values = new LoginBytes(request);
           acted?.(request.conversation);
         }
-        const result = await this.execute(
-          op,
-          request,
-          signal,
-          parts.caller,
-          values,
-          reopening,
-        );
+        const work = () =>
+          this.execute(op, request, signal, parts.caller, values, reopening);
+        const result = await (LOOKS.has(op)
+          ? work()
+          : this.windows.payments.during(request.tabId, work));
         // 봉인한 뒤에는 가릴 수 없다
         return sealLogin(key, parts, "response", filledValues.mask(result));
       } catch (e) {
