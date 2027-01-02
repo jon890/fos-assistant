@@ -941,7 +941,7 @@ async function service(t: TestContext) {
     assert.deepEqual(paid(), [], label);
     site.requests.length = 0;
   };
-  return { pages, site, enter, look, press, upload, paid, asked, refused };
+  return { pages, site, enter, look, act, press, upload, paid, asked, refused };
 }
 
 test(
@@ -1099,10 +1099,10 @@ for (const framed of [true, false])
   );
 
 test(
-  "누른 뒤의 감시를 이어 가는 동안에도 승인받은 전송은 나간다",
+  "앞 조작을 감시하는 동안 일반 승인은 보내고 예전 결제 확정은 막는다",
   { skip, timeout: 60_000 },
   async (t) => {
-    const { pages, site, enter, look, press, asked } = await service(t);
+    const { pages, site, enter, look, act, press, asked } = await service(t);
     const spawn = `const f=document.createElement('iframe');f.src='https://ads.example.net/wait';document.body.append(f)`;
     pages.set("www.example.com/admin", {
       body: `<p>본문</p><button onclick="${spawn}">띄우기</button>
@@ -1126,8 +1126,14 @@ test(
       await enter();
       const { loading } = await press(await look("본문"), first, false);
       assert.equal(loading, true);
-      await press(await look("본문"), label, false, { effect });
-      await asked(sent);
+      const answer = await act(await look("본문"), label, false, { effect });
+      if (effect === "approved") {
+        assert.equal(answer.result?.done, 1);
+        await asked(sent);
+      } else {
+        assert.equal(answer.result?.done, 0);
+        assert.ok(!site.requests.includes(sent));
+      }
     }
   },
 );

@@ -1,16 +1,5 @@
 package com.bifos.assistant.connector.payment.application;
 
-import com.bifos.assistant.connector.action.application.CardBrowserKeys;
-import com.bifos.assistant.browser.domain.BrowserKey;
-import com.bifos.assistant.browser.application.BrowserPageActs;
-import com.bifos.assistant.browser.application.BrowserTabControl;
-import com.bifos.assistant.browser.application.dto.BrowserTabScope;
-import com.bifos.assistant.browser.application.dto.PageActLog;
-import com.bifos.assistant.browser.application.dto.PageActResult;
-import com.bifos.assistant.browser.application.dto.PageActStatus;
-import com.bifos.assistant.browser.application.dto.PageRead;
-import com.bifos.assistant.browser.application.dto.PageReadStatus;
-import com.bifos.assistant.browser.application.dto.ScreenRead;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.ConnectorActionExecution;
 import com.bifos.assistant.connector.action.domain.type.ActionStatus;
@@ -19,22 +8,16 @@ import com.bifos.assistant.connector.action.infra.ConnectorActionExecutionReposi
 import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
 import com.bifos.assistant.connector.approval.application.PurchasePaymentExecutions;
 import com.bifos.assistant.connector.offer.application.PurchaseSubmissionRetries;
-import com.bifos.assistant.connector.payment.application.dto.ConfirmPress;
 import com.bifos.assistant.connector.approval.application.port.PurchaseSubmissionTurn;
 import com.bifos.assistant.connector.financial.domain.ConnectorExecutionSnapshot;
 import com.bifos.assistant.connector.financial.application.ConnectorFinancialConflicts;
 import com.bifos.assistant.connector.financial.application.FinancialDigest;
-import com.bifos.assistant.connector.financial.application.PurchaseOrigins;
 import com.bifos.assistant.connector.financial.domain.PurchasePaymentEvidence;
 import com.bifos.assistant.connector.offer.application.CheckoutRepreparation;
 import com.bifos.assistant.connector.payment.application.port.PaymentSubmission;
 import com.bifos.assistant.connector.payment.domain.PaymentPhase;
 import com.bifos.assistant.crypto.domain.TextCipher;
-import com.bifos.assistant.orchestration.trace.application.RunWorkLogs;
-import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
-import com.bifos.assistant.worklog.application.dto.WorkLogContext;
 import java.time.Duration;
-import java.util.List;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import java.time.Clock;
 import java.time.Instant;
@@ -54,9 +37,6 @@ import tools.jackson.databind.json.JsonMapper;
  *
  * <p>주문서를 다시 준비해 새 증거를 읽고, 사용자, 묶음 첫 줄, 승인 줄, 실행 줄 순서로 잠근 뒤 승인값과 모두 같을 때만 봉인한다. 누르기와 결과 처리는 지금 결제 실행
  * ({@link PurchasePaymentExecutions#execute})이 한다. 두 번째 시도의 결과는 완료, 다시 본인 확인, 결과 모름 셋뿐이다.
- *
- * <p>확정 누르기는 같은 잠금 순서로 승인 줄이 인증 중일 때만 실행 줄의 {@code confirm_claimed_at} 을 한 번 적고, 그 뒤 화면 조작 실행기로 판단이 고른 요소
- * 하나를 누른다(설계 「확정 단추(REQ5)와 팝업(REQ6)」). claim 을 적은 뒤에는 누르지 못했어도 다시 누르지 않는다.
  */
 @Slf4j
 @Service
@@ -74,14 +54,8 @@ public class PaymentSubmissions implements PaymentSubmission {
     private final FinancialDigest digest;
     private final TextCipher cipher;
     private final PaymentFlows flows;
-    private final BrowserTabControl tabs;
-    private final BrowserPageActs acts;
-    private final PurchaseOrigins origins;
-    private final AgentExecutionRepository executions;
-    private final RunWorkLogs workLogs;
     private final PlatformTransactionManager transactionManager;
     private final Clock clock;
-    private final CardBrowserKeys keys;
     private final PurchaseSubmissionTurn submitting;
     private final PurchaseSubmissionRetries retries;
     private final PaymentJudgeExecutor executor;
@@ -161,115 +135,6 @@ public class PaymentSubmissions implements PaymentSubmission {
     }
 
 
-    /** 확정 단추를 누를 승인 줄의 탭과 범위다. */
-    private record Pressing(Long userId, UUID publicId, Long originExecutionId, String tab, BrowserTabScope scope) {
-    }
-
-
-    private BrowserKey keyOf(Pressing pressing) {
-        return keys.of(pressing.userId(), pressing.originExecutionId(), pressing.publicId());
-    }
-
-
-    @Override
-    public ConfirmPress confirm(Long rootId, Long approvalActionId, String target) {
-        int mark = target == null ? -1 : target.indexOf(PaymentScreens.TOKEN_MARK);
-        if (mark <= 0) {
-            return ConfirmPress.NOT_PRESSED;
-        }
-        String ref = target.substring(0, mark);
-        String screen = target.substring(mark + PaymentScreens.TOKEN_MARK.length());
-        var tx = new TransactionTemplate(transactionManager);
-        Pressing pressing = tx.execute(status -> actions.findById(approvalActionId)
-            .filter(action -> Objects.equals(action.paymentRootId(), rootId) && action.handoff() != null && action.handoff().tab() != null)
-            .flatMap(action -> flows.peek(rootId).map(locked -> new Pressing(action.userId(), action.publicId(), action.originExecutionId(),
-                action.handoff().tab(), new BrowserTabScope(locked.flow().scope().conversationId(), locked.flow().scope().subtaskId()))))
-            .orElse(null));
-        if (pressing == null) {
-            return ConfirmPress.NOT_PRESSED;
-        }
-        // claim 을 쓰기 전에 화면이 판단 때와 같은지 본다. 바뀌었으면 claim 을 쓰지 않고 멈춘다
-        Optional<ScreenRead> seen = sameScreen(pressing, ref, screen);
-        if (seen.isEmpty()) {
-            log.info("확정 단추를 누르지 않음 rootId={} why=screen_changed_or_not_confirm", rootId);
-            return ConfirmPress.NOT_PRESSED;
-        }
-        Optional<Boolean> claimed = whenOnlySubmission(pressing.userId(), approvalActionId, () -> claimConfirm(rootId, approvalActionId, pressing.userId()));
-        if (claimed.isEmpty()) {
-            return ConfirmPress.BUSY;
-        }
-        if (!claimed.get()) {
-            log.info("확정 단추를 누르지 않음 rootId={} why=claim", rootId);
-            return ConfirmPress.NOT_PRESSED;
-        }
-        try {
-            PageActResult result = press(pressing, ref, screen, seen.get());
-            log.info("확정 단추 누름 rootId={} status={}", rootId, result.status());
-            return result.status() == PageActStatus.DONE ? ConfirmPress.PRESSED : ConfirmPress.NOT_PRESSED;
-        } catch (RuntimeException ex) {
-            // 눌렸는지 모른다. claim 을 썼으므로 다시 누르지 않고 부르는 쪽이 화면을 다시 판단한다
-            log.warn("확정 단추 누르기 결과를 모름 rootId={} kind={}", rootId, ex.getClass().getSimpleName());
-            return ConfirmPress.PRESSED;
-        } finally {
-            finishConfirm(approvalActionId);
-        }
-    }
-
-
-    /**
-     * 지금 화면이 그 탭이고 그 요소의 지문이 판단 때와 같으면 그 화면을 돌려준다. 아니면 빈 값이다. 사람 몫 요소는 결제 확정류({@code payment})만 받는다.
-     * 키패드 숫자 같은 비밀 칸({@code secret})이나 다른 까닭의 사람 몫 요소는 판단이 골랐어도 빈 값이다(스펙 REQ4).
-     * 알림창이 떠 있어도 빈 값이다. 읽으며 닫으면 그 글을 아무도 보지 못하고 한 번뿐인 확정 claim 만 쓴다.
-     */
-    private Optional<ScreenRead> sameScreen(Pressing pressing, String ref, String screen) {
-        try {
-            ScreenRead seen = tabs.readLeavingAlerts(keyOf(pressing), pressing.scope(), List.of());
-            PageRead read = seen.read();
-            if (read.status() != PageReadStatus.OK || !pressing.tab().equals(seen.tabId()) || !read.screen(List.of(ref)).equals(screen)) {
-                return Optional.empty();
-            }
-            return seen.documentUrl().startsWith("https://") && read.paymentConfirmation(ref) ? Optional.of(seen) : Optional.empty();
-        } catch (RuntimeException ex) {
-            return Optional.empty();
-        }
-    }
-
-
-    /** 사용자, 묶음 첫 줄, 승인 줄, 실행 줄 순서로 잠그고, 묶음이 결제 뒤 정리 중이며 승인 줄이 인증 중일 때만 확정 claim 을 한 번 적는다. */
-    private boolean claimConfirm(Long rootId, Long approvalActionId, Long userId) {
-        users.findByIdForUpdate(userId).orElseThrow();
-        var locked = flows.lock(rootId).orElse(null);
-        if (locked == null || locked.flow().phase() != PaymentPhase.WRAPPING || !Objects.equals(locked.flow().attemptActionId(), approvalActionId)) {
-            return false;
-        }
-        ConnectorAction approval = actions.findByIdForUpdate(approvalActionId).orElse(null);
-        if (approval == null || approval.status() != ActionStatus.WAITING
-            || !origins.allows(userId, approval.originExecutionId(), approval.conversationId())) {
-            return false;
-        }
-        var row = contents.findByActionIdForUpdate(approval.id()).orElse(null);
-        if (row == null) {
-            return false;
-        }
-        try {
-            row.claimConfirm(clock.instant());
-            return true;
-        } catch (IllegalStateException ex) {
-            return false;
-        }
-    }
-
-
-    /** 일반 도구에 열지 않은 확정 전용 경로로 같은 문서의 단추만 누른다. */
-    private PageActResult press(Pressing pressing, String ref, String screen, ScreenRead seen) {
-        WorkLogContext context = pressing.originExecutionId() == null ? null
-            : executions.findById(pressing.originExecutionId()).map(workLogs::of).orElse(null);
-        PageActLog actLog = new PageActLog(context != null ? context : new WorkLogContext(pressing.userId(), null, null, null, null),
-            "payment:confirm:" + pressing.publicId());
-        return acts.confirmPayment(keyOf(pressing), seen, ref, screen, actLog, pressing.scope());
-    }
-
-
     /**
      * 잠그고 조건을 본 뒤 새 증거를 봉인한다. 어긋나면 누르지 않고 묶음을 결과 모름으로 닫는다. 묶음을 다시 누르기로 바꾼 뒤 봉인 전에 사람이 「인증하지 않을래요」 나
      * 「다 했어요」 로 지금 시도의 카드를 닫았으면 결제 단추를 다시 누르지 않는다. 사람의 거절을 어기거나 두 번 결제할 수 있기 때문이다.
@@ -343,17 +208,6 @@ public class PaymentSubmissions implements PaymentSubmission {
             users.findByIdForUpdate(userId).orElseThrow();
             return submitting.free(userId, approvalActionId) ? Optional.of(claim.getAsBoolean()) : Optional.empty();
         });
-    }
-
-
-    /** 확정 단추 누르기가 끝난 시각을 적어 다른 구매를 바로 풀어 준다. 적지 못하면 {@link PurchaseSubmissionTurns#CONFIRM_MAX} 가 지난 뒤 풀린다. */
-    private void finishConfirm(Long approvalActionId) {
-        try {
-            new TransactionTemplate(transactionManager).executeWithoutResult(status -> contents.findByActionIdForUpdate(approvalActionId)
-                .ifPresent(row -> row.finishConfirm(clock.instant())));
-        } catch (RuntimeException ex) {
-            log.warn("확정 단추가 끝난 시각을 적지 못했다 approvalId={} kind={}", approvalActionId, ex.getClass().getSimpleName());
-        }
     }
 
 

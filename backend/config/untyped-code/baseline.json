@@ -12,7 +12,7 @@
     "backend/core/src/main/java/com/bifos/assistant/browser/application/BrowserWebAddress.java": {"literalEquals":2},
     "backend/core/src/main/java/com/bifos/assistant/browser/application/PageReadScript.java": {"stringObjectMap":4,"literalEquals":19},
     "backend/core/src/main/java/com/bifos/assistant/browser/application/dto/PageLinks.java": {"mapReturn":2,"stringObjectMap":15},
-    "backend/core/src/main/java/com/bifos/assistant/browser/application/dto/PageRead.java": {"mapReturn":3,"stringObjectMap":20,"literalEquals":9},
+    "backend/core/src/main/java/com/bifos/assistant/browser/application/dto/PageRead.java": {"mapReturn":3,"stringObjectMap":20,"literalEquals":6},
     "backend/core/src/main/java/com/bifos/assistant/browser/bankaccount/domain/BankAccountEntries.java": {"literalEquals":1},
     "backend/core/src/main/java/com/bifos/assistant/browser/domain/BrowserEffects.java": {"stringObjectMap":1,"literalEquals":5},
     "backend/core/src/main/java/com/bifos/assistant/browser/login/application/BrowserLoginDriver.java": {"stringObjectMap":4,"literalEquals":2},

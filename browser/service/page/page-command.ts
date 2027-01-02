@@ -56,10 +56,8 @@ export const pageCommand = ({
         : "unknown"
       : "";
   // 결제 묶음 전용 요청도 비밀 양식과 키패드를 건드리지 않는다. 팝업 거절로 양식을 제출하지 않는다.
-  // 확정은 결제 화면 안에서 판단이 고른 단추다. 이름은 보지 않고 비밀 칸과 키패드, 다른 까닭의 사람 몫만 뺀다
-  const confirm = command.effect === "payment-confirm";
   const paymentClick =
-    (confirm || command.effect === "payment-dismiss") &&
+    command.effect === "payment-dismiss" &&
     command.op === "locate" &&
     intent === "click" &&
     seen &&
@@ -69,11 +67,9 @@ export const pageCommand = ({
     !row.toggle &&
     !dom.matches(el, "a[href]") &&
     command.payment.human === !!row.human_only &&
-    (confirm
-      ? row.reason === "payment" || (paymentScreen && !row.human_only)
-      : !row.human_only &&
-        (!dom.get(el, "form") || dom.get(el, "type") === "button")) &&
-    !protectedTarget(el, confirm);
+    !row.human_only &&
+    (!dom.get(el, "form") || dom.get(el, "type") === "button") &&
+    !protectedTarget(el, false);
   const moved =
     !!seen &&
     !!row &&

@@ -2,7 +2,6 @@ import { createHash } from "node:crypto";
 import { setTimeout as pause } from "node:timers/promises";
 import type { CDPSession } from "playwright-core";
 import { submittableAddress } from "../page/page-address.ts";
-import { paymentNavigation } from "../payment/payment-navigation.ts";
 import { BrowserWindows } from "./windows.ts";
 import { OpenedWindows, type Press } from "../act/opened-window.ts";
 import { BLANK, DeadlineExceeded } from "./operations.ts";
@@ -1043,12 +1042,6 @@ export class ScreenService {
                 (step) => step.effect && step.effect !== "approved",
               )
             ) {
-              // runAct가 같은 문서의 결제 단추 하나를 확인한 뒤 click을 부를 때만 제출을 감시한다.
-              const confirmation =
-                act.steps.length === 1 &&
-                act.steps[0].effect === "payment-confirm"
-                  ? paymentNavigation(session, siteRules)
-                  : null;
               const dismissing = act.steps.some(
                 (step) => step.effect === "payment-dismiss",
               );
@@ -1092,15 +1085,7 @@ export class ScreenService {
                   return "changed";
                 }
                 await frames.answers(ANSWER_MS);
-                // 승인받은 결제와 맡긴 구매가 보내는 것은 앞 누르기의 판정으로 막지 않는다
-                if (confirmation || delegated) frames.release();
-                if (confirmation)
-                  return confirmation.click(
-                    command,
-                    () => click(command, timeout),
-                    driver.framed?.(command),
-                    () => remaining() - STEP_MARGIN_MS,
-                  );
+                if (delegated) frames.release();
                 // 일반 쓰기의 누르기와 고르기에서만 양식 전송을 허용하고 목적지는 계속 검사한다.
                 const before = writing;
                 writing = command.effect === "write";
@@ -1272,14 +1257,13 @@ export class ScreenService {
                     if (writes) born.push(child);
                     return writes;
                   }),
-                confirmation?.allowed ??
-                  ((request) => {
-                    if (choosing && (request.top || request.method !== "GET"))
-                      return false;
-                    if (!delegated) return judge(request, writing);
-                    allowSite(request.url, siteRules);
-                    return ["GET", "POST"].includes(request.method);
-                  }),
+                (request) => {
+                  if (choosing && (request.top || request.method !== "GET"))
+                    return false;
+                  if (!delegated) return judge(request, writing);
+                  allowSite(request.url, siteRules);
+                  return ["GET", "POST"].includes(request.method);
+                },
               );
               guards.push(guard);
               signal.throwIfAborted();

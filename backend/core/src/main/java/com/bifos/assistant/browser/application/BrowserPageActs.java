@@ -137,13 +137,6 @@ public class BrowserPageActs {
     }
 
 
-    /** 결제 묶음이 승인 조건을 대조하고 일회 확정 권한을 소비한 뒤 그 탭의 단추 하나만 누른다. */
-    public PageActResult confirmPayment(BrowserKey browserKey, ScreenRead seen, String ref, String screen, PageActLog actLog, BrowserTabScope scope) {
-        var command = new Approved(screen, List.of(PageStep.click(ref)), false, Authority.PAYMENT_CONFIRM, actLog, List.of());
-        return act(browserKey, PageActScreen.seen(seen, List.of()), command, seen.documentUrl(), Objects.requireNonNull(scope));
-    }
-
-
     /** 결제 뒤 정리 중인 넘긴 탭에서 별도 판단과 일치한 거절 단추 하나만 누른다. */
     public PageActResult dismissPaymentPopup(BrowserKey browserKey, PageActScreen view, String ref, PageActLog actLog, BrowserTabScope scope) {
         ScreenRead seen = Objects.requireNonNull(view.seen());
@@ -194,9 +187,8 @@ public class BrowserPageActs {
                 return notSent("tab", tabId);
             }
             // 판정 목록은 창을 쥐기 전에 만든다. 쥔 뒤에는 이 조작의 창도 보호 대상에 들어간다
-            // 결제 확정은 결과의 글을 비서에게 전하지 않으므로 알림창을 닫지 않고 사람이 보게 남긴다
             Optional<BrowserScreenLink.Rules> rules = tabs.rules(browserKey, browser, scope, view.ownedSites())
-                .map(each -> approved.authority() == Authority.PAYMENT_CONFIRM ? each : each.closingAlerts());
+                .map(each -> each.closingAlerts());
             if (rules.isEmpty() || BrowserScreenReplies.inUse(rules.get(), tabId)) {
                 return new PageActResult(PageActStatus.UNKNOWN_TAB, 0, tabId);
             }
@@ -319,14 +311,13 @@ public class BrowserPageActs {
             // 구매를 맡긴 탭과 승인 카드로는 파일을 올리지 않는다
             return null;
         }
-        if (authority == Authority.PAYMENT_CONFIRM || authority == Authority.PAYMENT_DISMISS) {
-            boolean confirm = authority == Authority.PAYMENT_CONFIRM;
+        if (authority == Authority.PAYMENT_DISMISS) {
             if (!BrowserScreenLink.CLICK.equals(step.action()) || !"button".equals(step.target().kind())
                 || !seen.documentUrl().startsWith("https://") || Boolean.TRUE.equals(row.get("disabled")) || Boolean.TRUE.equals(row.get("toggle"))
-                || (confirm ? !seen.read().paymentConfirmation(step.target().ref()) : step.target().human())) {
+                || step.target().human()) {
                 return null;
             }
-            return new ActStep(BrowserScreenLink.CLICK, step.target(), null, null, null, false, false, confirm ? "payment-confirm" : "payment-dismiss");
+            return new ActStep(BrowserScreenLink.CLICK, step.target(), null, null, null, false, false, "payment-dismiss");
         }
         if (authority == Authority.SHOPPING) {
             if (seen.read().paymentScreen() || seen.read().authenticationRequired() || !PageRead.delegatable(row)) {
@@ -367,7 +358,7 @@ public class BrowserPageActs {
             if (element.isEmpty() || target.isEmpty()) {
                 return out;
             }
-            if (target.get().human() && approved.authority() != Authority.PAYMENT_CONFIRM && approved.authority() != Authority.SHOPPING) {
+            if (target.get().human() && approved.authority() != Authority.SHOPPING) {
                 return out;
             }
             if (approved.authority() == Authority.PREPARATION && step.action() == PageStep.Action.CLICK) {
@@ -693,7 +684,6 @@ public class BrowserPageActs {
         PURCHASE,
         SHOPPING,
         PREPARATION,
-        PAYMENT_CONFIRM,
         PAYMENT_DISMISS
     }
 

@@ -121,11 +121,11 @@ public class ConnectorActionExecution extends CreatedAtEntity implements Persist
     @Column(name = "resubmit_claimed_at")
     private Instant resubmitClaimedAt;
 
-    /** 인증 뒤 확정 단추 claim 을 소비한 시각이다. 승인 하나에 한 번이다. */
+    /** 이전 승인에서 인증 뒤 확정 권한을 쓴 시각이다. */
     @Column(name = "confirm_claimed_at")
     private Instant confirmClaimedAt;
 
-    /** 확정 단추 누르기가 끝난 시각이다. 비어 있으면 누르는 중이거나 끝을 적지 못했다. */
+    /** 이전 승인에서 확정 단추 누르기가 끝난 시각이다. */
     @Column(name = "confirm_finished_at")
     private Instant confirmFinishedAt;
 
@@ -247,23 +247,6 @@ public class ConnectorActionExecution extends CreatedAtEntity implements Persist
             throw new IllegalStateException("financial execution unavailable");
         }
         resubmitClaimedAt = now;
-    }
-
-
-    /** 인증 뒤 확정 단추 누르기를 한 번만 허락한다. 첫 claim 을 소비한 줄에만 쓴다. */
-    public void claimConfirm(Instant now) {
-        if (consumedAt == null || confirmClaimedAt != null) {
-            throw new IllegalStateException("financial execution unavailable");
-        }
-        confirmClaimedAt = Objects.requireNonNull(now);
-    }
-
-
-    /** 확정 단추 누르기가 끝났다. 눌렀는지는 묻지 않는다. */
-    public void finishConfirm(Instant now) {
-        if (confirmClaimedAt != null && confirmFinishedAt == null) {
-            confirmFinishedAt = Objects.requireNonNull(now);
-        }
     }
 
 

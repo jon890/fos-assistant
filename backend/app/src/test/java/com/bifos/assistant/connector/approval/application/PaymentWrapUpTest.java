@@ -1,31 +1,19 @@
 package com.bifos.assistant.connector.approval.application;
 
-import com.bifos.assistant.connector.offer.application.PurchaseSubmissionRetries;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
-import com.bifos.assistant.connector.payment.application.dto.ConfirmPress;
-import com.bifos.assistant.browser.application.BrowserPageActs;
-import com.bifos.assistant.browser.application.BrowserTabControl;
 import com.bifos.assistant.browser.application.dto.BrowserTabProtection;
 import com.bifos.assistant.browser.application.dto.BrowserTabScope;
 import com.bifos.assistant.browser.application.port.BrowserKeptTabs;
-import com.bifos.assistant.browser.application.dto.PageActLog;
-import com.bifos.assistant.browser.application.dto.PageActResult;
-import com.bifos.assistant.browser.application.dto.PageActStatus;
 import com.bifos.assistant.browser.application.dto.PageRead;
 import com.bifos.assistant.browser.application.dto.PageReadStatus;
 import com.bifos.assistant.browser.application.dto.PageStep;
-import com.bifos.assistant.browser.application.dto.ScreenRead;
-import com.bifos.assistant.browser.domain.BrowserScreenLink.PageDialog;
-import com.bifos.assistant.browser.domain.BrowserScreenLink.PageDialogs;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.type.ActionStatus;
@@ -37,9 +25,7 @@ import com.bifos.assistant.connector.payment.application.PaymentFlows;
 import com.bifos.assistant.connector.payment.application.PaymentJudgeExecutor;
 import com.bifos.assistant.connector.payment.application.PaymentScreens;
 import com.bifos.assistant.connector.payment.application.PaymentWaitLimits;
-import com.bifos.assistant.connector.payment.application.dto.PaymentConfirmTarget;
 import com.bifos.assistant.connector.payment.application.dto.PaymentJudgement;
-import com.bifos.assistant.connector.payment.application.port.PaymentSubmission;
 import com.bifos.assistant.connector.payment.domain.PaymentEntry;
 import com.bifos.assistant.connector.payment.domain.PaymentFlow;
 import com.bifos.assistant.connector.payment.domain.PaymentPhase;
@@ -65,8 +51,7 @@ import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 
 /**
- * 결제를 마친 뒤의 확정 단추(REQ5)와 팝업 정리(REQ6), 정리 turn 끝의 재판단을 공개 진입점으로 돌려 본다. 화면 판단, 화면 읽기, 화면 조작은 대역이다. 가짜 결제 화면만
- * 쓰고 실제 결제는 하지 않는다.
+ * 결제 뒤 팝업 정리와 내역 대조를 가짜 화면에서 확인한다.
  */
 class PaymentWrapUpTest extends ProductOfferTestBase {
     private static final PaymentJudgement ACTIVE = PaymentJudgement.of(PaymentJudgement.Screen.ACTIVE);
@@ -78,8 +63,6 @@ class PaymentWrapUpTest extends ProductOfferTestBase {
     @Autowired
     PaymentFlows flows;
     @Autowired
-    PurchaseSubmissionRetries retries;
-    @Autowired
     PaymentWaitLimits limits;
     @Autowired
     PaymentFlowCodec codec;
@@ -90,15 +73,9 @@ class PaymentWrapUpTest extends ProductOfferTestBase {
     @Autowired
     PaymentContinuations continuations;
     @Autowired
-    PaymentSubmission submissions;
-    @Autowired
     PaymentPopupGrant popups;
     @Autowired
     PaymentHandoffs paymentHandoffs;
-    @Autowired
-    BrowserTabControl browserTabs;
-    @Autowired
-    BrowserPageActs pageActs;
     @Autowired
     BrowserKeptTabs keptTabs;
 
@@ -111,322 +88,15 @@ class PaymentWrapUpTest extends ProductOfferTestBase {
         }).when(judges).submit(any());
         doNothing().when(continuations).request(any(), any());
         doNothing().when(continuations).wrapUp(any());
-        doReturn(new PageActResult(PageActStatus.DONE, 1)).when(pageActs)
-            .confirmPayment(any(), any(ScreenRead.class), anyString(), anyString(), any(PageActLog.class), any());
     }
 
 
     @Test
-    @DisplayName("인증을 마친 화면의 확정 단추는 보이는 값이 모두 승인값과 같을 때 한 번만 누르고, 누른 뒤 완료 화면이면 완료로 닫는다")
-    void pressesConfirmOnceWhenValuesMatch() throws Exception {
-        var waiting = authenticationHanded();
-        PageRead page = confirmPage(waiting);
-        confirmTargetAs(page, new Values(true, true, 2, 15900L));
-        doReturn(ACTIVE).doReturn(COMPLETED).when(paymentScreens).judge(any(), any(), any(), any(), any());
-
-        handoffButtons.close(user, conversationId(), waiting.publicId(), HandoffCloseOutcome.DONE);
-
-        assertThat(flowOf(waiting).phase()).isEqualTo(PaymentPhase.DONE);
-        assertThat(reload(waiting).status()).isEqualTo(ActionStatus.SUCCEEDED);
-        assertThat(contents.findById(waiting.id()).orElseThrow().confirmClaimedAt()).as("확정 claim 을 한 번 적었다").isNotNull();
-        verify(pageActs, times(1)).confirmPayment(any(), any(ScreenRead.class), anyString(), anyString(), any(PageActLog.class), any());
-    }
-
-
-    @Test
-    @DisplayName("인증 뒤 확정 단추를 누르려는데 다른 구매가 제출 중이면 스레드를 쥐지 않고 미뤘다가, 그 제출이 끝난 뒤 한 번만 누르고 누르자마자 다음 구매를 풀어 준다")
-    void confirmWaitsForOtherPurchase() throws Exception {
-        var waiting = authenticationHanded();
-        confirmTargetAs(confirmPage(waiting), new Values(true, true, 2, 15900L));
-        doReturn(ACTIVE).doReturn(COMPLETED).when(paymentScreens).judge(any(), any(), any(), any(), any());
-        Long other = otherPurchaseSubmitting();
-        scheduler.capture();
-
-        handoffButtons.close(user, conversationId(), waiting.publicId(), HandoffCloseOutcome.DONE);
-        lookForSubmissionTurn();
-        verify(pageActs, never()).confirmPayment(any(), any(ScreenRead.class), anyString(), anyString(), any(PageActLog.class), any());
-
-        otherPurchaseEnded(other);
-        lookForSubmissionTurn();
-        verify(pageActs, times(1)).confirmPayment(any(), any(ScreenRead.class), anyString(), anyString(), any(PageActLog.class), any());
-        assertThat(flowOf(waiting).phase()).isEqualTo(PaymentPhase.DONE);
-        assertThat(contents.findById(waiting.id()).orElseThrow().confirmClaimedAt()).isNotNull();
-        assertThat(retries.free(user.id(), null)).as("2분을 채우지 않고 바로 풀린다").isTrue();
-    }
-
-
-    @Test
-    @DisplayName("확정 단추의 차례를 기다리는 동안 같은 대화의 다른 답이 끝나도 정리가 끝난 것으로 보지 않고, 앞 제출이 끝난 뒤 확정 단추를 한 번 누른다")
-    void confirmWaitSurvivesOtherTurnEnd() throws Exception {
-        var waiting = authenticationHanded();
-        confirmTargetAs(confirmPage(waiting), new Values(true, true, 2, 15900L));
-        doReturn(ACTIVE).when(paymentScreens).judge(any(), any(), any(), any(), any());
-        Long other = otherPurchaseSubmitting();
-        scheduler.capture();
-        handoffButtons.close(user, conversationId(), waiting.publicId(), HandoffCloseOutcome.DONE);
-
-        endWrapTurn();
-        assertThat(flowOf(waiting).phase()).as("기다리는 묶음을 내역 읽기로 넘기지 않는다").isEqualTo(PaymentPhase.WRAPPING);
-
-        doReturn(COMPLETED).when(paymentScreens).judge(any(), any(), any(), any(), any());
-        otherPurchaseEnded(other);
-        lookForSubmissionTurn();
-        verify(pageActs, times(1)).confirmPayment(any(), any(ScreenRead.class), anyString(), anyString(), any(PageActLog.class), any());
-        assertThat(flowOf(waiting).phase()).isEqualTo(PaymentPhase.DONE);
-    }
-
-
-    @Test
-    @DisplayName("차례가 났는데 판단 대기열이 가득 차 확정을 맡기지 못하면 버리지 않고 다시 기다렸다가 한 번 누른다")
-    void confirmWaitsAgainWhenQueueIsFull() throws Exception {
-        var waiting = authenticationHanded();
-        confirmTargetAs(confirmPage(waiting), new Values(true, true, 2, 15900L));
-        doReturn(ACTIVE).when(paymentScreens).judge(any(), any(), any(), any(), any());
-        Long other = otherPurchaseSubmitting();
-        scheduler.capture();
-        handoffButtons.close(user, conversationId(), waiting.publicId(), HandoffCloseOutcome.DONE);
-        otherPurchaseEnded(other);
-
-        doReturn(false).when(judges).submit(any());
-        lookForSubmissionTurn();
-        verify(pageActs, never()).confirmPayment(any(), any(ScreenRead.class), anyString(), anyString(), any(PageActLog.class), any());
-
-        runInline();
-        doReturn(COMPLETED).when(paymentScreens).judge(any(), any(), any(), any(), any());
-        lookForSubmissionTurn();
-        verify(pageActs, times(1)).confirmPayment(any(), any(ScreenRead.class), anyString(), anyString(), any(PageActLog.class), any());
-        assertThat(flowOf(waiting).phase()).isEqualTo(PaymentPhase.DONE);
-    }
-
-
-    @Test
-    @DisplayName("확정 단추를 기다리는 동안 화면의 최종 금액이 바뀌면, 차례가 나도 누르지 않고 확정 권한도 쓰지 않는다")
-    void confirmChecksAmountAfterWaiting() throws Exception {
-        var waiting = authenticationHanded();
-        PageRead page = confirmPage(waiting);
-        confirmTargetAs(page, new Values(true, true, 2, 15900L));
-        doReturn(ACTIVE).when(paymentScreens).judge(any(), any(), any(), any(), any());
-        Long other = otherPurchaseSubmitting();
-        scheduler.capture();
-        handoffButtons.close(user, conversationId(), waiting.publicId(), HandoffCloseOutcome.DONE);
-
-        confirmTargetAs(page, new Values(true, true, 2, 25900L));
-        otherPurchaseEnded(other);
-        lookForSubmissionTurn();
-
-        verify(pageActs, never()).confirmPayment(any(), any(ScreenRead.class), anyString(), anyString(), any(PageActLog.class), any());
-        assertThat(contents.findById(waiting.id()).orElseThrow().confirmClaimedAt()).isNull();
-    }
-
-
-    @Test
-    @DisplayName("인증 뒤 확정 단추를 누르려는데 다른 구매가 2분 안에 끝나지 않으면, 누르지 않고 확정 권한도 쓰지 않은 채 정리로 간다")
-    void confirmGivesUpAfterTwoMinutes() throws Exception {
-        var waiting = authenticationHanded();
-        confirmTargetAs(confirmPage(waiting), new Values(true, true, 2, 15900L));
-        doReturn(ACTIVE).when(paymentScreens).judge(any(), any(), any(), any(), any());
-        otherPurchaseSubmitting();
-        scheduler.capture();
-        handoffButtons.close(user, conversationId(), waiting.publicId(), HandoffCloseOutcome.DONE);
-
-        clock.advance(Duration.ofMinutes(2));
-        lookForSubmissionTurn();
-
-        verify(pageActs, never()).confirmPayment(any(), any(ScreenRead.class), anyString(), anyString(), any(PageActLog.class), any());
+    @DisplayName("이전 승인으로 인증을 마쳐도 비서가 확정 권한을 쓰지 않고 팝업 정리만 한 번 요청한다")
+    void skipsConfirmationAfterAuthentication() throws Exception {
+        var waiting = wrapping();
         assertThat(contents.findById(waiting.id()).orElseThrow().confirmClaimedAt()).isNull();
         verify(continuations).wrapUp(waiting.paymentRootId());
-        assertThat(scheduler.drain()).isEmpty();
-    }
-
-
-    @Test
-    @DisplayName("확정 단추를 한 번 누른 뒤에는 같은 승인으로 두 번째 확정 누르기를 받지 않는다")
-    void refusesSecondConfirm() throws Exception {
-        var waiting = authenticationHanded();
-        PageRead page = confirmPage(waiting);
-        confirmTargetAs(page, new Values(true, true, 2, 15900L));
-        doReturn(ACTIVE).when(paymentScreens).judge(any(), any(), any(), any(), any());
-
-        handoffButtons.close(user, conversationId(), waiting.publicId(), HandoffCloseOutcome.DONE);
-        assertThat(flowOf(waiting).phase()).as("누른 뒤에도 결제 중이면 팝업 정리로 간다").isEqualTo(PaymentPhase.WRAPPING);
-        verify(continuations).wrapUp(waiting.paymentRootId());
-
-        var again = submissions.confirm(waiting.paymentRootId(), waiting.id(), "e1" + "@" + page.screen(List.of("e1")));
-
-        assertThat(again).isEqualTo(ConfirmPress.NOT_PRESSED);
-        verify(pageActs, times(1)).confirmPayment(any(), any(ScreenRead.class), anyString(), anyString(), any(PageActLog.class), any());
-    }
-
-
-    @Test
-    @DisplayName("인증하는 동안 사람의 원래 질문이 사라지면 확정 권한을 소비하거나 누르지 않는다")
-    void refusesConfirmationAfterLosingQuestion() throws Exception {
-        var waiting = authenticationHanded();
-        confirmTargetAs(confirmPage(waiting), new Values(true, true, 2, 15900L));
-        doReturn(ACTIVE).when(paymentScreens).judge(any(), any(), any(), any(), any());
-        jdbc.update("update agent_execution set question_message_id = null where id = ?", waiting.originExecutionId());
-
-        handoffButtons.close(user, conversationId(), waiting.publicId(), HandoffCloseOutcome.DONE);
-
-        assertThat(contents.findById(waiting.id()).orElseThrow().confirmClaimedAt()).isNull();
-        verify(pageActs, never()).confirmPayment(any(), any(ScreenRead.class), anyString(), anyString(), any(PageActLog.class), any());
-    }
-
-
-    @Test
-    @DisplayName("확정 단추를 누르기 직전에 사이트 알림창이 떠 있으면 창을 닫지 않고 확정 권한도 쓰지 않아, 사람이 창을 닫은 뒤 그 승인으로 누를 수 있다")
-    void keepsConfirmRightWhileAlertIsOpen() throws Exception {
-        var waiting = authenticationHanded();
-        PageRead page = confirmPage(waiting);
-        confirmTargetAs(page, new Values(true, true, 2, 15900L));
-        doReturn(ACTIVE).when(paymentScreens).judge(any(), any(), any(), any(), any());
-        String tab = reload(waiting).handoff().tab();
-        doReturn(new ScreenRead(tab, page, null, "https://pay.example/confirm", "CONFIRMDOC")
-            .with(new PageDialogs(null, List.of(new PageDialog("alert", "금액이 바뀌었습니다")))))
-                .when(browserTabs).read(any(), any(), any());
-        doReturn(new ScreenRead(tab, PageRead.failed(PageReadStatus.DIALOG_OPEN), null)
-            .with(new PageDialogs(new PageDialog("alert", ""), List.of())))
-                .when(browserTabs).readLeavingAlerts(any(), any(), any());
-
-        handoffButtons.close(user, conversationId(), waiting.publicId(), HandoffCloseOutcome.DONE);
-
-        assertThat(contents.findById(waiting.id()).orElseThrow().confirmClaimedAt()).as("알림창이 떠 있는 동안 확정 권한을 쓰지 않는다").isNull();
-        verify(pageActs, never()).confirmPayment(any(), any(ScreenRead.class), anyString(), anyString(), any(PageActLog.class), any());
-        verify(browserTabs, never()).read(any(), any(), any());
-
-        confirmPage(waiting);
-        assertThat(submissions.confirm(waiting.paymentRootId(), waiting.id(), "e1" + "@" + page.screen(List.of("e1")))).isEqualTo(ConfirmPress.PRESSED);
-        verify(pageActs, times(1)).confirmPayment(any(), any(ScreenRead.class), anyString(), anyString(), any(PageActLog.class), any());
-    }
-
-
-    @Test
-    @DisplayName("확정 단추 화면에 최종 금액이 보이지 않으면 누르지 않고 팝업 정리로 간다")
-    void doesNotConfirmWithoutVisibleAmount() throws Exception {
-        var waiting = authenticationHanded();
-        confirmTargetAs(confirmPage(waiting), new Values(true, true, 2, null));
-        doReturn(ACTIVE).when(paymentScreens).judge(any(), any(), any(), any(), any());
-
-        handoffButtons.close(user, conversationId(), waiting.publicId(), HandoffCloseOutcome.DONE);
-
-        assertThat(flowOf(waiting).phase()).isEqualTo(PaymentPhase.WRAPPING);
-        assertThat(contents.findById(waiting.id()).orElseThrow().confirmClaimedAt()).isNull();
-        verify(pageActs, never()).confirmPayment(any(), any(ScreenRead.class), anyString(), anyString(), any(PageActLog.class), any());
-        verify(continuations).wrapUp(waiting.paymentRootId());
-    }
-
-
-    @Test
-    @DisplayName("확정 단추 화면의 옵션이 승인한 옵션과 다르면 누르지 않는다")
-    void doesNotConfirmWhenOptionsDiffer() throws Exception {
-        var waiting = authenticationHanded();
-        confirmTargetAs(confirmPage(waiting), new Values(true, false, 2, 15900L));
-        doReturn(ACTIVE).when(paymentScreens).judge(any(), any(), any(), any(), any());
-
-        handoffButtons.close(user, conversationId(), waiting.publicId(), HandoffCloseOutcome.DONE);
-
-        assertThat(contents.findById(waiting.id()).orElseThrow().confirmClaimedAt()).isNull();
-        verify(pageActs, never()).confirmPayment(any(), any(ScreenRead.class), anyString(), anyString(), any(PageActLog.class), any());
-    }
-
-
-    @Test
-    @DisplayName("판단이 가입 단추를 확정으로 골라도 결제 확정류가 아니면 일회 권한을 쓰지 않는다")
-    void refusesOrdinaryButtonAsConfirmation() throws Exception {
-        var waiting = authenticationHanded();
-        var page = pageWith(waiting, Map.of("ref", "e1", "kind", "button", "label", "가입하기"));
-        confirmTargetAs(page, new Values(true, true, 2, 15900L));
-        doReturn(ACTIVE).when(paymentScreens).judge(any(), any(), any(), any(), any());
-
-        handoffButtons.close(user, conversationId(), waiting.publicId(), HandoffCloseOutcome.DONE);
-
-        assertThat(contents.findById(waiting.id()).orElseThrow().confirmClaimedAt()).isNull();
-        verify(pageActs, never()).confirmPayment(any(), any(ScreenRead.class), anyString(), anyString(), any(PageActLog.class), any());
-    }
-
-
-    @Test
-    @DisplayName("판단이 확정 단추로 키패드 숫자 같은 비밀 칸 단추를 골라도 확정 claim 을 적지 않고 누르지 않는다")
-    void refusesSecretKeypadAsConfirmTarget() throws Exception {
-        var waiting = authenticationHanded();
-        PageRead page = pageWith(waiting, Map.of("ref", "e1", "kind", "button", "label", "7", "human_only", true, "reason", "secret"));
-        confirmTargetAs(page, new Values(true, true, 2, 15900L));
-        doReturn(ACTIVE).when(paymentScreens).judge(any(), any(), any(), any(), any());
-
-        handoffButtons.close(user, conversationId(), waiting.publicId(), HandoffCloseOutcome.DONE);
-
-        assertThat(contents.findById(waiting.id()).orElseThrow().confirmClaimedAt()).isNull();
-        verify(pageActs, never()).confirmPayment(any(), any(ScreenRead.class), anyString(), anyString(), any(PageActLog.class), any());
-        verify(continuations).wrapUp(waiting.paymentRootId());
-    }
-
-
-    @Test
-    @DisplayName("판단이 고른 확정 단추가 결제 확정류의 사람 몫 단추면 확정 전용 경로로 한 번 누른다")
-    void pressesHumanOnlyPaymentButtonAsConfirm() throws Exception {
-        var waiting = authenticationHanded();
-        PageRead page = pageWith(waiting, Map.of("ref", "e1", "kind", "button", "label", "확인", "human_only", true, "reason", "payment"));
-        confirmTargetAs(page, new Values(true, true, 2, 15900L));
-        doReturn(ACTIVE).doReturn(COMPLETED).when(paymentScreens).judge(any(), any(), any(), any(), any());
-        handoffButtons.close(user, conversationId(), waiting.publicId(), HandoffCloseOutcome.DONE);
-
-        assertThat(contents.findById(waiting.id()).orElseThrow().confirmClaimedAt()).isNotNull();
-        verify(pageActs, times(1)).confirmPayment(any(), any(ScreenRead.class), anyString(), anyString(), any(PageActLog.class), any());
-        assertThat(flowOf(waiting).phase()).isEqualTo(PaymentPhase.DONE);
-    }
-
-
-    @Test
-    @DisplayName("확정 단추를 누른 뒤 온 인증하지 않을래요는 이미 닫힌 카드라 묶음과 확정 claim 을 바꾸지 않고 다시 누르지도 않는다")
-    void stopAfterConfirmClaimChangesNothing() throws Exception {
-        var waiting = authenticationHanded();
-        confirmTargetAs(confirmPage(waiting), new Values(true, true, 2, 15900L));
-        doReturn(ACTIVE).when(paymentScreens).judge(any(), any(), any(), any(), any());
-        handoffButtons.close(user, conversationId(), waiting.publicId(), HandoffCloseOutcome.DONE);
-        var claimed = contents.findById(waiting.id()).orElseThrow().confirmClaimedAt();
-        assertThat(claimed).isNotNull();
-        assertThat(flowOf(waiting).phase()).isEqualTo(PaymentPhase.WRAPPING);
-
-        var result = handoffButtons.close(user, conversationId(), waiting.publicId(), HandoffCloseOutcome.STOP);
-
-        assertThat(result).isEqualTo(HandoffCloseResult.ALREADY_CLOSED);
-        assertThat(flowOf(waiting).phase()).isEqualTo(PaymentPhase.WRAPPING);
-        assertThat(contents.findById(waiting.id()).orElseThrow().confirmClaimedAt()).isEqualTo(claimed);
-        verify(pageActs, times(1)).confirmPayment(any(), any(ScreenRead.class), anyString(), anyString(), any(PageActLog.class), any());
-    }
-
-
-    @Test
-    @DisplayName("확정 판단 사이에 인증 기다림이 끝나면 누르지 않고 내역 읽기로 간다")
-    void looksUpWhenApprovalEndedBetweenJudgements() throws Exception {
-        var waiting = authenticationHanded();
-        PageRead page = confirmPage(waiting);
-        doAnswer(invocation -> {
-            resumes.endStale(now.plus(Duration.ofMinutes(31)));
-            return Optional.of(new PaymentConfirmTarget("e1", page.screen(List.of("e1")), true, true, 2, 15900L));
-        }).when(paymentScreens).confirmTarget(any(), any(), any(), any(), any());
-        doReturn(ACTIVE).when(paymentScreens).judge(any(), any(), any(), any(), any());
-
-        handoffButtons.close(user, conversationId(), waiting.publicId(), HandoffCloseOutcome.DONE);
-
-        assertThat(flowOf(waiting).phase()).isEqualTo(PaymentPhase.LOOKUP);
-        assertThat(contents.findById(waiting.id()).orElseThrow().confirmClaimedAt()).isNull();
-        verify(pageActs, never()).confirmPayment(any(), any(ScreenRead.class), anyString(), anyString(), any(PageActLog.class), any());
-    }
-
-
-    @Test
-    @DisplayName("확정 단추를 누른 뒤 완료 화면을 보지 못하면 다시 누르지 않고 내역 읽기로 간다")
-    void looksUpWhenNotCompletedAfterConfirm() throws Exception {
-        var waiting = authenticationHanded();
-        confirmTargetAs(confirmPage(waiting), new Values(true, null, null, 18900L));
-        doReturn(ACTIVE).doReturn(UNREADABLE).when(paymentScreens).judge(any(), any(), any(), any(), any());
-
-        handoffButtons.close(user, conversationId(), waiting.publicId(), HandoffCloseOutcome.DONE);
-
-        assertThat(flowOf(waiting).phase()).isEqualTo(PaymentPhase.LOOKUP);
-        verify(pageActs, times(1)).confirmPayment(any(), any(ScreenRead.class), anyString(), anyString(), any(PageActLog.class), any());
-        verify(continuations).request(any(), any());
     }
 
 
@@ -448,7 +118,6 @@ class PaymentWrapUpTest extends ProductOfferTestBase {
         judgeOrdersAs("FOUND");
         paymentHandoffs.report(user.id(), origin, checking.lookup().lookupId(), PaymentReports.handed(true, List.of(line)));
         assertThat(flowOf(handoff).phase()).isEqualTo(PaymentPhase.DONE);
-        verify(paymentScreens, never()).confirmTarget(any(), any(), any(), any(), any());
     }
 
 
@@ -466,7 +135,6 @@ class PaymentWrapUpTest extends ProductOfferTestBase {
         handoffButtons.close(user, conversationId(), handoff.publicId(), HandoffCloseOutcome.DONE);
 
         assertThat(flowOf(handoff).phase()).isEqualTo(PaymentPhase.WRAPPING);
-        verify(paymentScreens, never()).confirmTarget(any(), any(), any(), any(), any());
         verify(continuations).wrapUp(handoff.paymentRootId());
     }
 
@@ -572,14 +240,13 @@ class PaymentWrapUpTest extends ProductOfferTestBase {
         var since = now.minus(Duration.ofHours(1));
         assertThat(keptTabs.protection(user.id(), tab, since, own)).as("사람에게 넘긴 동안은 지킨다").isEqualTo(BrowserTabProtection.KEPT);
 
-        doReturn(Optional.empty()).when(paymentScreens).confirmTarget(any(), any(), any(), any(), any());
         doReturn(ACTIVE).when(paymentScreens).judge(any(), any(), any(), any(), any());
         handoffButtons.close(user, conversationId(), waiting.publicId(), HandoffCloseOutcome.DONE);
         assertThat(flowOf(waiting).phase()).isEqualTo(PaymentPhase.WRAPPING);
         assertThat(reload(waiting).status()).as("정리 중에도 승인 줄은 인증 기다림이다").isEqualTo(ActionStatus.WAITING);
 
         assertThat(keptTabs.protection(user.id(), tab, since, own)).isEqualTo(BrowserTabProtection.PURCHASE);
-        assertThat(keptTabs.keptTabs(user.id(), since, own)).as("확정 판단과 팝업 정리가 그 탭을 읽는다").doesNotContain(tab);
+        assertThat(keptTabs.keptTabs(user.id(), since, own)).as("팝업 정리가 그 탭을 읽는다").doesNotContain(tab);
         var other = new BrowserTabScope(scope.conversationId() + 1000, null);
         assertThat(keptTabs.protection(user.id(), tab, since, other)).as("다른 대화는 그 탭을 쓰지 못한다").isEqualTo(BrowserTabProtection.KEPT);
         assertThat(keptTabs.keptTabs(user.id(), since, other)).contains(tab);
@@ -591,7 +258,8 @@ class PaymentWrapUpTest extends ProductOfferTestBase {
     @ValueSource(booleans = {true, false})
     @DisplayName("인증을 마쳐 확정 단추가 남은 화면에서 서버가 카드를 마치면, 새 글이 있든 없든 확정 단추를 누르지 않고 내역만 읽는다")
     void giveBackNeverConfirms(boolean newMessage) throws Exception {
-        var waiting = readyToConfirm();
+        var waiting = authenticationHanded();
+        doReturn(ACTIVE).when(paymentScreens).judge(any(), any(), any(), any(), any());
         if (newMessage) {
             sayAfter(waiting);
         }
@@ -622,15 +290,6 @@ class PaymentWrapUpTest extends ProductOfferTestBase {
     }
 
 
-    /** 인증을 마쳐 승인값과 같은 확정 단추가 남은 화면이다. 마침 단추를 누르면 서버가 확정 단추를 누를 수 있다. */
-    private ConnectorAction readyToConfirm() throws Exception {
-        var waiting = authenticationHanded();
-        confirmTargetAs(confirmPage(waiting), new Values(true, true, 2, 15900L));
-        doReturn(ACTIVE).when(paymentScreens).judge(any(), any(), any(), any(), any());
-        return waiting;
-    }
-
-
     /** 카드가 뜬 뒤 사람이 그 대화에 글을 보냈다. */
     private void sayAfter(ConnectorAction card) {
         messages.save(ChatMessage.fromUser(conversationId(), user.id(), "역시 안 살래", reload(card).handoff().at().plusSeconds(1)));
@@ -639,7 +298,6 @@ class PaymentWrapUpTest extends ProductOfferTestBase {
 
     /** 사람의 응답을 남기고 내역 읽기로만 갔는지 본다. */
     private void assertOnlyLooksUp(ConnectorAction card) {
-        verify(pageActs, never()).confirmPayment(any(), any(ScreenRead.class), anyString(), anyString(), any(PageActLog.class), any());
         assertThat(flowOf(card).phase()).isEqualTo(PaymentPhase.LOOKUP);
         assertThat(flowOf(card).lookup().entry()).isEqualTo(PaymentEntry.FINISH);
         assertThat(reload(card).handoff().outcome()).isEqualTo(HandoffOutcome.DONE);
@@ -751,7 +409,6 @@ class PaymentWrapUpTest extends ProductOfferTestBase {
     /** 끝냈어요 뒤 결제 중인 화면에 확정 단추가 없어 팝업 정리 중인 묶음을 만든다. */
     private ConnectorAction wrapping() throws Exception {
         var waiting = authenticationHanded();
-        doReturn(Optional.empty()).when(paymentScreens).confirmTarget(any(), any(), any(), any(), any());
         doReturn(ACTIVE).when(paymentScreens).judge(any(), any(), any(), any(), any());
         handoffButtons.close(user, conversationId(), waiting.publicId(), HandoffCloseOutcome.DONE);
         assertThat(flowOf(waiting).phase()).isEqualTo(PaymentPhase.WRAPPING);
@@ -764,32 +421,6 @@ class PaymentWrapUpTest extends ProductOfferTestBase {
         jdbc.update("update agent_execution set status = 'SUCCEEDED', started_at = ? where conversation_id = ?",
             Timestamp.from(now.plusSeconds(5)), conversationId());
         flows.wrapTurnEnded(conversationId());
-    }
-
-
-    /** 판단 결과로 보인 값이다. 보이지 않으면 null 이다. */
-    private record Values(boolean productMatches, Boolean optionsMatch, Integer quantity, Long finalKrw) {
-    }
-
-
-    /** 넘긴 탭이 지금 화면이고 확정 단추 e1 이 있는 가짜 결제 화면을 읽게 한다. */
-    private PageRead confirmPage(ConnectorAction waiting) {
-        return pageWith(waiting, Map.of("ref", "e1", "kind", "button", "label", "결제 확정", "human_only", true, "reason", "payment"));
-    }
-
-
-    /** 넘긴 탭이 지금 화면이고 요소 e1 하나가 있는 가짜 결제 화면을 읽게 한다. */
-    private PageRead pageWith(ConnectorAction waiting, Map<String, Object> e1) {
-        String tab = reload(waiting).handoff().tab();
-        PageRead page = new PageRead(PageReadStatus.OK, "pay.example", "결제", "두유 2개 15,900원", false, List.of(e1), false, "CONFIRMDOC");
-        doReturn(new ScreenRead(tab, page, null, "https://pay.example/confirm", "CONFIRMDOC")).when(browserTabs).readLeavingAlerts(any(), any(), any());
-        return page;
-    }
-
-
-    private void confirmTargetAs(PageRead page, Values values) {
-        doReturn(Optional.of(new PaymentConfirmTarget("e1", page.screen(List.of("e1")), values.productMatches(), values.optionsMatch(),
-            values.quantity(), values.finalKrw()))).when(paymentScreens).confirmTarget(any(), any(), any(), any(), any());
     }
 
 
