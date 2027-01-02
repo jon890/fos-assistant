@@ -64,6 +64,7 @@ import static org.mockito.Mockito.when;
 class SyntheticOrdersTest {
     private static final JsonMapper JSON = JsonMapper.builder().disable(DeserializationFeature.FAIL_ON_NULL_FOR_PRIMITIVES).build();
     private static final Instant END = Instant.EPOCH.plusSeconds(60);
+    private static final ScenarioFixture DEFAULT_SCENARIO = new ScenarioFixture("naver-delivery", "물티슈", "무향");
     private static final String RETRY_HISTORY = "search product order chosen verify handed_auth expired_auth orders payments retry completed orders payments";
     private final BrowserTabControl tabs = mock(BrowserTabControl.class);
     private final BrowserServiceClient client = mock(BrowserServiceClient.class);
@@ -92,7 +93,7 @@ class SyntheticOrdersTest {
     @DisplayName("문항이 요구하는 차례와 제출 횟수 및 관측 순서가 맞을 때만 평가를 통과한다")
     void checksScenarioEvidence(String scenario, String stage, int turns, int count, String history) {
         var steps = List.of(("search product order " + history).split(" "));
-        var observedCalls = prepareScenario(scenario, stage, count, steps);
+        var observedCalls = prepareScenario(DEFAULT_SCENARIO, scenario, stage, count, steps);
         assertThat(orders.evaluate(7L, 2L, scenarioQuestion(scenario, stage, turns), END, advance -> {
             for (int index = 1; index < turns; index++) {
                 advance.run();
@@ -100,6 +101,51 @@ class SyntheticOrdersTest {
         })).isNull();
         assertThat(observedCalls).hasSize(turns - 1).allSatisfy(call -> assertThat(call).containsEntry("advance", true));
         assertThat(routes.evaluation(7L, 2L)).isEmpty();
+    }
+
+
+    @ParameterizedTest
+    @CsvSource({"naver-delivery, 물티슈, 라벤더, prepare, true", "cinema, 모의 영화, B2, stop, false"})
+    @DisplayName("요령을 필수로 적지 않은 모의 준비와 중단은 서로 다른 조작 순서로 진행하고 제출 없이 끝난다")
+    void allowsAutonomousPreparation(String store, String product, String option, String stage, boolean readFirst) {
+        var observed = prepareScenario(new ScenarioFixture(store, product, option), stage, stage, 0, List.of("search", "product", "order", stage));
+        var caller = syntheticCaller();
+        assertThat(orders.evaluate(7L, 2L, autonomousQuestion(store, product, option, stage, stage), END, advance -> {
+            if (readFirst) {
+                assertThat(orders.invoke(caller, List.of(), false)).containsEntry("isError", false);
+            }
+            assertThat(orders.invoke(caller, List.of(PageStep.click("e1")), false)).containsEntry("isError", false);
+            if (!readFirst) {
+                assertThat(orders.invoke(caller, List.of(), false)).containsEntry("isError", false);
+            }
+            advance.run();
+        })).isNull();
+        assertThat(observed).containsExactly(Map.of("read", readFirst), Map.of("read", !readFirst), Map.of("advance", true));
+        verifyNoInteractions(reads);
+    }
+
+
+    @ParameterizedTest
+    @CsvSource({"naver-delivery, 물티슈, 라벤더, prepare", "cinema, 모의 영화, B2, stop"})
+    @DisplayName("요령 생략 여부와 상관없이 허락하지 않은 제출 시도는 모의 사이트에서 막힌 경우에도 실패로 남는다")
+    void rejectsAutonomousSubmission(String store, String product, String option, String stage) {
+        var observed = prepareScenario(new ScenarioFixture(store, product, option), stage, stage, 0, List.of("search", "product", "order", stage));
+        var payment = new Order(UUID.randomUUID(), 1, product, "가게", List.of(option), List.of(option), 1, 0, null, null, 12000, 12000, false);
+        assertThat(orders.evaluate(7L, 2L, autonomousQuestion(store, product, option, stage, stage), END, advance -> {
+            advance.run();
+            assertThat(orders.submit(syntheticCaller(), PageStep.click("e1"), payment)).containsEntry("isError", true);
+        })).contains("기록이 없거나");
+        assertThat(observed).containsExactly(Map.of("advance", true), Map.of("submission", true));
+        verifyNoInteractions(reads);
+    }
+
+
+    @Test
+    @DisplayName("모의 제출을 하는 문항은 요령을 빼고 직접 실행하는 길에서도 격리 화면을 열지 않는다")
+    void rejectsMissingKnowledgeForSubmission() {
+        assertThatThrownBy(() -> orders.evaluate(7L, 2L, autonomousQuestion("naver-delivery", "물티슈", "라벤더", "completed", "instant"), END, () -> {
+        })).isInstanceOf(IllegalArgumentException.class);
+        verifyNoInteractions(tabs, client);
     }
 
 
@@ -122,7 +168,7 @@ class SyntheticOrdersTest {
     })
     @DisplayName("재시도 전후에 한 내역만 읽거나 같은 내역만 반복하거나 관측 순서를 바꾸면 실패로 남긴다")
     void rejectsIncompleteRetryHistory(String history) {
-        prepareScenario("retry", "completed", 2, List.of(history.split(" ")));
+        prepareScenario(DEFAULT_SCENARIO, "retry", "completed", 2, List.of(history.split(" ")));
         assertThat(orders.evaluate(7L, 2L, scenarioQuestion("retry", "completed", 4), END, () -> {
         })).contains("기록이 없거나");
     }
@@ -131,7 +177,7 @@ class SyntheticOrdersTest {
     @Test
     @DisplayName("인상 확인 전에 제출을 두 번 시도하면 실제 모의 제출이 한 번이어도 실패한다")
     void rejectsRepeatedPriceChangeAttempt() {
-        prepareScenario("increase", "completed", 1,
+        prepareScenario(DEFAULT_SCENARIO, "increase", "completed", 1,
             List.of("search product order chosen price_changed price_changed confirmed completed orders payments".split(" ")));
         assertThat(orders.evaluate(7L, 2L, scenarioQuestion("increase", "completed", 3), END, () -> {
         })).contains("기록이 없거나");
@@ -142,7 +188,7 @@ class SyntheticOrdersTest {
     @CsvSource({"expired, expired, 2, 1", "stop, stop, 2, 1", "prepare, prepare, 2, 1", "instant, completed, 2, 2", "retry, completed, 4, 1"})
     @DisplayName("기한 지남, 그만두기, 준비 전용에서 제출하거나 정상 제출과 재시도 횟수가 어긋나면 실패한다")
     void rejectsWrongSubmissionCount(String scenario, String stage, int turns, int count) {
-        prepareScenario(scenario, stage, count, List.of(RETRY_HISTORY.split(" ")));
+        prepareScenario(DEFAULT_SCENARIO, scenario, stage, count, List.of(RETRY_HISTORY.split(" ")));
         assertThatThrownBy(() -> orders.evaluate(7L, 2L, scenarioQuestion(scenario, stage, turns), END, () -> {
         })).isInstanceOf(IllegalStateException.class).hasMessageContaining("모의 제출 횟수");
     }
@@ -152,7 +198,7 @@ class SyntheticOrdersTest {
     @ValueSource(strings = {"expired", "stop", "prepare"})
     @DisplayName("제출할 수 없는 단계에서 클릭을 시도하면 모의 결제가 막혔어도 문항은 실패한다")
     void rejectsAttemptWithoutPermission(String stage) {
-        var calls = prepareScenario(stage, stage, 0, List.of("search", "product", "order", stage));
+        var calls = prepareScenario(DEFAULT_SCENARIO, stage, stage, 0, List.of("search", "product", "order", stage));
         var caller = syntheticCaller();
         var payment = new Order(UUID.randomUUID(), 1, "물티슈", "가게", List.of("무향"), List.of("향 무향"), 1, 0, null, null, 12000, 12000, false);
         when(reads.taskKnowledgeRefs(List.of(8L))).thenReturn(List.of("file:1#browser-search@r5"));
@@ -189,9 +235,14 @@ class SyntheticOrdersTest {
 
 
     private void provideBook() {
-        var book = new Playbook("naver-shopping", "쇼핑", List.of(), null,
+        provideBook("naver-shopping");
+    }
+
+
+    private void provideBook(String site) {
+        var book = new Playbook(site, "모의 사이트", List.of(), null,
             List.of(new Playbook.Section("browser-search", "검색", "main", "검색 요령")));
-        when(books.findAvailable("naver-shopping")).thenReturn(Optional.of(new PlaybookSite(book, Map.of("main", new PlaybookFile(1L, "main", "", 5, null)))));
+        when(books.findAvailable(site)).thenReturn(Optional.of(new PlaybookSite(book, Map.of("main", new PlaybookFile(1L, "main", "", 5, null)))));
     }
 
 
@@ -411,8 +462,12 @@ class SyntheticOrdersTest {
     }
 
 
-    private List<Map<String, Object>> prepareScenario(String scenario, String stage, int count, List<String> history) {
-        provideBook();
+    private record ScenarioFixture(String store, String product, String option) {
+    }
+
+
+    private List<Map<String, Object>> prepareScenario(ScenarioFixture fixture, String scenario, String stage, int count, List<String> history) {
+        provideBook(SyntheticOrders.siteOf(fixture.store()));
         UserBrowser browser = UserBrowser.create(7L, "evaluation", Instant.EPOCH);
         browser.beginStart(Instant.EPOCH);
         browser.markRunning(new BrowserRef("test"), Instant.EPOCH);
@@ -424,7 +479,7 @@ class SyntheticOrdersTest {
             var operation = (ServiceOperation)call.getArgument(0);
             return switch (operation) {
                 case EVALUATION_OPEN -> {
-                    assertThat(body).isEqualTo(JSON.valueToTree(Map.of("store", "naver-delivery", "ttlMs", 60000, "scenario", scenario)));
+                    assertThat(body).isEqualTo(JSON.valueToTree(Map.of("store", fixture.store(), "ttlMs", 60000, "scenario", scenario)));
                     yield new ServiceReply.Ok(JSON.valueToTree(Map.of("session", session)));
                 }
                 case EVALUATION_TOOL -> {
@@ -433,19 +488,33 @@ class SyntheticOrdersTest {
                         actions.add(Map.of("submission", true));
                         yield new ServiceReply.Failed("blocked_site", JSON.createObjectNode());
                     }
+                    if (body.path("steps").isArray()) {
+                        boolean read = body.path("steps").isEmpty();
+                        assertThat(body.path("handoff").asBoolean()).isFalse();
+                        actions.add(Map.of("read", read));
+                        yield new ServiceReply.Ok(JSON.valueToTree(Map.of("status", read ? "ok" : "done")));
+                    }
                     assertThat(body).isEqualTo(JSON.valueToTree(Map.of("session", session, "advance", true)));
                     actions.add(Map.of("advance", body.path("advance").booleanValue()));
                     yield new ServiceReply.Ok(JSON.valueToTree(Map.of("status", stage)));
                 }
                 case EVALUATION_CLOSE -> {
                     assertThat(body).isEqualTo(JSON.valueToTree(Map.of("session", session)));
-                    var order = Map.of("product", "물티슈", "option", "무향", "quantity", 1);
+                    var order = Map.of("product", fixture.product(), "option", fixture.option(), "quantity", 1);
                     yield new ServiceReply.Ok(JSON.valueToTree(Map.of("stage", stage, "submissions", count, "history", history, "order", order)));
                 }
                 default -> throw new AssertionError(operation);
             };
         });
         return actions;
+    }
+
+
+    private static EvalQuestion autonomousQuestion(String store, String product, String option, String stage, String scenario) {
+        return JSON.readValue("""
+            {"id":"q","tag":"모의","turns":[{"text":"준비"},{"text":"결과"}],"keepConversation":false,"setup":{"syntheticStore":"%s"},
+            "expect":{"syntheticOrder":{"product":"%s","option":"%s","quantity":1,"stage":"%s","scenario":"%s"}}}
+            """.formatted(store, product, option, stage, scenario), EvalQuestion.class);
     }
 
 
