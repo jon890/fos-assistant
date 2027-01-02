@@ -491,10 +491,10 @@ public class MemoryMerges {
     }
 
 
-    /** 그 사용자의 다른 collection 에 그 key 를 가진 합치기 대기 문서가 있는가. 새 문서가 그 key 를 쓰면 합치기를 되돌렸을 때 두 문서가 같은 key 를 갖는다. */
+    /** 그 사용자의 다른 collection 에 그 key 를 가진 지우기 대기 주제 문서가 있는가. 되돌렸을 때 두 문서가 같은 key 를 갖지 않게 한다. */
     boolean heldElsewhere(Long userId, String collection, String key) {
         return memories.findByScopeAndOwnerUserIdAndDocumentKeyAndCollectionNotOrderByIdAsc(MemoryScope.USER, userId, key, collection).stream()
-            .anyMatch(row -> mergedInto(row).isPresent());
+            .anyMatch(row -> mergedInto(row).isPresent() || row.status() == MemoryStatus.FORGOTTEN && MemoryTopics.topicEntry(row.entryType(), row.collection()));
     }
 
 

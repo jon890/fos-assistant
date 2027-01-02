@@ -172,16 +172,11 @@ public class MemoryCaptureService {
 
 
     /**
-     * 새 줄을 만들기 전에 지우기 대기와 거절한 같은 글을 정리한다. 대화에서 지운 글은 지우기를 확정하고, 예전에 거절한 글은 지운다. 사용자가 다시 기억해 달라고 한 글이
-     * 옛 지우기나 거절 때문에 남지 않는 일을 막는다(설계 DECISION17). 출처별로 지운 대기와 합치기 대기는 24시간 되돌리기를 지키려고 확정하지 않는다.
+     * 새 줄을 만들기 전에 거절한 같은 글을 정리한다. 지운 기억의 값은 비교하지 않고 새 기억은 별도 줄로 남긴다.
      */
     private void settle(CurrentUser user, List<Memory> unsettled) {
         for (Memory memory : unsettled) {
-            if (memory.status() == MemoryStatus.FORGOTTEN) {
-                forgetting.settleIfCaptured(memory.id());
-            } else {
-                memoryService.delete(user, memory.id());
-            }
+            memoryService.delete(user, memory.id());
         }
         memories.flush();
     }
@@ -241,13 +236,21 @@ public class MemoryCaptureService {
         return rows.stream()
             .filter(row -> shown(row, byId.get(row.memoryId())))
             .map(row -> MemoryCaptureKind.forgetting(row.kind())
-                ? new CapturedMemory(row, byId.get(row.memoryId()), List.of(), forgetting.undoable(row, now))
+                ? new CapturedMemory(row, byId.get(row.memoryId()), List.of(), forgetUndoable(row, byId.get(row.memoryId()), now))
                 : new CapturedMemory(row, byId.get(row.memoryId()), row.replacedMemoryIds()
                     .stream()
                     .filter(titles::containsKey)
                     .map(titles::get)
                     .toList(), MemoryMerges.isMerge(row) ? merges.undoable(row, byId.get(row.memoryId()), now) : captureUndoable(row, byId.get(row.memoryId())), notes.get(row.id())))
             .toList();
+    }
+
+
+    /** 지운 기록이 가리킨 바로 그 판과 상태에서만 화면의 되돌리기를 내고, 그 뒤 지운 기록이 앞 기록으로 새지 않게 한다. */
+    private boolean forgetUndoable(MemoryCapture capture, Memory memory, Instant now) {
+        return memory != null && capture.baseRevision() != null && memory.revision() == capture.baseRevision() + 1
+            && memory.status() == (capture.kind() == MemoryCaptureKind.FORGOTTEN ? MemoryStatus.FORGOTTEN : MemoryStatus.ACCEPTED)
+            && forgetting.undoable(capture, now);
     }
 
 
@@ -314,6 +317,7 @@ public class MemoryCaptureService {
      */
     @Transactional
     public boolean undo(CurrentUser user, Long captureId) {
+        limit.lockWrites(user);
         MemoryCapture capture = captures.findByIdForUpdate(captureId).orElseThrow(MemoryCaptureService::notFound);
         if (!capture.userId().equals(user.id())) {
             throw notFound();

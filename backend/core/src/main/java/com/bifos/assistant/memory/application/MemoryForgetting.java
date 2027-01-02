@@ -3,7 +3,6 @@ package com.bifos.assistant.memory.application;
 import com.bifos.assistant.memory.application.dto.MemoryAccess;
 import com.bifos.assistant.memory.application.dto.MemoryForgetOutcome;
 import com.bifos.assistant.memory.application.dto.MemoryRemainder;
-import com.bifos.assistant.memory.application.port.LaterUserMessages;
 import com.bifos.assistant.memory.domain.MemoryProvenance;
 import com.bifos.assistant.memory.domain.MemorySecrets;
 import com.bifos.assistant.memory.domain.MemoryTopics;
@@ -41,7 +40,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * 대화의 기억 지우기를 한다. 지운 줄은 바로 지우지 않고 지우기 대기({@code FORGOTTEN})로 두었다가, 같은 대화의 다음 메시지나 24시간 뒤 확정해 줄과
+ * 대화의 기억 지우기를 한다. 지운 줄은 바로 지우지 않고 지우기 대기({@code FORGOTTEN})로 두었다가, 24시간 뒤 확정해 줄과
  * 이력의 값을 지운다. 계약은 {@code docs/features/memory/memory-capture-rules/design.md} 의 「바로 지우기와 되돌리기(PR1)」 가 갖는다.
  *
  * <p>대상은 요청자의 쓰는 중 주제 문서다. 받는 조건(사람이 보낸 turn, 모델이 옮긴 사용자의 말)은 부르는 쪽이 본다. 지우기, 되돌리기, 확정은 그 줄을
@@ -51,19 +50,15 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Service
 @RequiredArgsConstructor
 public class MemoryForgetting {
-    /** 대화의 지우기 기록 종류다. */
-    private static final Set<MemoryCaptureKind> KINDS = Set.of(MemoryCaptureKind.FORGOTTEN, MemoryCaptureKind.FORGOTTEN_PART);
-    /** 되돌리기 시간이다. 그 안에도 같은 대화에 메시지를 보내면 끝난다(설계 DECISION6). */
+    /** 되돌리기 시간이다. 논리적 만료는 시간 정리와 무관하다. */
     public static final Duration UNDO_WINDOW = Duration.ofHours(24);
-    /** 메시지 뒤 확정이 훑는 기록의 나이다. 더 오래된 기록은 시간 정리가 이미 확정했다. */
-    private static final Duration SCAN_WINDOW = UNDO_WINDOW.plusHours(1);
 
     private final MemoryRepository memories;
     private final MemoryRevisionRepository revisions;
     private final MemoryCaptureRepository captures;
     private final MemoryRevisionWriter revisionWriter;
     private final MemoryMerges merges;
-    private final LaterUserMessages laterMessages;
+    private final MemoryCaptureLimit limit;
     private final MemoryHeldRevisions heldRevisions;
     private final TransactionTemplate transactions;
     private final Clock clock;
@@ -131,7 +126,7 @@ public class MemoryForgetting {
         // 고친 버전의 changed_at 과 같은 시각을 지운 때로 적는다. 되돌리기와 확정이 이 시각으로 이번 지우기의 버전과 옛 줄을 찾는다
         Instant erasedAt = revisions.findById(new MemoryRevisionId(memory.id(), base)).map(MemoryRevision::changedAt).orElse(at);
         older.forEach(id -> memories.findByIdForUpdate(id)
-            .filter(row -> row.status() == MemoryStatus.ACCEPTED)
+            .filter(row -> row.isReadableBy(user.id()) && row.status() == MemoryStatus.ACCEPTED)
             .ifPresent(row -> toForgotten(user.id(), row, erasedAt)));
         revisions.markErased(memory.id(), erasedAt);
         captures.save(MemoryCapture.of(memory.id(), user.id(), conversationId, executionId, kind, base, null, externalRead));
@@ -143,18 +138,23 @@ public class MemoryForgetting {
 
     /**
      * 지우기 기록 하나를 되돌린다. 통째로 지운 줄은 다시 쓰는 중으로, 일부 지운 줄은 지우기 전 버전으로 돌리고 이번 지우기의 표시만 비운다. 확정 여부가 아니라
-     * 메시지 시각과 24시간으로 되돌릴 수 있는지 정한다.
+     * 지운 때부터 24시간으로 되돌릴 수 있는지 정한다.
      *
      * @throws ApiException 되돌리기 시간이 지났거나, 그 뒤에 바뀌었거나, 이미 확정됐으면 MEMORY_REVISION_CONFLICT
      */
     @Transactional
     public void undo(CurrentUser user, MemoryCapture capture) {
-        if (!undoable(capture, clock.instant())) {
-            throw conflict("the forget can no longer be undone");
+        if (!Objects.equals(capture.userId(), user.id())) {
+            throw conflict("the forget does not belong to the user");
         }
+        limit.lockWrites(user);
         Memory memory = memories.findByIdForUpdate(capture.memoryId())
             .filter(row -> row.scope() == MemoryScope.USER && Objects.equals(row.ownerUserId(), user.id()))
             .orElseThrow(() -> conflict("the forgotten memory is gone for good"));
+        // 잠금을 기다리는 동안 24시간이 지났을 수도 있다. 잠긴 현재 줄로 다시 판정한다.
+        if (!undoable(capture, clock.instant())) {
+            throw conflict("the forget can no longer be undone");
+        }
         int base = capture.baseRevision();
         MemoryRevision before = revisions.findById(new MemoryRevisionId(memory.id(), base))
             .orElseThrow(() -> conflict("the previous revision is missing"));
@@ -177,26 +177,38 @@ public class MemoryForgetting {
             revisions.unmarkErased(memory.id(), at);
         }
         // 이번 지우기가 함께 대기로 둔 옛 줄만 되돌린다. 앞선 다른 지우기가 둔 줄은 그대로 둔다
-        older.forEach(id -> forgottenAt(id, at).ifPresent(row -> restore(user.id(), row, at)));
+        older.forEach(id -> forgottenAt(user.id(), id, at).ifPresent(row -> restore(user.id(), row, at)));
         log.info("memory forget undone userId={} memoryId={} kind={}", user.id(), memory.id(), capture.kind());
     }
 
 
-    /** 지우기 기록을 아직 되돌릴 수 있는가. 되돌리지 않았고, 24시간 안이고, 같은 대화에 그 뒤 사용자 메시지가 없다. */
+    /** 아직 값이 남아 있고, 지운 때에서 24시간이 지나지 않은 기록인가. 같은 대화의 다음 메시지는 관계 없다. */
     public boolean undoable(MemoryCapture capture, Instant now) {
-        if (!MemoryCaptureKind.forgetting(capture.kind()) || capture.undone() || capture.createdAt() == null) {
-            return false;
-        }
-        if (!now.isBefore(capture.createdAt().plus(UNDO_WINDOW))) {
-            return false;
-        }
-        return capture.conversationId() == null || !laterMessages.sentAfter(capture.userId(), capture.conversationId(), capture.createdAt());
+        return MemoryCaptureKind.forgetting(capture.kind()) && !capture.undone() && withinWindow(capture.createdAt(), now)
+            && prior(capture).filter(row -> row.erasedAt() != null && !row.blanked() && withinWindow(row.changedAt(), now)).isPresent();
+    }
+
+
+    /** 지우기의 변경 시각과 기록 시각 중 먼저인 때로부터 24시간이다. 기록 저장 지연으로 시간을 늘리지 않는다. */
+    public boolean expired(MemoryCapture capture, Instant now) {
+        return !withinWindow(capture.createdAt(), now) || prior(capture).map(row -> !withinWindow(row.changedAt(), now)).orElse(false);
+    }
+
+
+    private static boolean withinWindow(Instant at, Instant now) {
+        return at != null && now.isBefore(at.plus(UNDO_WINDOW));
+    }
+
+
+    private Optional<MemoryRevision> prior(MemoryCapture capture) {
+        return capture.baseRevision() == null ? Optional.empty()
+            : revisions.findById(new MemoryRevisionId(capture.memoryId(), capture.baseRevision()));
     }
 
 
     /**
      * 그 기억의 지우기를 되돌리기 시간과 상관없이 모두 확정한다. 지우기 대기 줄이면 값 없는 마지막 버전을 남기고 줄과 함께 대기로 바꾼 옛 대체 줄을 지운다. 그
-     * 밖이면 지운 때가 적힌 버전의 값만 지운다. 다시 기억하기와 평가 정리가 부른다. 다시 불러도 결과가 같고, 부르는 쪽의 트랜잭션이 있으면 그 안에서 돈다.
+     * 밖이면 지운 때가 적힌 버전의 값만 지운다. 평가 계정의 명시적 정리가 부른다. 다시 불러도 결과가 같고, 부르는 쪽의 트랜잭션이 있으면 그 안에서 돈다.
      */
     public void settle(Long memoryId) {
         transactions.executeWithoutResult(status -> {
@@ -214,66 +226,34 @@ public class MemoryForgetting {
     }
 
 
-    /**
-     * 지우기 기록 하나를 확정한다. 그 기록이 적은 지운 때까지의 버전 값만 지우고, 줄은 지금의 지우기 대기가 그 기록이 만든 것일 때만 지운다. 같은 기억에 더 뒤의
-     * 지우기가 있으면 그 지우기는 되돌릴 수 있게 남는다. 다시 불러도 결과가 같다.
-     */
-    void settle(MemoryCapture capture) {
-        transactions.executeWithoutResult(status -> {
-            Long memoryId = capture.memoryId();
-            boolean pendingOfCapture = capture.kind() == MemoryCaptureKind.FORGOTTEN
-                && memories.findByIdForUpdate(memoryId)
-                    .filter(memory -> memory.status() == MemoryStatus.FORGOTTEN && memory.revision() == capture.baseRevision() + 1)
-                    .isPresent();
-            if (pendingOfCapture) {
-                eraseForgotten(memoryId);
-                return;
-            }
-            Instant erasedAt = revisions.findById(new MemoryRevisionId(memoryId, capture.baseRevision()))
-                .map(MemoryRevision::changedAt)
-                .orElse(capture.createdAt());
-            revisionWriter.blankErasedUntil(memoryId, erasedAt);
-            Instant at = now();
-            merges.supersededChain(memoryId).forEach(id -> forgottenAt(id, erasedAt).ifPresent(row -> erase(row, at)));
-        });
-    }
-
-
-    /** 그 대화에서 그 사용자의 되돌리지 않은 지우기 가운데 그 뒤 메시지가 있는 것을 확정한다. 합치기는 메시지로 확정하지 않는다. 사용자 메시지를 저장한 트랜잭션이 끝난 뒤 부른다. */
-    public void settleCaptured(Long userId, Long conversationId) {
-        Instant now = clock.instant();
-        captures.findByUserIdAndConversationIdAndKindInAndUndoneAtIsNullAndCreatedAtAfter(userId, conversationId, KINDS, now.minus(SCAN_WINDOW))
-            .stream()
-            .filter(capture -> !undoable(capture, now))
-            .forEach(capture -> quietly(capture.memoryId(), () -> settle(capture)));
-    }
-
-
-    /**
-     * 한 시간마다 되돌리기 시간이 끝난 지우기를 확정한다. 24시간이 지난 대기 줄과 지운 값이 남은 버전, 그리고 그 뒤 메시지가 있는 지우기다. 메시지를 남기는 경로
-     * 가운데 확정을 부르지 않는 것도 여기서 덮는다.
-     */
+    /** 한 시간마다 24시간이 지난 지우기를 확정한다. 후보는 나이에 상한을 두지 않아 실패하거나 놓친 작업도 다시 처리한다. */
     @Scheduled(cron = "0 17 * * * *")
     public void settleExpired() {
-        Instant now = clock.instant();
-        Instant before = now.minus(UNDO_WINDOW);
+        Instant before = clock.instant().minus(UNDO_WINDOW);
         Set<Long> ids = new LinkedHashSet<>();
-        // 대기로 바뀐 지 24시간이 지난 줄은 그 뒤 지우기가 없으므로 통째로 확정한다
         memories.findForgottenIdsBefore(before).forEach(id -> {
             ids.add(id);
-            quietly(id, () -> settle(id));
+            quietly(id, () -> transactions.executeWithoutResult(status -> {
+                // 후보를 읽은 뒤 되돌리고 다시 지운 줄을 지우지 않는다.
+                memories.findByIdForUpdate(id)
+                    .filter(row -> row.status() == MemoryStatus.FORGOTTEN && !row.updatedAt().isAfter(before))
+                    .ifPresent(row -> {
+                        if (merges.mergedInto(row).isPresent()) {
+                            merges.eraseMerged(row);
+                        } else {
+                            eraseForgotten(id);
+                        }
+                    });
+            }));
         });
-        // 지운 때가 24시간 전인 버전만 비운다. 같은 기억의 더 뒤 지우기는 아직 되돌릴 수 있다
         revisions.findErasedPendingMemoryIds(before).forEach(id -> {
             ids.add(id);
-            quietly(id, () -> transactions.executeWithoutResult(status -> revisionWriter.blankErasedUntil(id, before)));
+            quietly(id, () -> transactions.executeWithoutResult(status -> {
+                // 되돌리기와 같은 줄을 잠근 뒤 현재 erased_at 만 비운다. 이미 지워진 줄의 이력도 정리한다.
+                memories.findByIdForUpdate(id);
+                revisionWriter.blankErasedUntil(id, before);
+            }));
         });
-        captures.findByKindInAndUndoneAtIsNullAndCreatedAtAfter(KINDS, now.minus(SCAN_WINDOW)).stream()
-            .filter(capture -> !undoable(capture, now))
-            .forEach(capture -> {
-                ids.add(capture.memoryId());
-                quietly(capture.memoryId(), () -> settle(capture));
-            });
         int merged = merges.settleExpired();
         if (!ids.isEmpty() || merged > 0) {
             log.info("memory forgets settled count={} merges={}", ids.size(), merged);
@@ -299,7 +279,7 @@ public class MemoryForgetting {
                 // 이 줄이 합쳐 대신한 옛 줄도 같은 사실을 담으므로 함께 대기로 둔다. 되돌리기와 확정이 지운 때로 함께 찾는다
                 Instant erasedAt = erasedAtOf(row);
                 merges.supersededChain(row.id()).forEach(older -> memories.findByIdForUpdate(older)
-                    .filter(old -> old.status() == MemoryStatus.ACCEPTED)
+                    .filter(old -> old.isReadableBy(user.id()) && old.status() == MemoryStatus.ACCEPTED)
                     .ifPresent(old -> {
                         toForgotten(user.id(), old, erasedAt);
                     }));
@@ -312,21 +292,21 @@ public class MemoryForgetting {
 
     /**
      * 출처별 지우기를 되돌린다. 받은 번호 가운데 요청자의 지우기 대기이고, 출처 표시가 있고 다른 기억에 합쳐지지 않았고, 지금의 대기를 대화의 지우기가 만들지
-     * 않았고, 24시간 안인 줄만 다시 쓰는 중으로 돌리고 그 번호를 낸다. 대화에서 지운 줄은 다음 메시지 전까지만 되돌린다는 규칙을 우회하지 않게 이 길로 되돌리지 않는다.
+     * 않았고, 24시간 안인 줄만 다시 쓰는 중으로 돌리고 그 번호를 낸다. 대화에서 지운 줄은 그 지우기 기록을 통해서만 되돌린다.
      */
     @Transactional
     public List<Long> undoByProvenance(CurrentUser user, Collection<Long> ids) {
-        Instant now = clock.instant();
+        limit.lockWrites(user);
         List<Long> restored = new ArrayList<>();
         for (Long id : ids.stream().distinct().sorted().toList()) {
-            Optional<Memory> found = memories.findByIdForUpdate(id).filter(row -> undoableByProvenance(user, row, now));
+            Optional<Memory> found = memories.findByIdForUpdate(id).filter(row -> undoableByProvenance(user, row, clock.instant()));
             if (found.isEmpty()) {
                 continue;
             }
             Memory row = found.get();
             Instant erasedAt = erasedAtOf(row);
             restore(user.id(), row, erasedAt);
-            merges.supersededChain(row.id()).forEach(older -> forgottenAt(older, erasedAt).ifPresent(old -> {
+            merges.supersededChain(row.id()).forEach(older -> forgottenAt(user.id(), older, erasedAt).ifPresent(old -> {
                 restore(user.id(), old, erasedAt);
             }));
             restored.add(row.id());
@@ -336,16 +316,17 @@ public class MemoryForgetting {
     }
 
 
-    /**
-     * 같은 key 로 새로 쓰려는 지우기 대기 줄을 다룬다. 대화의 지우기 대기면 먼저 확정하고 참을 낸다. 출처별 지우기나 합치기의 대기면 24시간 되돌리기를 지키려고 확정하지 않고
-     * 거짓을 낸다. 부르는 쪽은 거짓이면 다른 key 를 쓰라고 답한다.
-     */
-    public boolean settleIfCaptured(Long memoryId) {
-        if (memories.findById(memoryId).filter(this::pendingOfCapture).isEmpty()) {
-            return false;
-        }
-        settle(memoryId);
-        return true;
+    /** 같은 key 로 쓰려면 대화에서 지운 현재 줄의 24시간이 지났을 때만 먼저 확정한다. */
+    public boolean settleIfExpired(Long memoryId) {
+        return Boolean.TRUE.equals(transactions.execute(status -> {
+            Optional<Memory> found = memories.findByIdForUpdate(memoryId)
+                .filter(row -> pendingOfCapture(row) && !clock.instant().isBefore(row.updatedAt().plus(UNDO_WINDOW)));
+            if (found.isEmpty()) {
+                return false;
+            }
+            eraseForgotten(memoryId);
+            return true;
+        }));
     }
 
 
@@ -404,9 +385,9 @@ public class MemoryForgetting {
 
 
     /** 그 시각의 지우기가 대기로 둔 줄이면 쓰기 잠금으로 읽어 낸다. 그 지우기는 그 줄의 버전 하나에 같은 시각을 지운 때로 적었다. */
-    private Optional<Memory> forgottenAt(Long memoryId, Instant erasedAt) {
+    private Optional<Memory> forgottenAt(Long userId, Long memoryId, Instant erasedAt) {
         return memories.findByIdForUpdate(memoryId)
-            .filter(row -> row.status() == MemoryStatus.FORGOTTEN && revisions.existsByIdMemoryIdAndErasedAt(row.id(), erasedAt));
+            .filter(row -> row.isReadableBy(userId) && row.status() == MemoryStatus.FORGOTTEN && erasedAtOf(row).equals(erasedAt) && revisions.existsByIdMemoryIdAndErasedAt(row.id(), erasedAt));
     }
 
 
@@ -425,6 +406,11 @@ public class MemoryForgetting {
 
     /** 지우기 대기 줄을 다시 쓰는 중으로 돌린다. 대기 중에 합쳐 지워진 문서의 연결이 본문에 있으면 버전을 하나 더 남기고 지금 문서로 잇는다. {@code at} 은 대기로 바꾼 때다. */
     private void restore(Long userId, Memory memory, Instant at) {
+        if (memory.documentKey() != null && MemoryTopics.topicEntry(memory.entryType(), memory.collection())
+            && memories.findByScopeAndOwnerUserIdAndDocumentKeyOrderByIdAsc(MemoryScope.USER, userId, memory.documentKey()).stream()
+                .anyMatch(other -> !other.id().equals(memory.id()) && MemoryTopics.personal(other))) {
+            throw conflict("the restored memory key is already in use");
+        }
         revisionWriter.restorePending(userId, memory, at);
         // 버전 쿼리가 영속성 컨텍스트를 비워 줄이 떨어져 나간다. 새로 읽어 고친다
         memories.findByIdForUpdate(memory.id()).filter(row -> MemoryTopics.personal(row) && row.readable()).ifPresent(row -> {
@@ -439,8 +425,10 @@ public class MemoryForgetting {
     /** 지우기 대기 줄과 그 줄과 함께 대기로 바꾼 옛 대체 줄을 지운다. 부르는 쪽의 트랜잭션 안에서 돈다. */
     private void eraseForgotten(Long memoryId) {
         Instant at = now();
+        Memory pending = memories.findByIdForUpdate(memoryId).orElseThrow();
+        Instant erasedAt = erasedAtOf(pending);
         for (Long older : merges.supersededChain(memoryId)) {
-            memories.findByIdForUpdate(older).filter(row -> row.status() == MemoryStatus.FORGOTTEN).ifPresent(row -> erase(row, at));
+            forgottenAt(pending.ownerUserId(), older, erasedAt).ifPresent(row -> erase(row, at));
         }
         erase(memories.findByIdForUpdate(memoryId).orElseThrow(), at);
     }

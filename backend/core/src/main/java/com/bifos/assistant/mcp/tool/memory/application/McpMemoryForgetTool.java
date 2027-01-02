@@ -26,7 +26,7 @@ import org.springframework.stereotype.Component;
 
 /**
  * 사용자가 대화에서 기억을 지우라고 하면 승인 카드 없이 지우는 MCP 도구다(docs/features/memory/memory-capture-rules/spec.md 의 REQ4, REQ6). 지운 줄은
- * 다음 메시지 전이나 24시간 안에 답 아래 「지웠어요」 줄에서 되돌릴 수 있다.
+ * 다음 메시지와 관계없이 24시간 안에 답 아래 「지웠어요」 줄에서 되돌릴 수 있다.
  *
  * <p>지우라는 뜻인지와 어느 기억인지는 모델이 정한다. 서버는 사람이 보낸 turn 인지와, 모델이 옮긴 사용자의 말이 이번 메시지에서 사용자가 직접 쓴 글에 그대로 있는지만 본다. 바깥 글이나
  * 맡긴 일에서 나온 지우라는 말로는 지우지 못한다. 결과에 기억의 제목과 내용이 없다. 하지 못했으면 {@code isError} 와 까닭이고, 예외가 나도 turn 을 막지 않는다.
@@ -103,7 +103,7 @@ public class McpMemoryForgetTool implements McpTool<MemoryForgetArguments> {
             MemoryForgetOutcome outcome = forgetting.forget(caller.user(), caller.memoryAccess(memories::accessOf), arguments.memoryId(), remaining,
                 origin.id(), origin.conversationId(), judge.originOf(caller, origin).externalRead());
             log.info("memory forget userId={} executionId={} outcome={}", caller.user().id(), origin.id(), outcome);
-            return resultOf(outcome);
+            return resultOf(outcome, arguments.memoryId());
         } catch (MemoryHeldEditRefused refused) {
             return McpToolResult.failed(McpMemoryRemember.heldFailure(refused));
         } catch (RuntimeException ex) {
@@ -113,13 +113,13 @@ public class McpMemoryForgetTool implements McpTool<MemoryForgetArguments> {
     }
 
 
-    private static McpToolResult resultOf(MemoryForgetOutcome outcome) {
+    private static McpToolResult resultOf(MemoryForgetOutcome outcome, Long memoryId) {
         return switch (outcome) {
-            case FORGOTTEN -> done("지웠다. 사용자 화면의 답 아래에 「지웠어요」 와 되돌리기가 보이고, 다음 메시지를 보내기 전까지 되돌릴 수 있다. "
+            case FORGOTTEN -> done("지웠다. 사용자 화면의 답 아래에 「지웠어요」 와 되돌리기가 보이고, 지운 뒤 24시간 동안 되돌릴 수 있다. 기억 번호는 " + memoryId + " 이다. "
                 + "승인을 기다린다고 말하지 않고 지웠다고 짧게 알린다.");
-            case FORGOTTEN_PART -> done("지울 부분만 지우고 남길 본문으로 고쳤다. 사용자 화면의 답 아래에 「기억 일부를 지웠어요」 와 되돌리기가 보인다. "
+            case FORGOTTEN_PART -> done("지울 부분만 지우고 남길 본문으로 고쳤다. 사용자 화면의 답 아래에 「기억 일부를 지웠어요」 와 되돌리기가 보인다. 지운 뒤 24시간 동안 되돌릴 수 있다. 기억 번호는 " + memoryId + " 이다. "
                 + "무엇을 지웠는지 짧게 알린다.");
-            case FORGOTTEN_PART_HELD -> done("지울 부분만 지우고 남길 본문으로 고쳤다. 사용자 화면의 답 아래에 「기억 일부를 지웠어요」 와 되돌리기가 보인다. "
+            case FORGOTTEN_PART_HELD -> done("지울 부분만 지우고 남길 본문으로 고쳤다. 사용자 화면의 답 아래에 「기억 일부를 지웠어요」 와 되돌리기가 보인다. 지운 뒤 24시간 동안 되돌릴 수 있다. 기억 번호는 " + memoryId + " 이다. "
                 + "무엇을 지웠는지 짧게 알린다." + McpMemoryRemember.HELD_NOTICE);
             case UNCHANGED -> done("남길 본문이 지금과 같아 바뀐 것이 없다. 지운 것이 없다.");
             case NOT_FOUND -> McpToolResult.failed(ToolFailureText.alternative("지울 기억을 찾지 못했다.", "memory_search 로 지울 기억의 번호를 찾아 다시 부르고, 없으면 사용자에게 되묻는다"));
