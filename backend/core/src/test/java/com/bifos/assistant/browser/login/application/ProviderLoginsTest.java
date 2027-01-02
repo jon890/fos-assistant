@@ -22,6 +22,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.anySet;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.never;
@@ -64,6 +65,7 @@ import com.bifos.assistant.browser.login.infra.repository.BrowserSavedLoginRepos
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.testsupport.TestClock;
+import com.bifos.assistant.worklog.domain.type.WorkLogResult;
 import java.util.concurrent.atomic.AtomicReference;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
@@ -159,6 +161,7 @@ class ProviderLoginsTest {
     private final FakeCdp cdp = new FakeCdp();
     private final BrowserLoginHold loginHold = BrowserHolds.login();
     private final SavedLogins saved = mock(SavedLogins.class);
+    private final SavedLoginWorkLogs workLogs = mock(SavedLoginWorkLogs.class);
     private final BrowserOwnership humans = mock(BrowserOwnership.class);
     private final LoginSubmitWatch watcher = mock(LoginSubmitWatch.class);
     /** 원격 화면의 제출 감지가 받은 값을 넘길 곳이다. */
@@ -274,7 +277,7 @@ class ProviderLoginsTest {
             new BrowserAgentTabs(), new BrowserWorkPages(), reads, service, displays);
         driver.timing(Duration.ofMillis(5), Duration.ofMillis(20), Duration.ofMillis(40), Duration.ofSeconds(1));
         LoginScreens elements = new LoginScreens(driver, reads, service, loginHold);
-        SavedLoginWorkLogs workLogs = mock(SavedLoginWorkLogs.class);
+        when(saved.markAttemptIfAllowed(anyLong(), anyString())).thenReturn(true);
         when(workLogs.opening(any(), any(), anyString())).thenReturn(1L);
         cards = new LoginCards(driver, JudgeDoubles.lateSaves(saved), Clock.systemUTC(), mock(LoginCardBlocks.class));
         judgeClock.set(Instant.parse("2026-12-05T00:00:00Z"));
@@ -3755,11 +3758,67 @@ class ProviderLoginsTest {
     @ParameterizedTest(name = "{0}, 계정 {1}, 제출 뒤 {2}: {3}")
     @DisplayName("사람이 카드에서 제공자의 계정을 고른 뒤에도 비밀번호만 묻고 그 계정이 저장한 아이디와 같으면 저장한 비밀번호를 한 번만 넣고, 다르거나 보이지 않거나 아이디부터 묻거나 결제 화면이면 카드로 묻는다")
     @CsvSource({"비밀번호만, 같음, 로그인됨, 넣음", "비밀번호만, 같음, 틀림, 한 번만", "비밀번호만, 다름, 로그인됨, 카드", "비밀번호만, 보이지 않음, 로그인됨, 카드",
-        "아이디와 비밀번호, 같음, 로그인됨, 카드", "비밀번호만인 결제 화면, 같음, 로그인됨, 카드"})
+        "아이디와 비밀번호, 같음, 로그인됨, 카드", "비밀번호만인 결제 화면, 같음, 로그인됨, 카드",
+        "비밀번호만, 같음, 상한, 카드", "비밀번호만, 같음, 처음부터 상한, 카드",
+        "비밀번호만, 같음, 계정 바뀜, 카드", "비밀번호만, 같음, 화면 가져감, 카드", "비밀번호만, 같음, 읽지 못함, 카드",
+        "비밀번호만, 같음, 비교 뒤 결제, 카드", "비밀번호만, 같음, 결제 화면으로 바뀜, 카드", "비밀번호만, 같음, 감사 실패, 카드"})
     void personPicksAccountOnCard(String screen, String account, String after, String expected) {
         savedValues("momo-id.net");
         when(saved.available()).thenReturn(true);
         accountText = account.equals("같음") ? USER : account.equals("다름") ? "other@example.net" : null;
+        if (after.equals("처음부터 상한")) {
+            when(saved.target(OWNER, "momo-id.net")).thenReturn(Optional.of(new SavedLoginTarget("accounts.momo-id.net", 3, null)));
+        } else if (after.equals("상한")) {
+            when(saved.markAttemptIfAllowed(OWNER, "momo-id.net")).thenAnswer(call -> {
+                when(saved.target(OWNER, "momo-id.net")).thenReturn(Optional.of(new SavedLoginTarget("accounts.momo-id.net", 3, null)));
+                return false;
+            });
+        }
+        AtomicInteger accountJudgments = new AtomicInteger();
+        onJudge = page -> {
+            if (page != null && page.url.equals(ACCOUNT_LOGIN) && page.kinds.equals(List.of("password"))) {
+                accountJudgments.incrementAndGet();
+            }
+        };
+        if (!expected.equals("카드")) {
+            AtomicInteger judgedBeforeUsername = new AtomicInteger();
+            when(saved.open(OWNER, "momo-id.net", Set.of("username"))).thenAnswer(call -> {
+                // 계정 탭을 등록하면서 그 사이트의 판단을 다시 부르는 기존 고리까지 포함한다.
+                judgedBeforeUsername.set(accountJudgments.get());
+                return Optional.of(new LoginCredentials(USER.getBytes(StandardCharsets.UTF_8), new byte[0]));
+            });
+            when(saved.open(OWNER, "momo-id.net", Set.of("password"))).thenAnswer(call -> {
+                assertThat(judgedBeforeUsername.get()).as("계정 탭 등록과 판단").isPositive();
+                assertThat(accountJudgments).as("계정 비교 뒤 같은 화면의 판단을 거듭 부르지 않는다").hasValue(judgedBeforeUsername.get());
+                return Optional.of(new LoginCredentials(new byte[0], SECRET.getBytes(StandardCharsets.UTF_8)));
+            });
+        }
+        if (after.equals("계정 바뀜")) {
+            // 숫자만 달라 지문은 같아도 지금 계정 글과 저장한 아이디가 다르다.
+            accountText = USER + "1";
+            when(saved.open(OWNER, "momo-id.net", Set.of("username"))).thenAnswer(call -> {
+                accountText = USER + "2";
+                return Optional.of(new LoginCredentials((USER + "1").getBytes(StandardCharsets.UTF_8), new byte[0]));
+            });
+        } else if (List.of("화면 가져감", "읽지 못함", "비교 뒤 결제").contains(after)) {
+            when(saved.open(OWNER, "momo-id.net", Set.of("username"))).thenAnswer(call -> {
+                if (after.equals("화면 가져감")) {
+                    logins.entry(browser(OWNER), KEY).orElseThrow().taken = () -> true;
+                } else if (after.equals("비교 뒤 결제")) {
+                    paymentScreen = true;
+                } else {
+                    pages.remove(POPUP);
+                }
+                return Optional.of(new LoginCredentials(USER.getBytes(StandardCharsets.UTF_8), new byte[0]));
+            });
+        } else if (after.equals("결제 화면으로 바뀜")) {
+            when(saved.markAttemptIfAllowed(OWNER, "momo-id.net")).thenAnswer(call -> {
+                paymentScreen = true;
+                return true;
+            });
+        } else if (after.equals("감사 실패")) {
+            when(workLogs.opening(eq(OWNER), any(), eq("momo-id.net"))).thenThrow(new IllegalStateException("synthetic audit failure"));
+        }
         paymentScreen = screen.contains("결제");
         answers.put(ACCOUNT_CHOICE, "{\"login\": true, \"stage\": \"account\", \"service\": \"provider\", \"accounts\": [0]}");
         List<String> kinds = screen.startsWith("아이디") ? List.of("username", "password") : List.of("password");
@@ -3792,6 +3851,37 @@ class ProviderLoginsTest {
             assertThat(card.step()).isNotEqualTo(LoginStep.DONE);
         }
         verify(saved, times(expected.equals("카드") ? 0 : 1)).open(OWNER, "momo-id.net", Set.of("password"));
+        verify(saved, never()).markAttempt(OWNER, "momo-id.net");
+        if (account.equals("다름") || List.of("계정 바뀜", "화면 가져감", "읽지 못함", "비교 뒤 결제").contains(after)) {
+            var audit = inOrder(workLogs, saved);
+            audit.verify(workLogs).opening(eq(OWNER), any(), eq("momo-id.net"));
+            audit.verify(saved).open(OWNER, "momo-id.net", Set.of("username"));
+            audit.verify(workLogs).finished(1L, WorkLogResult.FAILED);
+            verify(saved, never()).markAttemptIfAllowed(OWNER, "momo-id.net");
+            verify(saved, never()).record(eq(OWNER), eq("momo-id.net"), eq(SavedLoginEvent.FAILED), any());
+        } else if (!expected.equals("카드")) {
+            var attemptOrder = inOrder(saved);
+            attemptOrder.verify(saved).open(OWNER, "momo-id.net", Set.of("username"));
+            attemptOrder.verify(saved).markAttemptIfAllowed(OWNER, "momo-id.net");
+            attemptOrder.verify(saved).open(OWNER, "momo-id.net", Set.of("password"));
+            verify(saved).open(OWNER, "momo-id.net", Set.of("username"));
+            verify(saved).markAttemptIfAllowed(OWNER, "momo-id.net");
+        } else if (after.equals("상한")) {
+            verify(saved).open(OWNER, "momo-id.net", Set.of("username"));
+            verify(saved).markAttemptIfAllowed(OWNER, "momo-id.net");
+            verify(saved).record(OWNER, "momo-id.net", SavedLoginEvent.FAILED, SavedLoginReason.RATE_LIMITED);
+        } else if (after.equals("처음부터 상한")) {
+            verify(saved, never()).open(eq(OWNER), eq("momo-id.net"), anySet());
+            verify(saved, never()).markAttemptIfAllowed(OWNER, "momo-id.net");
+            verify(saved).record(OWNER, "momo-id.net", SavedLoginEvent.FAILED, SavedLoginReason.RATE_LIMITED);
+        } else if (after.equals("감사 실패")) {
+            verify(saved, never()).open(eq(OWNER), eq("momo-id.net"), anySet());
+            verify(saved, never()).markAttemptIfAllowed(OWNER, "momo-id.net");
+            verify(saved, never()).record(eq(OWNER), eq("momo-id.net"), eq(SavedLoginEvent.FAILED), any());
+        } else if (after.equals("결제 화면으로 바뀜")) {
+            verify(saved).open(OWNER, "momo-id.net", Set.of("username"));
+            verify(saved).markAttemptIfAllowed(OWNER, "momo-id.net");
+        }
         assertThat(judgeInputs).noneMatch(input -> input.contains(SECRET));
     }
 
@@ -3810,16 +3900,20 @@ class ProviderLoginsTest {
                 replaceTarget(POPUP, ACCOUNT_LOGIN);
             };
         };
-        // 시도를 세는 것은 고리가 넣기로 정한 뒤, 넣는 함수가 화면을 다시 읽기 전이다
-        doAnswer(call -> pages.put(POPUP, page(ACCOUNT_LOGIN, List.of("username", "password"), List.of()))).when(saved).markAttempt(OWNER, "momo-id.net");
+        // 같은 계정이라고 확인해 시도를 센 뒤에도 넣는 함수는 지금 화면을 다시 읽는다
+        when(saved.markAttemptIfAllowed(OWNER, "momo-id.net")).thenAnswer(call -> {
+            pages.put(POPUP, page(ACCOUNT_LOGIN, List.of("username", "password"), List.of()));
+            return true;
+        });
         LoginCardState choice = choose(LABEL);
 
         LoginCardState card = CardFollows.unfold(logins, OWNER, KEY, approvals.action(browser(OWNER), KEY, "STUCK", choice.accounts().getFirst().id()));
 
-        verify(saved).markAttempt(OWNER, "momo-id.net");
+        verify(saved).markAttemptIfAllowed(OWNER, "momo-id.net");
         assertThat(card.step()).as("넣지 않은 화면을 카드로 묻는다").isEqualTo(LoginStep.CREDENTIALS);
         assertThat(typed).isEmpty();
-        verify(saved, never()).open(any(), anyString(), anySet());
+        verify(saved).open(OWNER, "momo-id.net", Set.of("username"));
+        verify(saved, never()).open(OWNER, "momo-id.net", Set.of("password"));
     }
 
 

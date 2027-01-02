@@ -249,6 +249,30 @@ class SavedLoginsTest {
 
 
     @Test
+    @DisplayName("고른 계정의 시도 예약이 겹쳐도 시간당 세 번째 시도는 한 번만 받는다")
+    void concurrentPickedAccountAttemptsRespectLimit() throws Exception {
+        Long owner = user();
+        savedLogins.save(owner, "naver.com", "nid.naver.com", credentials(USERNAME, PASSWORD));
+        savedLogins.markAttempt(owner, "naver.com");
+        savedLogins.markAttempt(owner, "naver.com");
+        CyclicBarrier start = new CyclicBarrier(2);
+        try (ExecutorService pool = Executors.newFixedThreadPool(2)) {
+            Callable<Boolean> attempt = () -> {
+                start.await(5, TimeUnit.SECONDS);
+                return savedLogins.markAttemptIfAllowed(owner, "naver.com");
+            };
+            Future<Boolean> first = pool.submit(attempt);
+            Future<Boolean> second = pool.submit(attempt);
+            assertThat(List.of(first.get(10, TimeUnit.SECONDS), second.get(10, TimeUnit.SECONDS)))
+                .containsExactlyInAnyOrder(true, false);
+        }
+        assertThat(savedLogins.target(owner, "naver.com").orElseThrow().recentAttempts()).isEqualTo(3);
+        assertThat(savedLogins.markAttemptIfAllowed(owner, "naver.com")).isFalse();
+        assertThat(savedLogins.markAttemptIfAllowed(user(), "naver.com")).isFalse();
+    }
+
+
+    @Test
     @DisplayName("공용 글에 저장한 아이디가 들어 있는지 주인 기준으로 대소문자를 무시하고 확인한다")
     void detectsOnlyTheOwnersAccountInPublicText() {
         Long owner = user();

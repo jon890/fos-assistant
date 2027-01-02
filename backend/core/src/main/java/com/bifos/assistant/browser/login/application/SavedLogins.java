@@ -361,6 +361,18 @@ public class SavedLogins implements BrowserStartupCookies {
     }
 
 
+    /** 사람이 고른 계정이 저장한 계정과 같다고 확인한 뒤, 시간당 상한을 다시 보고 같은 트랜잭션에서 시도를 센다. */
+    public boolean markAttemptIfAllowed(Long userId, String site) {
+        Instant now = clock.instant();
+        return Boolean.TRUE.equals(retrying(() -> transactions.execute(status -> repository.findByUserIdAndSite(userId, LoginSites.key(site))
+            .filter(row -> ready(row) && row.hasValues() && row.readHistory().recentAttempts(now) < BrowserRelogin.MAX_ATTEMPTS)
+            .map(row -> {
+                row.replaceHistory(row.readHistory().attempt(now));
+                return true;
+            }).orElse(false))));
+    }
+
+
     /** 그 일이 그 사이트에 저장한 비밀번호를 더 넣어도 되는가. 세지는 않는다. */
     public boolean allows(Long userId, String site, String work) {
         return repository.findByUserIdAndSite(userId, LoginSites.key(site)).filter(row -> row.readHistory().allows(work, clock.instant())).isPresent();
