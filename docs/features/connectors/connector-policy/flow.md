@@ -193,6 +193,7 @@ metadata 없는 선언을 읽는 옛 plugin과 옛 Control Plane 응답은 원�
 | `tools.<이름>.pending` | `"replace"` 이면 그 도구의 새 승인 줄이 같은 사용자의 같은 도구에서 답을 기다리는 앞 줄을 닫는다. 값은 `"replace"` 하나이고, 없으면 줄이 저마다 남는다. `approval` 이 `required` 인 도구에만 선언한다(아래 「승인이 필요한 호출」). 이 칸을 모르는 옛 대시보드 plugin 은 그 플러그인을 카탈로그에서 빼므로 대시보드 plugin 을 먼저 배포한다 |
 | `tools.<이름>.scheduled_write` | 사용자가 지시로 시키면 예약 작업이 묻지 않고 해도 되는, 되돌릴 수 있는 쓰기라는 선언. 없으면 닫힌다. `WRITE` 이고 `outbound` 를 거짓으로 적은 도구에만 선언한다. 선언하지 않은 쓰기는 지시가 시켰어도 `READ_ONLY_RUN` 으로 거절한다. Control Plane 이 읽을 수 없거나 조건에 맞지 않는 선언이면 플러그인은 두고 그 도구만 닫힌 것으로 읽는다([설계](../../proactive/scheduled-write-permission/design.md#도구-선언)) |
 | `tools.<이름>.formula_free` | 수식을 받지 않을 맨 위 인자 이름 하나. 그 인자는 글, 수, 참거짓, 빈 값만 든 배열(겹친 배열 포함)이어야 하고, 다른 인자의 글까지 하나라도 수식으로 읽힐 수 있으면 호출 전체를 거절한다. 앞 빈칸을 뺀 첫 글자가 `=` 이나 `+`(전각 포함)이거나, `-` 로 시작하는데 나머지가 수와 전화번호, 백분율의 글자뿐이 아닌 글이다. 작은따옴표로 시작하는 글은 받는다. `READ` 가 아닌 도구에만 선언한다 |
+| `tools.<이름>.unmarked_read` | 참이면 서버가 읽기인지 쓰기인지 알리지 않은 도구를 이 선언만으로 읽기로 연다. 없으면 거짓이다. 원격 플러그인의 `READ` 도구에만 뜻이 있다. 서버가 `readOnlyHint`, `destructiveHint`, `idempotentHint` 가운데 하나라도 주면 선언보다 그 표시를 따른다([법령 검색 설계](../law-search/design.md#읽기-표시가-없는-도구)) |
 | `default_tool_policy` | `tools` 에 없는 도구의 처리. `deny`(없을 때의 기본값)나 `ask` 만 받는다. 아래 「일부 도구만 선언하기」 |
 
 | 위험도 | 뜻 | 기본 `approval` | 하한 |
@@ -313,7 +314,7 @@ manifest 와 맞는 서버가 금융 준비 도구(`execution_guard.prepare_tool
 - 허용한 호출이 다시 왔을 때 그 연결과 바인딩이 이제 `READY` 가 아니면 막는다. 해제하거나 뗀 연결에 앞의 허용이 나가지 않게 한다
 - `payment_context` 를 선언한 도구를 허용할 때는 응답에 `payment_context`(`{v: 1, handed_off_at_ms, final_amount_krw, expected_total_krw, url}`)를 싣는다. 호출한 실행의 대화와 사용자, 그 플러그인이 같은 승인 줄 가운데 결제 넘기기(`payment`)를 적은 `SUCCEEDED` 줄을 넘긴 시각이 늦은 것부터 하나 고른다(`ConnectorPaymentContexts`). 찾지 못하면 칸 없이 허용한다. 같은 호출의 다시 오기는 맥락을 다시 찾지 않는다. hook 은 그 맥락을 도구 인자 `_fos_payment` 로 덮어 넣고, 칸이 없는데 모델이 그 인자를 보냈으면 `null` 로 덮는다. 시각과 금액을 모델 인자로 받지 않는 까닭은 모델이 앞선 주문의 값을 넣으면 예전 주문을 이번 구매로 확인하기 때문이다
 - 더 최근의 최종 결제 시도가 있으면 예전 수동 결제 넘기기의 맥락을 건네지 않는다. Control Plane 이 해당 시도의 주문서 참조로 결과를 확인하고, 같은 주문이 확인돼야 결제 완료를 기록한다
-- 허용하는 호출의 플러그인이 칸이나 단추 연결을 선언했고 그 연결 값이 암호문 칸에 있으면 응답에 `credential`(일회용 값 표식)을 넣는다(`ConnectorPolicyCredentials`). 표식은 그 판정 줄, 연결, profile, session, `tool_call_id` 에 묶이고 5분 뒤나 한 번 쓰면 끝난다. 같은 호출의 다시 오기에도 새 표식을 준다. hook 은 이름 대응에 `credential: true` 인 서버의 호출에만 그 표식을 인자 `_fos_credential` 로 넣고, 실행기가 그 인자를 떼어 `POST /internal/connector-values` 로 값을 받는다. 판정 조건과 순서는 바뀌지 않는다. 모양과 확인 순서는 [사용자 비밀값 보관 설계](../../platform/user-secret-store/design.md) 의 "값 표식", "값 받기 경로" 가 갖는다
+- 허용하는 호출의 플러그인이 칸이나 단추 연결을 선언했거나 중계하는 원격 플러그인이고 그 연결 값이 암호문 칸에 있으면 응답에 `credential`(일회용 값 표식)을 넣는다(`ConnectorPolicyCredentials`). 표식은 그 판정 줄, 연결, profile, session, `tool_call_id` 에 묶이고 5분 뒤나 한 번 쓰면 끝난다. 같은 호출의 다시 오기에도 새 표식을 준다. hook 은 이름 대응에 `credential: true` 인 서버의 호출에만 그 표식을 인자 `_fos_credential` 로 넣고, 실행기가 그 인자를 떼어 `POST /internal/connector-values` 로 값을 받는다. 판정 조건과 순서는 바뀌지 않는다. 모양과 확인 순서는 [사용자 비밀값 보관 설계](../../platform/user-secret-store/design.md) 의 "값 표식", "값 받기 경로" 가 갖는다
 
 `NOT_READY` 로 막을 때 모델에게 주는 글은 바인딩마다 다르다.
 

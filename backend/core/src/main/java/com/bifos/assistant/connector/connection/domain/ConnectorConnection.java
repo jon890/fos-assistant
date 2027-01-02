@@ -124,7 +124,7 @@ public class ConnectorConnection extends CreatedAtEntity {
     private ListedTools listedTools;
 
     /**
-     * 칸 있는 원격 플러그인 연결의 마지막 확인에서 원격 서버가 낸 {@code initialize} 와 {@code tools/list} 결과 JSON 이다. 값 없는 목록 요청이
+     * 중계하는 원격 플러그인 연결의 마지막 확인에서 원격 서버가 낸 {@code initialize} 와 {@code tools/list} 결과 JSON 이다. 값 없는 목록 요청이
      * 거절되면 Control Plane 중계가 이것으로 답한다(docs/features/platform/user-secret-store/design.md 의 「PR3 원격 중계」). 비밀이 아니다.
      * 비어 있으면 연결 확인이나 다시 등록이 목록을 적을 때까지 중계로 설치하지 않는다.
      *

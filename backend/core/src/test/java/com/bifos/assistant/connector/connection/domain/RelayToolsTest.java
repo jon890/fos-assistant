@@ -10,6 +10,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.JsonNode;
@@ -22,6 +23,8 @@ class RelayToolsTest {
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final Path WORKBENCH = Path.of("../hermes/plugins/dashboard-profile-api/tests/fixtures/valuation-ontology/assistant.json");
     private static final ConnectorTool SEARCH = new ConnectorTool("search", "READ", "none", null, null);
+    private static final ConnectorTool UNMARKED = new ConnectorTool("lookup", "READ", "none", null, null, List.of(), null, Map.of(), null,
+        null, null, false, false, false, false, List.of(), null, null, true);
     private static final ConnectorTool WRITE = new ConnectorTool("write", "WRITE", "none", null, null);
 
 
@@ -64,6 +67,54 @@ class RelayToolsTest {
         assertThat(List.of(add(result(), "search", false), unmarked, text, result()))
             .noneMatch(listed -> RelayTools.callable(manifest, listed, "search"));
         assertThat(RelayTools.lostReadMarks(manifest, unmarked)).containsExactly("search");
+    }
+
+
+    @Test
+    @DisplayName("표시 없는 도구는 unmarked_read 를 선언한 것만 열고, 쓰기 표시나 거짓 표시, 읽을 수 없는 표시가 있으면 선언해도 닫는다")
+    void declaredReadOpensOnlyToolsWithoutAnyMark() {
+        ConnectorManifest manifest = manifest(null, List.of(UNMARKED, SEARCH));
+
+        for (String open : List.of("", ",\"annotations\":null", ",\"annotations\":{}", ",\"annotations\":{\"title\":\"찾기\"}",
+            ",\"annotations\":{\"readOnlyHint\":true}")) {
+            assertThat(RelayTools.callable(manifest, JSON.readTree(listed("lookup\"" + open)), "lookup")).as(open).isTrue();
+        }
+        for (String closed : List.of("{\"readOnlyHint\":false}", "{\"destructiveHint\":true}", "{\"destructiveHint\":false}",
+            "{\"idempotentHint\":true}", "{\"readOnlyHint\":null}", "{\"readOnlyHint\":\"true\"}", "[]", "\"read\"")) {
+            JsonNode tools = JSON.readTree(listed("lookup\",\"annotations\":" + closed));
+            assertThat(RelayTools.callable(manifest, tools, "lookup")).as(closed).isFalse();
+            assertThat(RelayTools.lostReadMarks(manifest, tools)).as(closed).containsExactly("lookup");
+        }
+        assertThat(RelayTools.callable(manifest, JSON.readTree(listed("search\"")), "search")).as("선언하지 않은 읽기 도구").isFalse();
+        assertThat(RelayTools.callable(manifest, JSON.readTree(listed("added\"")), "added")).as("새 도구").isFalse();
+    }
+
+
+    @Test
+    @DisplayName("선언만으로 여는 도구에는 선언의 설명을 서버 설명 앞에 붙이고, 읽기 표시로 여는 도구의 설명은 서버가 준 그대로 둔다")
+    void declaredDescriptionLeadsOnlyForUnmarkedTools() {
+        ConnectorTool lookup = new ConnectorTool("lookup", "READ", "none", null, null, List.of(), "이름은 빼고 찾습니다.", Map.of(), null,
+            null, null, false, false, false, false, List.of(), null, null, true);
+        ConnectorTool search = new ConnectorTool("search", "READ", "none", null, null, List.of(), "선언의 설명", Map.of(), null,
+            null, null, false, false, false, false, List.of(), null, null, false);
+        ConnectorManifest manifest = manifest(null, List.of(lookup, search));
+        ObjectNode both = (ObjectNode)JSON.readTree("{\"tools\":[{\"name\":\"lookup\",\"description\":\"문장을 그대로 넣는다.\"},"
+            + "{\"name\":\"search\",\"description\":\"서버의 설명\",\"annotations\":{\"readOnlyHint\":true}}]}");
+        ObjectNode silent = (ObjectNode)JSON.readTree(listed("lookup\""));
+
+        RelayTools.show(manifest, both);
+        RelayTools.show(manifest, silent);
+
+        assertThat(both.path("tools").get(0).path("description").asString())
+            .startsWith("이름은 빼고 찾습니다.").contains("위와 다르면 위를 따릅니다.").endsWith("문장을 그대로 넣는다.");
+        assertThat(both.path("tools").get(1).path("description").asString()).isEqualTo("서버의 설명");
+        assertThat(silent.path("tools").get(0).path("description").asString()).isEqualTo("이름은 빼고 찾습니다.");
+    }
+
+
+    /** 도구 하나를 이름 뒤의 글까지 그대로 넣은 목록이다. */
+    private static String listed(String nameAndRest) {
+        return "{\"tools\":[{\"name\":\"" + nameAndRest + "}]}";
     }
 
 

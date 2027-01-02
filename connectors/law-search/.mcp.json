@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "law-search": {
+      "type": "http",
+      "url": "https://www.law.go.kr/lawmcp"
+    }
+  }
+}

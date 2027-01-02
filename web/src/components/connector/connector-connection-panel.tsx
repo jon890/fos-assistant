@@ -113,6 +113,8 @@ export function ConnectorConnectionPanel({
   const folded = new Set(oauth?.ready ? oauth.fields : []);
   // 단추로만 연결하는 플러그인은 값을 저장해 연결할 수 없어 「직접 입력」 과 저장 단추를 그리지 않는다.
   const buttonOnly = oauthButtonOnly(oauth);
+  // 넣을 값이 없는 플러그인은 「연결하기」 하나로 끝난다. 연결된 뒤에는 바꿀 값이 없어 단추를 그리지 않는다.
+  const noFields = available && fields.length === 0;
   const title = connector?.title ?? id;
   const secretsFilled = fields
     .filter((field) => field.secret)
@@ -268,7 +270,9 @@ export function ConnectorConnectionPanel({
       }
       return setError(
         result.code === "CONNECTOR_NOT_CONNECTED" && !buttonOnly
-          ? "값을 다시 입력해 연결해 주세요."
+          ? noFields
+            ? "「연결하기」를 다시 눌러 주세요."
+            : "값을 다시 입력해 연결해 주세요."
           : oauthFailureMessage(oauth, result),
       );
     }
@@ -305,7 +309,7 @@ export function ConnectorConnectionPanel({
       loading={pending === "save"}
       loadingText="연결하는 중…"
     >
-      {status === "DISCONNECTED" ? "연결하기" : "값 바꾸기"}
+      {status === "DISCONNECTED" || noFields ? "연결하기" : "값 바꾸기"}
     </Button>
   );
 
@@ -384,7 +388,7 @@ export function ConnectorConnectionPanel({
                   provider={providerName(oauth.provider)}
                 />
               ) : null}
-              {buttonOnly ? null : (
+              {buttonOnly || (noFields && status === "READY") ? null : (
                 <ConnectionEntryFold
                   key={saveRound}
                   byButton={folded.size > 0}

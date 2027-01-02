@@ -20,7 +20,7 @@
 여기 두지 않는 플러그인도 같은 `assistant.json` 으로 붙는다. 그 서비스의 저장소에 두고 운영 목록에 올리면 된다.
 서비스가 MCP 를 직접 열면 그 저장소의 플러그인을 원격 MCP 플러그인으로 받는다. 주소는 운영 목록의 `url` 이 갖는다([ADR-20261026 / remote-mcp-plugin](docs/adr/ADR-20261026-remote-mcp-plugin.md)). 금융 워크벤치가 그렇다.
 
-남이 운영하는 공식 MCP 서버에 붙는 플러그인은 이 저장소에 둔다. [`google-drive/`](google-drive) 와 [`google-sheets/`](google-sheets) 가 그렇다. 우리가 띄울 코드가 없어 `src/`, `dist/`, `package.json`, `bun.lock`, `tsconfig.json` 을 두지 않고, `.mcp.json` 에는 `type: http` 와 `url` 만 적는다. 실제로 붙는 주소는 운영 목록의 `url` 이라 저장소에 있어도 그 항목을 넣기 전에는 카탈로그에 나오지 않는다. 서버의 도구 목록은 `tests/server-tools.json` 에 적어 두고 공통 검사가 선언과 견준다. 검사와 CI 는 그 서버에 접속하지 않는다.
+남이 운영하는 공식 MCP 서버에 붙는 플러그인은 이 저장소에 둔다. [`google-drive/`](google-drive), [`google-sheets/`](google-sheets) 와 로그인 없이 붙는 [`law-search/`](law-search) 가 그렇다. 우리가 띄울 코드가 없어 `src/`, `dist/`, `package.json`, `bun.lock`, `tsconfig.json` 을 두지 않고, `.mcp.json` 에는 `type: http` 와 `url` 만 적는다. 실제로 붙는 주소는 운영 목록의 `url` 이라 저장소에 있어도 그 항목을 넣기 전에는 카탈로그에 나오지 않는다. 서버의 도구 목록은 `tests/server-tools.json` 에 적어 두고 공통 검사가 선언과 견준다. 검사와 CI 는 그 서버에 접속하지 않는다.
 
 ## 디렉터리
 
@@ -139,6 +139,7 @@ MCP 서버의 시작 코드와 오류 처리, HTTP 요청도 복사하지 않고
 - **사람이 그 자리에서 보는 대화에서만 써야 하는 도구는 `"attended_only": true` 를 적는다.** 예약 작업과 먼저 살펴보기처럼 사람이 없는 실행이 부르면 Control Plane 이 거절한다. 위험도와 상관없이 적을 수 있고 확인 도구에도 적을 수 있다. 연결 확인은 판정 없이 돈다. 사용자 브라우저로 화면을 여는 도구처럼 사람이 없을 때 반복해 돌면 안 되는 도구가 쓴다([정한 규칙](../docs/features/connectors/connector-policy/README.md#정한-규칙))
 - **기록에 남기면 안 되는 값을 받는 인자는 `"secret_arguments": ["approvalNumber"]` 처럼 이름을 적는다.** Control Plane 이 그 도구의 작업 기록, 실행 기록에 남는 실패한 호출의 인자, 그 실패의 WARN 로그에 모든 값을 `[가림]` 으로 바꾸고 칸 이름과 배열의 모양만 남긴다. 모델이 칸 이름을 틀려도 값이 남지 않게 하려는 것이라, 선언하지 않은 다른 인자의 값도 함께 가려진다. 승인번호처럼 짧고 평범해 모양으로 알아볼 수 없는 값에 쓴다. 경로가 아니라 칸 이름만 적는다. 배열과 객체 안의 칸도 적을 수 있다. 같은 플러그인의 다른 도구도 그 이름을 받으면 그 도구에도 적는다. 위험도와 상관없이 적을 수 있고 `identifiers` 와 같은 이름은 적을 수 없다. 이름 형식은 `identifiers` 와 같다. 승인 카드와 Hermes session 의 인자는 가리지 않는다. 이 칸을 모르는 옛 대시보드 plugin 은 플러그인 전체를 카탈로그에서 빼므로, 대시보드 plugin 을 먼저 배포한 뒤 선언한다([ADR-20261225 / plugin-secret-arguments](docs/adr/ADR-20261225-plugin-secret-arguments.md))
 - **표에 값을 넣는 도구처럼 `=` 로 시작하는 글이 수식이 될 수 있으면 `"formula_free": "values"` 처럼 그 인자 이름을 적는다.** 수식은 칸의 값을 밖으로 보낼 수 있다. Control Plane 이 그 인자의 배열을 끝까지 보고 다른 인자의 글도 함께 본다. 앞 빈칸을 뺀 첫 글자가 `=` 이나 `+`(전각 포함)인 글, `-` 로 시작하는데 수와 전화번호가 아닌 글이 있거나 모양을 읽지 못하면 호출을 거절한다. 맨 위 인자 이름 하나만 적고 `READ` 도구에는 적을 수 없다. 이 칸을 모르는 옛 대시보드 plugin 은 플러그인 전체를 카탈로그에서 빼므로, 대시보드 plugin 을 먼저 배포한 뒤 선언한다. **수식을 막는 쪽은 Control Plane 이다.** 이 거절이 든 Control Plane 의 배포를 확인한 뒤 플러그인을 운영 목록에 넣고, 되돌릴 때는 목록에서 먼저 뺀 뒤 Control Plane 을 되돌린다([도구 정책](../docs/features/connectors/connector-policy/flow.md#도구-정책))
+- **원격 서버가 도구의 읽기 표시(`annotations`)를 주지 않으면, 읽기만 하는 것을 확인한 도구마다 `"unmarked_read": true` 를 적는다.** 적지 않은 도구와 새로 생긴 도구는 닫힌다. `READ` 도구에만 적는다. 서버가 읽기나 쓰기 표시를 하나라도 주면 그 표시를 따르므로, 쓰기로 표시된 도구를 이 선언으로 열 수 없다. 이 칸을 모르는 옛 대시보드 plugin 은 플러그인 전체를 카탈로그에서 빼므로, 대시보드 plugin 과 Control Plane 을 먼저 배포한 뒤 운영 목록에 넣는다([법령 검색 설계](../docs/features/connectors/law-search/design.md#읽기-표시가-없는-도구))
 - **사용자가 예약 작업의 지시로 시키면 묻지 않고 해도 되는, 되돌릴 수 있는 쓰기는 `scheduled_write` 를 적는다.** 적지 않으면 닫힌다. 선언이 있어도 그 발화의 지시가 시킨 도구만 열린다. 칸의 뜻과 조건은 [예약 작업의 쓰기 허용 설계](../docs/features/proactive/scheduled-write-permission/design.md#도구-선언) 가 갖는다
   - `risk` 가 `WRITE` 이고 `outbound` 를 `false` 로 적은 도구에만 적는다. 결제와 주문, 영구 삭제, 다른 사람에게 보내기는 선언할 수 없다. `attended_only`, `secret_arguments` 와 함께 적을 수 없다
   - 예: `"scheduled_write": {"items": "subjects", "ids": "note_ids", "undone_by": "restore_notes"}`
@@ -385,7 +386,7 @@ CI 의 `hermes` job 과 `scripts/dev/check-local.ts` 가 돌린다. 플러그인
 | `id` 와 `plugin.json` 의 `name` 이 같고, 디렉터리 이름이거나 앞에 `fos-` 를 붙인 이름이다 | 운영 목록의 이름과 맞지 않는다 |
 | `schema` 가 `2` 다 | 조회 도구도 쓰기로 읽어 먼저 살펴보기에서 거절된다 |
 | 서버를 띄워 읽은 도구 이름이 `tools` 의 키와 정확히 같다. 원격 플러그인은 `tests/server-tools.json` 에 적어 둔 목록에 선언한 도구가 모두 있다 | 선언 없는 도구는 거절되고, 없는 도구의 선언은 죽은 글이다 |
-| `READ` 도구만 서버에서 `read_only_hint` 가 참이다 | 선언과 서버의 뜻이 다르다 |
+| `READ` 도구만 서버에서 `read_only_hint` 가 참이다. `unmarked_read` 를 적은 원격 도구는 서버가 읽기와 쓰기 표시를 하나도 주지 않는다 | 선언과 서버의 뜻이 다르다 |
 | `READ` 가 아닌 도구에 `title` 이 있다 | 승인 카드가 「이름 없는 동작」 으로 보인다 |
 | 모든 도구에 `title` 과 200자 안의 `summary` 가 있고, 둘 다 도구 이름을 담지 않으며, README 의 도구 표에 `\| title \| summary \|` 줄이 있다 | 화면이 「이름 없는 도구」 를 보이거나 README 와 화면의 말이 어긋난다 |
 | `DESTRUCTIVE` 선언이 없고, `FINANCIAL` 과 `PURCHASE` 선언은 `execution_guard.operations` 에 든 도구뿐이다 | 되돌리기 어려운 도구가 승인 카드 없이 실행되고, 직접 호출이 늘 거절되는 금융·구매 도구가 남는다 |
@@ -520,6 +521,7 @@ plugin 디렉터리 root 에 둔다. 소유는 그 plugin 의 저장소다. 같�
 | `tools.<이름>.arg_labels` | 선택. 도구별 승인 인자의 표시 이름 객체다. 누락·불량 metadata는 빈 객체로 읽고 원래 키로 표시한다 |
 | `tools.<이름>.secret_arguments` | 선택. 기록에 남기면 안 되는 값을 받는 인자 이름의 비어 있지 않은 배열이다. 선언한 도구는 작업 기록과 실패한 호출의 기록에 인자의 모양만 남긴다 |
 | `tools.<이름>.formula_free` | 선택. 수식을 받지 않을 맨 위 인자 이름 하나다. 뜻은 위 「도구 정책」 이 갖는다 |
+| `tools.<이름>.unmarked_read` | 선택 boolean. 읽기 표시를 주지 않는 원격 서버의 도구를 읽기로 연다. 뜻은 위 「도구 정책」 이 갖는다 |
 | `id` | 플러그인 번호. `^[a-z0-9][a-z0-9-]{0,63}$`. 운영 목록의 이름과 같아야 한다 |
 | `title`, `description` | 화면에 그대로 보인다. `description` 은 "외부 서비스 연결" 목록 카드와 상세 머리에 함께 보이는 대표 설명이다. 지금 구현된 동작으로 할 수 있는 일을 읽기와 쓰기로 나눠 쓰고, 사용자 승인이 필요한 중요한 작업과 하지 않는 일(발행하지 않음, 결제는 사용자가 함)을 밝힌다. 로그인 절차나 로그인한 브라우저를 전제로 하는 문구는 쓰지 않는다. 사이트 로그인 안내는 [대화 안 로그인 카드](../docs/features/browser/in-chat-login/spec.md)가 맡고, `hermes/tests/connectors/test_connectors_contract.py` 가 `로그인`, `내 브라우저` 를 막는다. 도구마다의 세부 규칙은 도구 설명과 README 에 둔다 |
 | `tools.<이름>.title`, `tools.<이름>.summary` | 화면에 보일 한글 도구 이름과 "~해요"체 한두 문장의 요약. 모든 도구에 둔다. 화면은 도구 이름을 보이지 않는다. 쓰는 법은 [플러그인 연결](../docs/features/connectors/connector/flow.md) 의 "도구 이름과 요약" 이 갖는다 |
@@ -537,7 +539,8 @@ plugin 디렉터리 root 에 둔다. 소유는 그 plugin 의 저장소다. 같�
 | `fields[].pattern` | 있으면 Control Plane 과 대시보드가 모두 검사한다 |
 | `fields[].guide` | 선택. 사람이 그 값을 서비스에서 만드는 방법 `{url, text}`. `url` 은 만드는 화면의 `https://` 주소, `text` 는 고를 권한과 범위의 200자 안 짧은 글이다. 대화의 연결 카드가 "만드는 방법" 으로 보인다. 틀리면 Control Plane 이 그 칸의 방법만 버린다 |
 | `fields[].options` | 선택지 칸. `tool` 을 불러 결과의 `items` 배열에서 `value`, `label` 칸을 꺼낸다. `auto_select_single` 이 참이면 하나뿐일 때 화면이 고른다 |
-| `verify.tool` | 등록 전에 후보 값으로 부르는 확인 도구. 성공하면 값이 유효하다고 본다. 칸이나 단추로 연결하는 원격 플러그인은 인자 없이 부를 읽기 도구가 없으면 `verify` 를 적지 않는다. 그러면 원격 서버의 도구 목록을 받는 것으로 연결을 확인한다. 로그인 없이 목록을 주는 서버면 값이나 토큰이 쓰이는지는 첫 도구 호출에서야 안다 |
+| `verify.tool` | 등록 전에 후보 값으로 부르는 확인 도구. 성공하면 값이 유효하다고 본다. 칸이나 단추로 연결하거나 `login: none` 을 적은 원격 플러그인은 인자 없이 부를 읽기 도구가 없으면 `verify` 를 적지 않는다. 그러면 원격 서버의 도구 목록을 받는 것으로 연결을 확인한다. 로그인 없이 목록을 주는 서버면 값이나 토큰이 쓰이는지는 첫 도구 호출에서야 안다 |
+| `login` | 선택. 로그인 없이 쓰는 원격 서버만 `"none"` 을 적는다. 칸과 `oauth` 가 없고 `schema: 2` 여야 한다. 적었는데 이 조건에 맞지 않으면 플러그인이 카탈로그에서 빠진다. 연결할 칸과 쓸 수 있는 단추, 확인 도구가 모두 없는데 적지 않은 플러그인도 빠진다. 단추 선언을 빠뜨린 플러그인이 토큰 없이 연결되지 않게 하려는 것이다 |
 | `operator_env` | 사용자가 넣지 않고 운영자가 주는 env 이름. 값은 운영 설정이 갖는다. **비밀이 아닌 운영 설정만 둔다.** 값이 profile 설정과 소유 기록에 그대로 복제된다 |
 | `owner_attachments_env` | 선택. 사용자 첨부를 읽는 플러그인이 받을 env 이름 하나. 바인딩 설치가 그 에이전트 주인의 첨부 디렉터리를 넣는다. 값은 운영 정책과 Control Plane 이 정한 주인에서만 온다([ADR-20261007 / connector-owner-attachments](docs/adr/ADR-20261007-connector-owner-attachments.md)) |
 | `owner_output_env` | 선택. 목록 도구가 계산할 데이터를 파일로 쓸 디렉터리를 받을 env 이름 하나. 바인딩 설치가 그 에이전트 실행 공간에 읽기 전용으로 붙는 그 profile 의 플러그인 출력 디렉터리를 넣는다. 실행 공간 정책에 `connector_output_root` 가 없으면 빈 값이다([ADR-20261008 / connector-output-files](docs/adr/ADR-20261008-connector-output-files.md)) |

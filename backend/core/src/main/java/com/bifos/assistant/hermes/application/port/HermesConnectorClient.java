@@ -177,7 +177,7 @@ public interface HermesConnectorClient {
      *
      * @param valuesUrl 로컬 플러그인의 값 받기 주소. 대시보드가 값 없는 중계 정의를 쓴다
      * @param values 칸 없는 원격 플러그인의 값(빈 값). 대시보드가 지금처럼 원격 정의를 쓴다
-     * @param relayUrl 칸 있는 원격 플러그인의 Control Plane 중계 주소. 대시보드가 헤더 없는 중계 정의를 쓰고 {@code .env} 사본을 지운다
+     * @param relayUrl 중계하는 원격 플러그인의 Control Plane 중계 주소. 대시보드가 헤더 없는 중계 정의를 쓰고 {@code .env} 사본을 지운다
      */
     record BindValues(String valuesUrl, Map<String, String> values, String relayUrl) {
 
@@ -195,7 +195,7 @@ public interface HermesConnectorClient {
         }
 
 
-        /** 칸 있는 원격 플러그인의 중계 주소로 설치한다. */
+        /** 중계하는 원격 플러그인의 중계 주소로 설치한다. */
         public static BindValues relay(String relayUrl) {
             return new BindValues(null, null, relayUrl);
         }

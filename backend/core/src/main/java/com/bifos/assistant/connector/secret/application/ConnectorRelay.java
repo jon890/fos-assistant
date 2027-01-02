@@ -347,7 +347,7 @@ public class ConnectorRelay {
             return refused(target, id, "ticket", request.sessionId());
         }
         CredentialRedeemed redeemed = credentials.redeem(ticket.asString(), ConnectorConnection.vaultOf(target.connectionId()),
-            target.connectorId(), target.profile());
+            target.connectorId(), target.profile(), target.manifest().holdsValues());
         if (redeemed.rejection() != null) {
             return refused(target, id, redeemed.rejection().word(), request.sessionId());
         }
@@ -366,7 +366,8 @@ public class ConnectorRelay {
             RelayAnswer answer = sendCall(target, request, headers.get(), body, id, relaySession);
             if (answer.status() == 401 || answer.status() == 403) {
                 closeQuietly(answer);
-                return refused(target, id, "credential_rejected", request.sessionId());
+                // 넣은 값이 없으면 다시 연결해도 달라지지 않는다.
+                return refused(target, id, target.manifest().holdsValues() ? "credential_rejected" : "service_refused", request.sessionId());
             }
             return answer;
         };
@@ -547,6 +548,7 @@ public class ConnectorRelay {
         String head = switch (reason) {
             case "tool_not_open" -> "이 플러그인이 열지 않은 도구다";
             case "forbidden" -> "서비스가 이 호출을 거절했다";
+            case "service_refused" -> "서비스가 지금 이 호출을 받지 않는다";
             case "unconfirmed", "unconfirmed_reconnect_required", "unconfirmed_unavailable" -> "서비스가 토큰을 거절해 실행됐는지 확인하지 못했다";
             case "unanswered" -> "서비스의 답을 받지 못해 실행됐는지 모른다";
             default -> "연결 값을 받지 못했다";
@@ -555,6 +557,7 @@ public class ConnectorRelay {
             case "tool_not_open" -> "도구 목록에 있는 다른 도구를 쓰고, 없으면 사용자에게 이 일은 할 수 없다고 알린다";
             case "reconnect_required", "credential_rejected" -> "사용자에게 연결 화면에서 이 연결을 다시 연결해 달라고 알린다";
             case "forbidden" -> "지금은 하지 못했다고 알린다. 권한이 모자라거나 서비스의 사용 한도를 넘었을 수 있다";
+            case "service_refused" -> "되풀이해 부르지 않는다. 지금은 쓸 수 없으니 조금 뒤 다시 물어봐 달라고 알린다";
             case "unavailable" -> "잠시 뒤 다시 해 본다. 되풀이되면 지금은 하지 못했다고 알린다";
             case "unconfirmed" -> "토큰은 새로 받았다. " + CHECK_FIRST;
             case "unanswered" -> CHECK_FIRST;

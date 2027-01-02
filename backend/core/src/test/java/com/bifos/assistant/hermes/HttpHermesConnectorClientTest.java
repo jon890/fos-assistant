@@ -881,6 +881,30 @@ class HttpHermesConnectorClientTest {
     }
 
 
+    @DisplayName("도구의 unmarked_read 는 참일 때만 참이고, 칸이 없거나 읽을 수 없으면 거짓이라 표시 없는 도구가 닫힌다")
+    @Test
+    void readsUnmarkedReadOfToolPolicies() {
+        String tail = "\"mcp_server\":\"demo\"";
+        String read = "{\"risk\":\"READ\",\"approval\":\"none\"";
+        server.expect(requestTo(BASE + "/api/connectors/catalog?include=standard"))
+            .andRespond(withSuccess(
+                CATALOG.replace(
+                    tail,
+                    tail + ",\"schema\":2,\"tools\":{"
+                        + "\"absent\":" + read + "},"
+                        + "\"open\":" + read + ",\"unmarked_read\":true},"
+                        + "\"shut\":" + read + ",\"unmarked_read\":false},"
+                        + "\"nothing\":" + read + ",\"unmarked_read\":null},"
+                        + "\"word\":" + read + ",\"unmarked_read\":\"true\"}}"),
+                MediaType.APPLICATION_JSON));
+
+        assertThat(client.readCatalog().get(0).tools())
+            .extracting(ConnectorTool::name, ConnectorTool::unmarkedRead)
+            .containsExactly(tuple("absent", false), tuple("open", true), tuple("shut", false), tuple("nothing", false), tuple("word", false));
+        server.verify();
+    }
+
+
     @DisplayName("도구의 scheduled_write 는 모양이 맞을 때만 읽고, 칸이 없거나 모르는 값이면 닫힌 것으로 읽는다")
     @Test
     void readsScheduledWriteOfToolPolicies() {

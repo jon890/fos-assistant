@@ -9,11 +9,18 @@ import java.util.List;
  *
  * @param url 원격 MCP 서버 주소
  * @param headers 도구 호출에 넣을 헤더. 값은 {@code prefix} 뒤에 칸 {@code field} 의 값이다
+ * @param open 플러그인이 로그인 없는 서버라고 적었는가({@code login: none}). 적지 않았거나 읽을 수 없으면 거짓이다
  */
-public record ConnectorRemote(String url, List<Header> headers) {
+public record ConnectorRemote(String url, List<Header> headers, boolean open) {
 
     public ConnectorRemote {
         headers = List.copyOf(headers);
+    }
+
+
+    /** 로그인 없는 서버라고 적지 않은 원격 선언이다. */
+    public ConnectorRemote(String url, List<Header> headers) {
+        this(url, headers, false);
     }
 
 

@@ -22,6 +22,7 @@ import java.util.Set;
  * @param secretArguments 기록과 로그에서 값을 가릴 인자의 이름(ADR-20261225 / plugin-secret-arguments). 배열과 객체 안의 같은 이름도 뜻한다
  * @param scheduledWrite 사용자가 시키면 예약 작업이 해도 되는 쓰기의 선언. 없으면 null 이고 닫힌 도구다. 이 값만으로 쓰기가 열리지 않는다
  * @param formulaFree 수식을 받지 않을 배열 인자의 이름. 선언하면 다른 인자의 글도 같은 규칙으로 본다. 선언하지 않았으면 null 이고 인자의 내용을 보지 않는다
+ * @param unmarkedRead 원격 서버가 읽기나 쓰기 표시를 하나도 주지 않은 도구를 이 선언만으로 여는가. {@code READ} 도구만 참일 수 있다
  */
 public record ToolPolicy(
     ToolRisk risk,
@@ -35,7 +36,8 @@ public record ToolPolicy(
     boolean replacesPending,
     Set<String> secretArguments,
     ConnectorScheduledWrite scheduledWrite,
-    String formulaFree) {
+    String formulaFree,
+    boolean unmarkedRead) {
 
     public ToolPolicy {
         identifiers = identifiers == null ? Set.of() : Set.copyOf(identifiers);
@@ -54,7 +56,7 @@ public record ToolPolicy(
         boolean conversationGrantable, boolean attendedOnly, boolean paymentContext, boolean replacesPending, Set<String> secretArguments,
         ConnectorScheduledWrite scheduledWrite) {
         this(risk, approval, title, grantable, identifiers, conversationGrantable, attendedOnly, paymentContext, replacesPending,
-            secretArguments, scheduledWrite, null);
+            secretArguments, scheduledWrite, null, false);
     }
 
 

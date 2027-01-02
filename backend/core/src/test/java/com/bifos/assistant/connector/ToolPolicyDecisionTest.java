@@ -551,6 +551,6 @@ class ToolPolicyDecisionTest {
 
 
     private static ToolPolicy formulaFree() {
-        return new ToolPolicy(ToolRisk.WRITE, ToolApproval.NONE, null, false, Set.of(), false, false, false, false, Set.of(), null, "values");
+        return new ToolPolicy(ToolRisk.WRITE, ToolApproval.NONE, null, false, Set.of(), false, false, false, false, Set.of(), null, "values", false);
     }
 }

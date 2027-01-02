@@ -218,7 +218,7 @@ def _catalog_remote(manifest: dict) -> dict:
     로컬 플러그인은 빈 dict 라 칸이 없다. 옛 Control Plane 은 이 칸을 읽지 않는다(rule-66).
 
     헤더 틀은 `{"name", "prefix", "field"}` 목록이고 `field` 는 칸 `key` 다. Control Plane 은 값을 칸 key 로 갖고 있어 env 이름을 거치지 않는다.
-    칸이 없는 원격 플러그인은 빈 목록이다. 주소는 운영 목록의 값이고 로그에 쓰지 않는다
+    칸이 없는 원격 플러그인은 빈 목록이다. 로그인 없는 서버라고 적은 플러그인만 `login: none` 을 함께 낸다. 주소는 운영 목록의 값이고 로그에 쓰지 않는다
     (docs/features/platform/user-secret-store/design.md 의 「PR3 원격 중계」).
     """
     if manifest["transport"] != "http":
@@ -228,7 +228,8 @@ def _catalog_remote(manifest: dict) -> dict:
     for name, template in sorted(manifest["server"]["headers"].items()):
         match = REMOTE_HEADER_VALUE_RE.fullmatch(template)
         headers.append({"name": name, "prefix": match.group(1) or "", "field": keys[match.group(2)]})
-    return {"remote": {"url": manifest["server"]["url"], "headers": headers}}
+    return {"remote": {"url": manifest["server"]["url"], "headers": headers,
+                       **({"login": "none"} if manifest["open_login"] else {})}}
 
 
 def _is_remote(server) -> bool:

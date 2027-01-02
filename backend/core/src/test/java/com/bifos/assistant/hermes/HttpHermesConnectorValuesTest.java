@@ -87,7 +87,7 @@ class HttpHermesConnectorValuesTest {
 
 
     @Test
-    @DisplayName("카탈로그의 remote 는 주소와 칸 key 로 쓴 헤더 틀을 읽고, 로컬 항목과 모양이 틀린 항목은 null 이며 칸 없거나 원격 선언이 없는 원격은 중계하지 않는다")
+    @DisplayName("카탈로그의 remote 는 주소와 칸 key 로 쓴 헤더 틀을 읽고, 로컬 항목과 모양이 틀린 항목은 null 이며 칸 없는 원격은 로그인 없는 서버라고 적었을 때만 중계한다")
     void readsRemote() {
         String field = "{\"key\":\"api_key\",\"env\":\"API_KEY\",\"secret\":true,\"required\":true}";
         String item = "{\"id\":\"%s\",\"title\":\"t\",\"fields\":[%s],\"verify\":{\"tool\":\"v\"},\"mcp_server\":\"%s\""
@@ -98,7 +98,9 @@ class HttpHermesConnectorValuesTest {
             item.formatted("a-remote", field, "a", "http", remote.formatted("api_key")),
             item.formatted("b-local", field, "b", "stdio", ""),
             item.formatted("c-odd", field, "c", "http", remote.formatted("other")),
-            item.formatted("d-bare", "", "d", "http", ",\"remote\":{\"url\":\"https://remote.example.test/mcp\",\"headers\":[]}"))
+            item.formatted("d-bare", "", "d", "http", ",\"remote\":{\"url\":\"https://remote.example.test/mcp\",\"headers\":[]}"),
+            item.formatted("e-open", "", "e", "http", ",\"remote\":{\"url\":\"https://remote.example.test/mcp\",\"headers\":[],\"login\":\"none\"}"),
+            item.formatted("f-field", field, "f", "http", ",\"remote\":{\"url\":\"https://remote.example.test/mcp\",\"headers\":[],\"login\":\"none\"}"))
             + "]", MediaType.APPLICATION_JSON));
 
         List<ConnectorManifest> catalog = client.readCatalog();
@@ -108,7 +110,9 @@ class HttpHermesConnectorValuesTest {
         assertThat(catalog.get(0).remoteServer().toString()).doesNotContain("remote.example.test");
         assertThat(catalog.get(1).remoteServer()).isNull();
         assertThat(catalog.get(2).remoteServer()).isNull();
-        assertThat(catalog).extracting(ConnectorManifest::relayed).containsExactly(true, false, false, false);
+        assertThat(catalog).extracting(ConnectorManifest::relayed).containsExactly(true, false, false, false, true, true);
+        assertThat(catalog.get(4).remoteServer().open()).isTrue();
+        assertThat(catalog.get(5).remoteServer().open()).as("칸이 있으면 로그인 없는 서버가 아니다").isFalse();
     }
 
 

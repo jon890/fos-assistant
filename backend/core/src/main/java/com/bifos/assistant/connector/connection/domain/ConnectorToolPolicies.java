@@ -215,7 +215,8 @@ public final class ConnectorToolPolicies {
             required && tool.replacesPending(),
             Set.copyOf(tool.secretArguments()),
             scheduledWrite(tool, risk),
-            tool.formulaFree());
+            tool.formulaFree(),
+            risk == ToolRisk.READ && tool.unmarkedRead());
     }
 
 

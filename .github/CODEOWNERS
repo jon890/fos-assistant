@@ -11,5 +11,7 @@
 /connectors/google-drive/tests/ @jon890
 /connectors/google-sheets/ @jon890
 /connectors/google-sheets/tests/ @jon890
+/connectors/law-search/ @jon890
+/connectors/law-search/tests/ @jon890
 /connectors/tossinvest/ @jon890
 /connectors/tossinvest/tests/ @jon890

@@ -80,7 +80,7 @@ public class ConnectorCredentials {
      */
     @Transactional(readOnly = true)
     public CredentialRedeemed redeem(String ticket, String connection, String connectorId) {
-        return redeem(ticket, connection, connectorId, null);
+        return redeem(ticket, connection, connectorId, null, true);
     }
 
 
@@ -89,9 +89,12 @@ public class ConnectorCredentials {
      * 요청과 같이 거절한다(docs/features/platform/user-secret-store/design.md 의 「PR3 원격 중계」).
      *
      * @param expectedProfile 중계 바인딩의 profile. 값 받기 경로는 null 이다
+     * @param holdsValues 칸이나 단추 연결이 있는 플러그인인가. 거짓이면 주인의 실행인지만 확인하고, 꺼낼 값이 없으므로 값을 풀지도 값을 꺼냈다고
+     * 기록하지도 않는다
      */
     @Transactional(readOnly = true)
-    public CredentialRedeemed redeem(String ticket, String connection, String connectorId, String expectedProfile) {
+    public CredentialRedeemed redeem(String ticket, String connection, String connectorId, String expectedProfile,
+        boolean holdsValues) {
         Instant now = clock.instant();
         String ticketHash = ticket == null || ticket.isBlank() ? null : Sha256.hex(ticket);
         CredentialGrant grant = ticketHash == null ? null : take(ticketHash, now);
@@ -112,6 +115,9 @@ public class ConnectorCredentials {
         }
         if (found.get().secretsSealed() == null) {
             return reject(CredentialRejection.RECONNECT_REQUIRED, grant);
+        }
+        if (!holdsValues) {
+            return new CredentialRedeemed(null, Map.of(), null);
         }
         // 값을 풀기 전에 값 없는 작업 기록을 남긴다. 남기지 못하면 풀지 않는다(ADR-20261203 / work-log)
         final Long workLog;
