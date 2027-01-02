@@ -15,6 +15,7 @@ import com.bifos.assistant.followup.application.dto.NewFollowUp;
 import com.bifos.assistant.followup.application.dto.SuggestedItem;
 import com.bifos.assistant.followup.application.dto.SuggestionOutcome;
 import com.bifos.assistant.followup.application.dto.ProposalHome;
+import com.bifos.assistant.followup.application.dto.PaymentFollowUpReadiness;
 import com.bifos.assistant.followup.application.dto.PaymentTodoReadiness;
 import com.bifos.assistant.followup.application.port.PaymentTodoStates;
 import com.bifos.assistant.followup.domain.FollowUp;
@@ -593,6 +594,12 @@ public class FollowUpService {
             row.status() == FollowUpStatus.OPEN && payment == PaymentTodoReadiness.WORK_WAITING,
             start == null ? null : start.startText(),
             start == null ? null : start.proposal());
+    }
+
+
+    /** 주인을 확인한 결제 할 일 한 줄을 입력에 넣을 때도 화면과 같은 상태를 읽는다. */
+    PaymentFollowUpReadiness paymentReadiness(FollowUp row) {
+        return new PaymentFollowUpReadiness(payments(List.of(row)).get(row.paymentActionId()));
     }
 
 

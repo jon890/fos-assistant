@@ -1,12 +1,14 @@
 package com.bifos.assistant.task.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.followup.application.FollowUpAgentRequests;
+import com.bifos.assistant.followup.application.dto.PaymentFollowUpReadiness;
+import com.bifos.assistant.followup.application.dto.PaymentTodoReadiness;
 import com.bifos.assistant.instruction.application.InstructionTestSupport;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.conversation.domain.PendingMessages;
@@ -20,6 +22,7 @@ import com.bifos.assistant.usage.tree.application.UnattendedOrigins;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -79,21 +82,47 @@ class BriefingResumeRecordsTest {
 
 
     @Test
-    @DisplayName("결제 할 일에서 온 글이면 방향이 없어도 이미 결제됐을 수 있다는 사실과 지금 하기로 내역부터 확인하라는 안내를 할 일마다 한 번 붙이고, 다른 할 일에는 붙이지 않는다")
-    void tellsPaymentMayBeDone() {
-        UUID directed = UUID.randomUUID();
-        UUID subjectOnly = UUID.randomUUID();
+    @DisplayName("결제 할 일마다 화면과 같은 상태의 다음 행동만 알리고, 합쳐진 방향이 있어도 기록은 한 번씩만 붙인다")
+    void tellsPaymentReadinessForEachFollowUp() {
+        UUID ready = UUID.randomUUID();
+        UUID ended = UUID.randomUUID();
+        UUID waiting = UUID.randomUUID();
+        UUID unknown = UUID.randomUUID();
+        UUID ordinary = UUID.randomUUID();
         FollowUpAgentRequests followUps = mock(FollowUpAgentRequests.class);
-        when(followUps.payment(any(), eq(directed))).thenReturn(true);
-        when(followUps.payment(any(), eq(subjectOnly))).thenReturn(true);
+        CurrentUser user = mock(CurrentUser.class);
+        when(followUps.paymentReadiness(user, ready)).thenReturn(Optional.of(new PaymentFollowUpReadiness(PaymentTodoReadiness.READY)));
+        when(followUps.paymentReadiness(user, ended)).thenReturn(Optional.of(new PaymentFollowUpReadiness(PaymentTodoReadiness.WORK_ENDED)));
+        when(followUps.paymentReadiness(user, waiting)).thenReturn(Optional.of(new PaymentFollowUpReadiness(PaymentTodoReadiness.WORK_WAITING)));
+        when(followUps.paymentReadiness(user, unknown)).thenReturn(Optional.of(new PaymentFollowUpReadiness(null)));
         BriefingResumeRecords records = records(mock(ChatMessageRepository.class), mock(WatchResume.class), mock(UnattendedOrigins.class), followUps);
 
-        String section = records.sectionOf(mock(CurrentUser.class), 1L, List.of(ResumeRef.direction(UUID.randomUUID()), ResumeRef.followUp(UUID.randomUUID()),
-            ResumeRef.proposal(directed), ResumeRef.direction(directed), ResumeRef.proposal(subjectOnly)));
+        String section = records.sectionOf(user, 1L, List.of(ResumeRef.proposal(ready), ResumeRef.direction(ready), ResumeRef.proposal(ended),
+            ResumeRef.proposal(waiting), ResumeRef.proposal(unknown), ResumeRef.followUp(ordinary)));
+        List<String> paymentLines = section.lines().filter(line -> line.contains("이미 됐을 수 있다")).toList();
 
-        assertThat(section.lines().filter(line -> line.contains("이미 됐을 수 있다"))).containsExactly(
-            "follow-up:" + directed + BriefingResumeRecords.PAYMENT_DIRECTION, "follow-up:" + subjectOnly + BriefingResumeRecords.PAYMENT_DIRECTION);
-        assertThat(BriefingResumeRecords.PAYMENT_DIRECTION).contains("결제 방법을 바꾸라는 말", "새로 맡기거나 선택, 승인 카드를 열지 않고", "「지금 하기」", "주문 내역부터");
+        assertThat(paymentLines).hasSize(4).allSatisfy(line -> assertThat(line).contains("follow_up_done 으로 끝내지 않는다", "새로 맡기거나 선택, 승인 카드를 열지 않는다"));
+        assertThat(paymentLines.get(0)).startsWith("follow-up:" + ready).contains("「지금 하기」", "주문 내역부터");
+        assertThat(paymentLines.get(1)).startsWith("follow-up:" + ended).contains("주문 내역을 직접 확인", "「하지 않기」").doesNotContain("「지금 하기」");
+        assertThat(paymentLines.get(2)).startsWith("follow-up:" + waiting).contains("남은 카드나 질문", "다시 확인").doesNotContain("「지금 하기」", "「하지 않기」");
+        assertThat(paymentLines.get(3)).startsWith("follow-up:" + unknown).contains("버튼을 단정하지 않고", "주문 내역을 직접 확인").doesNotContain("「지금 하기」", "「하지 않기」");
+        verify(followUps).paymentReadiness(user, ready);
+        assertThat(paymentLines).noneMatch(line -> line.startsWith("follow-up:" + ordinary));
+    }
+
+
+    @Test
+    @DisplayName("방향 없이 온 결제 할 일도 끝내지 않는다는 안내를 갖는다")
+    void prohibitsFinishingPaymentWithoutWrittenDirection() {
+        UUID payment = UUID.randomUUID();
+        FollowUpAgentRequests followUps = mock(FollowUpAgentRequests.class);
+        CurrentUser user = mock(CurrentUser.class);
+        when(followUps.paymentReadiness(user, payment)).thenReturn(Optional.of(new PaymentFollowUpReadiness(PaymentTodoReadiness.WORK_ENDED)));
+        BriefingResumeRecords records = records(mock(ChatMessageRepository.class), mock(WatchResume.class), mock(UnattendedOrigins.class), followUps);
+
+        String section = records.sectionOf(user, 1L, List.of(ResumeRef.proposal(payment)));
+
+        assertThat(section).doesNotContain(BriefingResumeRecords.DIRECTION_INSTRUCTION).contains("이 결제 할 일은 follow_up_done 으로 끝내지 않는다", "주문 내역을 직접 확인");
     }
 
 

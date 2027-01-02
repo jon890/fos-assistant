@@ -1035,15 +1035,23 @@ class FollowUpStartTest {
 
 
     @Test
-    @DisplayName("결제 할 일을 다르게 하기로 보내면 비서가 받는 입력에 이미 결제됐을 수 있다는 사실과 지금 하기 안내가 들어간다")
+    @DisplayName("다르게 하기로 보낸 결제 할 일의 이어 갈 상태를 확인하지 못하면 이미 결제됐을 수 있다는 사실과 주문 내역을 직접 확인하라는 안내가 들어간다")
     void redirectedPaymentTellsItMayBeDone() {
         UUID payment = userFollowUp("가게 결제 마치기");
+        // 실제 결제 묶음이 없는 번호다. 이어 갈 상태를 어느 쪽으로도 확인하지 못한다.
         jdbc.update("UPDATE follow_up SET payment_action_id = 987654321 WHERE user_id = ?", owner.id());
         UUID plain = userFollowUp("우유 사기");
+        FollowUpSnapshot shown = row("가게 결제 마치기");
+        assertThat(shown.paymentResumable()).isFalse();
+        assertThat(shown.paymentWorkEnded()).isFalse();
+        assertThat(shown.paymentWorkWaiting()).isFalse();
 
         starts.redirect(owner, payment, false, "다른 카드로 해 줘");
         awaitSent(1);
-        assertThat(stub().received().getLast().input()).contains("follow-up:" + payment + " 는 결제 할 일이고, 이 결제는 이미 됐을 수 있다", "주문 내역부터 확인하라고 안내한다");
+        assertThat(stub().received().getLast().input().lines().filter(line -> line.startsWith("follow-up:" + payment + " 는 결제 할 일이고,")).toList())
+            .singleElement().satisfies(line -> assertThat(line).contains("이 결제는 이미 됐을 수 있다", "이어 갈 수 있는지 확인하지 못했다",
+                "버튼을 단정하지 않고", "주문 내역을 직접 확인", "follow_up_done 으로 끝내지 않는다", "새로 맡기거나 선택, 승인 카드를 열지 않는다")
+                .doesNotContain("「지금 하기」", "「하지 않기」"));
 
         starts.redirect(owner, plain, false, "두유로 바꿔 줘");
         awaitSent(2);

@@ -9,6 +9,7 @@ import com.bifos.assistant.followup.application.dto.FollowUpMatch;
 import com.bifos.assistant.followup.application.dto.FollowUpPatch;
 import com.bifos.assistant.followup.application.dto.FollowUpProposalOutcome;
 import com.bifos.assistant.followup.application.dto.FollowUpSnapshot;
+import com.bifos.assistant.followup.application.dto.PaymentFollowUpReadiness;
 import com.bifos.assistant.followup.application.port.ClosedPaymentFacts;
 import com.bifos.assistant.followup.application.port.ScheduledStartTexts;
 import com.bifos.assistant.followup.application.service.FollowUpAnswerFinishes;
@@ -205,6 +206,19 @@ public class FollowUpAgentRequests {
     /** 결제 할 일인가. 결제가 됐는지는 서버가 주문 내역으로 확인하므로 비서가 마쳤다는 말만으로 끝내지 않는다. */
     public boolean payment(CurrentUser user, UUID publicId) {
         return paymentActionOf(user, publicId).isPresent();
+    }
+
+
+    /** 결제 할 일에 대한 안내에 쓸 상태다. 남의 할 일이나 보통 할 일은 비어 있고, 결제 상태를 가리지 못하면 state 는 null 이다. */
+    public Optional<PaymentFollowUpReadiness> paymentReadiness(CurrentUser user, UUID publicId) {
+        return followUps.findByPublicIdAndUserId(publicId, user.id()).filter(row -> row.paymentActionId() != null).map(row -> {
+            try {
+                return service.paymentReadiness(row);
+            } catch (RuntimeException ex) {
+                log.warn("결제 할 일을 이어 갈 수 있는지 읽지 못했다 userId={} kind={}", user.id(), ex.getClass().getSimpleName());
+                return new PaymentFollowUpReadiness(null);
+            }
+        });
     }
 
 

@@ -19,7 +19,9 @@ import com.bifos.assistant.browser.application.dto.PageReadStatus;
 import com.bifos.assistant.browser.application.dto.PageStep;
 import com.bifos.assistant.browser.application.dto.ScreenRead;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
+import com.bifos.assistant.chat.conversation.domain.ResumeRef;
 import com.bifos.assistant.chat.nextturn.application.dto.DelegationFinished;
+import com.bifos.assistant.chat.reply.application.port.ResumeRecords;
 import com.bifos.assistant.connector.action.application.ControlPlaneApprovals;
 import com.bifos.assistant.connector.action.domain.type.ActionStatus;
 import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
@@ -139,6 +141,8 @@ class ReturnedPaymentTodoTest extends FinancialConnectorTestBase {
     FollowUpAgentRequests todoRequests;
     @Autowired
     FollowUpStarts starts;
+    @Autowired
+    ResumeRecords resumeRecords;
     @Autowired
     FollowUpProgress progress;
     @Autowired
@@ -729,6 +733,17 @@ class ReturnedPaymentTodoTest extends FinancialConnectorTestBase {
         assertThat(shown.paymentResumable()).isEqualTo("READY".equals(expected));
         assertThat(shown.paymentWorkEnded()).isEqualTo("ENDED".equals(expected));
         assertThat(shown.paymentWorkWaiting()).isEqualTo("WAITING".equals(expected));
+        String key = "follow-up:" + shown.publicId();
+        String section = resumeRecords.sectionOf(user, conversation, List.of(ResumeRef.proposal(shown.publicId())));
+        assertThat(section.lines().filter(line -> line.startsWith(key + " 는 결제 할 일이고,")).toList()).singleElement().satisfies(line -> {
+            assertThat(line).contains("이미 됐을 수 있다", "follow_up_done 으로 끝내지 않는다", "새로 맡기거나 선택, 승인 카드를 열지 않는다");
+            switch (expected) {
+                case "READY" -> assertThat(line).contains("「지금 하기」", "주문 내역부터").doesNotContain("「하지 않기」");
+                case "ENDED" -> assertThat(line).contains("주문 내역을 직접 확인", "「하지 않기」").doesNotContain("「지금 하기」");
+                case "WAITING" -> assertThat(line).contains("남은 카드나 질문", "다시 확인").doesNotContain("「지금 하기」", "「하지 않기」");
+                default -> throw new AssertionError(expected);
+            }
+        });
         if (!shown.paymentResumable()) {
             var code = shown.paymentWorkEnded() ? ErrorCode.PAYMENT_WORK_ENDED : ErrorCode.PAYMENT_WORK_WAITING;
             assertThatThrownBy(this::resume).isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(code));
