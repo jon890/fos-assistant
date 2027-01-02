@@ -21,7 +21,7 @@ import time
 import urllib.parse
 from dataclasses import dataclass, field
 
-from . import run_trace
+from . import model_diagnostics, run_trace
 from .context import _read_token, logger, root_session, signing_key
 from .subagent import _deliver
 
@@ -172,8 +172,12 @@ def post_api_request(session_id="", turn_id="", api_request_id="", started_at=No
         logger.warning("fos-ctx: 모델 호출 완료를 처리하지 못했다: %s", type(exc).__name__)
 
 
-def on_session_end(session_id="", turn_id="", **_):
+def on_session_end(session_id="", turn_id="", **data):
     """턴이 끝나면 받은 응답 수를 보낸다. 평가 집계의 순번 0 은 종료다."""
+    try:
+        model_diagnostics.turn_end(turn_id=turn_id, **data)
+    except Exception as exc:
+        logger.warning("fos-ctx: 모델 종료 진단을 남기지 못했다: %s", type(exc).__name__)
     try:
         turn = _turn(turn_id, session_id)
         if turn is not None:

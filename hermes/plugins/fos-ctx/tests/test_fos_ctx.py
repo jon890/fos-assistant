@@ -84,7 +84,7 @@ class ManifestTest(unittest.TestCase):
         manifest = yaml.safe_load((PLUGIN_DIR / "plugin.yaml").read_text(encoding="utf-8"))
         self.assertEqual(manifest["name"], PLUGIN_DIR.name)
         self.assertEqual(manifest["hooks"], ["pre_tool_call", "subagent_start", "subagent_stop", "transform_tool_result",
-                                             "post_tool_call", "post_api_request", "on_session_end",
+                                             "post_tool_call", "post_api_request", "api_request_error", "on_session_end",
                                              "post_compaction"])
         for key in ("version", "description", "author"):
             self.assertIsInstance(manifest.get(key), str)
@@ -1967,7 +1967,7 @@ class TransformToolResultTest(PluginFixture):
 
         self.plugin.register(Context())
         self.assertEqual(set(registered), {"pre_tool_call", "subagent_start", "subagent_stop", "transform_tool_result",
-                                           "post_tool_call", "post_api_request", "on_session_end",
+                                           "post_tool_call", "post_api_request", "api_request_error", "on_session_end",
                                              "post_compaction"})
         self.assertIs(registered["post_tool_call"], self.plugin.post_tool_call)
         self.assertIs(registered["subagent_stop"], self.plugin.subagent_stop)

@@ -303,6 +303,25 @@ class HermesModelCallsContractTest(unittest.TestCase):
         self.assertLessEqual({"session_id", "turn_id", "api_request_id", "started_at", "ended_at", "api_duration",
                               "usage", "provider", "api_mode", "assistant_message"}, {kw.arg for kw in call.keywords})
 
+    def test_diagnostic_hooks_carry_attempt_and_terminal_fields(self):
+        """오류 훅과 종료 훅은 각 진단에 필요한 다른 값을 준다."""
+        def hook(relative, name):
+            return next(n for n in ast.walk(self.parse(relative)) if isinstance(n, ast.Call) and n.args
+                        and isinstance(n.args[0], ast.Constant) and n.args[0].value == name)
+
+        attempt = hook("agent/api_request_hooks.py", "api_request_error")
+        self.assertLessEqual({"platform", "turn_id", "status_code", "reason", "retry_count", "max_retries", "retryable"},
+                             {kw.arg for kw in attempt.keywords})
+        for relative in ("agent/turn_finalizer.py", "agent/turn_observer_lifecycle.py"):
+            end = hook(relative, "on_session_end")
+            self.assertLessEqual({"completed", "failed", "interrupted"}, {kw.arg for kw in end.keywords})
+            self.assertTrue(any(kw.arg is None and isinstance(kw.value, ast.Call)
+                                and ast.unparse(kw.value.func) == "turn_failure_fields" for kw in end.keywords))
+        tree = self.parse("agent/turn_observer_lifecycle.py")
+        fields = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "turn_failure_fields")
+        self.assertLessEqual({"failure_class", "failure_attempts"}, {n.value for n in ast.walk(fields)
+                                                                   if isinstance(n, ast.Constant) and isinstance(n.value, str)})
+
     def test_tool_call_carries_its_name(self):
         """응답의 `tool_calls` 항목이 도구 이름을 `name` 에 담는다. 이름 `tool_describe` 는 `TOOL_GUARD_BRIDGE` 검사가 본다."""
         tree = self.parse("agent/transports/types.py")
