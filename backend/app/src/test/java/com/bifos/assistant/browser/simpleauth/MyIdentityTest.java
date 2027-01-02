@@ -161,7 +161,7 @@ class MyIdentityTest {
 
 
     private SaveOutcome save(String site, SimpleAuthValues values) {
-        return identities.save(owner, site, values, EVERY, clock.instant());
+        return identities.save(owner, site, values, EVERY, false, clock.instant());
     }
 
 
@@ -289,7 +289,7 @@ class MyIdentityTest {
         identities.delete(owner);
 
         assertThat(identities.reserveAttempt(owner, "other.example", 3)).isFalse();
-        assertThat(identities.save(owner, "other.example", full(), EVERY, received)).isEqualTo(SaveOutcome.CHANGED);
+        assertThat(identities.save(owner, "other.example", full(), EVERY, false, received)).isEqualTo(SaveOutcome.CHANGED);
         assertThat(sealed()).containsOnlyNulls();
         assertThat(save("other.example", full())).isEqualTo(SaveOutcome.SAVED);
     }
@@ -300,10 +300,10 @@ class MyIdentityTest {
     void lateSaveKeepsProfileEdit() {
         save("first.example", values("name", "가짜이름", "phone", "01000001234"));
         Instant received = clock.instant();
-        assertThat(identities.save(owner, null, values("phone", "01000005678"), EVERY, null).stored()).isTrue();
+        assertThat(identities.save(owner, null, values("phone", "01000005678"), EVERY, false, null).stored()).isTrue();
 
-        assertThat(identities.save(owner, "other.example", values("phone", "01000001234", "birth", BIRTH), EVERY, received).stored()).isTrue();
-        assertThat(identities.save(owner, "other.example", values("phone", "01000001234"), EVERY, received)).isEqualTo(SaveOutcome.CHANGED);
+        assertThat(identities.save(owner, "other.example", values("phone", "01000001234", "birth", BIRTH), EVERY, false, received).stored()).isTrue();
+        assertThat(identities.save(owner, "other.example", values("phone", "01000001234"), EVERY, false, received)).isEqualTo(SaveOutcome.CHANGED);
 
         assertThat(identities.view(owner)).satisfies(view -> {
             assertThat(view.phoneLast4()).isEqualTo("5678");
@@ -376,13 +376,18 @@ class MyIdentityTest {
     }
 
 
-    /** 저장한 본인 정보로 보낸 요청을 사이트가 받지 않은 뒤의 화면이다. 그 뒤의 요청은 모두 받는다. */
-    private SimpleAuths refusedOnce(String host, SimpleAuthPlan plan) {
+    /** 첫 요청은 정보 오류로 거절하고 그 뒤에는 지정한 결과를 돌려준다. */
+    private SimpleAuths firstRequestRefused(String host, SimpleAuthPlan plan, SimpleAuthJudged retry) {
         AtomicInteger asked = new AtomicInteger();
         SimpleAuthJudge judge = mock(SimpleAuthJudge.class, call -> asked.getAndIncrement() == 0
             ? new SimpleAuthJudged(SimpleAuthJudged.Outcome.REFUSED, "정보가 맞지 않아요", false)
-            : new SimpleAuthJudged(SimpleAuthJudged.Outcome.SENT, ""));
-        SimpleAuths auths = screen(host, plan, judge);
+            : retry);
+        return screen(host, plan, judge);
+    }
+
+
+    private SimpleAuths refusedOnce(String host, SimpleAuthPlan plan) {
+        SimpleAuths auths = firstRequestRefused(host, plan, new SimpleAuthJudged(SimpleAuthJudged.Outcome.SENT, ""));
         assertThat(auths.auto(browser(owner), UUID.randomUUID(), "other.example", plan, STUCK, null)).isEqualTo(SimpleAuthAuto.REFUSED);
         assertThat(auths.auto(browser(owner), UUID.randomUUID(), "other.example", plan, STUCK, null)).as("거절된 값을 다시 보내지 않는다").isEqualTo(SimpleAuthAuto.NOT_SENT);
         return auths;
@@ -400,6 +405,113 @@ class MyIdentityTest {
 
 
     @Test
+    @DisplayName("저장한 통신사가 없고 알뜰폰으로 거절된 뒤 번호를 고쳐 성공하면 다음 카드는 통신사만 묻는다")
+    void asksOnlyForMissingCarrierAfterPhoneCorrection() {
+        SimpleAuthPlan plan = phoneAndCarrierPlan();
+        SimpleAuths auths = firstRequestRefused(plan.host(), plan, new SimpleAuthJudged(SimpleAuthJudged.Outcome.SENT, ""));
+        rejectSavedPhone(auths, plan);
+        sendByCard(auths, plan, values("app", "a0", "name", "가짜이름", "phone", "01000005678", "carrier", "알뜰폰"));
+
+        assertThat(identities.view(owner).phoneLast4()).isEqualTo("5678");
+        assertThat(identities.view(owner).saved()).doesNotContain(IdentityKind.CARRIER);
+        assertOnlyCarrierAsked(auths, plan, UUID.randomUUID());
+    }
+
+
+    @Test
+    @DisplayName("거절된 번호를 그대로 넣고 알뜰폰을 고른 뒤 화면이 만료되면 다음 카드에서도 번호를 다시 묻는다")
+    void keepsRefusedPhoneBlockedWhenRetryExpires() {
+        SimpleAuthPlan plan = phoneAndCarrierPlan();
+        SimpleAuths auths = firstRequestRefused(plan.host(), plan, new SimpleAuthJudged(SimpleAuthJudged.Outcome.REFUSED, "화면이 만료됐어요", true));
+        rejectSavedPhone(auths, plan);
+        UUID retry = UUID.randomUUID();
+        auths.view(browser(owner), retry, "other.example", plan);
+        auths.submit(browser(owner), retry, "other.example", plan, STUCK,
+            values("app", "a0", "name", "가짜이름", "phone", "01000001234", "carrier", "알뜰폰"), null, null);
+        assertThat(auths.view(browser(owner), retry, "other.example", plan).step()).isEqualTo(Step.DONE);
+        auths.end(retry, true);
+
+        assertAllAsked(auths, plan);
+    }
+
+
+    @Test
+    @DisplayName("거절됐던 번호를 그대로 다시 넣어 사이트가 받아들이면 다음에는 통신사만 묻는다")
+    void reusesUnchangedPhoneAfterAcceptance() {
+        SimpleAuthPlan plan = phoneAndCarrierPlan();
+        SimpleAuths auths = firstRequestRefused(plan.host(), plan, new SimpleAuthJudged(SimpleAuthJudged.Outcome.SENT, ""));
+        rejectSavedPhone(auths, plan);
+        sendByCard(auths, plan, values("app", "a0", "name", "가짜이름", "phone", "01000001234", "carrier", "알뜰폰"));
+        assertOnlyCarrierAsked(auths, plan, UUID.randomUUID());
+    }
+
+
+    @Test
+    @DisplayName("정보 오류 없이 화면만 만료됐으면 저장한 번호를 차단하지 않는다")
+    void doesNotBlockPhoneOnExpiryAlone() {
+        SimpleAuthPlan plan = phoneAndCarrierPlan();
+        SimpleAuths auths = screen(plan.host(), plan,
+            mock(SimpleAuthJudge.class, call -> new SimpleAuthJudged(SimpleAuthJudged.Outcome.REFUSED, "화면이 만료됐어요", true)));
+        submitCarrierAndExpectRefusal(auths, plan);
+        assertOnlyCarrierAsked(auths, plan, UUID.randomUUID());
+    }
+
+
+    private static SimpleAuthPlan phoneAndCarrierPlan() {
+        return plan("cert.other.example", field("name"), field("phone"), carrierOf("SKT", "KT", "LG U+", "알뜰폰"));
+    }
+
+
+    private void rejectSavedPhone(SimpleAuths auths, SimpleAuthPlan plan) {
+        submitCarrierAndExpectRefusal(auths, plan);
+        assertAllAsked(auths, plan);
+    }
+
+
+    private void submitCarrierAndExpectRefusal(SimpleAuths auths, SimpleAuthPlan plan) {
+        save("first.example", values("app", "가짜톡", "name", "가짜이름", "phone", "01000001234"));
+        UUID first = UUID.randomUUID();
+        assertOnlyCarrierAsked(auths, plan, first);
+        auths.submit(browser(owner), first, "other.example", plan, STUCK, values("carrier", "알뜰폰"), null, null);
+        assertThat(auths.view(browser(owner), first, "other.example", plan).step()).isEqualTo(Step.DONE);
+        auths.end(first, true);
+    }
+
+
+    private void assertAllAsked(SimpleAuths auths, SimpleAuthPlan plan) {
+        UUID nextCard = UUID.randomUUID();
+        assertThat(auths.auto(browser(owner), nextCard, "other.example", plan, STUCK, null)).isEqualTo(SimpleAuthAuto.NOT_SENT);
+        SimpleAuthCardState next = auths.view(browser(owner), nextCard, "other.example", plan);
+        assertThat(next.apps()).isNotEmpty();
+        assertThat(next.fields()).extracting(SimpleAuthCardState.Field::kind).containsExactlyInAnyOrder("name", "phone", "carrier");
+    }
+
+
+    private void assertOnlyCarrierAsked(SimpleAuths auths, SimpleAuthPlan plan, UUID card) {
+        assertThat(auths.auto(browser(owner), card, "other.example", plan, STUCK, null)).isEqualTo(SimpleAuthAuto.NOT_SENT);
+        SimpleAuthCardState asked = auths.view(browser(owner), card, "other.example", plan);
+        assertThat(asked.apps()).isEmpty();
+        assertThat(asked.fields()).extracting(SimpleAuthCardState.Field::kind).containsExactly("carrier");
+    }
+
+
+    @Test
+    @DisplayName("알뜰폰을 고른 카드가 늦게 저장돼도 프로필에서 새로 고른 통신사를 거절된 값으로 보지 않는다")
+    void respectsNewerCarrierOnLateSave() {
+        save("first.example", values("carrier", "SKT", "phone", "01000001234"));
+        Instant received = clock.instant();
+        assertThat(identities.save(owner, null, values("carrier", "KT"), EVERY, false, null).stored()).isTrue();
+
+        assertThat(identities.save(owner, "other.example", values("phone", "01000005678"), EVERY, true, received)).isEqualTo(SaveOutcome.REPLACED);
+        SimpleAuthPlan plan = plan("cert.other.example", carrierOf("SKT", "KT", "LG U+", "알뜰폰"));
+        SimpleAuths auths = screen(plan.host(), plan);
+        Map<String, String> filled = captureFilled(plan, plan.host());
+        sendByCard(auths, plan, values("app", "a0"));
+        assertThat(filled).containsEntry("carrier", "KT");
+    }
+
+
+    @Test
     @DisplayName("사이트가 저장한 통신사를 받지 않은 뒤 통신사를 저장하지 않는 화면에서 맞는 통신사로 성공해도, 다음 요청에 거절된 통신사를 다시 보내지 않는다")
     void doesNotResendRefusedCarrierThatWasNotReplaced() {
         String host = "cert.other.example";
@@ -411,11 +523,14 @@ class MyIdentityTest {
             for (Map.Entry<SimpleAuthPlan, String> screen : Map.of(plan, "KT", budget, "알뜰폰").entrySet()) {
                 // 한 사이트의 한 시간 상한에 걸리지 않게 새 사용자로 한다
                 setUp();
-                identities.save(owner, null, values("app", "가짜톡", "name", "가짜이름", "carrier", "SKT"), EVERY, null);
+                identities.save(owner, null, values("app", "가짜톡", "name", "가짜이름", "carrier", "SKT"), EVERY, false, null);
                 SimpleAuths auths = refusedOnce(host, screen.getKey());
 
-                sendByCard(auths, screen.getKey(), values("app", "a1", "name", name, "carrier", screen.getValue()));
+                sendByCard(auths, screen.getKey(), values("app", "a0", "name", name, "carrier", screen.getValue()));
 
+                SimpleAuthCardState next = auths.view(browser(owner), UUID.randomUUID(), "other.example", screen.getKey());
+                assertThat(next.apps()).isNotEmpty();
+                assertThat(next.fields()).extracting(SimpleAuthCardState.Field::kind).containsExactlyInAnyOrder("name", "carrier");
                 assertThat(auths.auto(browser(owner), UUID.randomUUID(), "other.example", screen.getKey(), STUCK, null)).as(name + " " + screen.getValue())
                     .isEqualTo(SimpleAuthAuto.NOT_SENT);
             }
@@ -438,7 +553,7 @@ class MyIdentityTest {
         setUp();
         save("first.example", values("app", "가짜톡", "name", "가짜이름", "phone", "01000001234"));
         SimpleAuths byProfile = refusedOnce(host, plan);
-        assertThat(identities.save(owner, null, values("phone", "01000009999"), EVERY, null).stored()).isTrue();
+        assertThat(identities.save(owner, null, values("phone", "01000009999"), EVERY, false, null).stored()).isTrue();
         assertThat(byProfile.auto(browser(owner), UUID.randomUUID(), "other.example", plan, STUCK, null)).as("프로필에서 고침").isEqualTo(SimpleAuthAuto.REQUESTED);
     }
 
@@ -502,7 +617,7 @@ class MyIdentityTest {
         SavedIdentities withoutLog = identities(broken);
 
         assertThat(withoutLog.open(owner, null, "other.example")).isEmpty();
-        assertThat(withoutLog.save(owner, "other.example", values("name", "다른이름"), EVERY, clock.instant())).isEqualTo(SaveOutcome.UNAVAILABLE);
+        assertThat(withoutLog.save(owner, "other.example", values("name", "다른이름"), EVERY, false, clock.instant())).isEqualTo(SaveOutcome.UNAVAILABLE);
         assertThat(withoutLog.view(owner)).satisfies(view -> {
             assertThat(view.name()).isEmpty();
             assertThat(view.saved()).isEmpty();

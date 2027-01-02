@@ -134,7 +134,7 @@ class SimpleAuthsTest {
         when(screens.clearAndClose(eq(browser(OWNER)), any())).thenReturn(true);
         when(identities.target(OWNER, SITE)).thenReturn(Optional.empty());
         when(identities.reserveAttempt(OWNER, SITE, BrowserRelogin.MAX_ATTEMPTS)).thenReturn(true);
-        when(identities.save(eq(OWNER), eq(SITE), any(), any(), any())).thenReturn(SaveOutcome.SAVED);
+        when(identities.save(eq(OWNER), eq(SITE), any(), any(), anyBoolean(), any())).thenReturn(SaveOutcome.SAVED);
         when(identities.saving(OWNER)).thenReturn(true);
     }
 
@@ -397,11 +397,11 @@ class SimpleAuthsTest {
         assertThat(view().step()).isEqualTo(Step.APPROVAL);
 
         ArgumentCaptor<SimpleAuthValues> saved = ArgumentCaptor.forClass(SimpleAuthValues.class);
-        verify(identities).save(eq(OWNER), eq(SITE), saved.capture(), eq(EnumSet.of(IdentityCarrier.SKT, IdentityCarrier.KT)), eq(received));
+        verify(identities).save(eq(OWNER), eq(SITE), saved.capture(), eq(EnumSet.of(IdentityCarrier.SKT, IdentityCarrier.KT)), eq(false), eq(received));
         assertThat(saved.getValue().fields()).containsExactlyInAnyOrder("app", "name", "carrier");
         assertThat(new String(saved.getValue().get("app").orElseThrow(), StandardCharsets.UTF_8)).isEqualTo("가짜패스");
         assertThat(viewMoved("인증 완료를 눌러 주세요").notice()).isEqualTo("saved");
-        verify(identities).save(any(), any(), any(), any(), any());
+        verify(identities).save(any(), any(), any(), any(), anyBoolean(), any());
     }
 
 
@@ -534,7 +534,7 @@ class SimpleAuthsTest {
         assertThat(moved.step()).isEqualTo(Step.DONE);
         assertThat(moved.notice()).isEqualTo("unsure");
 
-        verify(identities, never()).save(any(), any(), any(), any(), any());
+        verify(identities, never()).save(any(), any(), any(), any(), anyBoolean(), any());
         verify(screens, never()).clearAndClose(any(), any());
         assertThat(released.get()).as("비서가 읽게 잠금을 놓는다").isEqualTo(1);
         verify(screens).request(any(), any(), any(), any(), any());
@@ -830,7 +830,7 @@ class SimpleAuthsTest {
 
         auths.end(key, true);
 
-        verify(identities).save(eq(OWNER), eq(SITE), any(), any(), any());
+        verify(identities).save(eq(OWNER), eq(SITE), any(), any(), anyBoolean(), any());
         verify(screens, never()).clearAndClose(any(), any());
     }
 
@@ -875,7 +875,7 @@ class SimpleAuthsTest {
 
         assertThat(viewMoved("바뀐 화면").step()).isEqualTo(Step.DONE);
         verify(identities).record(OWNER, SavedLoginEvent.USED, null);
-        verify(identities, never()).save(any(), any(), any(), any(), any());
+        verify(identities, never()).save(any(), any(), any(), any(), anyBoolean(), any());
     }
 
 
@@ -931,7 +931,7 @@ class SimpleAuthsTest {
         assertThat(view.fields()).isEmpty();
         assertThat(JSON.writeValueAsString(view)).doesNotContain("FEMALE", "누리", "가온");
         assertThat(new ModelScreenText(held).text(OWNER, HOST, "가온입니다. 누리입니다.")).doesNotContain("가온", "누리");
-        verify(identities, never()).save(any(), any(), any(), any(), any());
+        verify(identities, never()).save(any(), any(), any(), any(), anyBoolean(), any());
     }
 
 
@@ -951,7 +951,7 @@ class SimpleAuthsTest {
         assertThat(auths.submit(browser(OWNER), key, SITE, genderPlan, STUCK, values("gender", "FEMALE"), null, 40L).step()).isEqualTo(Step.APPROVAL);
         assertThat(auths.view(browser(OWNER), key, SITE, genderPlan).step()).isEqualTo(Step.APPROVAL);
         ArgumentCaptor<SimpleAuthValues> saved = ArgumentCaptor.forClass(SimpleAuthValues.class);
-        verify(identities).save(eq(OWNER), eq(SITE), saved.capture(), any(), eq(now));
+        verify(identities).save(eq(OWNER), eq(SITE), saved.capture(), any(), eq(false), eq(now));
         assertThat(saved.getValue().fields()).containsExactlyInAnyOrder("app", "gender");
         assertThat(saved.getValue().get("gender")).hasValueSatisfying(bytes -> assertThat(bytes).isEqualTo("FEMALE".getBytes(StandardCharsets.UTF_8)));
     }
@@ -1093,7 +1093,7 @@ class SimpleAuthsTest {
         assertThat(auths.refusal(key)).contains("필수항목 동의 하여야 합니다");
         assertThat(auths.unconfirmedAt(OWNER, SITE)).as("휴대폰을 확인하라고 하지 않는다").isEmpty();
         verify(screens, never()).clearAndClose(any(), any());
-        verify(identities, never()).save(any(), any(), any(), any(), any());
+        verify(identities, never()).save(any(), any(), any(), any(), anyBoolean(), any());
         assertThat(released.get()).isEqualTo(1);
     }
 
@@ -1101,7 +1101,7 @@ class SimpleAuthsTest {
     @Test
     @DisplayName("사이트가 토큰 만료처럼 본인 정보와 상관없는 까닭으로 받지 않았으면 카드에 넣은 정보를 저장해, 다시 청할 때 또 묻지 않는다(2026-12-28 정부24)")
     void savesIdentityWhenRefusalIsNotAboutIt() {
-        when(identities.save(any(), any(), any(), any(), any())).thenReturn(SaveOutcome.SAVED);
+        when(identities.save(any(), any(), any(), any(), anyBoolean(), any())).thenReturn(SaveOutcome.SAVED);
         when(judge.judge(eq(OWNER), any(), anyBoolean(), eq(SITE), any(), any()))
             .thenReturn(new SimpleAuthJudged(SimpleAuthJudged.Outcome.REFUSED, "토큰 유효 시간이 만료되었습니다", true));
         submit(full());
@@ -1110,7 +1110,7 @@ class SimpleAuthsTest {
 
         assertThat(state.step()).isEqualTo(Step.DONE);
         assertThat(state.notice()).isEqualTo("refused");
-        verify(identities).save(eq(OWNER), eq(SITE), any(), any(), any());
+        verify(identities).save(eq(OWNER), eq(SITE), any(), any(), anyBoolean(), any());
         assertThat(released.get()).isEqualTo(1);
     }
 
@@ -1143,6 +1143,22 @@ class SimpleAuthsTest {
 
 
     @Test
+    @DisplayName("저장값이 거절된 뒤 카드 요청이 나가도 새 값 저장에 실패하면 거절된 값을 다시 보내지 않는다")
+    void keepsRefusedIdentityBlockedOnSaveFailure() {
+        assertThat(autoAfterRefusal(false)).isEqualTo(SimpleAuthAuto.NOT_SENT);
+        judged(SimpleAuthJudged.Outcome.SENT, "");
+        when(identities.save(eq(OWNER), eq(SITE), any(), any(), anyBoolean(), any())).thenReturn(SaveOutcome.UNAVAILABLE);
+        UUID retry = UUID.randomUUID();
+        auths.submit(browser(OWNER), retry, SITE, plan, STUCK, full(), null, 40L);
+        assertThat(auths.view(browser(OWNER), retry, SITE, plan).step()).isEqualTo(Step.APPROVAL);
+        auths.end(retry, true);
+
+        assertThat(auths.auto(browser(OWNER), UUID.randomUUID(), SITE, plan, STUCK, 40L)).isEqualTo(SimpleAuthAuto.NOT_SENT);
+        verify(identities, times(1)).open(any(), any(), any());
+    }
+
+
+    @Test
     @DisplayName("화면 만료처럼 정보와 상관없는 거절이면 다음 요청도 저장한 본인 정보로 보낸다")
     void keepsUsingSavedIdentityWhenRefusalIsNotAboutIt() {
         assertThat(autoAfterRefusal(true)).isEqualTo(SimpleAuthAuto.REFUSED);
@@ -1162,7 +1178,7 @@ class SimpleAuthsTest {
         assertThat(auths.unconfirmedAt(OWNER, SITE)).isPresent();
         assertThat(viewMoved("바뀐 화면").notice()).isEqualTo("unsure");
         verify(judge, times(2)).judge(any(), any(), anyBoolean(), any(), any(), any());
-        verify(identities, never()).save(any(), any(), any(), any(), any());
+        verify(identities, never()).save(any(), any(), any(), any(), anyBoolean(), any());
     }
 
 
@@ -1286,7 +1302,7 @@ class SimpleAuthsTest {
             assertThat(view().notice()).isEqualTo("unsure");
         }
 
-        verify(identities, never()).save(any(), any(), any(), any(), any());
+        verify(identities, never()).save(any(), any(), any(), any(), anyBoolean(), any());
         assertThat(auths.unconfirmedAt(OWNER, SITE)).as("묻지 않고 다시 보내지 않는다").isPresent();
         assertThat(released.get()).isEqualTo(1);
     }

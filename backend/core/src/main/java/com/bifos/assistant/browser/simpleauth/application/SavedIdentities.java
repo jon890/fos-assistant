@@ -69,12 +69,13 @@ public class SavedIdentities {
      *
      * @param site 값을 받은 사이트. 있던 한 벌을 풀 때 작업 기록에 적는다
      * @param offered 그 화면의 통신사 선택지. 있던 통신사가 여기 없으면 고른 통신사로 바꾸지 않는다
+     * @param carrierOnce 이번에만 쓸 통신사를 받아 저장할 값에서 뺐는가
      * @param receivedAt 카드로 값을 받은 때
      */
-    public SaveOutcome save(Long userId, String site, SimpleAuthValues given, Set<IdentityCarrier> offered, Instant receivedAt) {
+    public SaveOutcome save(Long userId, String site, SimpleAuthValues given, Set<IdentityCarrier> offered, boolean carrierOnce, Instant receivedAt) {
         SimpleAuthValues added = IdentityValues.storable(given);
         given.wipe();
-        return store(userId, LoginSites.key(site), added, offered, receivedAt);
+        return store(userId, LoginSites.key(site), added, offered, carrierOnce, receivedAt);
     }
 
 
@@ -91,14 +92,14 @@ public class SavedIdentities {
         } finally {
             given.wipe();
         }
-        if (!store(userId, null, added, EnumSet.allOf(IdentityCarrier.class), null).stored()) {
+        if (!store(userId, null, added, EnumSet.allOf(IdentityCarrier.class), false, null).stored()) {
             throw new ApiException(ErrorCode.MEMORY_ENCRYPTION_UNAVAILABLE, "the identity could not be saved");
         }
     }
 
 
     /** @param receivedAt 카드로 값을 받은 때. 사용자가 프로필에서 고쳤으면 null 이고 스위치와 지운 때를 보지 않는다 */
-    private SaveOutcome store(Long userId, String site, SimpleAuthValues added, Set<IdentityCarrier> offered, Instant receivedAt) {
+    private SaveOutcome store(Long userId, String site, SimpleAuthValues added, Set<IdentityCarrier> offered, boolean carrierOnce, Instant receivedAt) {
         try {
             if (!savedLogins.available()) {
                 return SaveOutcome.UNAVAILABLE;
@@ -115,7 +116,7 @@ public class SavedIdentities {
                 Long workLog = found.filter(BrowserSavedLogin::hasValues).isPresent() ? workLogs.openingIdentity(userId, null, site) : null;
                 SaveOutcome outcome = SaveOutcome.UNAVAILABLE;
                 try {
-                    outcome = transactions.execute(status -> write(userId, added, offered, receivedAt, workLog != null));
+                    outcome = transactions.execute(status -> write(userId, added, offered, carrierOnce, receivedAt, workLog != null));
                     return outcome;
                 } finally {
                     if (workLog != null) {
@@ -135,7 +136,7 @@ public class SavedIdentities {
     }
 
 
-    private SaveOutcome write(Long userId, SimpleAuthValues added, Set<IdentityCarrier> offered, Instant receivedAt, boolean logged) {
+    private SaveOutcome write(Long userId, SimpleAuthValues added, Set<IdentityCarrier> offered, boolean carrierOnce, Instant receivedAt, boolean logged) {
         Instant now = clock.instant();
         Optional<BrowserSavedLogin> found = row(userId);
         if (receivedAt != null && found.isPresent()) {
@@ -161,7 +162,9 @@ public class SavedIdentities {
             return SaveOutcome.UNAVAILABLE;
         }
         SimpleAuthValues merged = IdentityValues.merged(before.get(), added, offered, newer);
-        boolean keptCarrier = !newer.contains(IdentityKind.CARRIER.field()) && IdentityValues.keptCarrier(merged, added);
+        String carrier = IdentityKind.CARRIER.field();
+        boolean keptCarrier = !newer.contains(carrier)
+            && (carrierOnce ? merged.get(carrier).isPresent() : IdentityValues.keptCarrier(merged, added));
         if (receivedAt != null && IdentityValues.same(before.get(), merged)) {
             // 이번에만 쓰는 칸만 받았다. 저장했다고 알리지 않고 기록도 늘리지 않는다
             merged.wipe();
