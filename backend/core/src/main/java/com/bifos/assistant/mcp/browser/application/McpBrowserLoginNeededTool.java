@@ -187,7 +187,7 @@ public class McpBrowserLoginNeededTool {
         if (site.isEmpty()) {
             return failure("non_public_address", "공개 사이트의 로그인 화면에서 다시 부른다.");
         }
-        var target = pageTools.screenTarget(caller, tab);
+        var target = pageTools.screenTarget(caller, tab, false);
         if (target.stopped() != null) {
             return target.stopped();
         }

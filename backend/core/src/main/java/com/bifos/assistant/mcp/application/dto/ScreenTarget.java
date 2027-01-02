@@ -31,7 +31,7 @@ public record ScreenTarget(String tab, Refusal refusal, Map<String, Object> stop
         PAYMENT_HELD,
         /** 지금 화면이 주문서다 */
         PAYMENT_SCREEN,
-        /** 그 실행의 구매 상태로 본 결제 인증 화면이다. 결제 넘기기의 인증 단계로 넘긴다 */
+        /** 보낸 결제의 결과를 기다리는 동안 비서가 본인 인증 화면이라고 했다. 결제 넘기기의 인증 단계로 넘긴다 */
         PAYMENT_AUTH,
         /** 다른 일이 브라우저 차례를 쥐었다 */
         OTHER_TURN

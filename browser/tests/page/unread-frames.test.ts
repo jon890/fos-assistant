@@ -243,18 +243,6 @@ test("보이는데 읽지 못한 끼워진 화면을 알린다", { skip }, async
       [{ reason: "protected", count: 2 }],
     ],
     [
-      "다른 렌더러의 화면에 인증번호 칸이 있으면 모두 빼고 알린다",
-      frame(NEAR) + frame(APART),
-      {
-        [NEAR]: inner,
-        [APART]: alone(
-          '<label>인증번호 <input autocomplete="one-time-code"></label><button>확인</button>',
-        ),
-      },
-      ["바깥"],
-      [{ reason: "protected", count: 2 }],
-    ],
-    [
       "바깥이 결제 화면이면 안쪽을 빼고 알린다",
       PAY + frame(APART),
       { [APART]: alone(inner) },
@@ -410,6 +398,27 @@ test("보이는데 읽지 못한 끼워진 화면을 알린다", { skip }, async
       }, 3_000).catch(() => {});
       assert.deepEqual(await told(), want);
     });
+
+  await t.test(
+    "같은 사이트의 끼워진 화면에 인증번호 칸이 있어도 일반 단추는 읽고 번호는 가린 채 입력을 막는다",
+    async () => {
+      await open(frame(NEAR) + frame(APART), {
+        [NEAR]: inner,
+        [APART]: alone(
+          `<label>인증번호 <input autocomplete="one-time-code" value="123456"></label><button>확인</button>`,
+        ),
+      });
+      const value = await read();
+      assert.deepEqual(value.unread_frames ?? [], []);
+      assert.ok(value.elements.some(({ label }) => label === "안쪽"));
+      assert.ok(value.elements.some(({ label }) => label === "확인"));
+      assert.equal(
+        value.elements.find(({ label }) => label === "인증번호")?.effect,
+        "locked",
+      );
+      assert.doesNotMatch(JSON.stringify(value), /123456/);
+    },
+  );
 
   await t.test(
     "열린 영역의 수만 주고 이름, 글, 비밀 칸, 주소는 옮기지 않는다",

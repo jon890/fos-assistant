@@ -839,32 +839,6 @@ public class PaymentFlows implements PaymentFlowHooks {
     }
 
 
-    /**
-     * 승인 카드가 없는 결제에서 사람이 결제 단추를 누른 뒤 따로 남은 본인 확인 화면을 넘겼다(설계 DECISION15). 같은 범위에서 결제 뒤 정리 중인 주문서 묶음이
-     * 있으면 그 묶음의 두 번째 넘기기로 붙이고, 없으면 요약 없는 주문서 묶음을 새로 만든다.
-     */
-    @Transactional(propagation = Propagation.MANDATORY)
-    public void verifyHanded(ConnectorAction handoff, Instant now) {
-        PaymentFlow.Scope scope = scopeOf(handoff);
-        Optional<PaymentRoot> wrapping = roots(handoff.userId(), scope.conversationId()).stream()
-            .filter(found -> found.flow().kind() == PaymentKind.ORDER_SHEET && found.flow().scope().equals(scope))
-            .filter(found -> found.flow().phase() == PaymentPhase.WRAPPING)
-            .findFirst()
-            .flatMap(found -> lock(found.first().id()))
-            .filter(found -> found.flow().phase() == PaymentPhase.WRAPPING);
-        if (wrapping.isEmpty()) {
-            handoff.joinPayment(null);
-            seal(handoff, PaymentFlow.orderSheet(scope, now, null), now);
-            handoff.restartPaymentClock(now);
-            return;
-        }
-        handoff.joinPayment(wrapping.get().first().id());
-        actions.saveAndFlush(handoff);
-        seal(wrapping.get().first(), wrapping.get().flow().handed(null), now);
-        wrapping.get().first().restartPaymentClock(now);
-    }
-
-
     @Override
     public FinishResult finished(ConnectorAction handoff, boolean done) {
         return finish(handoff, done ? Answer.DONE : Answer.STOP);

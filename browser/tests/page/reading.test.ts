@@ -395,6 +395,17 @@ test(
         ["<input type=email>", "probe@example.invalid"],
         ["<input autocomplete=username>", "probe-username"],
         ['<input style="-webkit-text-security:disc">', "probe-masked"],
+        ["<h2>결제 비밀번호 입력</h2><div><input></div>", "482913"],
+        ["<table><tr><th>인증번호</th><td><input></td></tr></table>", "482913"],
+        ["<div><span>결제 비밀 번호</span><div><input></div></div>", "482913"],
+        ['<input aria-label="송금 암호">', "probe-word"],
+        ['<h2>인증번호 입력</h2><input placeholder="숫자 6자리">', "482913"],
+        ['<h2>인증번호 입력</h2><input aria-label="숫자 입력">', "482913"],
+        [
+          '<h2>결제 비밀번호 입력</h2><input placeholder="숫자 6자리">',
+          "482913",
+        ],
+        ['<h2>인증번호 입력</h2><input aria-label="받은 값">', "482913"],
       ];
       for (const [html, secret] of secrets) {
         await page.setContent(html);
@@ -405,6 +416,19 @@ test(
         assert.equal(result.elements[0].value_present, true);
         assert.equal(result.elements[0].value_truncated, undefined);
       }
+
+      // 한 글자씩 나눈 칸은 칸마다 가리고, 같은 인증 화면의 다른 칸도 값을 주지 않는다
+      await page.setContent(
+        `<h2>인증번호 입력</h2><label>이름<input value="probe-name"></label><div>${"482913".replace(/./g, '<input maxlength="1" value="$&">')}</div>`,
+      );
+      const cells = (await read()).elements;
+      assert.deepEqual(
+        cells.map((row: Record<string, unknown>) => [
+          row.value,
+          row.value_withheld,
+        ]),
+        Array(7).fill([undefined, true]),
+      );
 
       await page.setContent(`
         <table><tr><th>휴대폰</th><td><input name=hp1 value=010><input name=hp2 value=6182><input name=hp3 value=9374></td></tr>

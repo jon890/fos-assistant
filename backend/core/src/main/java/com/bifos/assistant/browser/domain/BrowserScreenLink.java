@@ -385,6 +385,15 @@ public interface BrowserScreenLink {
     Reply<Screen> read(Target target, Rules rules);
 
 
+    /** 제출 당시의 주문서와 그 주문서가 연 현재 창이다. 비서가 번호를 고르지 않는다. */
+    record OrderLookup(String sheet, String popup, String sheetUrl, String document) {
+    }
+
+
+    /** 현재 창은 그대로 두고 제출한 주문서에서 내역을 열어 한 번 읽는다. */
+    Reply<Screen> readOrders(Target target, Rules rules, OrderLookup lookup, String url);
+
+
     /** 지금 화면의 보이는 영역을 찍는다. */
     Reply<Screen> screenshot(Target target, Rules rules);
 

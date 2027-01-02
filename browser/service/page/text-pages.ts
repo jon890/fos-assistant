@@ -61,7 +61,6 @@ export interface TextPage {
   document?: string;
   payment_screen?: boolean;
   payment_rule?: string;
-  authentication_required?: boolean;
 }
 
 interface Copy {
@@ -190,13 +189,8 @@ export class TextPages {
       this.whole(page, copy);
     };
     if (!kept) return whole("expired");
-    // 결제와 인증 화면은 금액이나 조건을 앞 글의 기억으로 판단하지 않게 늘 전체를 준다
-    if (
-      kept.view !== copy.view ||
-      page.payment_screen ||
-      page.authentication_required
-    )
-      return whole("screen");
+    // 결제 화면은 금액이나 조건을 앞 글의 기억으로 판단하지 않게 늘 전체를 준다
+    if (kept.view !== copy.view || page.payment_screen) return whole("screen");
     if (copy.lines.some((line) => line.length > limits.MAX_TEXT))
       return whole("changed");
     const known = kept.lines.filter((_, at) => kept.given[at]);
@@ -237,14 +231,8 @@ export class TextPages {
         page.document,
         page.payment_screen,
         page.payment_rule,
-        page.authentication_required,
       ]),
-      view: JSON.stringify([
-        tabId,
-        page.document,
-        page.payment_screen,
-        page.authentication_required,
-      ]),
+      view: JSON.stringify([tabId, page.document, page.payment_screen]),
       text: page.text,
       lines,
       given: lines.map(() => false),

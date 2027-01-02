@@ -333,12 +333,11 @@ class McpBrowserFileUploadToolTest {
 
 
     @Test
-    @DisplayName("로그인 화면이나 본인 인증 화면이라는 까닭으로는 올리기를 거절하지 않는다. 화면 조작과 같은 규칙이다")
-    void uploadsOnLoginAndIdentityScreen() throws Exception {
+    @DisplayName("로그인 화면이라는 까닭으로는 올리기를 거절하지 않는다. 화면 조작과 같은 규칙이다")
+    void uploadsOnLoginScreen() throws Exception {
         long mine = keep(dad, "모임 안내.pdf", PDF);
         openForm();
         judgeRuns.answer("{\"login\": true, \"stage\": \"credentials\"}");
-        cdp.pageRead = FORM.replace("\"elements\":", "\"authentication_required\":true,\"elements\":");
         read();
 
         Answer uploaded = upload("e1", "/files?item=" + mine);

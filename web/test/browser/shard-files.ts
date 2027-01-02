@@ -145,7 +145,6 @@ export const PURE_SPECS = [
   "card-place.spec.ts",
   "message-list-card.spec.ts",
   "page-read-script.spec.ts",
-  "payment-keypad.spec.ts",
   "login-form-script.spec.ts",
   "login-keep-dialog.spec.ts",
   "login-keep-script.spec.ts",

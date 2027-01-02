@@ -37,8 +37,8 @@
 
 | 폴더 | 브라우저의 일 | 우리 규칙 | 지울 것 |
 | --- | --- | --- | --- |
-| `act` 5,183 | `navigation` 121, `openings` 268, `submissions` 102, `document-guard` 250, `opened-window` 531, `text-input` 76, `targets` 342, `dialog-guard` 352, `dialogs` 620, `files` 443, `acts` 가운데 465, `value-fill` 가운데 100 | `filled-values` 267, `find-value` 444, `character-names` 70, `acts` 가운데 200(효과에 따른 허용), `value-fill` 가운데 359(계정 대조, 새 비밀번호 화면) | `acts` 가운데 104(`payment_screen`, 키패드 거절), 펼치기 요소 다시 찾기 69(`acts`, `targets`) |
-| `page` 5,239 | `page-around` 159, `page-command` 309, `page-cover` 44, `page-element` 249, `document` 137, `read-values` 16. 섞인 것에서 `screen-parts` 430, `frames` 197, `page-list` 156, `page-read` 150, `screenshot` 90, `page-values` 30 | `page-heading` 218(이체), `page-press` 142, `page-text` 68, `photo-check` 272, `typed-codes` 101, `page-address` 37, `text-lines` 157, `text-pages` 289. 섞인 것에서 `page-list` 300, `screen-parts` 167, `page-payment` 119(이체), `screenshot` 85, `frames` 84, `page-values` 74, `page-read` 68 | `page-keypad` 336, `page-payment` 가운데 200(결제 이름), `page-secret` 444(비밀 칸 옆의 양식과 키패드, 인증 화면), `page-read` 가운데 30, 펼치기 요소 규칙 81(`page-press` 65, 나머지 셋 16) |
+| `act` 5,183 | `navigation` 121, `openings` 268, `submissions` 102, `document-guard` 250, `opened-window` 531, `text-input` 76, `targets` 342, `dialog-guard` 352, `dialogs` 620, `files` 443, `acts` 가운데 465, `value-fill` 가운데 100 | `filled-values` 267, `find-value` 444, `character-names` 70, `acts` 가운데 200(효과에 따른 허용), `value-fill` 가운데 359(계정 대조, 새 비밀번호 화면) | `acts` 가운데 104(`payment_screen`, 키패드 거절. 키패드 거절은 지웠다), 펼치기 요소 다시 찾기 69(`acts`, `targets`) |
+| `page` 5,239 | `page-around` 159, `page-command` 309, `page-cover` 44, `page-element` 249, `document` 137, `read-values` 16. 섞인 것에서 `screen-parts` 430, `frames` 197, `page-list` 156, `page-read` 150, `screenshot` 90, `page-values` 30 | `page-heading` 218(이체), `page-press` 142, `page-text` 68, `photo-check` 272, `typed-codes` 101, `page-address` 37, `text-lines` 157, `text-pages` 289. 섞인 것에서 `page-list` 300, `screen-parts` 167, `page-payment` 119(이체), `screenshot` 85, `frames` 84, `page-values` 74, `page-read` 68 | `page-keypad` 336(지웠다), `page-payment` 가운데 200(결제 이름), `page-secret` 444(비밀 칸 옆의 양식과 키패드. 인증 화면은 지웠다), `page-read` 가운데 30, 펼치기 요소 규칙 81(`page-press` 65, 나머지 셋 16) |
 | `payment` 155 | | `payment-navigation` 155 | |
 | `server` 3,647 | `action-log` 255, `auth` 117, `blocked-tab` 74, `connection` 401, `operations` 196, `protocol` 368, `server` 561, `windows` 397, `screen-service` 가운데 750 | `sites` 87, `screen-service` 가운데 300 | `screen-service` 가운데 141 |
 | `stream` 1,035 | 모두 | | |
@@ -46,7 +46,7 @@
 
 `tools/agent-tools` 802줄은 비서에게 주는 도구의 이름과 글이고, `synthetic` 1,045줄은 평가용 모의 가게다.
 
-지울 것은 대부분 이미 있는 계획의 몫이다. 로그인은 [비서가 이어서 하는 로그인](../assistant-login/design.md#pr-나눔) 의 4~6번이, 키패드와 인증 화면, 결제 이름 규칙은 [결제 화면 판단](../../connectors/money-screen-judgment/design.md#pr-나눔) 의 3번과 5번이 갖는다. 이 설계가 더한 것은 `page-secret` 의 양식 잠금이다. **이체 화면의 잠금(`confirmsTransfer`)과 비밀 칸 자체의 가리기는 두 계획 모두 남긴다.** 그래서 옮길 규칙이다.
+지울 것은 대부분 이미 있는 계획의 몫이다. 로그인은 [비서가 이어서 하는 로그인](../assistant-login/design.md#pr-나눔) 의 4~6번이, 키패드와 인증 화면은 [결제 화면 판단](../../connectors/money-screen-judgment/design.md#pr-나눔) 의 3번이 지웠고, 결제 이름 규칙은 5번이 갖는다. 이 설계가 더한 것은 `page-secret` 의 양식 잠금이다. **이체 화면의 잠금(`confirmsTransfer`)과 비밀 칸 자체의 가리기는 두 계획 모두 남긴다.** 그래서 옮길 규칙이다.
 
 ### 먼저 지울 것
 
@@ -64,18 +64,23 @@
 
 | 남는 것 | 줄 | 언제 | 지금 지우지 못하는 까닭 |
 | --- | --- | --- | --- |
-| `authentication_required` 로 거절하는 갈래 | 50 | [결제 인증 넘기기](#결제를-보낸-뒤의-인증-화면) 바로 뒤 | 결제를 보낸 직후의 인증 화면을 `BrowserPurchaseGrant` 가 이 신호로 알아본다. 먼저 지우면 결제 비밀번호 화면이 사람에게 넘어가지 않는다 |
-| `page-secret.ts` 전체와 `page-keypad.ts` | 780 | 결제 화면 판단 2-2 뒤, 양식 잠금을 지우는 PR 에서 한꺼번에 | 비밀번호 양식의 잠금이 `linkedKeypad`, `crowded`, `protectKeypad` 의 답을 쓴다. 이것만 먼저 지우면 보안 키패드가 든 양식의 제출 단추가 열린다. `page-keypad` 의 답도 결제 화면 잠금이 쓴다 |
+| `page-secret.ts` 전체 | 444 | 결제 화면 판단 2-2 뒤, 양식 잠금을 지우는 PR 에서 한꺼번에 | 비밀번호 양식의 잠금이 `linkedKeypad`, `crowded`, `protectKeypad` 의 답을 쓴다. 이것만 먼저 지우면 보안 키패드가 든 양식의 제출 단추가 열린다 |
 | `page-payment.ts` 의 결제 이름 규칙과 딸린 갈래 | 약 284 | 결제 화면 판단 2-2, 2-3 뒤, 위와 같은 PR | 지금은 비서가 "구매 단추" 라고 적은 누르기만 빠른 모델이 다시 본다. 비서가 아니라고 적은 "결제하기" 를 막는 것이 이 규칙뿐이다 |
 | `login/` 의 나머지 화면 판단과 그것을 부르는 `screen-service` 갈래 | 3,292 | 로그인 설계의 4~6번 | 지금 로그인 카드, 자동 로그인, 간편인증이 `login-screen`, `login-fill`, `login-page` 로 돈다. 비서가 이어받기 전에 지우면 로그인이 멈춘다 |
 | 이체 화면 잠금, 비밀 칸 자체의 가리기 | 0 | 지우지 않고 옮긴다 | 송금은 사람이 직접 누른다는 결정과 비밀값 보호다 |
 
-- **잠금이 쓰는 찾기 함수는 잠금보다 먼저 지우지 않는다.** 대신할 보호가 들어간 뒤 함께 지운다. 그래서 결제 화면 판단의 3번은 "신호로 거절하는 갈래" 와 "찾기 함수" 로 나뉜다. 그 문서는 #3192 가 고치고 있어, 갈래를 지우는 PR 이 함께 고친다.
+- **결제 화면 판단의 3번이 이 순서보다 먼저 들어갔다.** `authentication_required` 로 거절하던 갈래와 `page-keypad.ts` 를 함께 지웠다(사용자 작업 지시 2026-12-28). 비밀번호 양식의 잠금(`linkedKeypad`, `crowded`, `protectKeypad`)은 `page-secret.ts` 에 남아 보안 키패드가 든 양식의 제출 단추는 계속 잠긴다. 비밀 칸이 없는 키패드 화면은 비서의 판단만 지킨다. [결제를 보낸 뒤의 인증 화면](#결제를-보낸-뒤의-인증-화면) 의 탭 묶기가 들어가면 그 탭의 누르기를 서버가 다시 거절한다.
 - 2-2 와 2-3 은 아직 열린 PR 이 없다. 첫 PR 다음은 결제 인증 넘기기와 2-2 이고, 둘은 서로 기다리지 않는다. 2-2 가 기다리던 #2297 은 머지하지 않고 닫혔으므로 범위를 다시 맞춘다.
 
 ### 결제를 보낸 뒤의 인증 화면
 
-지금은 이미지가 "인증 화면" 이라고 알리고(`authentication_required`), 결과를 기다리는 결제가 있으면 Control Plane 이 그 탭을 그 결제 묶음의 인증 카드로 넘긴다. 이미지의 신호 대신 **어느 탭이 그 결제의 것인지는 Control Plane 이 알고, 인증 화면인지는 비서가 읽고 판단한다.** 탭의 연결(`SentPaymentTabs`)과 결제 묶음에 적는 기억(`SentPaymentRecords`)은 코드에 있고, 도구는 아직 그것을 쓰지 않는다. 마지막 선택으로 비서가 보낸 결제에만 쓴다.
+**결제에 딸린 창은 서버가 확인하고, 인증 화면인지는 비서가 읽고 판단한다.** 마지막 선택으로 보낸 결제의 결과를 기다리는 동안에만 적용한다.
+
+- 제출 때 새 창이 열리면 결제 묶음과 전송 시도에 원래 주문서의 탭과 문서, 새 창을 연결한다. 비서가 먼저 새 창을 읽고, 결제 인증을 기다리면 조작 없이 같은 결제의 인증 카드로 넘긴다. 최초 인계 때는 제출 당시 브라우저와 탭이 일치해야 한다. 새 창이 없었다면 누른 탭을 대조한다. 기록을 잃었으면 사용자에게 확인을 요청한다. 같은 전송 시도에서 이미 인증을 넘겼다면 추가 인증은 이후에 뜬 창에서도 받을 수 있다.
+- 아직 인증이 보이지 않아 비서가 주문 내역 주소를 열면, 서버는 새 창을 그대로 두고 원래 주문서에서 내역을 한 번 읽는다. 원래 문서에 보이는 같은 출처의 링크만 허용한다. 비서에게는 내역 글만 주며 다른 탭을 고르거나 그 탭의 요소를 누르는 권한은 주지 않는다. 비서는 현재 창을 다시 읽어 늦게 뜬 인증부터 사용자에게 넘긴다.
+- 사용자, 작업, 전송 시도, 브라우저와 두 창의 연결이 불확실하면 조회를 멈추고 사용자에게 확인을 요청한다. 다시 제출하지 않는다. 서버를 다시 띄워 연결을 잃은 때도 같다.
+
+아래는 제출 뒤에 따로 열린 창까지 아우르는 설계다. 전체 탭 묶기(`SentPaymentTabs`)와 주소 기억(`SentPaymentRecords`)은 아직 도구에 연결하지 않았다.
 
 1. 결제 단추를 보낼 때 Control Plane 이 결제 묶음에 누른 탭과 보낸 때를 잇는다. 그 탭이 연 탭과, 보낸 뒤 누가 열었는지 모르는 새 탭도 그 묶음의 탭이다. 비서가 직접 연 탭과 보통 탭을 눌러 열린 탭, 다른 대화나 하위 작업이 연 탭은 넣지 않는다. 새 탭은 언제 떠도 다음 읽기나 탭 목록에서 이어진다.
 2. 결제를 보낸 뒤 6번의 길로 풀릴 때까지 묶음의 탭에서는 읽기, 다른 주소 열기, 넘기기만 받는다. 누르기와 입력은 화면의 뜻과 상관없이 거절한다. 비서가 인증 화면을 알아보지 못해도 비밀번호 키패드를 누르지 못한다. 결과를 확인하는 조작은 막지 않는다.
@@ -95,7 +100,7 @@
 7. 기억한 주소는 결과를 알았거나 그 브라우저가 꺼졌을 때부터 쓰지 않는다. 그 밖에는 버리지 않는다. 탭이 떠나거나 닫힌 것, 시간이 지난 것으로는 버리지 않는다. 판단이 주문 내역이나 완료라고 답한 주소를 빼는 것(2번)은 그대로다. 시도 기록은 묶음이 결과 모름으로 닫혀도 남으므로 기억도 거기 남는다.
    - 결제 화면의 주소가 늘 같은 사이트에서는 새 구매가 막힐 수 있다. 그때 비서는 주문 내역에서 앞 결제의 결과부터 확인한다.
 
-이 흐름을 넣는 PR 은 지금 신호를 읽는 자리(`paymentAuthentication`, `submit` 의 바로 뒤 읽기)를 함께 바꾸고, 결제 직후와 새 탭에 늦게 뜬 인증, 내역 화면에서 기간을 고르는 확인(사이트가 스스로 내역으로 옮긴 때와 다시 뜬 뒤 포함), 결과 모름으로 닫힌 뒤 남은 인증 화면을 실제 모델로 3번씩 돌린다. 앱 승인처럼 키패드도 번호 칸도 없는 화면도 넣는다.
+이 흐름을 넣는 PR 은 결과를 기다리는지만 보는 자리(`awaitsVerification`)에 탭의 대조를 더하고, 결제 직후와 새 탭에 늦게 뜬 인증, 내역 화면에서 기간을 고르는 확인(사이트가 스스로 내역으로 옮긴 때와 다시 뜬 뒤 포함), 결과 모름으로 닫힌 뒤 남은 인증 화면을 실제 모델로 3번씩 돌린다. 앱 승인처럼 키패드도 번호 칸도 없는 화면도 넣는다.
 
 ### 동작마다
 
@@ -104,7 +109,7 @@
 | 지금 동작 | 나눔 | 바꾼 뒤 |
 | --- | --- | --- |
 | `ready`, `startup.trim`, `screen.recover` | 브라우저의 일 | [띄우는 곳의 계약](#갖고-있는-곳의-계약) 의 구현 안 |
-| `screen.read` | 섞임 | 읽기. 사실만 준다. `human_only`, `reason`, `effect`, `free_click`, `payment_screen`, `authentication_required` 를 답에서 뺀다 |
+| `screen.read` | 섞임 | 읽기. 사실만 준다. `human_only`, `reason`, `effect`, `free_click`, `payment_screen` 을 답에서 뺀다 |
 | `screen.act`, `screen.navigate`, `screen.blank`, `screen.dialog` | 섞임 | 조작. 허용 판정과 막을 주소 목록을 요청에서 뺀다 |
 | `screen.screenshot` | 섞임 | 사진. 칠할 자리를 받는다 |
 | `screen.tabs`, `screen.windows`, `screen.close`, `screen.trim` | 브라우저의 일 | 탭. 남길 탭은 부르는 쪽이 고른다 |
@@ -696,8 +701,8 @@ ACP 자리에 맞는 표준은 브라우저 쪽에서 둘로 나뉜다. 화면�
 | 지우기 1 | [먼저 지울 것](#먼저-지울-것). 펼치기 요소 규칙. 끝났다 | 150 |
 | 지우기 2 | 완료. [#3192](https://github.com/jon890/fos-assistant/pull/3192) 이후 부르는 곳이 없는 `screen.entry` 와 `login-release.ts` 를 제거했다. 간편인증이 쓰는 `login.release` 동작은 유지한다 | 420 |
 | 넘기기 | [결제를 보낸 뒤의 인증 화면](#결제를-보낸-뒤의-인증-화면) 을 결제 묶음과 잇는다. 백엔드만 고친다. 고정할 테스트: `forgetsPaymentAddressesWhenOrderIsAbsent`(내역에 주문이 없으면 새 주문서를 누를 수 있다), `reportsClosedPaymentScreenWithoutReopening`(닫힌 결제는 다시 열지 않고 사실을 돌려준다), `keepsPaymentAddressesUntilResultOrBrowserStops`(탭이 떠나거나 닫혀도 기억하고, 결과를 알거나 브라우저가 꺼지면 버린다) | 0 |
-| 지우기 3 | 넘기기 뒤. `authentication_required` 로 거절하는 갈래. 숫자 단추가 많은 좌석 화면이 풀린다 | 50 |
-| 지우기 4 | [결제 화면 판단](../../connectors/money-screen-judgment/design.md#pr-나눔) 의 2-2, 2-3 뒤. 양식 잠금과 결제 이름 규칙, 그 둘이 쓰는 키패드와 인증 찾기를 한꺼번에 | 1,064 |
+| 지우기 3 | `authentication_required` 로 거절하는 갈래와 `page-keypad.ts`. 숫자 단추가 많은 좌석 화면이 풀린다. 넘기기보다 먼저 끝났다 | 386 |
+| 지우기 4 | [결제 화면 판단](../../connectors/money-screen-judgment/design.md#pr-나눔) 의 2-2, 2-3 뒤. 양식 잠금과 결제 이름 규칙을 한꺼번에 | 728 |
 | 도구 | [누르는 도구 둘을 하나로](#비서의-도구-줄이기) 합치고, 이어지는 PR 이 도구 글의 원본을 이미지에서 뺀다. [#3206](https://github.com/jon890/fos-assistant/pull/3206) 과 #3192 가 같은 글을 고치므로 그 뒤다 | 802 |
 | 지우기 5 | [비서가 이어서 하는 로그인](../assistant-login/design.md#pr-나눔) 의 4~6번. 로그인 전용 탭과 읽기 | 3,292 |
 | 옮기기 1 | `BrowserDriver` 와 `ScreenFacts` 를 들이고 읽기를 사실로 바꾼다. 글 나누기, 요소 고르기, 새 줄만 주기를 옮긴다. 읽기 답을 봉인한다 | 898 |
@@ -742,7 +747,7 @@ ACP 자리에 맞는 표준은 브라우저 쪽에서 둘로 나뉜다. 화면�
 | DECISION11 | 점으로 보이는 칸의 값 | 브라우저가 글자를 주지 않는다 | 작성자 | 비밀번호가 브라우저를 나올 일이 거의 없어진다. 칸의 뜻을 판단하지 않고 보이는 모습만 본다 |
 | DECISION12 | 이동의 허락 | 허락할 주소 규칙을 브라우저에 보내지 않고, 붙잡은 요청을 Control Plane 이 보고 푼다 | 작성자 | 주소 규칙을 보내면 판단이 다시 브라우저 안으로 들어간다. 제출하는 단계에만 왕복 하나가 는다 |
 | DECISION13 | 필수 테스트를 통과하지 못한 브라우저 | 읽기 전용으로도 운영에 쓰지 않는다 | 작성자 | 무엇이 되는지 따지는 갈래가 부르는 쪽에 생긴다 |
-| DECISION14 | 첫 PR 의 범위 | 펼치기 요소 규칙만 지운다. 키패드와 인증 찾기는 그 답을 쓰는 잠금과 함께 지운다 | 순서의 맨 앞에 두는 것은 작업 지시 2026-12-27, 범위는 작성자 | 양식 잠금, 결제 잠금, 결제 인증 넘기기가 그 답을 쓴다. [까닭](#먼저-지울-것) |
+| DECISION14 | 첫 PR 의 범위 | 펼치기 요소 규칙만 지운다. 화면 전체의 키패드와 인증 찾기는 [결제 화면 판단의 3번](../../connectors/money-screen-judgment/spec.md#pr-나눔)이 지웠다 | 순서의 맨 앞에 두는 것은 작업 지시 2026-12-27, 범위는 작성자 | 양식 잠금, 결제 잠금, 결제 인증 넘기기가 그 답을 쓴다. [까닭](#먼저-지울-것) |
 | DECISION15 | 결제 인증 화면을 알아보는 곳 | 탭은 Control Plane 이 결제 묶음에 잇고, 인증 화면인지는 비서가 판단한다. 결제 화면에서 이어진 탭의 누르기는 거절한다. 결과를 알았거나, 다른 주소로 떠났거나, 판단이 주문 내역이나 완료라고 답했을 때만 푼다. 시간 제한이나 결과 모름으로 닫힌 것으로는 풀지 않는다. 팝업의 거절 단추는 받는다 | 작성자 | 판단을 브라우저에 두지 않으면서, 비서가 틀려도 결제 비밀번호 화면을 누르지 못한다. 결과 확인에 쓰는 조작은 남긴다 |
 | DECISION16 | 확인하지 못한 영역 | 사실로 알리고, 자리를 모르면 사진을 거절한다 | 작업 지시 2026-12-27 | 가릴 자리를 모르면 가렸다고 말할 수 없다 |
 

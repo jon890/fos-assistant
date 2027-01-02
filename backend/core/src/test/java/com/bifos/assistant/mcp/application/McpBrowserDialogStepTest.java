@@ -473,7 +473,7 @@ class McpBrowserDialogStepTest {
 
     private static ScreenRead page(String tabId, boolean payment, String label, String url) {
         return new ScreenRead(tabId, new PageRead(PageReadStatus.OK, "shop.example.test", "주문", "", false,
-            List.of(Map.of("ref", "e1", "kind", "button", "label", label)), false, "S1", "", payment, false), null, url, "1");
+            List.of(Map.of("ref", "e1", "kind", "button", "label", label)), false, "S1", "", payment), null, url, "1");
     }
 
 

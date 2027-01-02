@@ -434,7 +434,7 @@ class PaymentWrapUpTest extends ProductOfferTestBase {
     @DisplayName("사람이 결제한 주문서는 완료 화면만으로 닫지 않고 같은 대화의 주문 내역을 대조한다")
     void requiresOrderHistoryAfterManualPayment() throws Exception {
         Long origin = jdbc.queryForObject("select id from agent_execution where hermes_session_id = ? order by id limit 1", Long.class, session);
-        paymentHandoffs.open(user.id(), origin, "TAB7", PaymentHandoffs.Stage.ORDER_SHEET,
+        paymentHandoffs.open(user.id(), origin, "TAB7",
             new PaymentHandoffs.Order("가게", "두유", List.of("빨강"), 2, 15900L));
         ConnectorAction handoff = actions.findAll().stream().filter(row -> row.handoff() != null && "TAB7".equals(row.handoff().tab()))
             .findFirst().orElseThrow();
@@ -456,7 +456,7 @@ class PaymentWrapUpTest extends ProductOfferTestBase {
     @DisplayName("승인 카드가 없는 주문서 넘기기는 결제했어요 뒤 결제 중이어도 확정 단추를 보지 않고 팝업 정리로 간다")
     void orderSheetNeverConfirms() throws Exception {
         Long origin = jdbc.queryForObject("select id from agent_execution where hermes_session_id = ? order by id limit 1", Long.class, session);
-        var opened = paymentHandoffs.open(user.id(), origin, "TAB7", PaymentHandoffs.Stage.ORDER_SHEET,
+        var opened = paymentHandoffs.open(user.id(), origin, "TAB7",
             new PaymentHandoffs.Order("가게", "두유", List.of("빨강"), 2, 18900L));
         assertThat(opened.opened()).isTrue();
         ConnectorAction handoff = actions.findAll().stream().filter(row -> row.handoff() != null && "TAB7".equals(row.handoff().tab()))
@@ -607,7 +607,7 @@ class PaymentWrapUpTest extends ProductOfferTestBase {
     @DisplayName("직접 결제하던 주문서에서 서버가 카드를 마치면 그만둔 것으로 끝내지 않고 주문 내역을 읽는다")
     void giveBackOfOrderSheetLooksUp(boolean newMessage) {
         Long origin = jdbc.queryForObject("select id from agent_execution where hermes_session_id = ? order by id limit 1", Long.class, session);
-        paymentHandoffs.open(user.id(), origin, "TAB7", PaymentHandoffs.Stage.ORDER_SHEET,
+        paymentHandoffs.open(user.id(), origin, "TAB7",
             new PaymentHandoffs.Order("가게", "두유", List.of("빨강"), 2, 15900L));
         ConnectorAction handoff = actions.findAll().stream().filter(row -> row.handoff() != null && "TAB7".equals(row.handoff().tab()))
             .findFirst().orElseThrow();
@@ -649,7 +649,7 @@ class PaymentWrapUpTest extends ProductOfferTestBase {
     @Test
     @DisplayName("사람이 마쳤다고 한 주문서의 정리 중인 탭은 닫힌 넘기기여도 그 범위에서 조작할 수 있어 허락한 닫기를 누르고, 다른 범위에는 열어 주지 않는다")
     void wrappingOrderSheetTabCanBeOperated() throws Exception {
-        orderSheetWrapping(PaymentHandoffs.Stage.ORDER_SHEET);
+        orderSheetWrapping();
         var since = now.minus(Duration.ofHours(1));
 
         assertThat(keptTabs.protection(user.id(), "TAB7", since, new BrowserTabScope(conversationId(), null)))
@@ -663,7 +663,7 @@ class PaymentWrapUpTest extends ProductOfferTestBase {
     @DisplayName("주문서를 직접 결제한 뒤 팝업을 닫아 달라고 새 말로 부탁해도, 넘긴 화면을 떠나지 않았으면 거절 단추만 받는다")
     void nextMessageOnHandedScreenStaysGuarded() throws Exception {
         linkPurchaseQuestion(session, true);
-        orderSheetWrapping(PaymentHandoffs.Stage.ORDER_SHEET);
+        orderSheetWrapping();
         doReturn(Optional.empty()).when(paymentScreens).declineTarget(any(), any(), any());
         var steps = List.of(PageStep.click("e2"));
         assertThat(popups.decide(origin(), "TAB7", popupPage(), steps)).as("같은 요청").isEqualTo(Decision.REFUSE);
@@ -677,7 +677,7 @@ class PaymentWrapUpTest extends ProductOfferTestBase {
     @DisplayName("비서가 그 탭에 다른 주소를 열어 넘긴 화면을 떠났으면 새 요청의 조작을 옛 주문서 정리 기록이 막지 않고, 같은 요청이거나 같은 주소를 다시 열었으면 그대로 거절 단추만 받는다")
     void newRequestAfterLeavingHandedScreenIsNotHeld() throws Exception {
         linkPurchaseQuestion(session, true);
-        orderSheetWrapping(PaymentHandoffs.Stage.ORDER_SHEET);
+        orderSheetWrapping();
         doReturn(Optional.empty()).when(paymentScreens).declineTarget(any(), any(), any());
         var steps = List.of(PageStep.click("e2"));
         String handed = "https://shop.example/order/1";
@@ -708,19 +708,9 @@ class PaymentWrapUpTest extends ProductOfferTestBase {
     }
 
 
-    @Test
-    @DisplayName("주문서를 직접 결제한 뒤 남은 인증까지 마쳤다고 한 탭은 새 요청이 와도 거절 단추만 받는다")
-    void newRequestKeepsVerifiedOrderSheetGuarded() throws Exception {
-        linkPurchaseQuestion(session, true);
-        orderSheetWrapping(PaymentHandoffs.Stage.VERIFY);
-        doReturn(Optional.empty()).when(paymentScreens).declineTarget(any(), any(), any());
-        assertThat(popups.decide(asking(-1L), "TAB7", popupPage(), List.of(PageStep.click("e2")))).isEqualTo(Decision.REFUSE);
-    }
-
-
     /** 화면을 넘기고 사람이 마쳤다고 했지만 완료 화면이 아니라 정리 중인 주문서 묶음을 만든다. */
-    private void orderSheetWrapping(PaymentHandoffs.Stage stage) {
-        paymentHandoffs.open(user.id(), origin().id(), "TAB7", stage, null);
+    private void orderSheetWrapping() {
+        paymentHandoffs.open(user.id(), origin().id(), "TAB7", null);
         ConnectorAction handoff = actions.findAll().stream().filter(row -> row.handoff() != null && "TAB7".equals(row.handoff().tab()))
             .findFirst().orElseThrow();
         doReturn(ACTIVE).when(paymentScreens).judge(any(), any(), any(), any(), any());

@@ -116,7 +116,7 @@ public class McpBrowserClicks {
                 if (observed != seen && seen.read().paymentScreen() && !observed.read().paymentScreen()) {
                     return replies.orderSheet(caller, seen, observed, List.of(PageStep.click(ref)), false, null);
                 }
-                if (!seen.read().paymentScreen() && !seen.read().authenticationRequired()
+                if (!seen.read().paymentScreen()
                     && (purchase.choiceTab(caller) || !purchase.restrictFreeClick(caller, target, seen.documentUrl()))) {
                     var found = purchase.clickRef(caller, observed, ref);
                     if (found.isEmpty()) {
@@ -125,10 +125,6 @@ public class McpBrowserClicks {
                     clickRef = found.get().ref();
                 } else if (purchase.stale(caller, observed, List.of(ref))) {
                     return replies.readFailure(PageReadStatus.PAGE_CHANGED);
-                }
-                // 결제 인증은 비서가 누르지 않고 결제 넘기기의 인증 단계로 보낸다
-                if (root == null && purchase.paymentAuthentication(caller, seen)) {
-                    return McpBrowserActPlan.verificationRequired(resources);
                 }
                 if (seen.read().paymentScreen()) {
                     toolSites.recordRule(caller.executionId(), caller.context().toolCallId(), McpBrowserActPlan.paymentRule(caller, seen.read()));
@@ -170,9 +166,6 @@ public class McpBrowserClicks {
         if (purchase.restrictFreeClick(caller, seen.tabId(), seen.documentUrl())) {
             return Optional.of(purchasePage());
         }
-        if (seen.read().authenticationRequired()) {
-            return Optional.of(identityRequired(caller, seen));
-        }
         return seen.read().element(ref).filter(element -> !byAddress(element))
             .map(element -> result(caller, new PageClick(Boolean.TRUE.equals(element.get("human_only")) ? PageClick.Status.HUMAN_ONLY
                 : PageClick.Status.WRITE_REQUIRED, ""), seen.tabId(), replies, null, false, false, false));
@@ -197,12 +190,6 @@ public class McpBrowserClicks {
     private static boolean byAddress(Map<String, Object> element) {
         return "link".equals(element.get("kind")) && Boolean.TRUE.equals(element.get("free_click"))
             && element.get("effect") instanceof String effect && effect.startsWith("link:");
-    }
-
-
-    private Map<String, Object> identityRequired(McpCaller caller, ScreenRead seen) {
-        toolSites.recordRule(caller.executionId(), caller.context().toolCallId(), McpBrowserActPlan.identityRule(caller, seen.read()));
-        return McpBrowserActPlan.identityRequired();
     }
 
 

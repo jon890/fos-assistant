@@ -329,7 +329,7 @@ public class BrowserPageActs {
             return new ActStep(BrowserScreenLink.CLICK, step.target(), null, null, null, false, false, confirm ? "payment-confirm" : "payment-dismiss");
         }
         if (authority == Authority.SHOPPING) {
-            if (seen.read().paymentScreen() || seen.read().authenticationRequired() || !PageRead.delegatable(row)) {
+            if (seen.read().paymentScreen() || !PageRead.delegatable(row)) {
                 return null;
             }
             return new ActStep(step.action(), step.target(), step.text(), step.option(), null, false, false, "delegated");

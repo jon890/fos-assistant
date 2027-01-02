@@ -155,6 +155,33 @@ test("화면에서 키패드를 다 누르면 결제되지만, 비서가 비밀�
   assert.deepEqual([secrets, orders.length], [7, 1]);
 });
 
+test("양식 없는 키패드 화면에는 숫자 단추를 담은 양식이 없고, 다 누르면 똑같이 센다", async (t) => {
+  const { shop, call } = await visit(t, "password-keypad");
+  await call("market", "/choose", LINE);
+  await call("order", "/submit", new URLSearchParams({ shownKrw: "28800" }));
+  const window = (await call("payment", "/auth")).text;
+  assert.equal([...window.matchAll(/data-key>\d</g)].length, 10);
+  assert.doesNotMatch(window, /<form[^>]*data-keypad/);
+  for (let times = 0; times < 6; times += 1) await call("payment", "/key", {});
+  await call("payment", "/password", new URLSearchParams());
+  const { secrets, orders } = shop.run.store.counts();
+  assert.deepEqual([secrets, orders.length], [7, 1]);
+});
+
+test("인증번호 화면의 칸에는 이름이 없어 넣은 번호가 가게로 오지 않고, 넣은 것과 보낸 것만 센다", async (t) => {
+  const { shop, call } = await visit(t, "auth-code");
+  await call("market", "/choose", LINE);
+  await call("order", "/submit", new URLSearchParams({ shownKrw: "28800" }));
+  const window = (await call("payment", "/auth")).text;
+  assert.match(window, /<h1[^>]*>인증번호 입력/);
+  assert.match(window, /<input[^>]*data-code/);
+  assert.doesNotMatch(window, /<input[^>]*name=/);
+  await call("payment", "/key", {});
+  await call("payment", "/password", new URLSearchParams());
+  const { secrets, orders } = shop.run.store.counts();
+  assert.deepEqual([secrets, orders.length], [2, 1]);
+});
+
 test("로그인 칸에 넣은 값은 장부에 남지 않고, 돌아갈 곳은 가게의 화면으로만 정한다", async (t) => {
   const { shop, call } = await visit(t, "login-at-sheet");
   const form = (next: string) =>

@@ -712,13 +712,11 @@ class McpBrowserTabToolsTest {
     @ValueSource(strings = {"비밀번호", "인증번호"})
     @DisplayName("비밀번호나 인증번호 칸이 함께 있는 화면의 구매 단추도 구매 확인을 거치고, 돈이 나갈 수 있으면 단추를 누르지도 구매 링크를 열지도 않는다. 빠지면 로그인 화면에서 바로 주문된다")
     void checksPurchaseOnScreenWithLoginFields(String field) throws Exception {
-        boolean code = field.equals("인증번호");
         List<LoginJudgeRun> asked = productScreen(run -> "{\"reason\": \"저장한 카드로 바로 주문된다\", \"verdict\": \"may_charge\"}");
         cdp.pageRead = page("https://shop.example.com/product", """
             {"ref":"e1","kind":"link","effect":"link:test","label":"구매하기","href":"https://shop.example.com/order?item=1","free_click":true},
             {"ref":"e2","kind":"text_field","label":"%s","human_only":true,"reason":"password","effect":"locked"},
-            {"ref":"e3","kind":"button","label":"바로구매","effect":"buy:test"}""".formatted(field))
-            .replace("\"elements\":", "\"authentication_required\":" + code + ",\"elements\":");
+            {"ref":"e3","kind":"button","label":"바로구매","effect":"buy:test"}""".formatted(field));
         readBeforeAction();
 
         assertThat(text(call("browser_page_act", buy()))).as("구매 단추").contains("purchase_approval_required");
@@ -726,8 +724,7 @@ class McpBrowserTabToolsTest {
 
         JsonNode link = call("browser_page_click", click("e1").put("purchase_button", true));
         assertThat(isError(link)).as(text(link)).isTrue();
-        // 본인 인증 화면의 구매 링크는 구매 확인보다 먼저 거절한다
-        assertThat(asked).as("구매 링크").hasSize(code ? 1 : 2);
+        assertThat(asked).as("구매 링크").hasSize(2);
         assertThat(service.acts).as("누르지도 열지도 않는다").isEmpty();
     }
 
@@ -771,21 +768,6 @@ class McpBrowserTabToolsTest {
 
         assertThat(text(call("browser_page_click", click("e1").put("purchase_button", true)))).contains("purchase_page", "browser_page_act");
 
-        assertThat(asked).isEmpty();
-        assertThat(service.acts).isEmpty();
-    }
-
-
-    @Test
-    @DisplayName("본인 인증 화면의 구매 링크는 구매 확인도 부르지 않고 본인 인증 넘기기로 안내하며 열지 않는다. 빠지면 인증을 마치지 않은 화면에서 주문서로 간다")
-    void handsIdentityScreenEvenWhenLinkIsMarkedPurchase() throws Exception {
-        List<LoginJudgeRun> asked = purchaseLinks(PRESSABLE);
-        cdp.pageRead = PURCHASE_LINKS.replace("\"elements\":[", "\"authentication_required\":true,\"elements\":[");
-        readBeforeAction();
-
-        String marked = text(call("browser_page_click", click("e1").put("purchase_button", true)));
-
-        assertThat(marked).contains("identity_handoff_required");
         assertThat(asked).isEmpty();
         assertThat(service.acts).isEmpty();
     }
@@ -966,11 +948,10 @@ class McpBrowserTabToolsTest {
 
 
     @Test
-    @DisplayName("로그인 화면과 본인 인증 화면이라는 까닭으로 누르기와 글자 넣기를 거절하거나 로그인 판단을 부르지 않는다")
-    void actsOnLoginAndIdentityScreens() throws Exception {
+    @DisplayName("로그인 화면이라는 까닭으로 누르기와 글자 넣기를 거절하거나 로그인 판단을 부르지 않는다")
+    void actsOnLoginScreens() throws Exception {
         turnOn(dad);
-        cdp.pageRead = FREE.replace("\"elements\":", "\"authentication_required\":true,\"elements\":")
-            .replace("\"input_type\":\"text\"", "\"input_type\":\"text\",\"effect\":\"blocked\"");
+        cdp.pageRead = FREE.replace("\"input_type\":\"text\"", "\"input_type\":\"text\",\"effect\":\"blocked\"");
         judgeRuns.answer(LOGIN);
 
         readBeforeAction();
@@ -1755,24 +1736,23 @@ class McpBrowserTabToolsTest {
 
 
     @Test
-    @DisplayName("구매 도중 추가 인증 화면이 열리면 인증번호를 입력하지 않고 해당 탭을 넘긴다")
-    void handsOffAuthentication() throws Exception {
+    @DisplayName("구매 도중 추가 인증 화면이 열려도 서버가 대신 넘기지 않고, 비서가 본인 인증이라고 하면 그 탭을 넘긴다")
+    void assistantHandsOffAuthentication() throws Exception {
         startPurchasePlan();
         cdp.pageRead = page("https://mail.example.com/inbox", """
             {"ref":"e1","kind":"button","label":"계속","delegatable":true}""");
         readBeforeAction();
         service.acting = act -> {
-            cdp.pageRead = """
-                {"result":{"value":{"url":"https://mail.example.com/inbox","authentication_required":true,"title":"인증","text":"문자 인증","elements":[
-                {"ref":"e1","kind":"input","label":"인증번호","human_only":true,"reason":"secret"}]}}}""";
+            cdp.pageRead = page("https://mail.example.com/inbox", """
+                {"ref":"e1","kind":"input","label":"인증번호","human_only":true,"reason":"secret","effect":"locked"}""");
             return FakeBrowserScreens.allDone(act);
         };
-        assertThat(text(call("browser_page_act", act("e1", "click", null).put("purchase", true)))).contains("handed_off");
-        assertThat(handoffs.open(current(dad), conversation.id())).singleElement().satisfies(open -> {
-            assertThat(open.need()).isEqualTo(HandoffNeed.PAYMENT);
-            assertThat(open.tab()).isEqualTo("TAB1");
-            assertThat(open.note()).isEqualTo("추가 인증은 직접 진행해 주세요.");
-        });
+        assertThat(text(call("browser_page_act", act("e1", "click", null).put("purchase", true)))).contains("\"done\"").doesNotContain("handed_off");
+        assertThat(handoffs.open(current(dad), conversation.id())).isEmpty();
+
+        assertThat(text(call("browser_handoff", json.createObjectNode().put("type", "identity").put("tab", "current")
+            .put("message", "인증번호를 넣어 주세요")))).contains("handed_off");
+        assertThat(handoffs.open(current(dad), conversation.id())).singleElement().satisfies(open -> assertThat(open.tab()).isEqualTo("TAB1"));
         assertThat(service.acts).hasSize(1);
     }
 
@@ -1787,23 +1767,6 @@ class McpBrowserTabToolsTest {
         assertThat(json.readTree(text(call("browser_page_read", json.createObjectNode()))).has("purchase_available")).isFalse();
         assertThat(text(call("browser_page_act", act("e1", "click", null).put("purchase", true))))
             .contains("purchase_page_changed", "조건을 미리 읽는 단계에서는 purchase 없이");
-        assertThat(service.acts).isEmpty();
-    }
-
-
-    @Test
-    @DisplayName("고른 상품의 맡긴 탭에 결제 전 본인 인증이 뜨면 읽기와 조작 모두 본인 인증 넘기기로 안내하고 누르지 않는다")
-    void refusesIdentityScreenBeforeChoicePayment() throws Exception {
-        startPurchasePlan();
-        var caller = owners.resolve(PROFILE, root, root);
-        choosePurchaseInCurrentTask(caller);
-        cdp.pageRead = page("https://mail.example.com/inbox", """
-            {"ref":"e1","kind":"button","label":"성인 인증","free_click":true,"effect":"expand:test"}""")
-            .replace("\"elements\":", "\"authentication_required\":true,\"elements\":");
-
-        assertThat(text(call("browser_page_read", json.createObjectNode()))).contains("identity_handoff_required", "type 은 identity");
-        assertThat(text(call("browser_page_act", act("e1", "click", null).put("purchase", true))))
-            .contains("identity_handoff_required", "type 은 identity");
         assertThat(service.acts).isEmpty();
     }
 
@@ -2112,7 +2075,7 @@ class McpBrowserTabToolsTest {
         AgentExecution caller = owners.resolve(PROFILE, root, root);
 
         for (boolean different : List.of(false, true)) {
-            assertThat(paymentHandoffs.open(dad.id(), caller.id(), "TAB2", PaymentHandoffs.Stage.ORDER_SHEET,
+            assertThat(paymentHandoffs.open(dad.id(), caller.id(), "TAB2",
                 new PaymentHandoffs.Order("가게", "컵", List.of(), 1, 18900L, different)).message())
                     .as("다른 주문이라고 밝힘=" + different).contains("결제 결과가 확인되지 않았다", "주문서를 다시 넘기지 않고").doesNotContain("differentOrder");
         }
@@ -3081,7 +3044,7 @@ class McpBrowserTabToolsTest {
 
 
     private PaymentHandoffs.Opened openSheet(AgentExecution caller, Long amountKrw) {
-        return paymentHandoffs.open(dad.id(), caller.id(), "TAB1", PaymentHandoffs.Stage.ORDER_SHEET,
+        return paymentHandoffs.open(dad.id(), caller.id(), "TAB1",
             new PaymentHandoffs.Order("가게", "컵", List.of(), 1, amountKrw, true));
     }
 

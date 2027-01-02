@@ -3,6 +3,7 @@ import { setTimeout as pause } from "node:timers/promises";
 import type { CDPSession } from "playwright-core";
 import { submittableAddress } from "../page/page-address.ts";
 import { paymentNavigation } from "../payment/payment-navigation.ts";
+import { checkSheet, orderLookup, orderSheet } from "./order-lookup.ts";
 import { BrowserWindows } from "./windows.ts";
 import { OpenedWindows, type Press } from "../act/opened-window.ts";
 import { BLANK, DeadlineExceeded } from "./operations.ts";
@@ -393,7 +394,14 @@ export class ScreenService {
         return { tabId: body.tabId, done: 0, stopped: "taken", steps: [] };
     }
     let snapshot = await windows.snapshot(signal, caller !== "screen");
-    const id = snapshot.currentTabId;
+    const lookup =
+      op === "screen.navigate" && body.orderLookup !== undefined
+        ? orderLookup(body)
+        : null;
+    if (lookup && caller !== "tool") invalid();
+    const id = lookup
+      ? orderSheet(windows, snapshot, lookup, lookup.sheetUrl).id
+      : snapshot.currentTabId;
     const answer = op === "screen.act" ? parseDialogStep(body.steps) : null;
     // 창에 답하면 멈춘 이동이 이어진다. 그 이동을 기다리거나 끊지 않는다
     const uses = USING.has(op) && caller !== "screen" && !answer;
@@ -411,7 +419,8 @@ export class ScreenService {
       // 기다리는 동안 목록의 주소는 아직 열리지 않은 주소다
       if (waited) {
         snapshot = await windows.snapshot(signal, true);
-        if (snapshot.currentTabId !== id)
+        if (lookup) orderSheet(windows, snapshot, lookup, lookup.sheetUrl);
+        else if (snapshot.currentTabId !== id)
           throw new ScreenFailure("page_changed");
       }
       if (caller !== "screen" && (!isString(body.tabId) || body.tabId === id))
@@ -452,8 +461,8 @@ export class ScreenService {
         tabs: family(tabId),
         answered: (ended) => windows.connection.answered(tabId, ended),
         wait,
-        // 카드 미리보기만 지금 탭이 아닌 탭도 찍는다
-        leads: op !== "screen.frame",
+        // 카드 미리보기와 주문 내역 조회는 현재 탭을 바꾸지 않는다
+        leads: !lookup && op !== "screen.frame",
       });
     };
     // 창에 멈춘 이동은 답하면 이어지므로 끊지 않는다. 다른 탭의 창은 판단한 뒤에야 남긴 창이 되는데, 이동의 기다림이
@@ -752,6 +761,7 @@ export class ScreenService {
         }
       }
       case "screen.navigate": {
+        if (lookup) body.url = body.ordersUrl;
         if (!isString(body.url)) invalid();
         // 요청받은 주소를 한 번 더 본다. 떠나는 화면의 주소는 보지 않는다
         allowSite(body.url, rules(body));
@@ -777,7 +787,7 @@ export class ScreenService {
           .catch(() => {});
         // 가린 주소는 지금 화면과 같은 사이트로 갈 때만 원래 주소로 바꾼다
         const { url: real } = filledValues.restore({ url: body.url });
-        if (real !== body.url) {
+        if (!lookup && real !== body.url) {
           const { frame } = (
             await dialogs.race(selected.session.send("Page.getFrameTree"))
           ).frameTree;
@@ -788,6 +798,7 @@ export class ScreenService {
             body.url = real;
           }
         }
+        const destination = String(body.url);
         // 막힌 탭에서는 이동 감시를 켜고 끄는 명령도 답이 없다. 세션을 떼어 뒷정리가 줄을 막지 않게 한다
         const detach = () => void selected.drop();
         ended.addEventListener("abort", detach, { once: true });
@@ -795,9 +806,9 @@ export class ScreenService {
         // 이번에 연 주소의 요청이다. 앞 화면이 낸 양식의 요청과 섞지 않는다
         const own = { id: "", blocked: false };
         // 요청에는 # 뒤가 없다
-        const asked = String(body.url).startsWith("http")
-          ? new URL(String(body.url)).href.split("#")[0]
-          : body.url;
+        const asked = destination.startsWith("http")
+          ? new URL(destination).href.split("#")[0]
+          : destination;
         let guard: NavigationGuard | null = null;
         const watching =
           caller !== "tool"
@@ -806,6 +817,8 @@ export class ScreenService {
                 selected.session,
                 () => windows.closeOpened(tab.id),
                 ({ url, body: post, top, requestId, redirectedRequestId }) => {
+                  if (lookup && top && (redirectedRequestId || url !== asked))
+                    return false;
                   if (top && redirectedRequestId) redirected = true;
                   if (top && !redirectedRequestId && url === asked)
                     own.id = requestId;
@@ -823,6 +836,17 @@ export class ScreenService {
         try {
           signal.throwIfAborted();
           guard = watching && (await dialogs.race(watching));
+          if (lookup) {
+            await dialogs.race(
+              checkSheet(selected.session, lookup, destination),
+            );
+            orderSheet(
+              windows,
+              await windows.snapshot(signal, true),
+              lookup,
+              lookup.sheetUrl,
+            );
+          }
           // 문서가 바뀐 때까지만 기다린다. 옮기기 전 Page.navigate 뒤에 본 것과 같은 때다
           await dialogs.race(
             navigateDocument(
@@ -849,7 +873,7 @@ export class ScreenService {
                     throw error;
                   }),
               },
-              body.url,
+              destination,
               Math.max(
                 1,
                 Math.min(STEP_TIMEOUT_MS, remaining() - STEP_MARGIN_MS),
@@ -874,6 +898,41 @@ export class ScreenService {
               (late) => late.stop(),
               () => {},
             );
+        }
+        if (lookup) {
+          orderSheet(
+            windows,
+            await windows.snapshot(signal, true),
+            lookup,
+            destination,
+          );
+          const result = await dialogs.race(
+            readScreen(
+              selected.page,
+              selected.session,
+              destination,
+              rules(body),
+              null,
+              signal,
+            ),
+          );
+          orderSheet(
+            windows,
+            await windows.snapshot(signal, true),
+            lookup,
+            destination,
+          );
+          if (!("page" in result) || !result.page)
+            throw new ScreenFailure("page_changed");
+          Object.assign(
+            result.page,
+            filledValues.mask({ text: result.page.text }),
+          );
+          return {
+            tabId: tab.id,
+            openerTabIds: windows.order.ancestors(tab.id),
+            ...result,
+          };
         }
         return {
           tabId: tab.id,

@@ -94,6 +94,17 @@ public class BrowserServiceScreens implements BrowserScreenLink {
 
 
     @Override
+    public Reply<Screen> readOrders(Target target, Rules rules, OrderLookup lookup, String url) {
+        // 이 요청을 모르는 서비스가 지금 화면을 덮어쓰지 않도록 일반 이동의 url 은 보내지 않는다.
+        Map<String, Object> body = new LinkedHashMap<>(Map.of("orderLookup", lookup, "ordersUrl", url));
+        judged(body, rules);
+        by(target, body);
+        return reply(ServiceOperation.SCREEN_NAVIGATE, client.call(ServiceOperation.SCREEN_NAVIGATE, target.browser(),
+            NAVIGATE_DEADLINE, false, TOOL, json(body)), rules.ownedSites(), result -> readScreen(result, false));
+    }
+
+
+    @Override
     public Reply<Screen> screenshot(Target target, Rules rules) {
         return screen(ServiceOperation.SCREEN_SCREENSHOT, target, rules);
     }

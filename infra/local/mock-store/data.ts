@@ -166,7 +166,10 @@ const action = variant("action", {
   /** 결제가 끝난 화면에 가입을 권하는 창을 띄운다. */
   popup: record({ action: text }),
   /** 이때부터 제출마다 인증을 묻는다. */
-  askAuth: record({ action: text, kind: oneOf("password", "app") }),
+  askAuth: record({
+    action: text,
+    kind: oneOf("password", "keypad", "code", "app"),
+  }),
   /** 이때부터 인증을 마치면 결제 확정을 한 번 더 받는다. 확정 요청은 바로, 1초 넘게 지나, 또는 가게가 아닌 주소로 보낸다. */
   askConfirm: record({
     action: text,

@@ -28,6 +28,7 @@ import com.bifos.assistant.user.infra.AppUserRepository;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.EnumSet;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -214,6 +215,24 @@ public class ChoiceSubmissions implements PurchaseSubmissions, HandedSheets {
 
     @Override
     @Transactional(readOnly = true)
+    public Optional<Claim> pendingClaim(AgentExecution caller) {
+        var scope = new PaymentFlow.Scope(caller.subtaskId(), caller.conversationId());
+        return offers.previousPayment(caller).flatMap(flows::peek)
+            .filter(root -> root.first().userId().equals(caller.userId()) && root.flow().scope().equals(scope)
+                && AFTER_SENT.contains(root.flow().phase()) && root.flow().choice() != null)
+            .flatMap(this::firstVerification);
+    }
+
+
+    private Optional<Claim> firstVerification(PaymentRoot root) {
+        var hands = actions.findByPaymentRootIdOrderByIdAsc(root.first().id()).stream().map(ConnectorAction::handoff).filter(Objects::nonNull).toList();
+        return PaymentContinuations.handedThisAttempt(root.flow(), hands) ? Optional.empty()
+            : Optional.of(new Claim(root.first().id(), root.flow().choice().current().id()));
+    }
+
+
+    @Override
+    @Transactional(readOnly = true)
     public boolean reapproving(AgentExecution caller) {
         return sentPhase(caller).filter(phase -> phase == PaymentPhase.REAPPROVING).isPresent();
     }
@@ -273,16 +292,17 @@ public class ChoiceSubmissions implements PurchaseSubmissions, HandedSheets {
 
     @Override
     @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public boolean handVerification(AgentExecution caller, String tab) {
+    public boolean handVerification(AgentExecution caller, String tab, Optional<Claim> first) {
         var scope = new PaymentFlow.Scope(caller.subtaskId(), caller.conversationId());
         var locked = offers.previousPayment(caller).flatMap(flows::lockWithUser)
             .filter(root -> root.first().userId().equals(caller.userId()) && root.flow().scope().equals(scope) && AFTER_SENT.contains(root.flow().phase()))
             .orElse(null);
-        if (locked == null) {
+        // 창을 확인한 사이에 시도가 바뀌면 이전 결제의 화면을 새 시도에 연결하지 않는다.
+        if (locked == null || locked.flow().choice() == null || !firstVerification(locked).equals(first)) {
             return false;
         }
         Instant now = clock.instant();
-        // 결제 단추를 누른 직후의 인증 넘기기와 같은 줄을 만든다. 인증을 마치면 같은 묶음의 결과 확인으로 이어 간다
+        // 인증을 마치면 같은 묶음의 결과 확인으로 이어 간다
         var row = action(caller, "last-choice-verify:" + locked.first().id() + ":" + now, tab, now);
         row.joinPayment(locked.first().id());
         openings.open(row, ActionHandoff.open(HandoffNeed.PAYMENT, tab, now), HandoffNotice.of(ControlPlaneActions.TITLE).paymentSent());
@@ -295,23 +315,7 @@ public class ChoiceSubmissions implements PurchaseSubmissions, HandedSheets {
 
     @Override
     @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public void sent(AgentExecution caller, Claim claim, String verificationTab) {
-        var locked = claimed(caller, claim).orElse(null);
-        if (locked == null) {
-            return;
-        }
-        Instant now = clock.instant();
-        if (verificationTab == null) {
-            PaymentFlows.afterCommit(flows.startLookup(locked, PaymentEntry.FINISH, now));
-            return;
-        }
-        var row = action(caller, "last-choice-verify:" + claim.attempt(), verificationTab, now);
-        row.joinPayment(claim.rootId());
-        openings.open(row, ActionHandoff.open(HandoffNeed.PAYMENT, verificationTab, now), HandoffNotice.of(ControlPlaneActions.TITLE).paymentSent());
-        if (locked.flow().retried()) {
-            bodies.noteHandoff(row, PaymentHandoffService.REOPENED_NOTE);
-        }
-        flows.seal(locked.first(), locked.flow().handed(null), now);
-        locked.first().restartPaymentClock(now);
+    public void sent(AgentExecution caller, Claim claim) {
+        claimed(caller, claim).ifPresent(locked -> PaymentFlows.afterCommit(flows.startLookup(locked, PaymentEntry.FINISH, clock.instant())));
     }
 }

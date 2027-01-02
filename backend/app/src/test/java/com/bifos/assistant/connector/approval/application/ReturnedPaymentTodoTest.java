@@ -811,7 +811,7 @@ class ReturnedPaymentTodoTest extends FinancialConnectorTestBase {
         if (sent) {
             submit();
         } else {
-            assertThat(paymentHandoffs.open(user.id(), currentRun(), "TAB7", PaymentHandoffs.Stage.ORDER_SHEET,
+            assertThat(paymentHandoffs.open(user.id(), currentRun(), "TAB7",
                 new PaymentHandoffs.Order("가게", "컵", List.of(), 1, 18900L)).opened()).isTrue();
         }
         endRun("SUCCEEDED", null);
@@ -946,9 +946,14 @@ class ReturnedPaymentTodoTest extends FinancialConnectorTestBase {
         when(tabs.readAssigned(any(), any(), any(), any(), any(), any())).thenReturn(screen);
         gate.remember(actor, gate.assignedRead(actor, screen, List.of(), null));
         when(acts.assigned(any(), any(), any(), any(), any(), any())).thenReturn(new PageActResult(PageActStatus.DONE, 1, "tab"));
-        var after = new PageRead(PageReadStatus.OK, "example.org", "결과", "", false, List.of(), false, "next", "", true, auth);
-        return !gate.submit(actor, PageActScreen.seen(screen, List.of()), List.of(PageStep.click("e1")), mock(PageActLog.class), order,
+        var after = new PageRead(PageReadStatus.OK, "example.org", "결과", "", false, List.of(), false, "next", "", true);
+        boolean sent = !gate.submit(actor, PageActScreen.seen(screen, List.of()), List.of(PageStep.click("e1")), mock(PageActLog.class), order,
             next -> new ScreenRead(next, after, null), (before, opened) -> Optional.empty()).refused();
+        if (auth && sent) {
+            // 누른 뒤의 화면이 사람 차례라고 비서가 읽고 넘긴다
+            submissions.handVerification(caller, "tab", submissions.pendingClaim(caller));
+        }
+        return sent;
     }
 
 

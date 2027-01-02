@@ -135,7 +135,8 @@ public interface PurchaseSubmissions {
     void notSent(AgentExecution caller, Claim claim);
 
 
-    void sent(AgentExecution caller, Claim claim, String verificationTab);
+    /** 제출 단추를 눌렀다고 적고 주문 내역 확인을 시작한다. 누른 뒤의 화면이 사람 차례면 {@link #handVerification} 이 이어받는다. */
+    void sent(AgentExecution caller, Claim claim);
 
 
     /**
@@ -147,8 +148,12 @@ public interface PurchaseSubmissions {
     Optional<Long> onlyOpened(AgentExecution caller, Claim claim, String tab);
 
 
-    /** 그 실행의 범위에서 보낸 결제 제출이 결과를 기다리는가(주문 내역 확인 중 등). 늦게 뜬 결제 인증 화면을 결제로 볼지 정한다. */
+    /** 그 실행의 범위에서 보낸 결제 제출이 결과를 기다리는가(주문 내역 확인 중 등). 비서가 결제 인증 화면이라고 한 화면을 그 결제로 넘길 수 있는지 정한다. */
     boolean awaitingResult(AgentExecution caller);
+
+
+    /** 사용자와 작업 범위가 일치하고 아직 인증을 넘기지 않고 결과를 기다리는 마지막 선택의 전송 시도다. */
+    Optional<Claim> pendingClaim(AgentExecution caller);
 
 
     /** 보낸 결제의 주문이 내역에 없다고 확인돼 새 후보 카드로 다시 고르는 중인가. 시간이 지나 결과 모름으로 닫혔으면 아니다. */
@@ -160,10 +165,11 @@ public interface PurchaseSubmissions {
 
 
     /**
-     * 보낸 결제 제출 뒤 늦게 뜨거나 다른 창에 뜬 결제 인증 화면을 그 결제 묶음의 인증 넘기기로 사람에게 넘긴다(사용자 결정 2026-12-15, 2026-12-16 "결제 비밀번호,
+     * 보낸 결제 제출 뒤 비서가 결제 인증이라고 한 화면을 그 결제 묶음의 인증 넘기기로 사람에게 넘긴다(사용자 결정 2026-12-15, 2026-12-16 "결제 비밀번호,
      * 키패드, 인증번호만 사람에게 넘긴다").
      *
+     * @param first 최초 인계라면 창을 대조한 제출 시도다. 비어 있으면 같은 시도에서 이미 인계한 뒤의 추가 인증만 받는다.
      * @return 넘겼으면 참. 결과를 기다리는 제출이 없으면 거짓이다
      */
-    boolean handVerification(AgentExecution caller, String tab);
+    boolean handVerification(AgentExecution caller, String tab, Optional<Claim> first);
 }

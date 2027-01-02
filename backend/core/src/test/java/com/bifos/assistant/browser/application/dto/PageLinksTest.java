@@ -76,14 +76,19 @@ class PageLinksTest {
 
 
     @Test
-    @DisplayName("본인 확인 화면에서는 링크와 화면의 주소를 모두 주지 않는다")
-    void withholdsOnAuthenticationScreen() {
-        ScreenRead screen = screen(LIST, false, true, List.of(link("e1", "가상 머그컵", PRODUCT)));
+    @DisplayName("본인 인증 화면에서 인증 코드가 든 주소는 숨기고 일반 도움말 링크는 보여 준다")
+    void sharesOnlyHelpLinkDuringVerification() {
+        String help = "https://shop.example.com/help";
+        String sensitive = "https://shop.example.com/verify?code=example";
+        ScreenRead verification = screen(sensitive, false, List.of(link("e1", "인증 계속", sensitive), link("e2", "도움말", help)));
         Map<String, Object> body = new HashMap<>();
-        PageLinks.putScreen(body, screen);
 
-        assertThat(PageLinks.of(screen, screen.read().modelElements(), List.of()).elements().getFirst()).containsEntry("url_withheld", true).doesNotContainKey("url");
+        PageLinks.putScreen(body, verification);
+        var elements = PageLinks.of(verification, verification.read().modelElements(), List.of()).elements();
+
         assertThat(body).isEqualTo(Map.of("url_withheld", true));
+        assertThat(elements.getFirst()).containsEntry("url_withheld", true).doesNotContainKey("url");
+        assertThat(elements.getLast()).containsEntry("url", help);
     }
 
 
@@ -116,12 +121,12 @@ class PageLinksTest {
 
 
     private static ScreenRead screen(boolean payment, List<Map<String, Object>> elements) {
-        return screen(LIST, payment, false, elements);
+        return screen(LIST, payment, elements);
     }
 
 
-    private static ScreenRead screen(String address, boolean payment, boolean authentication, List<Map<String, Object>> elements) {
-        return new ScreenRead("A1", new PageRead(PageReadStatus.OK, "shop.example.com", "검색", "", false, elements, false, "S1", "", payment, authentication),
+    private static ScreenRead screen(String address, boolean payment, List<Map<String, Object>> elements) {
+        return new ScreenRead("A1", new PageRead(PageReadStatus.OK, "shop.example.com", "검색", "", false, elements, false, "S1", "", payment),
             null, address, "1");
     }
 }

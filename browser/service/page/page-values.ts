@@ -3,17 +3,18 @@
 export const pageValues = ({
   command,
   limits,
-  authentication,
   submittableAddress,
   parts,
   text,
   traits,
+  secret,
   press,
   list,
 }) => {
   const { dom, visible } = parts;
   const { cut, maskPrivate } = text;
   const { textField, protectedValue, fieldContext } = traits;
+  const { hasSecret } = secret;
   const { orderScreen } = press;
   const { elements, nodes } = list;
 
@@ -52,7 +53,12 @@ export const pageValues = ({
       );
     const hardBlocked =
       inner ||
-      authentication ||
+      // 인증번호나 카드번호 칸이 보이는 화면에서는 이름이나 생년월일 같은 다른 칸의 값도 주지 않는다
+      hasSecret ||
+      // 이름표 없는 비밀 칸을 화면 제목이 말하는 인증 화면도 같다
+      elements.some(
+        (row, at) => row.reason === "secret" && parts.secretTitled(nodes[at]),
+      ) ||
       orderScreen() ||
       !submittableAddress(location.href) ||
       Array.from(
@@ -98,7 +104,12 @@ export const pageValues = ({
         continue;
       }
       if (!el || !["input", "textarea", "select"].includes(row.kind)) continue;
-      const secretValue = protectedValue(el, row);
+      // 사진 검사와 같은 판정이다. 제목이나 둘레 글이 비밀 칸이라고 하면 이름표와 상관없이 짧은 번호를 주지 않는다
+      const secretValue =
+        protectedValue(el, row) ||
+        (textField(el) &&
+          (parts.headings(el).some(parts.secretName) ||
+            parts.secretDigits(el)));
       if (!hardBlocked) loginFields.push(fieldContext(el, row));
       if (secretValue || (hardBlocked && textField(el))) {
         row.value_withheld = true;

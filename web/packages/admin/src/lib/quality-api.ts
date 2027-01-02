@@ -197,7 +197,6 @@ export function toolDenialLabel(reason: string): string {
  */
 const BROWSER_DENIAL_LABELS: Record<string, string> = {
   payment_screen: "결제 화면이라 누르거나 조작하지 않았어요",
-  identity_screen: "본인 인증 화면이라 사람에게 넘겨야 해요",
   observation: "읽은 뒤 화면이 바뀌어 누르지 않았어요",
   click_observation: "읽은 뒤 누를 대상이 바뀌어 누르지 않았어요",
   // 아래 넷은 화면이 바뀐 것이 아니라 읽지 않고 조작한 것이다

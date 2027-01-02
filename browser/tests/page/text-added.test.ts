@@ -150,21 +150,15 @@ test("오래된 번호, 밀려난 번호, 모르는 번호는 화면 전체를 �
   whole(read(pages, text, pushed), text, "expired", "밀려난 번호");
 });
 
-test("새로 고침, 다른 창, 결제와 인증 화면이면 화면 전체를 준다", () => {
+test("새로 고침, 다른 창, 결제 화면이면 화면 전체를 준다", () => {
   const text = history(rows(20));
   const next = history(rows(40));
   const cases: [string, Partial<TextPage>, Partial<TextPage>, string?][] = [
     ["새로 고침", {}, { document: "2" }],
     ["다른 창", {}, {}, "T2"],
     ["결제 화면이 됐다", {}, { payment_screen: true }],
-    ["인증 화면이 됐다", {}, { authentication_required: true }],
     ["결제 화면이 아니게 됐다", { payment_screen: true }, {}],
     ["결제 화면 그대로다", { payment_screen: true }, { payment_screen: true }],
-    [
-      "인증 화면 그대로다",
-      { authentication_required: true },
-      { authentication_required: true },
-    ],
   ];
   for (const [name, before, now, tab] of cases) {
     const pages = new TextPages(() => 0);

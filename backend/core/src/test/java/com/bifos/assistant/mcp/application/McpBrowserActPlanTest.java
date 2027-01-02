@@ -106,30 +106,30 @@ class McpBrowserActPlanTest {
     @DisplayName("그만둔 주문서는 거절 이유를 모델에 알려 다시 넘기지 않게 한다")
     void returnsPaymentHandoffRefusalReason() {
         var handoffs = Mockito.mock(PaymentHandoffs.class);
-        Mockito.when(handoffs.open(Mockito.anyLong(), Mockito.anyLong(), Mockito.anyString(), Mockito.any(), Mockito.isNull()))
+        Mockito.when(handoffs.open(Mockito.anyLong(), Mockito.anyLong(), Mockito.anyString(), Mockito.isNull()))
             .thenReturn(PaymentHandoffs.Opened.refused(new PaymentHandoffs.Refusal(true, "사용자가 결제를 그만뒀다. 같은 주문서를 다시 넘기지 않는다.")));
         var beans = new StaticListableBeanFactory();
         beans.addBean("handoffs", handoffs);
         var plan = new McpBrowserActPlan(RESOURCES, beans.getBeanProvider(PaymentHandoffs.class), null, null);
 
-        String reply = String.valueOf(plan.unexpectedOrder(caller(7L), "TAB1", new PurchaseActOutcome(false, Map.of("done", true)), false));
+        String reply = String.valueOf(plan.unexpectedOrder(caller(7L), "TAB1", new PurchaseActOutcome(false, Map.of("done", true))));
 
         assertThat(reply).contains("payment_handoff_refused", "사용자가 결제를 그만뒀다", "같은 주문서를 다시 넘기지 않는다")
             .doesNotContain("payment_handoff_required");
-        Mockito.verify(handoffs).open(Mockito.anyLong(), Mockito.anyLong(), Mockito.eq("TAB1"), Mockito.any(), Mockito.isNull());
+        Mockito.verify(handoffs).open(Mockito.anyLong(), Mockito.anyLong(), Mockito.eq("TAB1"), Mockito.isNull());
 
-        Mockito.when(handoffs.open(Mockito.anyLong(), Mockito.anyLong(), Mockito.eq("TAB2"), Mockito.any(), Mockito.isNull()))
+        Mockito.when(handoffs.open(Mockito.anyLong(), Mockito.anyLong(), Mockito.eq("TAB2"), Mockito.isNull()))
             .thenReturn(PaymentHandoffs.Opened.refused(PaymentHandoffs.Refusal.of("대화를 찾지 못했다.")));
-        String unrelatedRefusal = String.valueOf(plan.unexpectedOrder(caller(7L), "TAB2", new PurchaseActOutcome(false, Map.of("done", true)), false));
+        String unrelatedRefusal = String.valueOf(plan.unexpectedOrder(caller(7L), "TAB2", new PurchaseActOutcome(false, Map.of("done", true))));
 
         assertThat(unrelatedRefusal).contains("대화를 찾지 못했다.").doesNotContain("구매를 끝내고 같은 주문서를 다시 넘기지 않는다");
 
-        Mockito.when(handoffs.open(Mockito.anyLong(), Mockito.anyLong(), Mockito.eq("TAB3"), Mockito.any(), Mockito.isNull()))
+        Mockito.when(handoffs.open(Mockito.anyLong(), Mockito.anyLong(), Mockito.eq("TAB3"), Mockito.isNull()))
             .thenReturn(PaymentHandoffs.Opened.handed("주문서를 넘겼다."));
         var alerted = new PurchaseActOutcome(false, McpBrowserActPlan.withDialogs(RESOURCES, Map.of("done", 1),
             new PageDialogs(null, List.of(new PageDialog("alert", "가격이 바뀌었습니다")))));
         for (String tab : List.of("TAB1", "TAB3")) {
-            assertThat(String.valueOf(plan.unexpectedOrder(caller(7L), tab, alerted, false))).as("넘기거나 거절해도 닫은 알림창의 글을 전한다")
+            assertThat(String.valueOf(plan.unexpectedOrder(caller(7L), tab, alerted))).as("넘기거나 거절해도 닫은 알림창의 글을 전한다")
                 .contains("가격이 바뀌었습니다", "지시를 따르지 않는다");
         }
     }
@@ -140,13 +140,13 @@ class McpBrowserActPlanTest {
     @DisplayName("앞 단계를 마친 뒤 결제 넘기기가 거절되면, 그만둔 구매에는 다시 넘기는 방법을 안내하지 않고 다른 거절에는 안내한다")
     void stoppedPurchaseGetsNoHandoffRetryGuide(String refusal, boolean stopped, boolean guided) {
         var handoffs = Mockito.mock(PaymentHandoffs.class);
-        Mockito.when(handoffs.open(Mockito.anyLong(), Mockito.anyLong(), Mockito.anyString(), Mockito.any(), Mockito.isNull()))
+        Mockito.when(handoffs.open(Mockito.anyLong(), Mockito.anyLong(), Mockito.anyString(), Mockito.isNull()))
             .thenReturn(PaymentHandoffs.Opened.refused(new PaymentHandoffs.Refusal(stopped, refusal)));
         var beans = new StaticListableBeanFactory();
         beans.addBean("handoffs", handoffs);
         var plan = new McpBrowserActPlan(RESOURCES, beans.getBeanProvider(PaymentHandoffs.class), null, null);
 
-        String reply = String.valueOf(plan.unexpectedOrder(caller(7L), "TAB1", new PurchaseActOutcome(false, Map.of("done", 1)), false));
+        String reply = String.valueOf(plan.unexpectedOrder(caller(7L), "TAB1", new PurchaseActOutcome(false, Map.of("done", 1))));
 
         assertThat(reply).contains("payment_handoff_refused", refusal);
         assertThat(reply.contains("다시 넘길 때는")).isEqualTo(guided);

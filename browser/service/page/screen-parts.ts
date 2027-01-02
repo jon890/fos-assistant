@@ -52,6 +52,7 @@ export const screenParts = () => {
     contains: own(Node, "contains"),
     root: own(Node, "getRootNode"),
     content: own(Node, "textContent"),
+    position: own(Node, "compareDocumentPosition"),
     slot: own(Element, "assignedSlot"),
     shadow: own(Element, "shadowRoot"),
     tag: own(Element, "tagName"),
@@ -362,7 +363,7 @@ export const screenParts = () => {
   const SECRET_AUTOCOMPLETE =
     /current-password|new-password|one-time-code|cc-/i;
   const SECRET_LABEL =
-    /비밀번호|인증\s*번호|인증\s*코드|보안\s*코드|카드\s*번호|유효\s*기간|\bcvc\b|\bcvv\b|\botp\b|password|passcode|verification code/i;
+    /비\s*밀\s*번\s*호|암호(?!화)|인증\s*번호|인증\s*코드|보안\s*코드|카드\s*번호|유효\s*기간|\bcvc\b|\bcvv\b|\botp\b|password|passcode|verification code/i;
   /** 이름이 비밀 칸의 이름인가. */
   const secretName = (name) => SECRET_LABEL.test(name);
   /** 비밀번호, 인증번호, 카드 칸인가. 값이 화면에 보이는지는 보지 않는다. */
@@ -376,7 +377,7 @@ export const screenParts = () => {
   const codeName = (name) => CODE_LABEL.test(name);
   // 코드가 아닌 값의 이름이다. "인증번호 받을 휴대폰" 처럼 받는 곳을 적은 이름과 보안문자의 답도 코드가 아니다
   const OTHER_LABEL =
-    /비밀\s*번호|보안\s*(코드|문자)|자동\s*입력|카드\s*번호|유효\s*기간|주민|외국인|여권|면허|생년|생일|휴대|핸드폰|전화|연락처|아이디|이메일|계좌|(회원|고객|사업자|핀)\s*번호|받을|\b(cvc|cvv|id|pin|hp\d?|tel|birth|jumin|mobile|captcha)\b|password|passcode|card\s*number|account|resident|phone|e-?mail/i;
+    /비\s*밀\s*번\s*호|암호(?!화)|보안\s*(코드|문자)|자동\s*입력|카드\s*번호|유효\s*기간|주민|외국인|여권|면허|생년|생일|휴대|핸드폰|전화|연락처|아이디|이메일|계좌|(회원|고객|사업자|핀)\s*번호|받을|\b(cvc|cvv|id|pin|hp\d?|tel|birth|jumin|mobile|captcha)\b|password|passcode|card\s*number|account|resident|phone|e-?mail/i;
   /** 입력 칸의 이름이다. */
   const fieldName = (el) =>
     el.getAttribute("aria-label") ||
@@ -620,6 +621,119 @@ export const screenParts = () => {
       (text, each) => text.replace(dom.text(each) || "", " "),
       dom.text(box) || "",
     );
+  // 값이 글자로 보이지 않는 종류다. 브라우저가 정리한 종류(el.type)로 봐서 모르는 종류는 text 다
+  const UNSEEN = [
+    "password",
+    "hidden",
+    "checkbox",
+    "radio",
+    "button",
+    "submit",
+    "reset",
+    "image",
+    "file",
+    "range",
+    "color",
+  ];
+  /** 값이 글자로 보이는 칸인가. */
+  const typed = (el) => !UNSEEN.includes(el.type) && visible(el);
+  // 나눠 넣는 번호의 이름이다. 둘째 칸부터는 칸에 이름표가 없는 때가 많아 가까운 글을 본다
+  const SPLIT =
+    /(?:주민|외국인)\s*(?:등록)?\s*번호|카드\s*번호|card\s*number|resident/i;
+  /**
+   * 칸 가까이의 글이 비밀 칸이라고 말하는가. 화면 사진(photo-check.ts)과 칸의 값 읽기, 비서의 글자 넣기가 함께 쓴다.
+   *
+   * @param split 나눠 넣는 번호의 이름. 칸이 여럿이어도 본다
+   * @param stop 이 상자부터는 보지 않는다
+   * @param textOf 상자의 글을 읽는 방법
+   */
+  const secretNear = (
+    el,
+    { split = SPLIT, stop = "body, form, main", textOf = dom.text } = {},
+  ) => {
+    for (
+      let box = dom.parent(el), depth = 0;
+      box && depth < 5 && !dom.matches(box, stop);
+      box = dom.parent(box), depth++
+    ) {
+      const inputs = Array.from(dom.all(box, "input"));
+      const fields = inputs.filter(typed);
+      const text = textOf(box) || "";
+      // 인증번호와 주민등록번호는 한 글자씩 나눈 칸이 여럿이기도 하다
+      const digits = fields.every((field) => field.maxLength === 1);
+      if (fields.length > (digits ? 8 : 4) || text.length > 200) return false;
+      if (split.test(text)) return true;
+      if (!digits && fields.length !== 1) continue;
+      // 비밀번호 칸이 따로 있으면 비밀번호라는 말은 그 칸의 이름이다
+      const other = inputs.some(
+        (field) => field !== el && field.type === "password" && visible(field),
+      );
+      if (
+        /인증\s*번호|인증\s*코드|verification\s*code/i.test(text) ||
+        (!other && secretName(text))
+      )
+        return true;
+    }
+    return false;
+  };
+  // 문서에는 host 가 없지만, 화면에 이름이 host 인 양식이나 그림이 있으면 document.host 로 그 요소가 나온다. shadow root 일 때만 읽는다
+  const hostOf = (root) => (root instanceof ShadowRoot ? root.host : null);
+  // 칸 바로 앞의 제목이다. 웹 컴포넌트 안에 제목이 없으면 그것을 품은 문서에서 찾는다
+  const titleBefore = (el) => {
+    for (let at = el; at; at = hostOf(dom.root(at))) {
+      const titles = Array.from(
+        dom
+          .root(at)
+          .querySelectorAll("h1,h2,h3,h4,h5,h6,legend,[role=heading]"),
+      ).filter(
+        (title) =>
+          visible(title) &&
+          dom.position(at, title) & Node.DOCUMENT_POSITION_PRECEDING,
+      );
+      if (titles.length) return dom.text(titles.at(-1)) || "";
+    }
+    return "";
+  };
+  /** 칸 바로 앞의 제목이 비밀 칸의 이름인가. */
+  const secretTitled = (el) => secretName(titleBefore(el));
+  /** 짧은 번호가 든 비밀 칸인가. 칸의 이름표와 상관없이 바로 앞 제목과 둘레 글을 본다. 화면 사진과 칸의 값 읽기가 함께 쓴다. */
+  const secretDigits = (el) =>
+    /^\d{1,8}$/.test(el.value) && (secretTitled(el) || secretNear(el));
+  // "숫자 6자리" 처럼 넣는 모양만 말하고 무엇인지는 말하지 않는 이름이다. 다른 낱말이 하나라도 있으면 무엇인지 말하는 이름이다
+  const SHAPE_ONLY =
+    /^(?:숫자|번호|코드|글자|자리|번째|번|칸|한|두|세|네|다섯|여섯|일곱|여덟|를|을|로|만|의|입력|넣어|해|하세요|하십시오|주세요|digits?|numbers?|code|only|enter|input|please|the|[^\p{L}])+$/iu;
+  /** 이름이 무엇을 넣는 칸인지 말하는가. */
+  const telling = (name) => !!name?.trim() && !SHAPE_ONLY.test(name);
+  /**
+   * 칸에 이름표가 없어도 제목이나 둘레 글로 보아 비밀 칸인가. 비서가 글자를 넣지 못하고 값도 주지 않는다. 무엇인지 말하는 이름표가 있는 칸은 그
+   * 이름을 믿고, 무엇인지 말하지 않는 이름표는 없는 것과 같게 본다.
+   * 한 글자씩 나눈 칸과, 안내 글(placeholder)만 있고 여덟 글자 안으로 넣는 칸은 이름이 비밀 칸을 말하지 않을 때가 많아 함께 본다.
+   * 이 판정으로 양식이나 화면을 잠그지 않는다.
+   */
+  const secretUnnamed = (el) => {
+    if (dom.tag(el) !== "INPUT" || !typed(el)) return false;
+    const label = [
+      labelText(el),
+      el.getAttribute("aria-label"),
+      associated(el),
+    ];
+    const hint = [el.getAttribute("placeholder"), el.getAttribute("title")];
+    const short = el.maxLength > 0 && el.maxLength <= 8;
+    if (
+      el.maxLength !== 1 &&
+      (label.some(telling) || (hint.some(telling) && !short))
+    )
+      return false;
+    return (
+      [...headings(el), ...nearTexts(el)].some(secretName) ||
+      secretTitled(el) ||
+      secretNear(el, {
+        split: /카드\s*번호|card\s*number/i,
+        stop: "body, main",
+        textOf: plainText,
+      })
+    );
+  };
   /**
    * 사이트가 고칠 수 없는 칸에 띄운 코드나 인증번호다. 앱에 옮겨 적을 값이라 사용자에게 알려 주려고 읽는다(사용자 결정 2026-12-26).
    * 비밀번호와 카드 번호, 본인 정보 칸은 빈 글자를 준다. 칸에 이름이 없으면 가까운 글을 본다. 사용자가 넣은 값인지는 서비스가 견준다(typed-codes.ts).
@@ -702,8 +816,6 @@ export const screenParts = () => {
     return inside ? point : null;
   };
 
-  // 문서에는 host 가 없지만, 화면에 이름이 host 인 양식이나 그림이 있으면 document.host 로 그 요소가 나온다. shadow root 일 때만 읽는다
-  const hostOf = (root) => (root instanceof ShadowRoot ? root.host : null);
   // 화면에 그려지는 차례의 부모다. 웹 컴포넌트(shadow root) 안에서는 그것을 품은 요소로 올라간다
   const above = (node) =>
     dom.slot(node) || dom.parent(node) || hostOf(dom.root(node));
@@ -976,6 +1088,11 @@ export const screenParts = () => {
     caption,
     secretName,
     secretField,
+    typed,
+    secretNear,
+    secretTitled,
+    secretDigits,
+    secretUnnamed,
     fieldName,
     identityFilled,
     markChoices,

@@ -952,7 +952,12 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
      */
     private boolean handedOver(ConnectorAction first, PaymentFlow flow) {
         return flow.kind() != PaymentKind.LAST_CHOICE || flow.choice() != null
-            && handed(first).stream().anyMatch(handoff -> !handoff.at().isBefore(flow.choice().current().sentAt()));
+            && handedThisAttempt(flow, handed(first));
+    }
+
+
+    static boolean handedThisAttempt(PaymentFlow flow, List<ActionHandoff> handoffs) {
+        return handoffs.stream().anyMatch(handoff -> !handoff.at().isBefore(flow.choice().current().sentAt()));
     }
 
 
@@ -1029,9 +1034,17 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
     }
 
 
+    /** 넘긴 적이 없으면 누른 뒤의 화면이 아직 사람 차례일 수 있다. 내역을 먼저 열면 진행 중인 인증이 끊긴다. */
+    private static String verifyFirst(String screenOver) {
+        return screenOver.isEmpty() ? "먼저 browser_page_read 로 지금 화면을 읽는다. 결제를 보낸 화면이 아직 결제 비밀번호, 숫자 키패드, 인증번호, 결제 앱 승인을 기다리면 누르거나 넣지 말고 browser_handoff 에 type 은 payment, "
+            + "tab 은 current, stage 는 VERIFY 로 주어 넘기고 이 확인은 하지 않는다. 그런 화면이 아니면 이어서 확인한다. 내역을 확인하는 사이 새 탭에 그런 화면이 떠도 그 탭을 같은 방법으로 넘긴다. "
+            + "새 창이 열렸으면 주문 내역부터 확인한다. order_history 를 받으면 먼저 지금 창을 다시 읽고 결제 인증이 보이면 넘긴다. 연결을 확인할 수 없으면 재제출하지 말고 사용자에게 확인을 요청한다. " : "";
+    }
+
+
     private static String lookupText(PaymentFlow flow, ZoneId zone, String screenOver) {
         if (flow.kind() == PaymentKind.LAST_CHOICE) {
-            return "[주문 확인] " + flow.orderSince().atZone(zone).toOffsetDateTime().truncatedTo(ChronoUnit.SECONDS) + "에 보낸 결제를 결제와 주문 두 내역에서 찾는다. " + screenOver + "browser_page_open 으로 그 사이트의 두 내역을 직접 열어 읽고, 열어 보지 않은 내역을 읽지 못했다고 보고하지 않는다. 그보다 하루 앞선 줄부터 지금까지의 줄은 이번 주문이 아니라고 생각해도 빼지 않고 적는다. " + PERIOD_FIRST + "새 주문이나 결제는 하지 않는다. "
+            return "[주문 확인] " + verifyFirst(screenOver) + flow.orderSince().atZone(zone).toOffsetDateTime().truncatedTo(ChronoUnit.SECONDS) + "에 보낸 결제를 결제와 주문 두 내역에서 찾는다. " + screenOver + "browser_page_open 으로 그 사이트의 두 내역을 직접 열어 읽고, 열어 보지 않은 내역을 읽지 못했다고 보고하지 않는다. 그보다 하루 앞선 줄부터 지금까지의 줄은 이번 주문이 아니라고 생각해도 빼지 않고 적는다. " + PERIOD_FIRST + "새 주문이나 결제는 하지 않는다. "
                 + "payment_orders_report에 lookupId=" + flow.lookup().lookupId() + ", ordersReadable, paymentsReadable과 둘 다 읽었는지 readable을 적는다. "
                 + "각 줄에 source, orderKey(주문 구별 표식), product, options(옵션이 없는 상품이면 빈 배열, 보이지 않으면 뺀다), quantity, orderedAt, status(주문 성립 또는 결제 내역의 결제완료가 확인된 줄만 CONFIRMED, 취소·대기·불확실하면 보이는 상태), "
                 + "amountKrw와 amountKind(주문 합계 ORDER_TOTAL, 청구액 CHARGE)를 보이는 대로 적는다. 읽지 못한 내역은 빈 내역으로 보고하지 않는다. " + EMPTY_GROUND + "한쪽 내역의 조회가 막혀도 이미 읽은 줄을 빠뜨리지 말고 payment_orders_report를 반드시 부른다. "

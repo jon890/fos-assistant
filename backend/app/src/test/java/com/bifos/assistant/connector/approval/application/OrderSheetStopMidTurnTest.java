@@ -116,7 +116,7 @@ class OrderSheetStopMidTurnTest extends ProductOfferTestBase {
         assertThat(stub().received()).as("마무리 답을 열지 않는다").isEmpty();
         assertThat(contents(MessageRole.SYSTEM)).containsExactly(STOP_NOTICE);
         assertThat(rows()).as("사용자 말풍선을 만들지 않는다").noneMatch(row -> row.steerState() != null);
-        assertThat(paymentHandoffs.open(user.id(), origin(), "TAB7", PaymentHandoffs.Stage.ORDER_SHEET, null).opened())
+        assertThat(paymentHandoffs.open(user.id(), origin(), "TAB7", null).opened())
             .as("그만둔 주문서는 다시 넘기지 않는다").isFalse();
     }
 
@@ -152,7 +152,7 @@ class OrderSheetStopMidTurnTest extends ProductOfferTestBase {
 
         assertStopReplyOnce();
         assertThat(contents(MessageRole.ASSISTANT)).as("쓰던 답도 남는다").contains("주문서를 띄웠어요.");
-        assertThat(paymentHandoffs.open(user.id(), origin(), "TAB7", PaymentHandoffs.Stage.ORDER_SHEET, null).opened()).isFalse();
+        assertThat(paymentHandoffs.open(user.id(), origin(), "TAB7", null).opened()).isFalse();
         assertThat(phaseOf(sheet)).isEqualTo(PaymentPhase.STOPPED);
     }
 
@@ -346,7 +346,7 @@ class OrderSheetStopMidTurnTest extends ProductOfferTestBase {
         ConnectorAction first = openSheet("TAB7");
         assertThat(handoffButtons.close(user, conversationId(), first.publicId(), HandoffCloseOutcome.DONE)).isEqualTo(HandoffCloseResult.CHECKING);
         assertThat(phaseOf(first)).isEqualTo(PaymentPhase.LOOKUP);
-        assertThat(paymentHandoffs.open(user.id(), origin(), "TAB8", PaymentHandoffs.Stage.ORDER_SHEET,
+        assertThat(paymentHandoffs.open(user.id(), origin(), "TAB8",
             new PaymentHandoffs.Order("가게", "컵", List.of(), 1, 5000L, true)).opened()).isTrue();
         ConnectorAction second = actions.findAll().stream().filter(row -> row.handoff() != null && "TAB8".equals(row.handoff().tab())).findFirst().orElseThrow();
 
@@ -427,7 +427,7 @@ class OrderSheetStopMidTurnTest extends ProductOfferTestBase {
 
 
     private ConnectorAction openSheet(String tab, String item) {
-        var opened = paymentHandoffs.open(user.id(), origin(), tab, PaymentHandoffs.Stage.ORDER_SHEET,
+        var opened = paymentHandoffs.open(user.id(), origin(), tab,
             new PaymentHandoffs.Order("가게", item, List.of("빨강"), 2, 18900L));
         assertThat(opened.opened()).isTrue();
         return actions.findAll().stream().filter(row -> row.handoff() != null && tab.equals(row.handoff().tab())).findFirst().orElseThrow();

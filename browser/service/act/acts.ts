@@ -509,12 +509,6 @@ export async function runAct(
       (value as { payment_screen?: unknown }).payment_screen === true;
     if (match && paymentScreen) changedClick("payment_screen");
     if (
-      match &&
-      (value as { authentication_required?: unknown })
-        .authentication_required === true
-    )
-      changedClick("authentication_required");
-    if (
       !row ||
       (confirm
         ? !(row.reason === "payment" || (paymentScreen && !row.human))

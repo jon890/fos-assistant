@@ -198,7 +198,7 @@ class PaymentLookupTabTest extends ProductOfferTestBase {
         open(SHEET, ORDERS);
         assertThat(kept(own())).isFalse();
 
-        assertThat(paymentHandoffs.open(user.id(), origin(), TAB, PaymentHandoffs.Stage.ORDER_SHEET,
+        assertThat(paymentHandoffs.open(user.id(), origin(), TAB,
             new PaymentHandoffs.Order("가게", "유리컵", List.of("파랑"), 1, 9900L, true)).opened()).isTrue();
 
         assertThat(codec.open(reload(first)).orElseThrow().phase()).as("앞 결제는 아직 확인 중").isEqualTo(PaymentPhase.LOOKUP);
@@ -242,7 +242,7 @@ class PaymentLookupTabTest extends ProductOfferTestBase {
 
 
     private void hand() {
-        assertThat(paymentHandoffs.open(user.id(), origin(), TAB, PaymentHandoffs.Stage.ORDER_SHEET,
+        assertThat(paymentHandoffs.open(user.id(), origin(), TAB,
             new PaymentHandoffs.Order("가게", "두유", List.of("빨강"), 2, 18900L)).opened()).isTrue();
     }
 

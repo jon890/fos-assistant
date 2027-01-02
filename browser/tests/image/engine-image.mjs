@@ -15,13 +15,14 @@ try {
   const { page, engine } = await connection.session(tab.id, signal);
   const count = (command) =>
     page.locator(elementSelector(engine, command)).count();
-  // 일반 화면: 펼치기 단추, 비밀번호 칸, 이름 칸, 숫자 열 개짜리 키패드다
+  // 일반 화면: 펼치기 단추, 비밀번호 칸, 이름 칸, 결제 비밀번호 칸과 같은 양식에 든 숫자 열 개짜리 키패드다
   const keys = Array.from(
     { length: 10 },
     (_, n) => `<button>${(n + 1) % 10}</button>`,
   ).join("");
   await page.setContent(`<button onclick="window.trusted=event.isTrusted">펼치기</button>
-    <input type="password" aria-label="비밀번호"><input aria-label="이름"><div>${keys}</div>`);
+    <input type="password" aria-label="비밀번호"><input aria-label="이름">
+    <form><input type="password" aria-label="결제 비밀번호">${keys}</form>`);
   const expand = {
     ref: "e1",
     kind: "button",
@@ -34,7 +35,7 @@ try {
     label: "비밀번호",
     intent: "focus",
   };
-  const key = { ref: "e10", kind: "button", label: "7", intent: "click" };
+  const key = { ref: "e11", kind: "button", label: "7", intent: "click" };
   const before = [
     await count(expand),
     await count({ ...expand, label: "다른 이름" }),

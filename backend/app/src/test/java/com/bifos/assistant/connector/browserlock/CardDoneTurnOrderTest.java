@@ -161,7 +161,7 @@ class CardDoneTurnOrderTest {
     void stoppedOrderSheetReleasesTurnWhenAnswerEnds() {
         AgentExecution buying = McpCallSigner.running(executions, agents, owner.id(), conversation.id(), PROFILE, "fos-" + UUID.randomUUID());
         assertThat(turnRequests.request(buying).granted()).isTrue();
-        var opened = paymentHandoffs.open(owner.id(), buying.id(), "TAB7", PaymentHandoffs.Stage.ORDER_SHEET,
+        var opened = paymentHandoffs.open(owner.id(), buying.id(), "TAB7",
             new PaymentHandoffs.Order("가게", "두유", List.of(), 1, 1000L));
         assertThat(opened.opened()).isTrue();
         assertThat(turnRequests.request(buying).reason()).isEqualTo(BrowserTurnReason.HANDED);
@@ -211,47 +211,6 @@ class CardDoneTurnOrderTest {
         assertThat(checked).as("내역 확인이 먼저 받는다").containsExactly(true);
         assertThat(turnRequests.request(other).granted()).as("내역을 확인하는 동안").isFalse();
         jdbc.update("UPDATE agent_execution SET status = 'SUCCEEDED' WHERE id = ?", checks.getFirst().id());
-        browserTurns.refresh(owner.id());
-        assertThat(turnRequests.request(other).granted()).as("내역 확인이 끝났다").isTrue();
-    }
-
-
-    @Test
-    @DisplayName("결제를 이어 간 답이 다시 넘긴 추가 인증 카드에서 다 했어요를 눌러도, 기다리던 다른 대화의 일보다 주문 내역 확인이 먼저 차례를 받는다")
-    void laterPaymentCardTakesTurnBeforeOthers() throws Exception {
-        List<Runnable> judging = queueJudgements();
-        doReturn(PaymentJudgement.of(PaymentJudgement.Screen.ACTIVE), PaymentJudgement.of(PaymentJudgement.Screen.UNREADABLE))
-            .when(paymentScreens).judge(any(), any(), any(), any(), any());
-        List<Boolean> granted = new ArrayList<>();
-        List<AgentExecution> continued = new ArrayList<>();
-        doAnswer(call -> {
-            AgentExecution next = McpCallSigner.running(executions, agents, owner.id(), conversation.id(), PROFILE, "fos-" + UUID.randomUUID());
-            continued.add(next);
-            call.<Consumer<ChatEvent>>getArgument(5).accept(ChatEvent.started(null, next.id(), null));
-            granted.add(turnRequests.request(next).granted());
-            if (continued.size() == 1) {
-                assertThat(paymentHandoffs.open(owner.id(), next.id(), "TAB7", PaymentHandoffs.Stage.VERIFY, null).opened()).isTrue();
-                jdbc.update("UPDATE agent_execution SET status = 'SUCCEEDED' WHERE id = ?", next.id());
-            }
-            return null;
-        }).when(chat).runContinuation(any(), any(), any(), anyString(), any(), any());
-        finish(finishedAnswerWithSheet());
-        judging.removeFirst().run();
-        background.awaitIdle(Duration.ofSeconds(20));
-        assertThat(granted).as("화면 정리를 이어 간 답").containsExactly(true);
-        // 이어 간 답이 끝날 때 화면을 다시 보는 판단이다. 카드를 새로 넘겼으므로 아무것도 바꾸지 않는다
-        judging.forEach(Runnable::run);
-        judging.clear();
-        AgentExecution other = waitingElsewhere();
-
-        finish(handoffs.findOpen(conversation.id(), owner.id()).getFirst().publicId());
-        assertThat(judging).hasSize(1);
-        judging.getFirst().run();
-        background.awaitIdle(Duration.ofSeconds(20));
-
-        assertThat(granted).as("내역 확인이 먼저 받는다").containsExactly(true, true);
-        assertThat(turnRequests.request(other).granted()).as("내역을 확인하는 동안").isFalse();
-        jdbc.update("UPDATE agent_execution SET status = 'SUCCEEDED' WHERE id = ?", continued.getLast().id());
         browserTurns.refresh(owner.id());
         assertThat(turnRequests.request(other).granted()).as("내역 확인이 끝났다").isTrue();
     }
@@ -525,7 +484,7 @@ class CardDoneTurnOrderTest {
     private UUID finishedAnswerWithSheet() {
         AgentExecution buying = McpCallSigner.running(executions, agents, owner.id(), conversation.id(), PROFILE, "fos-" + UUID.randomUUID());
         assertThat(turnRequests.request(buying).granted()).isTrue();
-        assertThat(paymentHandoffs.open(owner.id(), buying.id(), "TAB7", PaymentHandoffs.Stage.ORDER_SHEET,
+        assertThat(paymentHandoffs.open(owner.id(), buying.id(), "TAB7",
             new PaymentHandoffs.Order("가게", "두유", List.of(), 1, 1000L)).opened()).isTrue();
         assertThat(turnRequests.request(buying).reason()).isEqualTo(BrowserTurnReason.HANDED);
         jdbc.update("UPDATE agent_execution SET status = 'SUCCEEDED' WHERE id = ?", buying.id());

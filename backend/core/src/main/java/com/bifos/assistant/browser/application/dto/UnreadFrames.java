@@ -18,7 +18,7 @@ public record UnreadFrames(Reason reason, int count, List<String> sites) {
 
     public enum Reason {
 
-        /** 화면 가운데 하나에 결제, 주문, 이체, 인증 신호가 있거나 구매를 맡긴 탭이라 끼워진 화면을 모두 주지 않는다. */
+        /** 화면 가운데 하나에 결제, 주문, 이체 신호가 있거나 구매를 맡긴 탭이라 끼워진 화면을 모두 주지 않는다. */
         PROTECTED,
         /** 등록 도메인이 다르다. */
         OTHER_SITE,

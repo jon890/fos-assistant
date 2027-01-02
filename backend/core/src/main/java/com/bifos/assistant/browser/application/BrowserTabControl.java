@@ -338,6 +338,30 @@ public class BrowserTabControl {
     }
 
 
+    /** 결제 창을 건드리지 않고 원래 주문서에서만 내역을 읽는다. 차지나 브라우저가 바뀌면 읽은 내용도 버린다. */
+    public ScreenRead readOrders(BrowserKey key, BrowserTabScope scope, List<OwnedSite> sites, Instant since, BrowserScreenLink.OrderLookup lookup, String url) {
+        requireNotHeld(key);
+        var browser = running(key).filter(it -> since.equals(it.browser().screenSince())).orElse(null);
+        if (browser == null) {
+            return ScreenRead.failed(PageReadStatus.PAGE_CHANGED);
+        }
+        var allowed = rules(key, browser, scope, sites)
+            .filter(it -> !it.excludedTabIds().contains(lookup.sheet()) && !it.excludedTabIds().contains(lookup.popup()));
+        if (allowed.isEmpty()) {
+            return ScreenRead.failed(PageReadStatus.UNKNOWN_TAB);
+        }
+        try (BrowserUsageHandle ignored = usage.open(browser.browser().id())) {
+            var reply = service.readOrders(acting(key, browser), allowed.get(), lookup, url);
+            requireNotHeld(key);
+            if (reply instanceof BrowserScreenLink.Done<BrowserScreenLink.Screen> done && lookup.sheet().equals(done.value().tabId())
+                && screenSince(key).filter(since::equals).isPresent() && rules(key, browser, scope, sites).filter(it -> !it.excludedTabIds().contains(lookup.popup())).isPresent()) {
+                return accepted(key, browser, scope, sites, done.value());
+            }
+            return ScreenRead.failed(PageReadStatus.PAGE_CHANGED);
+        }
+    }
+
+
     private ScreenRead onScreen(BrowserKey browserKey, BrowserTabScope scope, List<OwnedSite> ownedSites, boolean photo, String assignedTab, Instant since,
         boolean closesAlerts, UnaryOperator<BrowserScreenLink.Rules> asking) {
         requireNotHeld(browserKey);
