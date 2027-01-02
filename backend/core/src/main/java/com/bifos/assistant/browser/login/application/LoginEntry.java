@@ -1,5 +1,6 @@
 package com.bifos.assistant.browser.login.application;
 
+import com.bifos.assistant.browser.login.application.dto.CardLoginRevision;
 import com.bifos.assistant.browser.login.application.dto.CardFill;
 import com.bifos.assistant.browser.login.application.dto.ReceivedLogin;
 import com.bifos.assistant.browser.domain.BrowserKey;
@@ -16,6 +17,7 @@ import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
 import com.bifos.assistant.browser.login.domain.LoginSites;
 import com.bifos.assistant.browser.login.domain.type.ButtonUse;
 import com.bifos.assistant.browser.login.domain.type.JudgeStage;
+import com.bifos.assistant.browser.login.domain.type.JudgeStatus;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
 import com.bifos.assistant.shared.error.FailureCause;
 import com.bifos.assistant.shared.util.Sha256;
@@ -85,6 +87,14 @@ final class LoginEntry {
     String site = "";
     LoginForm.Progress progress = LoginForm.Progress.FRESH;
     volatile LoginStep step;
+    /** 카드의 첫 제출 전부터 끝까지 유지한다. 화면을 다시 열거나 승인 표시가 사라져도 되돌리지 않는다. */
+    private CardLoginRevision stopped;
+    private Instant cardStarted;
+    private String cardSite;
+    private volatile boolean cannotResume;
+    private volatile LoginJudgment freshSuccess;
+    private volatile boolean passwordSubmitted;
+
     /** 잠금을 쥔 카드 읽기가 마지막으로 돌려준 카드다. 다른 요청이 잠금을 쥔 동안의 읽기가 같은 단계면 이 카드를 돌려준다. */
     volatile LoginCardState viewed;
     /** 로그인 탭이 없는 카드가 비서가 보던 탭에서 마지막으로 보인 단계다. 아직 보인 적이 없으면 null 이다. {@link #step} 은 로그인 탭의 단계라 따로 둔다. */
@@ -406,6 +416,76 @@ final class LoginEntry {
     }
 
 
+    void beginCard(SavedLogins logins, Instant now) {
+        if (cardStarted == null && card != null && provider == null && site != null) {
+            cardStarted = now;
+            cardSite = site;
+            stopped = logins.stoppedLogin(userId, site).orElse(null);
+        }
+        if (step != null && (PERSON_STEPS.contains(step) || step == LoginStep.UNKNOWN)) {
+            cannotResume = true;
+        }
+    }
+
+
+    void preventResume() {
+        cannotResume = true;
+    }
+
+
+    /** 제출 뒤 시작한 판단만 받는다. 앞 화면에서 늦게 온 성공이나 캐시된 성공은 근거가 아니다. */
+    boolean judgingSubmittedPassword() {
+        return passwordSubmitted;
+    }
+
+
+    void judgedForBriefing(LoginJudgment judgment, boolean afterPassword) {
+        if (judgment == null) {
+            preventResume();
+            return;
+        }
+        JudgeStatus status = LoginJudgment.statusOf(judgment, true);
+        if (judgment.captcha() != null || judgment.consent() != null || judgment.blocked()
+            || judgment.flow() != null && judgment.flow().secondPassword()
+            || status == JudgeStatus.HUMAN || status == JudgeStatus.NOT_LOGIN
+            || judgment.stage() != null && judgment.stage() != JudgeStage.CREDENTIALS && judgment.stage() != JudgeStage.DONE
+                && judgment.stage() != JudgeStage.KEEP_ASK) {
+            preventResume();
+        }
+        freshSuccess = status == JudgeStatus.DONE && afterPassword ? judgment : null;
+    }
+
+
+    void cardPasswordSubmitted() {
+        if (passwordSubmitted) {
+            preventResume();
+        }
+        passwordSubmitted = true;
+    }
+
+
+    void recordSavedUse(SavedLogins logins, String usedSite) {
+        CardLoginRevision revision = usedSite.equals(site) && usedSite.equals(savedValuesSite) && savedUsername != null && savedPasswordSent
+            ? resumeAfterCard() : null;
+        if (revision == null) {
+            logins.recordValuesUsed(userId, usedSite);
+        } else {
+            logins.recordValuesUsed(userId, usedSite, revision);
+        }
+    }
+
+
+    CardLoginRevision resumeAfterCard() {
+        if (stopped == null || !cardSite.equals(site) || !passwordSubmitted || cannotResume || provider != null || screenHeld || screenUsed || taken.getAsBoolean()
+            || approvalSeen || secondPasswordSeen || mixed || newPassword || siteBlocked.get() || tab == null || shown == null
+            || freshSuccess == null || freshSuccess != shown.judgment() || !tab.tab().equals(shownTab)
+            || !shown.digest().https() || !LoginSites.belongs(shown.digest().host(), site) || typedSince(cardStarted) || otherLogin.test(cardStarted)) {
+            return null;
+        }
+        return stopped;
+    }
+
+
     /** 사람이 낸 값을 다른 사이트라 넣지 않았다. 잠금 없이 읽는 쪽이 까닭을 보면 사이트도 보게 사이트를 먼저 둔다. */
     void refuse(String movedTo) {
         refusedSite = movedTo;
@@ -462,6 +542,7 @@ final class LoginEntry {
 
     /** 사람이 원격 화면을 열었다. 앞서 의심한 값은 화면에서 단계가 넘어가도 그대로 의심한다. */
     synchronized void screenOpened() {
+        preventResume();
         screenAfterSaved = true;
         screenUsed = true;
         unanswered = false;
@@ -728,6 +809,7 @@ final class LoginEntry {
 
     /** 사람이 카드에서 인증번호나 다른 방법으로 로그인하기를 골랐다. 사이트가 앞서 낸 값을 받아들인 것을 보지 못했으면 그 값과 넣은 저장값은 이 로그인을 끝낸 값이 아니다. */
     synchronized void choseOtherWay() {
+        preventResume();
         if (accepted() || cardFill != null && cardFill.accepted()) {
             return;
         }
@@ -1051,6 +1133,7 @@ final class LoginEntry {
         }
         LoginScreenDigest digest = result.digest();
         approvalSeen = true;
+        preventResume();
         approvalOrigin = digest.timeOrigin();
         List<String> guide = judgment.guide().stream().map(n -> digest.texts().stream().filter(text -> text.n() == n).findFirst())
             .flatMap(Optional::stream).map(text -> text.text().length() <= 100 ? text.text() : text.text().substring(0, 100)).toList();
@@ -1496,6 +1579,7 @@ final class LoginEntry {
      * @param host 감지를 건 화면의 호스트
      */
     synchronized void capture(LoginValues values, Instant now, String site, String host) {
+        preventResume();
         try {
             Optional<byte[]> password = values.get("password");
             Optional<byte[]> typedName = values.get("username");

@@ -440,11 +440,23 @@ public class LoginCards {
     }
 
 
+    void beginCard(LoginEntry entry) {
+        savedLogins.beginCard(entry);
+    }
+
+
     /** 받은 값을 그 사이트의 줄에 저장한다. 로그인을 끝낸 값이 아니면 확인 안 됨이고, 값을 받은 뒤 그 사이트의 저장값이 바뀌었으면 덮지 않는다. */
     private SaveOutcome store(LoginEntry entry, ReceivedLogin login, boolean confirmed) {
-        SaveOutcome outcome = confirmed
-            ? savedLogins.save(entry.userId, login.site(), login.host(), login.credentials(), SavedLoginStatus.READY)
-            : savedLogins.saveUnfinished(entry.userId, login.site(), login.host(), login.credentials(), login.at());
+        var revision = confirmed && login.from(entry.site) && login.sent().containsAll(Set.of("username", "password"))
+            ? entry.resumeAfterCard() : null;
+        SaveOutcome outcome;
+        if (revision != null) {
+            outcome = savedLogins.saveCard(entry.userId, login.site(), login.host(), login.credentials(), revision);
+        } else if (confirmed) {
+            outcome = savedLogins.save(entry.userId, login.site(), login.host(), login.credentials(), SavedLoginStatus.READY);
+        } else {
+            outcome = savedLogins.saveUnfinished(entry.userId, login.site(), login.host(), login.credentials(), login.at());
+        }
         if (outcome.stored()) {
             // 이 로그인이 방금 저장한 줄을 앞서 로그인하지 못한 값으로 덮지 않는다
             entry.dropUnfinished(login.site());
@@ -484,8 +496,8 @@ public class LoginCards {
                     .forEach(row -> savedLogins.recordValuesUsed(entry.userId, row.site));
             }
             if (!received && !entry.hasPassword() && entry.savedValuesSite != null) {
-                // 다시 로그인이 넣은 저장값으로 시작한 로그인을 카드에서 추가 인증만 마쳐 끝냈다. 새로 받은 값이 없어 저장하지 않고, 넣은 저장값이 확인됐다
-                savedLogins.recordValuesUsed(entry.userId, entry.savedValuesSite);
+                // 카드에서 저장값을 넣은 뒤 나중에 끝을 확인한 경우도 같은 조건으로 기록한다.
+                entry.recordSavedUse(savedLogins, entry.savedValuesSite);
             }
             return outcome;
         } catch (RuntimeException ex) {

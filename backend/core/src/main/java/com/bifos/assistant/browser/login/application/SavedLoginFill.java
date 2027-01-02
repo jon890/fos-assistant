@@ -93,6 +93,7 @@ public class SavedLoginFill {
             record(userId, site, SavedLoginEvent.BLOCKED, SavedLoginReason.NOT_LOGIN_PAGE);
             return Optional.empty();
         }
+        savedLogins.beginCard(entry);
         Optional<Judged> last = forPerson(entry, humanRetry);
         last.ifPresent(judged -> {
             SavedLoginReason reason = result(entry, site, judged);
@@ -293,6 +294,7 @@ public class SavedLoginFill {
             passwordFilled |= fields.contains("password");
             if (fields.contains("password")) {
                 // 이 흐름이 그 사이트 줄의 비밀번호를 넣고 제출했다. 카드가 이어받아 추가 인증 뒤 끝나도 그 줄의 값이 확인된 것이다
+                entry.cardPasswordSubmitted();
                 entry.savedFilledOn(site);
                 entry.savedPasswordSent = true;
             }
@@ -544,7 +546,7 @@ public class SavedLoginFill {
         if (last.step() == LoginStep.DONE) {
             try {
                 // 저장값을 넣고 제출해 끝났으니 그 값의 로그인이 확인됐다
-                savedLogins.recordValuesUsed(userId, site);
+                entry.recordSavedUse(savedLogins, site);
             } catch (RuntimeException ex) {
                 log.warn("saved login record failed site={} cause={}", site, FailureCause.trace(ex));
             }

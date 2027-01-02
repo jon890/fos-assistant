@@ -35,13 +35,18 @@ import com.bifos.assistant.mcp.application.dto.McpCallContext;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.browser.application.BriefingBrowserScope;
 import com.bifos.assistant.mcp.browser.application.dto.BrowserScopeAccess;
+import com.bifos.assistant.browser.login.application.BriefingLoginCard;
+import com.bifos.assistant.browser.login.application.LoginCards;
 import com.bifos.assistant.browser.login.application.SavedLogins;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginEvent;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginReason;
 import com.bifos.assistant.shared.error.ApiException;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import com.bifos.assistant.browser.domain.BrowserWindow;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
@@ -199,6 +204,9 @@ class BriefingBrowserToolsTest {
 
     @Autowired
     SavedLogins savedLogins;
+
+    @Autowired
+    LoginCards loginCards;
 
     @Autowired
     BrowserTurnSeats turnSeats;
@@ -538,6 +546,46 @@ class BriefingBrowserToolsTest {
 
         assertThat(sentAgain).as("다음 브리핑이 다시 낸 값").isEmpty();
         assertThat(second).contains(how == Unfinished.REJECTED_TOLD ? "already_rejected" : "needs_person");
+    }
+
+
+    @ParameterizedTest(name = "{0}")
+    @EnumSource(BriefingLoginCard.class)
+    @DisplayName("로그인 알림을 빠뜨린 뒤 같은 저장값만으로 카드 로그인을 확인해야 다음 브리핑이 값을 다시 낸다")
+    void resumesOnlyAfterConfirmedPasswordOnlyCard(BriefingLoginCard card) throws Exception {
+        saveLogin("synthetic-user", "synthetic-password");
+        openLoginPage();
+        cdp.onSavedValueFill = request -> "submitted";
+        assertThat(text(call("browser_secret_fill", json.valueToTree(loginPicks())))).contains("submitted");
+        clock.advance(Duration.ofSeconds(1));
+        card.finish(loginCards, dad.id(), clock.instant(), () -> {
+            if (card == BriefingLoginCard.RESAVED || card == BriefingLoginCard.STORED_RESAVED) {
+                // 두 값이 같아도 제출 뒤 저장 기록이 바뀌면 앞 카드로 재개할 수 없다.
+                saveLogin("synthetic-user", "synthetic-password");
+            } else {
+                saveLogin("updated-user", "updated-password");
+            }
+        });
+        if (card == BriefingLoginCard.CHANGED) {
+            LoginCredentials current = savedLogins.open(dad.id(), "example.com", Set.of("username", "password")).orElseThrow();
+            try {
+                assertThat(Arrays.equals(current.username(), "updated-user".getBytes(StandardCharsets.UTF_8))).as("새 아이디를 유지한다").isTrue();
+                assertThat(Arrays.equals(current.password(), "updated-password".getBytes(StandardCharsets.UTF_8))).as("새 비밀번호를 유지한다").isTrue();
+            } finally {
+                current.wipe();
+            }
+        }
+
+        boolean resume = card == BriefingLoginCard.PASSWORD_ONLY || card == BriefingLoginCard.STORED;
+        assertThat(savedLogins.hint(dad.id(), "example.com", "next").orElseThrow().neededHuman()).isEqualTo(!resume);
+        AtomicInteger submissions = new AtomicInteger();
+        cdp.onSavedValueFill = request -> {
+            submissions.incrementAndGet();
+            return "submitted";
+        };
+        nextBriefing();
+        assertThat(text(call("browser_secret_fill", json.valueToTree(loginPicks())))).contains(resume ? "submitted" : "needs_person");
+        assertThat(submissions.get()).as("다음 브리핑에서 브라우저로 값을 보낸 횟수").isEqualTo(resume ? 1 : 0);
     }
 
 
