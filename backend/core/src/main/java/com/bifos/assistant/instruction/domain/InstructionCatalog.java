@@ -224,6 +224,16 @@ public record InstructionCatalog(List<InstructionDeclaration> declarations) {
         Set.of("knowledge_write", "saved"));
 
     /**
+     * 대화 도중 바뀐 조건을 조회와 답에 반영한다. 중간 안내의 전달 여부는 조회의 전제 조건이 아니다.
+     */
+    public static final InstructionDeclaration QUERY_REVISION = new InstructionDeclaration(
+        new InstructionId("query-revision", 1),
+        "조회 조건 변경",
+        Set.of(),
+        Set.of(),
+        Set.of());
+
+    /**
      * 아침 브리핑의 시작 문구와 지시, 브리핑이 맡기는 글에 붙이는 줄이다. {@code opening}, {@code rules} 말고는 그 재료가 있는 날에만 붙는다.
      *
      * <p>살펴보기의 결과 블록({@code <fos-check-result>})과 직접 도구 호출 안내를 넣지 않는다. 답은 공통 지시의 정리된 결과 블록({@code <result>}) 하나에 담는다(ADR-20261203 /
@@ -485,7 +495,7 @@ public record InstructionCatalog(List<InstructionDeclaration> declarations) {
         return new InstructionCatalog(Stream.concat(Stream.of(
             ANSWER_FORMAT, RESULT_BLOCK, TOOL_CALL, TOOL_FAILURE, APPROVAL_CARD, RELOGIN, CONNECTION_CARD, TASK_KNOWLEDGE, BROWSER_GUIDE,
             SERVICE_CONCEPTS, SEARCH, VERIFY, REPORTED_PROBLEM, CONNECTED_FACTS,
-            MEMORY, PERSONAL_KNOWLEDGE, CALENDAR, LINKED_RECORDS, NEXT_STEP_HABIT, WORK_WRAPUP,
+            MEMORY, PERSONAL_KNOWLEDGE, CALENDAR, LINKED_RECORDS, NEXT_STEP_HABIT, WORK_WRAPUP, QUERY_REVISION,
             BRIEFING, WATCH, TASK_SUGGESTIONS, KNOWLEDGE_SEED, PROFILE_SEED,
             CHECK_SAFETY, PROACTIVE_CHECK, MEMORY_ORGANIZE, STARTER_SUGGESTIONS,
             DELEGATION_TARGETS, ASK_FORMAT, TASK_STEPS, PLAN_PREVIEW, LOGIN_CONTINUE,

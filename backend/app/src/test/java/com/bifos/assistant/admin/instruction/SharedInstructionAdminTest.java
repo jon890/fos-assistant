@@ -98,7 +98,7 @@ class SharedInstructionAdminTest {
         assertThat(sections.getFirst().scopes()).containsExactly(InstructionScope.values());
         assertThat(sections.get(1).warning()).contains("결과 카드가 그려지지 않을 수 있다");
         assertThat(sections.getFirst().warning()).isNull();
-        assertThat(sections.getLast().scopes()).containsExactly(InstructionScope.CONVERSATION, InstructionScope.SCHEDULED);
+        assertThat(sections.getLast().scopes()).containsExactly(InstructionScope.CONVERSATION);
         assertCode(() -> editor.list(member), ErrorCode.FORBIDDEN);
         assertCode(() -> editor.save(member, KEY, "글", 1), ErrorCode.FORBIDDEN);
         assertCode(() -> InstructionSectionKey.parse("NO_SUCH"), ErrorCode.SHARED_INSTRUCTION_UNKNOWN);

@@ -26,7 +26,8 @@ public enum InstructionSectionKey {
     CALENDAR,
     LINKED_RECORDS,
     NEXT_STEP_HABIT,
-    WORK_WRAPUP;
+    WORK_WRAPUP,
+    QUERY_REVISION;
 
 
     /**

@@ -193,7 +193,9 @@ class ContextAssemblerTest {
         assertThat(proactive).doesNotContain("# 최신 정보와 출처", "web_search", "# 확인을 마치고 답하기", "# 기억");
         String search = conversation.substring(
             conversation.indexOf("# 최신 정보와 출처"), conversation.indexOf("# 기억"));
-        assertThat(conversation.replace(search, "")).isEqualTo(scheduled);
+        String revision = conversation.substring(conversation.indexOf("# 조회 조건 변경"));
+        assertThat(scheduled).doesNotContain("# 조회 조건 변경");
+        assertThat(conversation.replace(search, "").replace(revision, "").strip()).isEqualTo(scheduled.strip());
         assertThat(scheduled).startsWith(proactive);
         assertThat(scheduled.substring(proactive.length()).strip()).startsWith("# 기억");
     }
