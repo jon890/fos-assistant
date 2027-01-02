@@ -152,6 +152,43 @@ class McpFollowUpDoneToolTest {
     }
 
 
+    @Test
+    @DisplayName("구매를 맡은 일이 끝났어도 앞 결제가 조건인 구매는 보류하고 독립 주문은 계속하도록 안내한다")
+    void keepsPurchaseConditionsAfterWorkEnds() {
+        var request = new Request("물티슈 결제가 확인되면 세제를 사고 휴지는 따로 사 줘", true);
+        String result = reply(new ClosedPayment("물티슈", null, request, null, true, List.of(), List.of(new OpenPurchase("휴지")), List.of(), true));
+
+        assertPurchaseConditions(result);
+        assertThat(result).contains("휴지", "닫지 않아 그대로 남아 있다").doesNotContain("이 일이 이어 갈 수 있다");
+    }
+
+
+    @Test
+    @DisplayName("결제 정보를 읽지 못해도 닫은 구매의 재시도를 금지하고 다른 구매의 선행 조건을 안내한다")
+    void keepsPurchaseConditionsWithoutPaymentDetails() {
+        assertPurchaseConditions(reply(null));
+    }
+
+
+    @Test
+    @DisplayName("구매가 진행 중이면 원래 부탁을 읽었을 때와 읽지 못했을 때 모두 선행 조건을 한 번만 안내한다")
+    void tellsPurchaseConditionsOnceForOpenWork() {
+        var work = new ClosedWork("두 건 구매");
+        var request = new Request("물티슈 결제가 확인되면 세제도 사 줘", true);
+
+        assertPurchaseConditions(reply(new ClosedPayment("물티슈", null, request, work, true, List.of(), List.of(), List.of(), true)));
+        assertPurchaseConditions(reply(new ClosedPayment("물티슈", null, null, work, true, List.of(), List.of(), List.of(), true)));
+    }
+
+
+    private static void assertPurchaseConditions(String result) {
+        assertThat(result).contains("이 결제를 다시 하거나 새로 맡기지 않는다")
+            .containsOnlyOnce("다른 상품에 선행 조건(예: 앞 결제 완료 확인)이 있으면 조건이 충족됐거나 사용자가 명시적으로 바꾼 경우에만 이어 간다")
+            .containsOnlyOnce("할 일 닫기는 결제 완료가 아니며, 충족 여부를 모르면 보류하고 조회나 위임도 시작하지 않는다")
+            .containsOnlyOnce("조건 없이 따로 부탁한 구매는 기존대로 처리한다");
+    }
+
+
     private static String reply(ClosedPayment payment) {
         var rights = mock(FollowUpRights.class);
         when(rights.rightOf(any(), any())).thenReturn(new FollowUpRight(FollowUpRight.Run.DIRECT, null));

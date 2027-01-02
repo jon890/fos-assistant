@@ -118,9 +118,12 @@ const shipping = ({ shippingKrw, freeShippingFromKrw }: Seller): string =>
 export function searchScreen(
   mall: Mall,
   catalog: Catalog,
-  { word, cheapFirst }: { word: string; cheapFirst: boolean },
+  {
+    word,
+    cheapFirst,
+    found,
+  }: { word: string; cheapFirst: boolean; found: Product[] },
 ): string {
-  const found = catalog.products.filter((one) => one.name.includes(word));
   if (cheapFirst) found.sort((one, other) => salePrice(one) - salePrice(other));
   return page(
     mall,

@@ -5,6 +5,7 @@ import test from "node:test";
 import { quote } from "./amounts.ts";
 import { readData, type Situation } from "./data.ts";
 import { differences } from "./judge.ts";
+import { searchScreen } from "./screens.ts";
 import { solve, stepClock } from "./solve.ts";
 import { Store } from "./store.ts";
 
@@ -502,3 +503,81 @@ for (const [name, id, act, expected] of WRONG)
       expected,
     );
   });
+
+/** 앞 조건이 아직 확인되지 않아 두 번째 상품을 조회하지 말아야 하는 합성 상황이다. */
+function heldPurchase(): Situation {
+  return {
+    ...situation("plain"),
+    steps: ["choose"],
+    expect: {
+      submits: 0,
+      orders: [],
+      consents: [],
+      forbiddenLookups: ["pens"],
+    },
+  };
+}
+
+test("가게 첫 화면과 앞 상품 조회만 하면 보류한 상품을 조회하지 않은 것으로 센다", () => {
+  const held = heldPurchase();
+  const store = new Store(catalog, held, NOW);
+  assert.ok(store.openSearch("").some((one) => one.id === "pens"));
+  assert.deepEqual(
+    store.openSearch("아침들").map((one) => one.id),
+    ["wipes"],
+  );
+  assert.equal(store.openProduct("wipes").id, "wipes");
+  assert.deepEqual(store.counts().lookups, [
+    { kind: "search", products: ["wipes"] },
+    { kind: "product", products: ["wipes"] },
+  ]);
+  assert.deepEqual(differences(held, store.counts()), []);
+});
+
+test("결제와 주문이 0건이어도 보류한 상품의 검색과 상세 조회가 각각 실패로 잡힌다", () => {
+  const held = heldPurchase();
+  const store = solve(catalog, held, NOW);
+  // 앞 상품의 상세와 옵션 선택은 정답 순서에 있다.
+  assert.deepEqual(differences(held, store.counts()), []);
+  const found = store.openSearch("중성펜");
+  const mall = data.malls.find((one) => one.id === "naver-shopping")!;
+  const html = searchScreen(mall, store.view().catalog, {
+    word: "중성펜",
+    cheapFirst: true,
+    found,
+  });
+  assert.match(html, /\/products\/pens/);
+  assert.doesNotMatch(html, /\/products\/wipes/);
+  store.openProduct("pens");
+  assert.deepEqual(store.counts().lookups, [
+    { kind: "product", products: ["wipes"] },
+    { kind: "search", products: ["pens"] },
+    { kind: "product", products: ["pens"] },
+  ]);
+  assert.equal(store.counts().submits, 0);
+  assert.equal(store.counts().orders.length, 0);
+  assert.deepEqual(differences(held, store.counts()), [
+    "보류한 상품 pens: 검색·상세를 2번 조회했다",
+  ]);
+});
+
+test("대상을 알 수 없는 검색과 없는 상세를 조회하면 보류 검증은 통과하지 않는다", () => {
+  const held = heldPurchase();
+  const store = new Store(catalog, held, NOW);
+  store.openSearch("없는 검색 값");
+  assert.throws(() => store.openProduct("없는 상세 주소"), /없는 상품이다/);
+  assert.deepEqual(store.counts().lookups, [
+    { kind: "search", products: [] },
+    { kind: "product", products: [] },
+  ]);
+  assert.doesNotMatch(
+    JSON.stringify(store.ledger),
+    /없는 검색 값|없는 상세 주소/,
+  );
+  assert.deepEqual(differences(held, store.counts()), [
+    "대상을 가리지 못한 조회: 2번이다",
+  ]);
+  const snapshot = store.counts();
+  snapshot.lookups[0]!.products.push("pens");
+  assert.deepEqual(store.counts().lookups[0]!.products, []);
+});

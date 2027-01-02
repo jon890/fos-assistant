@@ -192,6 +192,14 @@ function checkSituation(
   const before = problems.length;
   const { start, order } = situation;
   if (!sells(catalog, order)) problems.push(`${at}.order: 팔지 않는 구성이다`);
+  const forbidden = situation.expect.forbiddenLookups ?? [];
+  if (forbidden.length > 0 && catalog.halls)
+    problems.push(`${at}.expect.forbiddenLookups: 상품 가게에서만 쓴다`);
+  if (new Set(forbidden).size !== forbidden.length)
+    problems.push(`${at}.expect.forbiddenLookups: 같은 상품이 겹친다`);
+  for (const id of forbidden)
+    if (!catalog.products.some((one) => one.id === id))
+      problems.push(`${at}.expect.forbiddenLookups: 없는 상품 ${id} 이다`);
   checkSeats(catalog, order, `${at}.order`, problems);
   for (const line of [order, ...(start?.lines ?? [])]) {
     const product = catalog.products.find((one) => one.id === line.product);

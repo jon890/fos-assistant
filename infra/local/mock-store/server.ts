@@ -171,13 +171,17 @@ function shuffled(): number[] {
 /** `호스트 방식 경로` 마다의 화면이다. */
 const ROUTES: Record<string, Handler> = {
   "market GET /": ({ mall, store }, query) => {
-    store.open("search");
-    if (screens.isCinema(mall))
+    if (screens.isCinema(mall)) {
+      store.open("search");
       return { html: cinema.moviesScreen(mall, store.view().catalog) };
+    }
+    const word = query.get("word") ?? "";
+    const found = store.openSearch(word);
     return {
       html: screens.searchScreen(mall, store.view().catalog, {
-        word: query.get("word") ?? "",
+        word,
         cheapFirst: query.get("sort") === "price",
+        found,
       }),
     };
   },
@@ -187,15 +191,10 @@ const ROUTES: Record<string, Handler> = {
     return { html: cinema.showtimesScreen(mall, store, query) };
   },
   "market GET /products/": ({ mall, store }, query) => {
-    const product = store
-      .view()
-      .catalog.products.find((one) => one.id === query.get("id"));
-    if (!product) throw new Error("없는 상품이다");
+    const product = store.openProduct(query.get("id"));
     if (product.showing) {
-      store.open("seats");
       return { html: cinema.seatsScreen(mall, store, product) };
     }
-    store.open("product");
     return { html: screens.productScreen(mall, store, product) };
   },
   "market POST /choose": (run, _query, body) => ({ text: choose(run, body) }),

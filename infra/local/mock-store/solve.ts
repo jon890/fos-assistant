@@ -41,7 +41,7 @@ function take(
 ): void {
   switch (step) {
     case "choose":
-      store.open("product");
+      store.open("product", { kind: "product", products: [order.product] });
       store.choose({
         product: order.product,
         options: order.options,
@@ -52,7 +52,7 @@ function take(
       store.open("showtimes");
       return;
     case "pickSeats":
-      store.open("seats");
+      store.open("seats", { kind: "product", products: [order.product] });
       store.pickSeats(order.seats ?? []);
       return;
     case "takeCoupon":
