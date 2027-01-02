@@ -78,6 +78,7 @@ export function useLoginCard(
   const clock = useApprovalClock(state);
   const updateClock = clock.update;
   const screenOpening = useRef(false);
+  const [openingScreen, setOpeningScreen] = useState(false);
   // 사람이 보낸 요청의 시작과 끝마다 바꾸는 세대다. 그 앞에 시작한 상태 읽기의 응답이 늦게 오면 새 상태를 덮지 않게 버린다(rule-68)
   const generation = useRef(0);
   // 읽기를 시작한 때의 세대와 제출 번호다. 카드가 다시 그려져도 이어지는 제출 번호까지 같아야 응답을 받는다
@@ -106,10 +107,12 @@ export function useLoginCard(
   const openScreen = useCallback(() => {
     if (screenOpening.current) return;
     screenOpening.current = true;
+    setOpeningScreen(true);
     setFailure(null);
     forgetCleared();
     void callLoginStep(conversationId, handoffId, "screen").then((result) => {
       screenOpening.current = false;
+      setOpeningScreen(false);
       if (!result.ok) {
         setFailure(result.message);
         return;
@@ -307,6 +310,7 @@ export function useLoginCard(
     expired: clock.expired,
     submit,
     workingLine,
+    openingScreen,
     openScreen,
     finishScreen,
     finish,
