@@ -23,6 +23,13 @@ GUARD_VERSION = "v1-tool-guard"
 GUARD_V2_VERSION = "v2-tool-guard"
 
 
+def is_background_review() -> bool:
+    """사용자가 시킨 대화가 아니라 같은 session 에서 혼자 도는 되돌아보기인지 확인한다."""
+    from agent.turn_facade import detached_fork_origin
+
+    return detached_fork_origin() == "background_review"
+
+
 def signing_key(token: str) -> str:
     """MCP 토큰에서 서명 key 를 만든다. 서버가 저장한 토큰 해시와 같은 문자열이다."""
     return hashlib.sha256(token.encode("utf-8")).hexdigest()

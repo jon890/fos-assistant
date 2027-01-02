@@ -497,7 +497,7 @@ Hermes 는 공급자가 캐시 읽기, 캐시 쓰기, 추론 토큰을 보고하
 plugin 이 gateway 의 로깅 설정보다 먼저 적재되면 바꿀 handler 가 없다. 그래서 `register` 와 매 `pre_tool_call`, `model_turn_diagnostic` 을 남기기 직전에 다시 본다. 바꾸기 전까지 표준 출력은 Hermes 기본인 WARNING 이다.
 Hermes 를 올릴 때 볼 지점은 `hermes/tests/hermes_contract.py` 의 `STDOUT_LOG_*` 가 갖는다.
 
-1.49.1 부터 `api_request_error` 가 알려 준 분류된 오류를 모아 `on_session_end` 에서 `model_turn_diagnostic` 을 한 줄 남긴다. API 서버 턴에서 오류를 겪은 경우와 Hermes 가 공급자 실패로 턴을 닫은 경우만 남긴다. `outcome` 은 Hermes 의 종료 훅 값으로 정한 `completed`, `failed`, `interrupted`, `unknown` 이다. 오류가 있었어도 `completed` 면 복구된 턴이다. `observed_api_errors` 는 받은 오류 훅 수이며 내부 전송 재시도의 전체 수가 아니다. 마지막 상태 코드·닫힌 오류 분류·재시도 횟수와 여부, 실패로 끝난 경우의 종료 훅 분류·횟수만 남긴다. 턴 ID 는 모델 왕복과 같은 해시로 남기며 원래 ID, 공급자 주소, 오류 글, 요청, 응답, 인증 값은 남기지 않는다. 오류를 겪었지만 종료 훅이 오지 않은 턴은 최대 1,024개까지 메모리에 남다가 오래된 것부터 버린다. 이 줄로 Control Plane 의 업무 성공, 재시도, 비용 집계와 알림을 바꾸지 않는다. 대화방 요약은 대화와 같은 Hermes session 으로 부르므로 이 줄의 종류만 보고 대화 실행 실패로 세지 않는다. Control Plane 의 대화방 요약 로그와 별도 실행 상태를 본다.
+1.49.1 부터 `api_request_error` 가 알려 준 분류된 오류를 모아 `on_session_end` 에서 `model_turn_diagnostic` 을 한 줄 남긴다. API 서버 턴에서 오류를 겪은 경우와 Hermes 가 공급자 실패로 턴을 닫은 경우만 남긴다. 되돌아보기는 부모와 같은 플랫폼과 session 을 쓰므로 기존 `detached_fork_origin()` 표시로 오류·종료 진단 모두 제외한다. `outcome` 은 Hermes 의 종료 훅 값으로 정한 `completed`, `failed`, `interrupted`, `unknown` 이다. 오류가 있었어도 `completed` 면 복구된 턴이다. `observed_api_errors` 는 받은 오류 훅 수이며 내부 전송 재시도의 전체 수가 아니다. 마지막 상태 코드·닫힌 오류 분류·재시도 횟수와 여부, 실패로 끝난 경우의 종료 훅 분류·횟수만 남긴다. 턴 ID 는 모델 왕복과 같은 해시로 남기며 원래 ID, 공급자 주소, 오류 글, 요청, 응답, 인증 값은 남기지 않는다. 오류를 겪었지만 종료 훅이 오지 않은 턴은 최대 1,024개까지 메모리에 남다가 오래된 것부터 버린다. 이 줄로 Control Plane 의 업무 성공, 재시도, 비용 집계와 알림을 바꾸지 않는다. 대화방 요약은 대화와 같은 Hermes session 으로 부르므로 이 줄의 종류만 보고 대화 실행 실패로 세지 않는다. Control Plane 의 대화방 요약 로그와 별도 실행 상태를 본다.
 
 ### provider 등록 확인에 답한다
 

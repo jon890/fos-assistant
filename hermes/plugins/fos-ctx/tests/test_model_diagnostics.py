@@ -19,7 +19,11 @@ class ModelDiagnosticsTest(base.PluginFixture):
     def setUp(self):
         super().setUp()
         self.diagnostics = sys.modules[self.plugin.__name__ + ".model_diagnostics"]
-        reason = patch.dict(sys.modules, {"agent.error_classifier": SimpleNamespace(FailoverReason=Failure)})
+        self.fork = SimpleNamespace(origin="")
+        reason = patch.dict(sys.modules, {
+            "agent.error_classifier": SimpleNamespace(FailoverReason=Failure),
+            "agent.turn_facade": SimpleNamespace(detached_fork_origin=lambda: self.fork.origin),
+        })
         reason.start()
         self.addCleanup(reason.stop)
 
@@ -107,6 +111,21 @@ class ModelDiagnosticsTest(base.PluginFixture):
             self.assertEqual(1, line.count("[profile="))
             self.assertIn("model_turn_diagnostic outcome=failed", line)
         self.assertNotIn("fixture-private-content", output.getvalue())
+
+    def test_background_review_with_parent_api_platform_is_neither_counted_nor_logged(self):
+        self.fork.origin = "background_review"
+        self.error("review")
+        self.assertFalse(self.diagnostics._attempts)
+        with self.assertNoLogs(self.diagnostics.logger, "INFO"):
+            self.end("review", failed=True, failure_class="rate_limit", failure_attempts=2)
+        # 같은 API 플랫폼의 다음 사용자 턴과 다른 포크는 정상적으로 진단한다.
+        for origin in ("", "side_question"):
+            self.fork.origin = origin
+            self.error("next")
+            with self.assertLogs(self.diagnostics.logger, "INFO") as logs:
+                self.end("next", completed=True)
+            self.assertIn("outcome=completed", logs.output[0])
+            self.assertIn("observed_api_errors=1", logs.output[0])
 
     def test_bounded_attempt_cache_and_terminal_without_error_hook(self):
         with patch.object(self.diagnostics, "MAX_TURNS", 2):

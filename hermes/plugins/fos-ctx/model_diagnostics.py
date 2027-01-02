@@ -7,7 +7,7 @@ from dataclasses import dataclass
 import hashlib
 import threading
 
-from .context import logger
+from .context import is_background_review, logger
 from .stdout_log import ensure_stdout_log_policy
 
 
@@ -31,8 +31,10 @@ _lock = threading.Lock()
 def _turn_key(turn_id, platform):
     if platform == "api_server" and type(turn_id) is str and 0 < len(turn_id) <= 256:
         try:
+            if is_background_review():
+                return None
             return hashlib.sha256(turn_id.encode("utf-8")).hexdigest()
-        except UnicodeError:
+        except (ImportError, UnicodeError):
             return None
     return None
 

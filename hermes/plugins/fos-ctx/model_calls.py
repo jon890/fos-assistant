@@ -22,7 +22,7 @@ import urllib.parse
 from dataclasses import dataclass, field
 
 from . import model_diagnostics, run_trace
-from .context import _read_token, logger, root_session, signing_key
+from .context import _read_token, is_background_review, logger, root_session, signing_key
 from .subagent import _deliver
 
 
@@ -37,8 +37,6 @@ TRACE_VERSION = "v1-model-trace"
 TRACE_PATH = "/internal/hermes/model-trace"
 CALL_KIND = "model_call"
 END_KIND = "model_turn_end"
-# Hermes 가 되돌아보기 턴에 붙이는 포크 이름이다. 사용자의 session 을 그대로 써서 session 으로는 구분할 수 없다.
-REVIEW_ORIGIN = "background_review"
 
 # 캐시 읽기 0 을 "캐시를 읽지 않았다" 로 믿는 공급자와 API 모드의 조합이다(응답 시간 추이 설계 「PR2에서 모델 왕복을 보낸다」).
 # Hermes 는 미보고도 0 으로 정규화하므로, 공급자가 캐시 읽기 칸에 0 도 적는다고 확인한 조합만 둔다.
@@ -82,10 +80,9 @@ def _session_scope(session_id: str):
     되돌아보기 턴은 사용자가 시킨 답이 아니므로 None 이다. 보내면 방금 끝난 실행의 금액에 더해진다.
     """
     from agent.delegation_context import is_delegated_child_context
-    from agent.turn_facade import detached_fork_origin
     from gateway.session_context import get_session_env
 
-    if detached_fork_origin() == REVIEW_ORIGIN:
+    if is_background_review():
         return None
     submitted_session = get_session_env("HERMES_SESSION_CHAT_ID")
     if get_session_env("HERMES_SESSION_PLATFORM") != "api_server" or not submitted_session:
