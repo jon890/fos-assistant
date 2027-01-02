@@ -423,6 +423,12 @@ test("기록과 게시에서 명시적 소진만 경고하고 오류, 결과 누
   assert.deepEqual(fixedReview.comments, []);
   assert.equal(readMark(fixedReview.body)?.reviewed, null);
   assert.deepEqual(readMark(fixedReview.body)?.settled, [9]);
+  assert.match(fixedReview.body, /확인한 앞 지적만 기록합니다/);
+  assert.match(
+    fixedReview.body,
+    /체크 결과는 현재 커밋의 Codex 리뷰 완료와 스레드 확인에 따릅니다/,
+  );
+  assert.doesNotMatch(fixedReview.body, /체크를 실패로 두고/);
   const repeatedRecheck = recheck({
     FIXTURE_SAVED_REVIEW: "1",
     FIXTURE_ALLOW_REVIEW_POST: "",
@@ -441,9 +447,13 @@ test("기록과 게시에서 명시적 소진만 경고하고 오류, 결과 누
   assert.equal(postFailed.status, 1, postFailed.stdout);
   assert.doesNotMatch(postFailed.stdout, /Codex 리뷰 완료 확인/);
   writeFileSync(comments, "[]");
+  priorResult();
   const noCodex = recheck();
   assert.equal(noCodex.status, 1, noCodex.stdout);
   assert.match(noCodex.stdout, /needs_review/);
+  const noCodexReview = JSON.parse(readFileSync(postedReview, "utf8"));
+  assert.equal(noCodexReview.body, fixedReview.body);
+  assert.equal(readMark(noCodexReview.body)?.reviewed, null);
   writeFileSync(comments, JSON.stringify([[codex()]]));
   priorResult({ complete: false });
   assert.equal(recheck().status, 1);
@@ -509,6 +519,8 @@ test("기록과 게시에서 명시적 소진만 경고하고 오류, 결과 누
   assert.equal(posted.commit_id, head);
   assert.match(posted.comments[0].body, /차단 지적/);
   assert.equal(readMark(posted.body)?.reviewed, null);
+  assert.match(posted.body, /체크를 실패로 두고/);
+  assert.doesNotMatch(posted.body, /체크 결과는 현재 커밋의 Codex 리뷰 완료/);
   // 게시 실패는 소진만으로 덮지 않는다.
   const failedPost = run("publish", { REVIEW_PARTS: JSON.stringify(parts) });
   assert.equal(failedPost.status, 1, failedPost.stdout);

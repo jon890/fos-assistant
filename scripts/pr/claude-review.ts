@@ -587,8 +587,9 @@ export function reviewForPublish(
       ...result,
       previous,
       complete: false,
-      summary:
-        "Claude 사용량 소진으로 일부만 검토했습니다. 확인한 지적을 먼저 남깁니다.",
+      summary: hasFindings
+        ? "Claude 사용량 소진으로 일부만 검토했습니다. 확인한 지적을 먼저 남깁니다."
+        : "Claude 사용량 소진으로 일부만 검토했습니다. 확인한 앞 지적만 기록합니다.",
       unfinished: [...result.unfinished, ...unfinished],
     };
   return null;
@@ -706,8 +707,15 @@ function publish(directory: string): void {
     return;
   }
   const ancestor = git(".", ["merge-base", pull.base.sha, head]).trim();
+  const priorRecheckOnly =
+    quotaExhausted &&
+    !result.complete &&
+    result.previous.length > 0 &&
+    result.findings.length === 0 &&
+    result.previous.every((p) => p.status !== "open");
   const review = buildReview({
     result,
+    priorRecheckOnly,
     threads,
     last,
     files: readDiff(".", ancestor, head),
@@ -736,12 +744,7 @@ function publish(directory: string): void {
   if (!result.complete) {
     // 완료된 부분의 재확인만 게시한 때는 Claude 가 현재 HEAD 를 전부 검토한 것으로
     // 기록하지 않는다. 실제로 기록한 재확인과 별도로 같은 HEAD 의 Codex 완료를 확인한다.
-    if (
-      quotaExhausted &&
-      result.previous.length > 0 &&
-      result.findings.length === 0 &&
-      result.previous.every((p) => p.status !== "open")
-    ) {
+    if (priorRecheckOnly) {
       const saved = readMark(review.body);
       if (!saved) throw new Error("재확인 기록을 읽지 못했다");
       const currentNodes = loadThreadNodes(repo, number);

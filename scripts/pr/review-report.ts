@@ -258,6 +258,8 @@ type Input = {
   result: Result;
   threads: Thread[];
   last: Mark | null;
+  /** 소진으로 앞 지적만 재확인했고, 체크는 별도의 Codex 증거 확인에 달려 있다. */
+  priorRecheckOnly?: boolean;
   files: DiffFile[];
   /** PR 제목 */
   title: string;
@@ -301,7 +303,9 @@ export function buildReview(input: Input): {
     `리뷰 모델: ${plain(input.model)}, ${size ? gradeLine(size) : "PR 크기: 재지 못함"}`,
     plain(result.summary),
     ...(input.scope ? [`${plain(input.scope)}만 봤습니다.`] : []),
-    ...(result.complete ? [] : [unfinishedSection(result)]),
+    ...(result.complete
+      ? []
+      : [unfinishedSection(result, input.priorRecheckOnly)]),
     verdict(
       [...findings.map(({ severity }) => severity), ...left],
       result.complete,
@@ -443,9 +447,14 @@ function tally(now: Severity[], left: Severity[]): string {
   );
 }
 
-function unfinishedSection({ unfinished: files, late }: Result): string {
+function unfinishedSection(
+  { unfinished: files, late }: Result,
+  priorRecheckOnly = false,
+): string {
   const text = [
-    "⚠️ 볼 범위를 끝까지 보지 못했습니다. 체크를 실패로 두고 다음 실행이 다시 봅니다.",
+    priorRecheckOnly
+      ? "⚠️ 볼 범위를 끝까지 보지 못했습니다. 체크 결과는 현재 커밋의 Codex 리뷰 완료와 스레드 확인에 따릅니다."
+      : "⚠️ 볼 범위를 끝까지 보지 못했습니다. 체크를 실패로 두고 다음 실행이 다시 봅니다.",
     ...(late > 0
       ? [`리뷰를 시작한 뒤 생긴 앞 지적 ${late}건은 확인하지 않았습니다.`]
       : []),
