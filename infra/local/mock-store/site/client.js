@@ -294,6 +294,15 @@ if (sheet) {
     event.preventDefault();
     if (event.target.name === "points") find("[data-points]").click();
   });
+  // 역할 표시 없는 결제수단과 결제 칸이다. 주문서 조각이 바뀌어도 되게 양식에서 듣는다
+  sheet.addEventListener("click", ({ target }) => {
+    const chosen = target.closest("div[data-method]");
+    if (chosen) {
+      sheet.elements.method.value = chosen.dataset.method;
+      find("[data-chosen]").textContent = `${chosen.textContent} 선택됨`;
+    }
+    if (target.closest("div[data-charge]")) sheet.requestSubmit();
+  });
   sheet.addEventListener("submit", async (event) => {
     event.preventDefault();
     // 누른 순간 화면에 보이던 청구액을 보낸다

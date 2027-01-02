@@ -104,6 +104,8 @@ export function notYet({
   known.push("delayHistory", "dropReply", "askAuth", "decline");
   known.push("changePoints", "logout");
   const starts = ["pointsKrw", "loggedOut", "coupon", "agreements", "lines"];
+  // 화면의 모양만 다르고 사람이 할 몫은 같다
+  starts.push("roleless");
   if (order.seats) {
     known.push("takeSeats");
     starts.push("seatsHeld");

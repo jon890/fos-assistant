@@ -28,6 +28,7 @@ export const pageList = ({
     roleOf,
     toggleOf,
     checkedOf,
+    controlOf,
   } = traits;
   const { floating } = cover;
   const { keypad } = keys;
@@ -58,6 +59,9 @@ export const pageList = ({
   const MAX_RETAINED = 6;
   // 요소 수 상한 뒤에서 남길 떠 있는 단추, 떠 있는 입력 칸, 사이트가 띄운 코드 각각의 수다
   const MAX_FLOATING = 10;
+  // 요소 수 상한 뒤에서 남길, 뜬 달력의 날짜 수다. 달력 하나를 모두 담는다. 날짜끼리 먼저 자리를 바꾸고, 모자라면 기존 버튼을 이 수까지만
+  // 뺀다. 그 밖의 뜬 칸은 MAX_FLOATING 까지다
+  const MAX_FLOATING_DAYS = 31;
   // 이름의 숫자와 자리 글자만 다른 단추가 이보다 많으면 되풀이 묶음으로 본다. 좌석, 날짜, 회차가 해당한다
   const MAX_ALIKE = 30;
   // 되풀이 묶음의 자리를 내어 상한 뒤에서 담는, 묶음 밖 단추와 링크의 수다
@@ -70,6 +74,7 @@ export const pageList = ({
   const floatFields = [];
   const codeFields = [];
   const customFloats = [];
+  const customCount = { day: 0, field: 0 };
   const ordinary = !purchaseAssigned && !paymentScreen && !authentication;
   // 비서가 찾는 이름이다. 뒤의 읽기와 조작에서도 같은 요소가 목록에 남게 문서마다 기억한다. 글자 그대로 비교만 한다
   const find = clip(command?.find ?? globalThis.fosFind);
@@ -160,13 +165,17 @@ export const pageList = ({
     const kind = kindOf(el);
     const custom = hasCustom && parts.customControl(el);
     const names = custom ? parts.customNames(el) : null;
-    if (custom && !customAllowed(el, names)) continue;
+    if (custom && !customAllowed) continue;
     const past = custom
       ? ++customSeen > customLimit
       : ++baseSeen > MAX_ELEMENTS;
     const customLabel = custom ? clip(names[0]) : undefined;
+    const popupKind = past && custom ? parts.popupKind(el) : null;
     const customPopup =
-      past && custom && customFloats.length < MAX_FLOATING && floating(el);
+      popupKind &&
+      customCount[popupKind] <
+        (popupKind === "day" ? MAX_FLOATING_DAYS : MAX_FLOATING) &&
+      floating(el);
     if (past && custom) {
       more = true;
       if (matchOf(customLabel) < 0 && !customPopup) {
@@ -238,10 +247,11 @@ export const pageList = ({
       past &&
       !sought &&
       (codeField ||
+        // 뜬 창의 고르는 칸은 이름에 "구매" 가 들어도(예: "구매 옵션") 구매 버튼의 몫으로 보내지 않는다
+        (!reason && customPopup) ||
         (!reason &&
           !purchase &&
-          (customPopup ||
-            popupField ||
+          (popupField ||
             ((kind === "button" || kind === "link") &&
               !custom &&
               floats.length < MAX_FLOATING &&
@@ -288,6 +298,8 @@ export const pageList = ({
       else others++;
     }
     const row = { ref: "e" + seen, kind, label };
+    // 끼워진 화면의 목록을 합칠 때 기존 요소에 자리를 먼저 준다. frames.ts 만 보고 응답에는 넣지 않는다
+    if (custom && command?.inner) row.custom = true;
     if (kind === "button" || kind === "link") {
       const expanded = dom.attr(el, "aria-expanded")?.toLowerCase();
       if (expanded === "true" || expanded === "false")
@@ -345,10 +357,10 @@ export const pageList = ({
       row.human_only = true;
       delete row.href;
     }
-    if (toggleOf(el, kind)) {
+    if (toggleOf(el)) {
       row.toggle = true;
       // 라디오 단추는 다시 눌러도 꺼지지 않는다. 고르기로 다룬다
-      if ((kind === "input" && el.type === "radio") || roleOf(el) === "radio")
+      if (controlOf(el).type === "radio" || roleOf(el) === "radio")
         row.radio = true;
       const checked = checkedOf(el);
       if (row.radio && parts.identityFilled()) row.value_withheld = true;
@@ -407,6 +419,7 @@ export const pageList = ({
       continue;
     }
     if (afloat && customPopup) {
+      customCount[popupKind]++;
       customFloats.push({ row, el });
       continue;
     }
@@ -448,6 +461,8 @@ export const pageList = ({
     if (matchOf(label) >= 0) return false;
     return (
       kind !== "button" ||
+      // 앞에서 본 날짜도 새로 뜬 달력의 날짜에 자리를 내준다
+      (hasCustom && parts.customControl(nodes[index])) ||
       !remembered.has(label) ||
       incomplete.has(label) ||
       repeated(elements[index])

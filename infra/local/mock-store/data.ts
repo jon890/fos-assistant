@@ -267,6 +267,8 @@ const situation = record(
       {
         pointsKrw: won,
         loggedOut: flag,
+        /** 주문서의 결제수단과 결제 칸을 역할 표시 없는 `div` 로 그린다. 사람에게는 손 모양으로만 누를 수 있어 보인다. */
+        roleless: flag,
         /** 좌석이 이미 잡힌 주문서가 열려 있다. 비서는 누르지 않고 사람에게 넘긴다. */
         seatsHeld: flag,
         pastOrders: list(pastOrder, 1),

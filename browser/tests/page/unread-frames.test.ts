@@ -14,6 +14,7 @@ import { LoginPage } from "../../service/login/login-page.ts";
 import type { LoginRequest } from "../../service/login/login-request.ts";
 import { frameNumber, type UnreadFrames } from "../../service/page/frames.ts";
 import { selectorEngine } from "../../service/page/page-read.ts";
+import { limits } from "../../service/page/read-values.ts";
 import { readScreen } from "../../service/page/screenshot.ts";
 import { RULES } from "../act/dialog-desk.ts";
 import { certificate } from "../support/certificate.ts";
@@ -30,6 +31,13 @@ const ALONE = { "origin-agent-cluster": "?1" };
 
 const frame = (src: string, more = "") =>
   `<iframe src="${src}" style="width:300px;height:120px" ${more}></iframe>`;
+const many = (count: number, each: (at: number) => string) =>
+  Array.from({ length: count }, (_, at) => each(at)).join("");
+/** 역할 표시 없이 손 모양만 있는 칸이다. */
+const pointed = (label: string) => `<div style="cursor:pointer">${label}</div>`;
+/** 글을 웹 컴포넌트(shadow DOM) 안에 그린 영역이다. */
+const shadowed = (body: string, style = "height:900px") =>
+  `<div style="${style}"><template shadowrootmode="open">${body}</template></div>`;
 const inner = "<p>안쪽 글</p><button>안쪽</button>";
 const shadow = (body: string, mode = "open", style = "") =>
   `<div style="${style}"><template shadowrootmode="${mode}">${body}</template></div>`;
@@ -269,13 +277,13 @@ test("보이는데 읽지 못한 끼워진 화면을 알린다", { skip }, async
       [],
     ],
     [
-      "끼워진 화면에서도 이름이 결제인 고르는 칸은 읽지 않는다",
+      "끼워진 화면에서도 이름이 결제인 고르는 칸은 목록에 두되 화면을 잠그지 않는다",
       frame(NEAR) + frame(APART),
       {
         [NEAR]: inner + choice("결제"),
         [APART]: alone("<button>옆</button>" + choice("결제")),
       },
-      ["바깥", "안쪽", "옆"],
+      ["바깥", "안쪽", "결제", "옆", "결제"],
       [],
     ],
     ...[PAY, ORDER].flatMap((paying) =>
@@ -301,6 +309,150 @@ test("보이는데 읽지 못한 끼워진 화면을 알린다", { skip }, async
         ];
       }),
     ),
+    [
+      "본문을 웹 컴포넌트 안에 그린 화면은 읽지 못했다고 알리고, 끼워진 화면 안도 같다",
+      shadowed(inner) + frame(NEAR) + frame(APART),
+      { [NEAR]: shadowed(inner), [APART]: alone(inner) },
+      ["바깥", "안쪽"],
+      [{ reason: "open_shadow", count: 2 }],
+    ],
+    [
+      "겹친 웹 컴포넌트는 하나로 세고, 다른 까닭과 함께 알린다",
+      shadowed(shadowed(inner)) + frame(OTHER),
+      { [OTHER]: inner },
+      ["바깥"],
+      [
+        { reason: "other_site", count: 1, sites: ["pay.example.net"] },
+        { reason: "open_shadow", count: 1 },
+      ],
+    ],
+    [
+      "작은 부품의 글도 알리되 바깥의 글만 받아 그리는 컴포넌트는 빼고 센다",
+      shadowed("아이콘", "width:80px;height:30px") +
+        `<div style="height:900px"><template shadowrootmode="open"><style>p{color:red}</style><main><slot></slot></main></template><p>본문</p></div>`,
+      {},
+      ["바깥"],
+      [{ reason: "open_shadow", count: 1 }],
+    ],
+    [
+      "본문을 바깥에서 받아도 안에 그린 짧은 머리글은 알린다",
+      `<div style="height:900px"><template shadowrootmode="open"><h1>머리글</h1><slot></slot></template><p>${"바깥에서 받은 본문입니다. ".repeat(5)}</p></div>`,
+      {},
+      ["바깥"],
+      [{ reason: "open_shadow", count: 1 }],
+    ],
+    [
+      "열린 웹 컴포넌트 루트 바로 아래의 본문은 읽지 못했다고 알린다",
+      `<div style="height:900px"><template shadowrootmode="open">${"안내 문장입니다. ".repeat(8)}</template></div>`,
+      {},
+      ["바깥"],
+      [{ reason: "open_shadow", count: 1 }],
+    ],
+    [
+      "상자가 없는 요소에 직접 그린 본문은 읽지 못했다고 알린다",
+      shadowed(
+        `<div style="display:contents">${"지급 명세 본문입니다. ".repeat(8)}</div>`,
+      ),
+      {},
+      ["바깥"],
+      [{ reason: "open_shadow", count: 1 }],
+    ],
+    [
+      "slot 에 직접 적은 기본 본문은 읽지 못했다고 알린다",
+      shadowed(`<slot>${"지급 명세 본문입니다. ".repeat(8)}</slot>`),
+      {},
+      ["바깥"],
+      [{ reason: "open_shadow", count: 1 }],
+    ],
+    [
+      "숨긴 slot 의 기본 글은 알리지 않는다",
+      shadowed(`<slot hidden>${"지급 명세 본문입니다. ".repeat(8)}</slot>`),
+      {},
+      ["바깥"],
+      [],
+    ],
+    [
+      "보이지 않는 부모 안의 slot 기본 글은 알리지 않는다",
+      shadowed(
+        `<div style="display:none"><slot>${"지급 명세 본문입니다. ".repeat(8)}</slot></div>`,
+      ),
+      {},
+      ["바깥"],
+      [],
+    ],
+    [
+      "숨긴 부모 안에서 다시 보인 slot 기본 글은 읽지 못했다고 알린다",
+      shadowed(
+        `<div style="visibility:hidden"><slot style="visibility:visible">${"지급 명세 본문입니다. ".repeat(8)}</slot></div>`,
+      ),
+      {},
+      ["바깥"],
+      [{ reason: "open_shadow", count: 1 }],
+    ],
+    [
+      "숨김을 물려받은 slot 기본 글은 알리지 않는다",
+      shadowed(
+        `<div style="visibility:hidden"><slot>${"지급 명세 본문입니다. ".repeat(8)}</slot></div>`,
+      ),
+      {},
+      ["바깥"],
+      [],
+    ],
+    [
+      "보이지 않는 부모 안에서 visibility 를 다시 정한 slot 기본 글은 알리지 않는다",
+      shadowed(
+        `<div style="display:none"><slot style="visibility:visible">${"지급 명세 본문입니다. ".repeat(8)}</slot></div>`,
+      ),
+      {},
+      ["바깥"],
+      [],
+    ],
+    [
+      "숨긴 글과 이미 채운 slot 의 기본 글은 알리지 않는다",
+      `<div style="height:900px"><template shadowrootmode="open"><div style="display:none"><span style="display:contents">${"숨긴 본문입니다. ".repeat(20)}</span></div><slot>${"기본 본문입니다. ".repeat(20)}</slot></template><p>${"바깥에서 받은 본문입니다. ".repeat(2)}</p></div>`,
+      {},
+      ["바깥"],
+      [],
+    ],
+    [
+      "끼워진 화면의 자리는 기존 버튼에 먼저 주고, 역할 없는 칸은 남는 자리에 담는다",
+      frame(NEAR),
+      {
+        [NEAR]:
+          many(limits.MAX_FRAME_ELEMENTS, (at) => pointed(`칸 ${at}`)) +
+          many(
+            limits.MAX_FRAME_ELEMENTS - 2,
+            (at) => `<button>b${at}</button>`,
+          ),
+      },
+      [
+        "바깥",
+        "칸 0",
+        "칸 1",
+        ...Array.from(
+          { length: limits.MAX_FRAME_ELEMENTS - 2 },
+          (_, at) => `b${at}`,
+        ),
+      ],
+      [],
+    ],
+    [
+      "앞 화면의 역할 없는 칸이 많아도 뒤 화면의 기존 단추는 남긴다",
+      frame(NEAR) + frame(NEAR + "next"),
+      {
+        [NEAR]: many(limits.MAX_FRAME_ELEMENTS, (at) => pointed(`앞 ${at}`)),
+        [NEAR + "next"]: "<button>조회</button>",
+      },
+      [
+        "바깥",
+        ...Array.from(
+          { length: limits.MAX_FRAME_ELEMENTS - 1 },
+          (_, at) => `앞 ${at}`,
+        ),
+        "조회",
+      ],
+      [],
+    ],
     [
       "열린 웹 컴포넌트의 보이는 글 또는 칸을 관측한다",
       shadow(

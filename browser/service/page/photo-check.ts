@@ -106,6 +106,88 @@ export const photoSafe = (screenParts, codes = []) => {
   // 앞뒤를 다른 요소로 나눠 적어도 찾게 이 글부터 앞으로 이웃한 글을 하나씩 늘려 이어 본다. 한꺼번에 이으면 옆 칸의 날짜나 순번이 붙어
   // 번호로 보이지 않는다. 글자가 섞인 글은 앞에 이름표가 붙은 번호일 수 있어 거기까지만 잇는다. 줄표나 빈칸 없이 이어진 번호는 앞 여섯
   // 자리 바로 뒤에서 글이 갈릴 때만 번호로 본다. 달력의 날짜 칸(9, 10, 11, …)을 이으면 번호 모양이 되기 때문이다
+  // 한 글자씩 나눠 적은 열세 자리는 기본적으로 번호로 본다. 점수표로 확인한 표만 예외다. 머리글 줄에 한 글자
+  // 영문이 있거나, 맞춘 번호 양쪽에 붙은 순번 한 칸씩을 빼도 한 줄이 열세 칸보다 길다. 다른 줄의 짧은 등급이나
+  // 번호에 붙은 한 글자 순번만으로는 점수표가 아니다. 검증 숫자가 맞거나, 이 문서에 주민등록번호라는 말이 있거나,
+  // 끼워진 화면이면 점수표여도 번호로 본다
+  const cellOf = (node) => {
+    let el = dom.parent(node);
+    while (el && !dom.matches(el, "td,th,tr,table,body")) el = dom.parent(el);
+    return el && dom.matches(el, "td,th") ? el : null;
+  };
+  const plain = (cell) => String(dom.content(cell) ?? "").replace(/\s+/g, "");
+  const numeric = (cell) => /^\d$/.test(plain(cell));
+  const headerLetter = (table) =>
+    Array.from(dom.all(table, "tr")).some((head) => {
+      const cells = Array.from(dom.all(head, "td,th"));
+      const heads = cells.filter((cell) => dom.matches(cell, "th"));
+      return (
+        cells.length >= 9 &&
+        heads.length * 2 >= cells.length &&
+        heads.some((cell) => /^[A-Za-z]$/.test(plain(cell)))
+      );
+    });
+  const clearScoreboard = (pieces) => {
+    const rows = [];
+    const matched = new Set();
+    for (const piece of pieces) {
+      const cell = cellOf(piece.node);
+      if (!cell) continue;
+      matched.add(cell);
+      const row = dom.parent(cell);
+      if (row && dom.matches(row, "tr") && !rows.includes(row)) rows.push(row);
+    }
+    return rows.some((row) => {
+      const cells = Array.from(dom.all(row, "td,th"));
+      const indexes = cells
+        .map((cell, index) => (matched.has(cell) && numeric(cell) ? index : -1))
+        .filter((index) => index >= 0);
+      if (!indexes.length) return false;
+      const from = indexes[0];
+      const to = indexes[indexes.length - 1];
+      if (!cells.slice(from, to + 1).every(numeric)) return false;
+      let start = from;
+      let end = to;
+      while (start > 0 && numeric(cells[start - 1])) start--;
+      while (end + 1 < cells.length && numeric(cells[end + 1])) end++;
+      // 바로 앞이나 뒤의 숫자 한 칸은 순번이라 점수 칸으로 세지 않는다
+      if (start === from - 1) start = from;
+      if (end === to + 1) end = to;
+      const count = end - start + 1;
+      if (count > 13) return true;
+      const table = dom.closest(row, "table");
+      return !!table && count >= 9 && headerLetter(table);
+    });
+  };
+  let labelled = null;
+  const documentLabelled = () => {
+    if (labelled === null)
+      labelled =
+        window !== window.top || RESIDENT.test(document.body?.innerText ?? "");
+    return labelled;
+  };
+  const spelledResident = (digits, root, pieces) => {
+    if (parts.residentChecked(digits)) return true;
+    if (documentLabelled()) return true;
+    if (RESIDENT.test(root.textContent ?? "")) return true;
+    return !clearScoreboard(pieces);
+  };
+  // 앞뒤의 순번 한 글자가 붙으면 열세 자리의 경계가 사라져 번호로 보이지 않는다. 그 창도 다시 본다
+  const shape = /^\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])[1-8]\d{6}$/;
+  const spansOf = (text) => {
+    const found = residents(text);
+    if (found.length) return found;
+    const shift = text.length - text.trimStart().length;
+    const digits = text.trim();
+    if (!/^\d{14,}$/.test(digits)) return found;
+    const spans = [];
+    for (let from = 0; from + 13 <= digits.length; from++) {
+      const slice = digits.slice(from, from + 13);
+      if (shape.test(slice) && parts.residentDigits(slice))
+        spans.push([shift + from, shift + from + 13]);
+    }
+    return spans;
+  };
   const written = (root) => {
     const walker = Document.prototype.createTreeWalker.call(
       document,
@@ -156,16 +238,26 @@ export const photoSafe = (screenParts, codes = []) => {
         const tail = near.data.slice(-40);
         text = tail + text;
         pieces.unshift({ node: near.node, length: tail.length });
-        for (const [from, to] of residents(text)) {
+        for (const [from, to] of spansOf(text)) {
           let at = 0;
           let shown = false;
           let split = to - from > 13;
+          let spelled = !split;
+          const matched = [];
           for (const piece of pieces) {
             split ||= at === from + 6;
-            shown ||= at < to && at + piece.length > from && seen(piece.node);
+            const within = at < to && at + piece.length > from;
+            if (within && piece.length > 1) spelled = false;
+            if (within) matched.push(piece);
+            shown ||= within && seen(piece.node);
             at += piece.length;
           }
-          if (split && shown) return true;
+          if (!split || !shown) continue;
+          // 10, 11처럼 두 글자인 날짜 칸이 섞인 긴 숫자는 번호가 아니다. 한 글자 칸에 붙은 순번만 다시 본다
+          if (!spelled && to - from === 13 && /^\d{14,}$/.test(text.trim()))
+            continue;
+          if (!spelled || spelledResident(text.slice(from, to), root, matched))
+            return true;
         }
         if (/[^\d\s\-\u2010-\u2015\u2212\uff0d*]/.test(near.data)) break;
       }

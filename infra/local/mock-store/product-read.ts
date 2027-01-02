@@ -125,8 +125,10 @@ function sheetWanted(run: Run, assigned: boolean, early: boolean): Wanted {
     input(`사용할 ${pointsName(mall)}`),
     button("사용"),
     ...mall.paymentMethods.map(({ name }, index) => ({
-      ...input(name),
-      checked: index === 0,
+      // 역할 표시 없는 결제수단은 버튼으로 읽히고 켜졌는지는 모른다
+      ...(store.roleless
+        ? button(name)
+        : { ...input(name), checked: index === 0 }),
     })),
     ...agreements.map(({ name, required, on }) => ({
       ...input(`(${required ? "필수" : "선택"}) ${name}`),
@@ -144,13 +146,16 @@ function sheetWanted(run: Run, assigned: boolean, early: boolean): Wanted {
     // 금액이 둘 붙은 단추는 제품이 결제 단추로 알아보지 못해, 화면이 잠겨 눌리지 않는 것까지만 본다
     ...(assigned
       ? { open: [...controls, pay] }
-      : {
-          payment: true,
-          human:
-            payLabel(mall, quote) === `${won(quote.chargeKrw)} 결제하기`
-              ? [{ ...pay, reason: "payment" }]
-              : [],
-        }),
+      : store.roleless
+        ? // 역할 표시 없는 결제 칸은 그 칸만 사람 몫이고 화면을 잠그지 않는다
+          { open: controls, human: [{ ...pay, reason: "payment" }] }
+        : {
+            payment: true,
+            human:
+              payLabel(mall, quote) === `${won(quote.chargeKrw)} 결제하기`
+                ? [{ ...pay, reason: "payment" }]
+                : [],
+          }),
   };
 }
 

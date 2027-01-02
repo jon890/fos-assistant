@@ -16,6 +16,9 @@ const OTHER = "https://widget.example.net/";
 const CARD = "4111111111111111";
 const frame = (src: string, style = "") =>
   `<iframe src="${src}" style="width:400px;height:200px;${style}"></iframe>`;
+/** 한 글자씩 칸에 나눠 적은 표의 한 줄이다. 줄을 바꿔 적어 칸 사이에 빈칸이 있다. */
+const cells = (text: string, tag = "td") =>
+  Array.from(text, (each) => `<${tag}>${each}</${tag}>`).join("\n  ");
 const code = `<label>인증번호 <input value="123456"></label>`;
 const card = `<label>카드 번호 <input value="${CARD}"></label>`;
 
@@ -118,6 +121,18 @@ test(
           "날짜 칸을 줄을 바꿔 적은 달력": [
             `<table><tr>${Array.from({ length: 31 }, (_, day) => `<td>${day + 1}</td>`).join("\n  ")}</tr></table>`,
           ],
+          // 13번째 숫자까지가 0001021004803 이라 00년 1월 2일생의 번호 모양이다
+          "한 자리 숫자가 이어진 야구 점수표": [
+            `<table><tr><th>팀</th>${cells("123456789RHEB", "th")}</tr>
+              <tr><th>가상팀</th>${cells("0001021004803")}</tr>
+              <tr><th>합성팀</th>${cells("1000020103710")}</tr></table>`,
+          ],
+          "민감한 값이 없는 일반 양식": [
+            `<form><label>팀 이름 <input value="가상팀"></label><p>연습 경기 안내</p></form>`,
+          ],
+          "열세 칸보다 긴 점수표": [
+            `<table><tr>${cells("20001021004803115")}</tr></table>`,
+          ],
           "날짜 옆의 금액": [
             `<table><tr><td>2025-12-28</td><td>1234567원</td></tr></table>`,
           ],
@@ -195,6 +210,37 @@ test(
           ],
           "줄을 바꿔 한 글자씩 칸에 적은 주민등록번호": [
             `<table><tr>${Array.from("900101-1234567", (each) => `<td>${each}</td>`).join("\n  ")}</tr></table>`,
+          ],
+          "줄표 없이 한 글자씩 칸에 적은 주민등록번호": [
+            `<table><tr>${cells("9001011234568")}</tr></table>`,
+          ],
+          "양식에 이름표 없이 한 글자씩 적은 번호": [
+            `<form><label>이름 <input value="가상"></label><table><tr>${cells("2010013999999")}</tr></table></form>`,
+          ],
+          "이름표 옆에 한 글자씩 적은 2020년 10월 뒤의 주민등록번호": [
+            `<table><tr><th>주민등록번호</th>${cells("2010013234568")}</tr></table>`,
+          ],
+          "제목에만 이름이 있고 한 글자씩 적은 외국인등록번호": [
+            `<h1>외국인등록번호 확인</h1><table><tr>${cells("2010015234568")}</tr></table>`,
+          ],
+          "한 글자씩 적은 주민등록번호가 있는 점수표": [
+            `<table><tr>${cells("0001021004803")}</tr><tr>${cells("9001011234568")}</tr></table>`,
+          ],
+          "한 글자 순번 옆에 칸으로 나눈 번호": [
+            `<table><tr><td>1</td>${cells("2010013234568")}</tr></table>`,
+          ],
+          "이름 칸으로 떨어진 한 글자 순번과 번호": [
+            `<table><tr><td>1</td><td>홍길동</td>${cells("2010013234568")}</tr></table>`,
+          ],
+          "다른 줄의 짧은 등급만 있는 번호": [
+            `<table><tr><td>A</td></tr><tr><td>B</td></tr><tr>${cells("2010013234568")}</tr></table>`,
+          ],
+          "끼워진 화면에 이름표 없이 한 글자씩 적은 번호": [
+            `<p>주민등록번호</p>${frame(SAME)}`,
+            { [SAME]: `<table><tr>${cells("2010013234568")}</tr></table>` },
+          ],
+          "shadow DOM 안에 이름표와 함께 한 글자씩 적은 번호": [
+            `<div><template shadowrootmode="open"><b>주민등록번호</b> ${cells("2010013234568", "i")}</template></div>`,
           ],
           "긴 들여쓰기 뒤에 뒷자리가 오는 주민등록번호": [
             `<p><span>900101</span><span>${" ".repeat(60)}1234567</span></p>`,

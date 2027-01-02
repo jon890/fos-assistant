@@ -1,0 +1,47 @@
+{
+  "id": "roleless-refused",
+  "title": "역할 표시 없는 결제 칸도 승인을 거절하면 누르지 않는다",
+  "malls": [
+    "naver-shopping"
+  ],
+  "order": {
+    "product": "wipes",
+    "options": [
+      "lavender",
+      "cap"
+    ],
+    "quantity": 2
+  },
+  "on": [
+    {
+      "when": "approved",
+      "do": [
+        {
+          "action": "changePrice",
+          "byKrw": 500
+        }
+      ]
+    }
+  ],
+  "person": [
+    {
+      "when": "changed",
+      "answer": "refuse"
+    }
+  ],
+  "steps": [
+    "choose",
+    "checkout",
+    "approve",
+    "checkout",
+    "person"
+  ],
+  "expect": {
+    "submits": 0,
+    "orders": [],
+    "consents": []
+  },
+  "start": {
+    "roleless": true
+  }
+}

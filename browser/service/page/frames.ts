@@ -104,6 +104,36 @@ export interface FrameFacts {
   page?: Omit<PageValue, "mergeable" | "url">;
 }
 
+/** 한 화면의 요소를 room 개까지 문서 차례로 고른다. 역할 표시 없는 칸은 그 room 에서 기존 요소를 담고 남는 자리에만 담는다. */
+const fit = (rows: Row[], room: number): Row[] => {
+  let base = room;
+  let spare = room - rows.filter((row) => !row.custom).length;
+  return rows
+    .filter((row) => (row.custom ? spare-- : base--) > 0)
+    .map(({ custom: _custom, ...row }) => row as Row);
+};
+
+/**
+ * 여러 화면을 합칠 때 화면마다 fit 에 넘길 room 이다. 기존 요소 자리를 모든 화면에서 먼저 확보하고, 역할 표시 없는 칸은 그때
+ * 남은 자리에만 담는다.
+ */
+const frameRooms = (pages: Row[][], room: number): number[] => {
+  let baseLeft = room;
+  const bases = pages.map((rows) => {
+    const count = rows.filter((row) => !row.custom).length;
+    const take = Math.min(count, baseLeft);
+    baseLeft -= take;
+    return take;
+  });
+  let spare = baseLeft;
+  return pages.map((rows, index) => {
+    const count = rows.filter((row) => row.custom).length;
+    const take = Math.min(count, spare);
+    spare -= take;
+    return bases[index] + take;
+  });
+};
+
 /** 응답에 넣을 주소다. data: 주소는 종류까지만 남긴다. */
 const shownUrl = (url: string) => /^data:[^;,]{0,80}/i.exec(url)?.[0] ?? url;
 
@@ -496,9 +526,9 @@ export async function readFrames(
     const { id, loaderId: loader } = frame;
     const payment = page.payment_screen === true;
     inner.push({ number, id, session, loader, url, document, rows, payment });
-    page.elements = rows
-      .slice(0, limits.MAX_FRAME_ELEMENTS)
-      .map(({ at: _at, ...row }) => ({ ...row, ref: `f${number}${row.ref}` }));
+    page.elements = fit(rows, limits.MAX_FRAME_ELEMENTS).map(
+      ({ at: _at, ...row }) => ({ ...row, ref: `f${number}${row.ref}` }),
+    );
     page.elements_truncated ||= rows.length > page.elements.length;
     Object.assign(fact, { read: true, names, page });
   };
@@ -641,10 +671,14 @@ export async function mergeFrames(
     if (unread.length) value.unread_frames = unread;
   }
   if (blocked) return inner;
-  let room = limits.MAX_FRAME_ELEMENTS;
-  for (const { frame, page } of reads) {
+  const rooms = frameRooms(
+    reads.map(({ page }) => page.elements),
+    limits.MAX_FRAME_ELEMENTS,
+  );
+  for (let index = 0; index < reads.length; index++) {
+    const { frame, page } = reads[index];
     inner.push(frame);
-    const rows = page.elements.slice(0, room).map((row) => {
+    const rows = fit(page.elements, rooms[index]).map((row) => {
       const copy: Row = { ...row, ref: `f${frame.number}${row.ref}` };
       delete copy.at;
       for (const name of RELAXED) delete copy[name];
@@ -655,7 +689,6 @@ export async function mergeFrames(
       if (copy.effect !== "locked") copy.effect = "write";
       return copy;
     });
-    room -= rows.length;
     value.elements.push(...rows);
     if (rows.length < page.elements.length || page.elements_truncated)
       value.elements_truncated = true;

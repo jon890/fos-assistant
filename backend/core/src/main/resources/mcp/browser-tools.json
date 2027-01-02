@@ -423,7 +423,7 @@
     "upload.count.message": "파일을 하나만 받는 칸이라 아무것도 넣지 않았다. 올렸다고 말하지 않는다.",
     "upload.count.next": "하나만 필요하면 그 파일만 넣어 다시 부른다. 여러 개가 필요하면 하나를 넣고 화면을 다시 읽어 더 넣을 칸이 생겼는지 본다",
     "upload.no_chooser.message": "그 요소를 눌렀지만 파일을 고르는 창이 열리지 않아 파일을 넣지 않았다. 그 누르기로는 양식을 보내거나 다른 화면으로 옮겨 가지 못하게 막았다. 올렸다고 말하지 않는다.",
-    "upload.no_chooser.next": "browser_page_read 로 화면을 다시 읽고 file 이 붙은 요소나 새로 나온 파일 고르기 단추의 ref 로 다시 부른다. 제출이나 게시 단추를 주지 않는다. 그래도 열리지 않으면 browser_handoff 로 화면을 넘겨 사용자가 직접 올리게 한다",
+    "upload.no_chooser.next": "browser_page_read 로 화면을 다시 읽고 file 이 붙은 요소나 새로 나온 파일 고르기 단추의 ref 로 다시 부른다. 그런 것이 없고 파일 고르는 칸을 작은 새 창에 띄우는 버튼으로 보이면, 그 버튼만 browser_page_act 로 한 번 누르고 browser_page_read 로 새 창을 읽어 그 안의 file 이 붙은 요소의 ref 로 다시 부른다. 제출이나 게시 단추를 주거나 누르지 않는다. 그래도 넣지 못하면 browser_handoff 로 화면을 넘겨 사용자가 직접 올리게 한다",
     "upload.not_sent.message": "파일을 브라우저로 보내지 못해 화면에서 아무것도 하지 않았다. 올렸다고 말하지 않는다.",
     "upload.not_sent.next": "한 번만 다시 부른다. 또 실패하면 까닭을 사용자에게 알리고 browser_handoff 로 화면을 넘겨 직접 올리게 한다",
     "money.required.message": "누르기나 고르기, 창에 답하기의 결과를 적은 money 가 없어 화면을 읽지도 누르지도 답하지도 않았다.",
