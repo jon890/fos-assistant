@@ -420,6 +420,7 @@ test("기록과 게시에서 명시적 소진만 경고하고 오류, 결과 누
   });
   assert.equal(partial.status, 1, partial.stdout);
   assert.match(partial.stdout, /리뷰를 게시했다:[\s\S]*orch-claude-review:v1/);
+  assert.match(partial.stdout, /사용량이 돌아오면 실행 전체를 다시 돌린다/);
   const posted = JSON.parse(readFileSync(postedReview, "utf8"));
   assert.equal(posted.commit_id, head);
   assert.match(posted.comments[0].body, /차단 지적/);

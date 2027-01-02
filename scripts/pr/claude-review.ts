@@ -723,8 +723,11 @@ function publish(directory: string): void {
   if (!result.complete) {
     // 일부 지적을 성공적으로 게시했더라도 남은 부분은 사용량 소진이다.
     if (quotaExhausted) quotaWarning(number, head);
+    const retry = quotaExhausted
+      ? "사용량이 돌아오면 실행 전체를 다시 돌린다."
+      : "다시 돌린다.";
     throw new Error(
-      `모델이 볼 범위를 끝까지 보지 못했다(파일 ${result.unfinished.length}개, 리뷰를 시작한 뒤 생긴 앞 지적 ${result.late}건). 다시 돌린다.`,
+      `모델이 볼 범위를 끝까지 보지 못했다(파일 ${result.unfinished.length}개, 리뷰를 시작한 뒤 생긴 앞 지적 ${result.late}건). ${retry}`,
     );
   }
 }
