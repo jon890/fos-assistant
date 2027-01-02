@@ -210,12 +210,18 @@ test("기록과 게시에서 명시적 소진만 경고하고 오류, 결과 누
    }
    process.exit(1);
  }
- if(args.includes("graphql"))console.log(JSON.stringify([{data:{repository:{pullRequest:{reviewThreads:{nodes:JSON.parse(readFileSync(process.env.FIXTURE_THREADS,"utf8"))}}}}}]));
+ if(args.includes("graphql")) {
+   const nodes=JSON.parse(readFileSync(process.env.FIXTURE_THREADS,"utf8"));
+   if(process.env.FIXTURE_REOPEN_AFTER_POST==="1" && priorCalls.includes("/reviews --method POST"))nodes[0].isResolved=false;
+   console.log(JSON.stringify([{data:{repository:{pullRequest:{reviewThreads:{nodes}}}}}]));
+ }
  else if(args.includes("/comments?")) {
    if(process.env.FIXTURE_COMMENTS_ERROR==="1")process.exit(1);
    console.log(readFileSync(process.env.FIXTURE_COMMENTS,"utf8"));
  }
- else if(args.includes("reviews?"))console.log("[]");
+ else if(args.includes("reviews?"))console.log(process.env.FIXTURE_SAVED_REVIEW==="1"
+    ? JSON.stringify([[{user:{login:"github-actions[bot]"},body:JSON.parse(readFileSync(process.env.FIXTURE_POSTED_REVIEW,"utf8")).body}]])
+    : "[]");
  else {
    const changed=process.env.FIXTURE_NEW_HEAD && priorCalls.includes("/comments?");
    console.log(JSON.stringify({head:{sha:changed?process.env.FIXTURE_NEW_HEAD:"${head}"},base:{sha:"${head}"},labels:[],title:"합성 PR"}));
@@ -383,6 +389,84 @@ test("기록과 게시에서 명시적 소진만 경고하고 오류, 결과 누
   assert.equal(unchecked.status, 1, unchecked.stdout);
   assert.match(unchecked.stdout, /닫혔지만.*Claude.*재확인/);
   assert.match(unchecked.stdout, /needs_review/);
+
+  const priorPart = [
+    { number: 1, threads: [] },
+    { number: 2, threads: [9] },
+  ];
+  const previous = [{ id: 9, status: "fixed", note: "고친 것을 확인했다." }];
+  const priorResult = (overrides: object = {}) =>
+    writeFileSync(
+      join(cwd, "result/result-2.json"),
+      JSON.stringify({
+        ...ok,
+        files: ["a.ts"],
+        result: JSON.stringify({
+          ...JSON.parse(ok.result),
+          previous,
+          ...overrides,
+        }),
+      }),
+    );
+  const recheck = (env: Record<string, string> = {}) =>
+    run("publish", {
+      REVIEW_PARTS: JSON.stringify(priorPart),
+      FIXTURE_ALLOW_REVIEW_POST: "1",
+      ...env,
+    });
+  priorResult();
+  const fixed = recheck();
+  assert.equal(fixed.status, 0, fixed.stdout);
+  assert.match(fixed.stdout, /Codex 리뷰 완료 확인/);
+  const fixedReview = JSON.parse(readFileSync(postedReview, "utf8"));
+  assert.equal(fixedReview.commit_id, head);
+  assert.deepEqual(fixedReview.comments, []);
+  assert.equal(readMark(fixedReview.body)?.reviewed, null);
+  assert.deepEqual(readMark(fixedReview.body)?.settled, [9]);
+  const repeatedRecheck = recheck({
+    FIXTURE_SAVED_REVIEW: "1",
+    FIXTURE_ALLOW_REVIEW_POST: "",
+  });
+  assert.equal(repeatedRecheck.status, 0, repeatedRecheck.stdout);
+  assert.doesNotMatch(
+    readFileSync(calls, "utf8"),
+    /(?:comments|reviews).*--method/,
+  );
+  priorResult({ previous: [{ ...previous[0], status: "answered" }] });
+  assert.equal(recheck().status, 0);
+  const reopened = recheck({ FIXTURE_REOPEN_AFTER_POST: "1" });
+  assert.equal(reopened.status, 1, reopened.stdout);
+  assert.match(reopened.stdout, /needs_review/);
+  const postFailed = recheck({ FIXTURE_ALLOW_REVIEW_POST: "" });
+  assert.equal(postFailed.status, 1, postFailed.stdout);
+  assert.doesNotMatch(postFailed.stdout, /Codex 리뷰 완료 확인/);
+  writeFileSync(comments, "[]");
+  const noCodex = recheck();
+  assert.equal(noCodex.status, 1, noCodex.stdout);
+  assert.match(noCodex.stdout, /needs_review/);
+  writeFileSync(comments, JSON.stringify([[codex()]]));
+  priorResult({ complete: false });
+  assert.equal(recheck().status, 1);
+  priorResult({ previous: [] });
+  assert.equal(recheck().status, 1);
+  priorResult({ previous: [{ ...previous[0], status: "open" }] });
+  const stillOpen = recheck();
+  assert.equal(stillOpen.status, 1, stillOpen.stdout);
+  assert.doesNotMatch(stillOpen.stdout, /Codex 리뷰 완료 확인/);
+  priorResult({ previous: [] });
+  const skippedRecheck = recheck({
+    REVIEW_PARTS: JSON.stringify([
+      { number: 1, threads: [9] },
+      { number: 2, threads: [] },
+    ]),
+  });
+  assert.equal(skippedRecheck.status, 1, skippedRecheck.stdout);
+  assert.match(skippedRecheck.stdout, /닫혔지만.*Claude.*재확인/);
+  priorResult();
+  const changedWhileChecking = recheck({ FIXTURE_NEW_HEAD: "b".repeat(40) });
+  assert.equal(changedWhileChecking.status, 1, changedWhileChecking.stdout);
+  assert.match(changedWhileChecking.stdout, /새 커밋/);
+  rmSync(join(cwd, "result/result-2.json"));
   writeFileSync(threads, "[]");
   const failures: Record<string, string>[] = [
     { REVIEW_JOB: "failure" },

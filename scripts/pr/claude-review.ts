@@ -572,23 +572,25 @@ export function reviewForPublish(
     return false;
   });
   if (!reviewed.length) return null;
-  const result = mergeResults(
-    reviewed,
-    results,
-    threads.filter((t) => !skipped.has(t.id)),
+  const activeThreads = threads.filter((t) => !skipped.has(t.id));
+  const result = mergeResults(reviewed, results, activeThreads);
+  // 앞 실행에서 이미 기록된 재확인이나 소진된 부분의 지적은 다시 게시하지 않는다.
+  const previous = result.previous.filter((p) =>
+    activeThreads.some((t) => t.id === p.id),
   );
-  if (
-    result.findings.length ||
-    result.previous.some((p) => p.status === "open")
-  )
+  const hasFindings =
+    result.findings.length > 0 || previous.some((p) => p.status === "open");
+  if (!hasFindings && !result.complete)
+    throw new Error("끝까지 보지 못한 부분이 있다");
+  if (hasFindings || previous.length > 0)
     return {
       ...result,
+      previous,
       complete: false,
       summary:
         "Claude 사용량 소진으로 일부만 검토했습니다. 확인한 지적을 먼저 남깁니다.",
       unfinished: [...result.unfinished, ...unfinished],
     };
-  if (!result.complete) throw new Error("끝까지 보지 못한 부분이 있다");
   return null;
 }
 
@@ -615,6 +617,55 @@ function readParts(directory: string, threads: Thread[]) {
 function quotaWarning(number: string, head: string): void {
   const warning = `Claude 사용량 소진 · PR #${number} · ${head} · 대체 요청 미발송`;
   summary(warning, `orch-claude-review:v1 ${warning}`);
+}
+
+function confirmQuotaReview(
+  repo: string,
+  number: string,
+  head: string,
+  nodes: ThreadNode[],
+  threads: Thread[],
+): void {
+  const unchecked = threads.filter(({ resolved }) => resolved).length;
+  if (unchecked > 0) {
+    quotaWarning(number, head);
+    throw new Error(
+      `needs_review: 닫혔지만 Claude 가 아직 재확인하지 않은 P1·P2 지적이 ${unchecked}건 있다. 사용량이 돌아오면 실행 전체를 다시 돌린다`,
+    );
+  }
+  // 사용량 소진은 검토 결과가 아니다. 다른 모델의 완료 증거를 읽기만 하고
+  // 새 검토를 요청하거나 Claude 완료 기록을 남기지 않는다.
+  let reviewed = false;
+  if (
+    threads.length === 0 &&
+    nodes.every(({ isResolved }) => isResolved === true)
+  ) {
+    try {
+      reviewed = codexReviewedHead(
+        pages<IssueComment>(
+          `repos/${repo}/issues/${number}/comments?per_page=100`,
+        ),
+        head,
+      );
+    } catch {
+      // 조회 실패도 결정되지 않은 검토로 처리한다.
+    }
+  }
+  if (!reviewed) {
+    quotaWarning(number, head);
+    throw new Error(
+      "needs_review: 현재 커밋의 완료된 Codex 리뷰와 해결된 스레드를 확인하지 못했다",
+    );
+  }
+  const current = JSON.parse(
+    gh(["api", `repos/${repo}/pulls/${number}`]),
+  ) as Pull;
+  if (current.head.sha !== head)
+    throw new Error("needs_review: 리뷰 확인 중 PR 에 새 커밋이 올라왔다");
+  summary(
+    `Claude 사용량 소진 · Codex 리뷰 완료 확인 · PR #${number} · ${head}`,
+  );
+  return;
 }
 
 function publish(directory: string): void {
@@ -651,45 +702,7 @@ function publish(directory: string): void {
   }
   const { result, used, quotaExhausted } = readParts(directory, threads);
   if (!result) {
-    const unchecked = threads.filter(({ resolved }) => resolved).length;
-    if (unchecked > 0) {
-      quotaWarning(number, head);
-      throw new Error(
-        `needs_review: 닫혔지만 Claude 가 아직 재확인하지 않은 P1·P2 지적이 ${unchecked}건 있다. 사용량이 돌아오면 실행 전체를 다시 돌린다`,
-      );
-    }
-    // 사용량 소진은 검토 결과가 아니다. 다른 모델의 완료 증거를 읽기만 하고
-    // 새 검토를 요청하거나 Claude 완료 기록을 남기지 않는다.
-    let reviewed = false;
-    if (
-      threads.length === 0 &&
-      nodes.every(({ isResolved }) => isResolved === true)
-    ) {
-      try {
-        reviewed = codexReviewedHead(
-          pages<IssueComment>(
-            `repos/${repo}/issues/${number}/comments?per_page=100`,
-          ),
-          head,
-        );
-      } catch {
-        // 조회 실패도 결정되지 않은 검토로 처리한다.
-      }
-    }
-    if (!reviewed) {
-      quotaWarning(number, head);
-      throw new Error(
-        "needs_review: 현재 커밋의 완료된 Codex 리뷰와 해결된 스레드를 확인하지 못했다",
-      );
-    }
-    const current = JSON.parse(
-      gh(["api", `repos/${repo}/pulls/${number}`]),
-    ) as Pull;
-    if (current.head.sha !== head)
-      throw new Error("needs_review: 리뷰 확인 중 PR 에 새 커밋이 올라왔다");
-    summary(
-      `Claude 사용량 소진 · Codex 리뷰 완료 확인 · PR #${number} · ${head}`,
-    );
+    confirmQuotaReview(repo, number, head, nodes, threads);
     return;
   }
   const ancestor = git(".", ["merge-base", pull.base.sha, head]).trim();
@@ -721,6 +734,26 @@ function publish(directory: string): void {
   ) as { html_url: string };
   summary(`리뷰를 게시했다: ${posted.html_url}`);
   if (!result.complete) {
+    // 완료된 부분의 재확인만 게시한 때는 Claude 가 현재 HEAD 를 전부 검토한 것으로
+    // 기록하지 않는다. 실제로 기록한 재확인과 별도로 같은 HEAD 의 Codex 완료를 확인한다.
+    if (
+      quotaExhausted &&
+      result.previous.length > 0 &&
+      result.findings.length === 0 &&
+      result.previous.every((p) => p.status !== "open")
+    ) {
+      const saved = readMark(review.body);
+      if (!saved) throw new Error("재확인 기록을 읽지 못했다");
+      const currentNodes = loadThreadNodes(repo, number);
+      confirmQuotaReview(
+        repo,
+        number,
+        head,
+        currentNodes,
+        openThreads(currentNodes, saved.settled),
+      );
+      return;
+    }
     // 일부 지적을 성공적으로 게시했더라도 남은 부분은 사용량 소진이다.
     if (quotaExhausted) quotaWarning(number, head);
     const retry = quotaExhausted
