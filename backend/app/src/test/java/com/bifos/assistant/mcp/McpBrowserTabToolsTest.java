@@ -30,6 +30,7 @@ import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import com.bifos.assistant.browser.login.application.SavedLogins;
 import com.bifos.assistant.browser.login.application.dto.LoginCredentials;
+import com.bifos.assistant.browser.login.application.dto.SavedLoginHint;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginStatus;
 import java.nio.charset.StandardCharsets;
 import java.nio.ByteBuffer;
@@ -882,6 +883,48 @@ class McpBrowserTabToolsTest {
         // 실행 기록은 읽기와 열기의 인자와 결과를 버리고 사이트 이름만 남긴다
         assertThat(WithheldToolContent.browser("browser_page_read")).isTrue();
         assertThat(WithheldToolContent.browser("browser_page_open")).isTrue();
+    }
+
+
+    @Test
+    @DisplayName("화면 읽기는 현재 사용자와 사이트의 허용된 로그인 힌트만 주고 값을 넣거나 저장 기록을 바꾸지 않는다")
+    void readShowsOnlyOwnEnabledSiteLoginHintWithoutWriting() throws Exception {
+        turnOn(dad);
+        String username = "synthetic-read-user-" + UUID.randomUUID();
+        String password = "synthetic-read-password-" + UUID.randomUUID();
+        savedLogins.save(dad.id(), "example.com", "mail.example.com",
+            new LoginCredentials(username.getBytes(StandardCharsets.UTF_8), password.getBytes(StandardCharsets.UTF_8)), SavedLoginStatus.UNVERIFIED);
+        savedLogins.save(dad.id(), "example.org", "login.example.org",
+            new LoginCredentials(username.getBytes(StandardCharsets.UTF_8), password.getBytes(StandardCharsets.UTF_8)));
+        savedLogins.setEnabled(dad.id(), "example.org", false);
+        savedLogins.save(mom.id(), "example.net", "login.example.net",
+            new LoginCredentials(username.getBytes(StandardCharsets.UTF_8), password.getBytes(StandardCharsets.UTF_8)));
+        String metadata = "SELECT id, site, status, enabled, saved_at, last_used_at, history, version FROM browser_saved_login WHERE user_id IN (?, ?) ORDER BY id";
+        var before = jdbc.queryForList(metadata, dad.id(), mom.id());
+        cdp.onSavedValueFill = request -> {
+            throw new AssertionError("화면 읽기가 저장한 값을 보냈다");
+        };
+
+        for (String address : List.of("https://mail.example.com/login", "https://login.example.org/login", "https://login.example.net/login",
+            "https://login.example.edu/login")) {
+            cdp.pageRead = page(address, """
+                {"ref":"e1","kind":"input","label":"아이디","input_type":"text"},
+                {"ref":"e2","kind":"input","label":"비밀번호","input_type":"password"}""");
+            var response = call("browser_page_read", json.createObjectNode());
+            assertThat(isError(response)).as(text(response)).isFalse();
+            var answer = json.readTree(text(response));
+            assertThat(text(response)).doesNotContain(username, password);
+            if (address.contains("mail.example.com")) {
+                assertThat(answer.path("login")).isEqualTo(json.valueToTree(
+                    new SavedLoginHint(SavedLoginStatus.UNVERIFIED, 3, false, null)));
+            } else {
+                assertThat(answer.has("login")).isFalse();
+            }
+        }
+
+        assertThat(jdbc.queryForList(metadata, dad.id(), mom.id())).isEqualTo(before);
+        assertThat(jdbc.queryForList("SELECT id FROM work_log WHERE user_id = ?", dad.id())).isEmpty();
+        assertThat(service.acts).isEmpty();
     }
 
 
