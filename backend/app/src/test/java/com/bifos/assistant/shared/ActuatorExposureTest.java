@@ -2,8 +2,16 @@ package com.bifos.assistant.shared;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.bifos.assistant.agent.domain.Agent;
+import com.bifos.assistant.agent.domain.type.CostMode;
+import com.bifos.assistant.agent.domain.type.CredentialScope;
+import com.bifos.assistant.agent.infra.AgentRepository;
+import com.bifos.assistant.hermes.StubHermesRunsClient;
+import com.bifos.assistant.hermes.application.dto.HermesRunResult;
+import com.bifos.assistant.runtime.domain.TokenUsage;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
+import com.bifos.assistant.testsupport.TestPrimaryAgents;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import io.jsonwebtoken.Jwts;
@@ -13,9 +21,11 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Base64;
 import java.util.Date;
+import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -55,6 +65,15 @@ class ActuatorExposureTest {
 
     @Autowired
     ConfigurableApplicationContext context;
+
+    @Autowired
+    AgentRepository agents;
+
+    @Autowired
+    TestPrimaryAgents primaries;
+
+    @Autowired
+    StubHermesRunsClient hermes;
 
     private final HttpClient client = HttpClient.newHttpClient();
 
@@ -116,6 +135,92 @@ class ActuatorExposureTest {
             .doesNotContain(Long.toString(PATH_VARIABLE_VALUE))
             .doesNotContain(EMAIL)
             .doesNotContain("user_id");
+    }
+
+
+    @Test
+    @DisplayName("일반 대화 응답과 SSE 연결 시간은 지표의 경로별 횟수와 합계에서 섞이지 않는다")
+    void distinguishesOrdinaryAndStreamingRequestTimers() throws Exception {
+        AppUser user = users.save(AppUser.of("metrics-stream@example.com", "모의 지표 사용자", 1L, UserRole.MEMBER));
+        primaries.make(user, agents.save(Agent.of("metrics-stream", "모의 비서", "metrics-stream",
+            "http://agent-runtime.test/p/metrics-stream", CostMode.SUBSCRIPTION, CredentialScope.SHARED_HOUSEHOLD, user.id())));
+        hermes.willAnswer(command -> HermesRunResult.of(UUID.randomUUID().toString(), UUID.randomUUID().toString(),
+            "completed", "모의 답변", "example-model-large", "anthropic", TokenUsage.empty()));
+
+        String ordinaryPath = "/api/v1/chat/messages";
+        String streamPath = ordinaryPath + "/stream";
+        String before = scrape();
+        RequestTimer ordinaryBefore = timer(before, ordinaryPath);
+        RequestTimer streamBefore = timer(before, streamPath);
+
+        HttpResponse<String> ordinary = postMessage(user, ordinaryPath);
+        assertThat(ordinary.statusCode()).as(ordinary.body()).isEqualTo(200);
+        assertThat(ordinary.headers().firstValue("Content-Type")).hasValueSatisfying(type -> assertThat(type).startsWith("application/json"));
+        assertThat(ordinary.body()).contains("모의 답변");
+        String afterOrdinary = scrapeAfter(ordinaryPath, ordinaryBefore.count() + 1);
+        RequestTimer ordinaryAfter = timer(afterOrdinary, ordinaryPath);
+        assertThat(ordinaryAfter.count()).isEqualTo(ordinaryBefore.count() + 1);
+        assertThat(ordinaryAfter.seconds()).isGreaterThan(ordinaryBefore.seconds());
+        assertThat(timer(afterOrdinary, streamPath)).isEqualTo(streamBefore);
+
+        HttpResponse<String> stream = postMessage(user, streamPath);
+        assertThat(stream.statusCode()).as(stream.body()).isEqualTo(200);
+        assertThat(stream.headers().firstValue("Content-Type")).hasValueSatisfying(type -> assertThat(type).startsWith("text/event-stream"));
+        assertThat(stream.body()).contains("\"type\":\"started\"", "\"type\":\"done\"").doesNotContain("\"type\":\"error\"");
+        String afterStream = scrapeAfter(streamPath, streamBefore.count() + 1);
+        RequestTimer streamAfter = timer(afterStream, streamPath);
+        assertThat(streamAfter.count()).isEqualTo(streamBefore.count() + 1);
+        assertThat(streamAfter.seconds()).isGreaterThan(streamBefore.seconds());
+        assertThat(timer(afterStream, ordinaryPath)).isEqualTo(ordinaryAfter);
+        assertThat(afterStream).doesNotContain(user.email());
+    }
+
+
+    /** 실제 응답을 먼저 받더라도 컨테이너가 요청 지표를 기록하는 시각까지 짧게 기다린다. */
+    private String scrapeAfter(String path, long count) throws Exception {
+        long deadline = System.nanoTime() + Duration.ofSeconds(5).toNanos();
+        String metrics = scrape();
+        while (timer(metrics, path).count() < count && System.nanoTime() < deadline) {
+            Thread.sleep(20);
+            metrics = scrape();
+        }
+        return metrics;
+    }
+
+
+    private String scrape() throws Exception {
+        HttpResponse<String> response = get(managementPort, "/actuator/prometheus", null);
+        assertThat(response.statusCode()).isEqualTo(200);
+        return response.body();
+    }
+
+
+    private static RequestTimer timer(String metrics, String path) {
+        return new RequestTimer((long)sample(metrics, path, "count"), sample(metrics, path, "sum"));
+    }
+
+
+    private static double sample(String metrics, String path, String field) {
+        return metrics.lines()
+            .filter(line -> line.startsWith("http_server_requests_seconds_" + field + "{"))
+            .filter(line -> line.contains("uri=\"" + path + "\"") && line.contains("method=\"POST\"") && line.contains("status=\"200\""))
+            .mapToDouble(line -> Double.parseDouble(line.substring(line.lastIndexOf(' ') + 1)))
+            .sum();
+    }
+
+
+    private HttpResponse<String> postMessage(AppUser user, String path) throws Exception {
+        HttpRequest request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + appPort + path))
+            .header("Authorization", "Bearer " + jwt(user))
+            .header("Content-Type", "application/json")
+            .timeout(Duration.ofSeconds(30))
+            .POST(HttpRequest.BodyPublishers.ofString("{\"text\":\"모의 요청\"}"))
+            .build();
+        return client.send(request, HttpResponse.BodyHandlers.ofString());
+    }
+
+
+    private record RequestTimer(long count, double seconds) {
     }
 
 
