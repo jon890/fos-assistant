@@ -260,6 +260,24 @@ class McpBrowserSimpleAuthRequestToolTest {
 
 
     @Test
+    @DisplayName("성별 칸을 조작할 수 없으면 선택지 글을 남기지 않고 바로 화면을 넘기며 번호 오류에만 재조회를 안내한다")
+    void handsOffUnsupportedGenderWithoutRetry() {
+        ToolCall call = new ToolCall();
+        var field = new SimpleAuthRequest.Field("e3", "gender", null, new SimpleAuthRequest.GenderOptions("가온", "누리"));
+        var request = new SimpleAuthRequest(List.of("e1"), List.of(field), "e2", null);
+        var args = new SimpleAuthCall(request, "비공개 안내", false);
+        when(call.requests.request(call.user, 99L, "T1", request, "비공개 안내", false))
+            .thenReturn(new SimpleAuthResult(SimpleAuthRequests.UNSUPPORTED, "gender_control_unsupported"), new SimpleAuthResult(SimpleAuthRequests.INVALID));
+
+        assertThat(call.tool.request(call.caller, args).toString())
+            .contains("unsupported_screen", "gender_control_unsupported", "browser_handoff", "type identity", "지금 화면", "다시 요청하지 않는다")
+            .doesNotContain("browser_page_read", "browser_page_act", "다른 길", "가온", "누리", "비공개 안내");
+        verify(call.details).recordSimpleAuth(99L, "call", "unsupported_screen gender_control_unsupported");
+        assertThat(call.tool.request(call.caller, args).toString()).contains("browser_page_read", "요소 번호를 다시 적어").doesNotContain("browser_handoff");
+    }
+
+
+    @Test
     @DisplayName("간편인증 도구 응답과 실행 기록에 카드 상태와 판정 까닭만 남기고 안내 원문을 빼둔다")
     void recordsOnlyCardDecision() {
         ToolCall call = new ToolCall();

@@ -936,6 +936,23 @@ class SimpleAuthsTest {
 
 
     @Test
+    @DisplayName("지원하는 성별 목록과 이름 칸이 함께 있으면 저장한 이름은 빼고 성별만 묻고 인증은 보내지 않는다")
+    void asksOnlyMissingGenderAlongsideSavedName() {
+        SimpleAuthPlan gender = genderPlan();
+        var combined = new SimpleAuthPlan(HOST, gender.apps(), List.of(plan.fields().getFirst(), gender.fields().getFirst()), plan.submit(), gender.chosen());
+        when(identities.target(OWNER, SITE)).thenReturn(Optional.of(new SavedIdentityTarget(0)));
+        when(identities.open(OWNER, 99L, SITE)).thenReturn(Optional.of(new SavedIdentityOpened(values("name", "가짜이름", "gender_digit", "1"), 55L)));
+
+        assertThat(auths.auto(browser(OWNER), key, SITE, combined, STUCK, 99L)).isEqualTo(SimpleAuthAuto.NOT_SENT);
+        SimpleAuthCardState form = auths.view(browser(OWNER), key, SITE, combined);
+        assertThat(form.step()).isEqualTo(Step.FORM);
+        assertThat(form.fields()).extracting(SimpleAuthCardState.Field::kind).containsExactly("gender");
+        assertThat(JSON.writeValueAsString(form)).doesNotContain("가짜이름", "가온", "누리");
+        verify(screens, never()).request(any(), any(), any(), any(), any());
+    }
+
+
+    @Test
     @DisplayName("성별이 없으면 주민등록번호 뒷자리 첫 숫자가 있어도 카드가 성별을 묻고 고른 값만 저장한다")
     void asksAndSavesGender() {
         SimpleAuthPlan genderPlan = genderPlan();

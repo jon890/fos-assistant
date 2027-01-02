@@ -168,6 +168,35 @@ class BrowserSimpleAuthRequesterTest {
 
 
     @Test
+    @DisplayName("지원하지 않는 성별 칸이면 창을 다시 열거나 카드를 쓰거나 저장값으로 인증을 요청하지 않는다")
+    void keepsCurrentWindowForUnsupportedGender() {
+        String reason = "gender_control_unsupported";
+        when(screens.judge(browser(7L), TAB, REQUEST)).thenReturn(new SimpleAuthVerdict(SimpleAuthVerdict.Kind.UNSUPPORTED, null, "example.com", reason));
+
+        var result = requester.request(USER, 99L, TAB, REQUEST, null, false);
+
+        assertThat(result.status()).isEqualTo(SimpleAuthRequests.UNSUPPORTED);
+        assertThat(result.reason()).isEqualTo(reason);
+        verify(auths, never()).prepare(any(), any(), any());
+        verify(auths, never()).genderChoicesHidden(any(), any(), any(), any(), any());
+        verify(auths, never()).auto(any(), any(), any(), any(), any(), any());
+        verify(transactions, never()).execute(any());
+    }
+
+
+    @Test
+    @DisplayName("지원하지 않는 성별 칸보다 앞선 인증의 전송 미확인과 승인 대기를 먼저 알린다")
+    void preservesPendingAuthenticationBeforeGenderHandoff() {
+        when(screens.judge(browser(7L), TAB, REQUEST)).thenReturn(new SimpleAuthVerdict(SimpleAuthVerdict.Kind.UNSUPPORTED, null, "example.com", "gender_control_unsupported"));
+        when(auths.unconfirmedAt(7L, "example.com")).thenReturn(Optional.of(Instant.parse("2026-12-25T01:00:00Z")));
+        assertThat(requester.request(USER, 99L, TAB, REQUEST, null, false).status()).isEqualTo(SimpleAuthRequests.PREVIOUS_UNCONFIRMED);
+        when(auths.awaiting(7L, "example.com")).thenReturn(Optional.of(waiting(null)));
+        assertThat(requester.request(USER, 99L, TAB, REQUEST, null, false).status()).isEqualTo(SimpleAuthRequests.APPROVAL);
+        verify(auths, never()).prepare(any(), any(), any());
+    }
+
+
+    @Test
     @DisplayName("새로 연 창이 아니면 값을 묻거나 넣지 않고 새 창을 열었다고 알리며, 열지 못했으면 읽지 못했다고 한다")
     void reopensBeforeAskingValues() {
         when(auths.prepare(browser(7L), TAB, "example.com")).thenReturn(SimpleAuthWindow.REOPENED, SimpleAuthWindow.FAILED);
