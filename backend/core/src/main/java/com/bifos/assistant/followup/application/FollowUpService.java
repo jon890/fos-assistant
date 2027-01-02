@@ -311,6 +311,11 @@ public class FollowUpService {
                 boolean waiting = patch.waiting() == null ? followUp.waiting() : patch.waiting();
                 List<String> changed = changedFields(followUp, key, dueAt, waiting);
                 followUp.revise(title, key, dueAt, waiting, now);
+                // 제목이나 기한을 내는 수정 요청마다 앞선 완료 권한을 거둔다. 진행 상태와 중복 시작 방지는 그대로 둔다.
+                if (followUp.paymentActionId() == null && (newTitle != null || patch.dueAtPresent())) {
+                    startDetails.read(followUp).filter(detail -> detail.started() != null)
+                        .ifPresent(detail -> startDetails.write(followUp, detail.requireCompletionConfirmation()));
+                }
                 FollowUp revised = followUps.saveAndFlush(followUp);
                 if (revised.proposedByAgent() && !changed.isEmpty()) {
                     feedback.record(feedbackOf(revised, FeedbackEventType.EDITED, FeedbackActor.USER, now)

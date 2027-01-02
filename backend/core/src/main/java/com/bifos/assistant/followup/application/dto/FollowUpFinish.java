@@ -34,6 +34,8 @@ public record FollowUpFinish(Status status, List<FollowUpSnapshot> matches, @Nul
         ID_REQUIRED,
         /** 그 번호는 받아들이지 않은 제안이다. 바꾸지 않았다. */
         NOT_ACCEPTED,
+        /** 고친 할 일이 열려 있지만 이 실행이 시작 글로 이어졌는지 확인하지 못했다. */
+        CONFIRMATION_REQUIRED,
         /** 챙기는 할 일 가운데 그 번호가 없다. */
         NOT_FOUND
     }

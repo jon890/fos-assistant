@@ -193,12 +193,12 @@ public class FollowUpAgentRequests {
     }
 
 
-    /**
-     * 사용자가 「지금 하기」 나 「다르게 하기」 를 눌렀거나 그 대화에서 부탁해 비서가 시작한 할 일인가. 이런 일은 비서가 하는 일이라 마쳤을 때 사용자에게 다 했는지 묻지 않는다.
-     */
-    public boolean startedByAssistant(CurrentUser user, Long conversationId, UUID publicId) {
-        return followUps.findByPublicIdAndUserId(publicId, user.id()).flatMap(startDetails::read).filter(detail -> detail.started() != null).isPresent()
-            || chatStarts.startedIn(user.id(), conversationId, publicId);
+    /** 단추나 대화에서 맡겼고 아직 비서가 시작한 일로 고치거나 끝낼 수 있는가. 단추로 고치기만 했으면 옛 대화 시작으로 대신하지 않는다. */
+    public boolean startedByAssistant(CurrentUser user, Long conversationId, Long executionId, UUID publicId) {
+        return followUps.findByPublicIdAndUserId(publicId, user.id()).flatMap(startDetails::read).map(StartDetail::started)
+            .map(started -> !started.requiresCompletionConfirmation()
+                || finishes.continuesRevisedStart(user.id(), conversationId, executionId, publicId, started))
+            .orElseGet(() -> chatStarts.startedIn(user.id(), conversationId, publicId));
     }
 
 
@@ -264,7 +264,8 @@ public class FollowUpAgentRequests {
                 return new FollowUpFinish(FollowUpFinish.Status.DONE, List.of(service.done(user, id)));
             }
             FollowUpFinish.Status result = finishes.request(user.id(), executionId, id, source);
-            return new FollowUpFinish(result, result == FollowUpFinish.Status.NOT_FOUND ? List.of() : found.matches());
+            return new FollowUpFinish(result, result == FollowUpFinish.Status.NOT_FOUND || result == FollowUpFinish.Status.CONFIRMATION_REQUIRED
+                ? List.of() : found.matches());
         } catch (ApiException ex) {
             if (ex.code() != ErrorCode.FOLLOW_UP_NOT_FOUND && ex.code() != ErrorCode.FOLLOW_UP_STATE_CONFLICT) {
                 throw ex;

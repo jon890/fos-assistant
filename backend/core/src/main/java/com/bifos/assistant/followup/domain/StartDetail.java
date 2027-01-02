@@ -2,6 +2,7 @@ package com.bifos.assistant.followup.domain;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import java.util.Optional;
+import org.jspecify.annotations.Nullable;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -45,6 +46,12 @@ public record StartDetail(String startText, Started started, Proposal proposal, 
 
     public StartDetail notStarted() {
         return new StartDetail(startText, null, proposal, attachedBy);
+    }
+
+
+    /** 제목이나 기한을 고칠 때마다 이전 완료 요청의 권한을 거두되 진행 중인 일의 시작 자리는 남긴다. */
+    public StartDetail requireCompletionConfirmation() {
+        return started == null ? this : startedAt(new Started(started.conversationId(), started.afterMessageId(), true, started.revisionNumber() + 1));
     }
 
 
@@ -99,7 +106,24 @@ public record StartDetail(String startText, Started started, Proposal proposal, 
      *
      * @param conversationId 넣은 대화 번호
      * @param afterMessageId 넣을 때 그 대화의 마지막 메시지 번호. 보낸 메시지는 이 번호 뒤에 있다
+     * @param completionConfirmationRequired 제목이나 기한만 고쳐 이어진 시작 글의 근거 없이 완료할 수 없는가. 값이 없으면 그대로 완료할 수 있다
+     * @param completionRevision 이 시작에서 제목이나 기한을 고친 횟수. 기존 값에 없으면 0이다
      */
-    public record Started(long conversationId, long afterMessageId) {
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record Started(long conversationId, long afterMessageId, @Nullable Boolean completionConfirmationRequired, @Nullable Long completionRevision) {
+
+        public Started(long conversationId, long afterMessageId) {
+            this(conversationId, afterMessageId, null, null);
+        }
+
+
+        public long revisionNumber() {
+            return completionRevision == null ? 0 : completionRevision;
+        }
+
+
+        public boolean requiresCompletionConfirmation() {
+            return Boolean.TRUE.equals(completionConfirmationRequired);
+        }
     }
 }

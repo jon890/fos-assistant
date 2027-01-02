@@ -25,6 +25,7 @@ import com.bifos.assistant.crypto.application.DataKeyService;
 import com.bifos.assistant.followup.application.FollowUpAgentRequests;
 import com.bifos.assistant.followup.application.FollowUpService;
 import com.bifos.assistant.followup.application.FollowUpStarts;
+import com.bifos.assistant.followup.application.dto.FollowUpPatch;
 import com.bifos.assistant.followup.application.dto.FollowUpProposalOutcome;
 import com.bifos.assistant.followup.application.dto.FollowUpSnapshot;
 import com.bifos.assistant.followup.application.dto.FollowUpStart;
@@ -1047,6 +1048,40 @@ class FollowUpStartTest {
         starts.redirect(owner, plain, false, "두유로 바꿔 줘");
         awaitSent(2);
         assertThat(stub().received().getLast().input()).contains("follow-up:" + plain).doesNotContain("이미 됐을 수 있다");
+    }
+
+
+    @Test
+    @DisplayName("다르게 하던 할 일을 고쳐도 실행 중인 대화와 중복 시작 방지를 보존하고 새 시작만 다시 완료할 수 있다")
+    void revisionKeepsRunningStart() {
+        UUID id = startable();
+        stub().holdSubmits();
+        assertThat(starts.redirect(owner, id, false, "다음 주로 미뤄 줘").started()).isTrue();
+        awaitUntil("보낸 글의 제출", () -> !stub().received().isEmpty());
+        assertThat(running(id)).isEqualTo(room.publicId());
+        AgentExecution run = currentRun();
+        requestFinish(id, run);
+
+        assertThat(agentRequests.revise(owner, id, new FollowUpPatch("다음 주에 명세서 확인", false, null, null))).isPresent();
+        assertThat(running(id)).as("고친 뒤에도 기존 일이 진행 중이다").isEqualTo(room.publicId());
+        assertThat(starts.start(owner, id, false)).isEqualTo(new FollowUpStart(false, room.publicId()));
+        assertThat(starts.redirect(owner, id, false, "다시 해 줘")).isEqualTo(new FollowUpStart(false, room.publicId()));
+        // 고치기 전에 받은 옛 완료 요청만 남긴다. 같은 시작에서 고친 뒤 새로 요청하는 완료는 별도 HTTP 검사로 본다.
+
+        stub().releaseSubmits();
+        awaitSent(1);
+        assertThat(userTexts()).hasSize(1);
+        assertThat(stateOf(id)).as("고치기 전의 완료 요청도 답 저장에서 닫지 않는다").isEqualTo(FollowUpStatus.OPEN);
+        assertThat(successes(id)).isZero();
+        assertThat(running(id)).isNull();
+
+        stub().reset();
+        stub().willReturn(HermesRunResult.of("next", "session", "completed", "다음 답", "model", "provider", TokenUsage.empty()));
+        stub().beforeAwait(() -> requestFinish(id, currentRun()));
+        assertThat(starts.start(owner, id, false).started()).isTrue();
+        awaitSent(2);
+        assertThat(stateOf(id)).isEqualTo(FollowUpStatus.DONE);
+        assertThat(successes(id)).isOne();
     }
 
 

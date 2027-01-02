@@ -197,7 +197,7 @@ public class McpFollowUpDoneTool implements McpTool<FollowUpDoneArguments> {
         return switch (found.status()) {
             case ONE -> {
                 UUID id = found.matches().getFirst().publicId();
-                if (right.run() == FollowUpRight.Run.CONFIRM && !requests.startedByAssistant(caller.user(), caller.originExecution().conversationId(), id)) {
+                if (right.run() == FollowUpRight.Run.CONFIRM && !requests.startedByAssistant(caller.user(), caller.originExecution().conversationId(), caller.originExecution().id(), id)) {
                     yield replies.failed(FollowUpReplyStatus.NOT_DIRECTED, NOT_REVISED, List.of());
                 }
                 yield requests.revise(caller.user(), id, patch)
@@ -261,6 +261,8 @@ public class McpFollowUpDoneTool implements McpTool<FollowUpDoneArguments> {
             case CLOSED -> completed(caller, closed(replies.item(finished.matches().getFirst()), finished.payment()));
             case ID_REQUIRED -> idRequired(finished.matches());
             case NOT_ACCEPTED -> notAccepted();
+            case CONFIRMATION_REQUIRED -> replies.failed(FollowUpReplyStatus.NOT_DIRECTED,
+                "할 일은 아직 열려 있다. 고친 할 일의 시작 글에서 이어진 실행인지 확인하지 못해 끝내지 않았다. 사용자에게 끝났는지 묻고, 끝났다고 직접 답하면 그 말 그대로 user_said 에 넣어 다시 부른다.", List.of());
             case NOT_FOUND -> notFound();
         };
     }
@@ -317,7 +319,7 @@ public class McpFollowUpDoneTool implements McpTool<FollowUpDoneArguments> {
             case ONE -> {
                 FollowUpSnapshot target = found.matches().getFirst();
                 AgentExecution origin = caller.originExecution();
-                if (requests.startedByAssistant(caller.user(), origin.conversationId(), target.publicId())
+                if (requests.startedByAssistant(caller.user(), origin.conversationId(), origin.id(), target.publicId())
                     && !requests.payment(caller.user(), target.publicId())) {
                     // 사용자가 비서에게 맡긴 일이다. 비서가 마쳤으니 사용자에게 다 했는지 묻지 않는다
                     yield finish(caller, target.publicId().toString(), FollowUpFinish.Source.STARTED_WORK_ONLY);
