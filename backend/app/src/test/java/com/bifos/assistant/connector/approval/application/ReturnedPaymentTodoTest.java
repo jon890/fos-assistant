@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.mcp.browser.application.dto.SubmitJudge;
 import com.bifos.assistant.orchestration.subtask.application.WorkViews;
 import com.bifos.assistant.mcp.tool.delegate.application.support.WorkStates;
 import com.bifos.assistant.browser.application.BrowserPageActs;
@@ -948,7 +949,7 @@ class ReturnedPaymentTodoTest extends FinancialConnectorTestBase {
         when(acts.assigned(any(), any(), any(), any(), any(), any())).thenReturn(new PageActResult(PageActStatus.DONE, 1, "tab"));
         var after = new PageRead(PageReadStatus.OK, "example.org", "결과", "", false, List.of(), false, "next", "", true, auth);
         return !gate.submit(actor, PageActScreen.seen(screen, List.of()), List.of(PageStep.click("e1")), mock(PageActLog.class), order,
-            next -> new ScreenRead(next, after, null), (before, opened) -> Optional.empty()).refused();
+            next -> new ScreenRead(next, after, null), new SubmitJudge((before, opened) -> Optional.empty(), (before, step) -> Optional.empty())).refused();
     }
 
 

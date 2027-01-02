@@ -71,7 +71,7 @@ public class PurchaseOrigins {
     }
 
 
-    /** 외부 화면을 먼저 읽어 등록하지 못한 구매 계획도 구매로 본다. */
+    /** 구매로 등록하지 못한 구매 계획도 구매로 본다. */
     private boolean purchase(DelegatedSubtask task) {
         return task.purchaseScope() != null
             || task.plannedAt() != null && plans.read(task).filter(WorkPlan::allowsLegacyPurchasePreparation).isPresent();

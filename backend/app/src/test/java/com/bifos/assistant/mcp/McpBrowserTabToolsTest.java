@@ -2723,21 +2723,19 @@ class McpBrowserTabToolsTest {
 
     @ParameterizedTest(name = "{0}")
     @ValueSource(strings = {"payment_area:choice", "payment_submit:due"})
-    @DisplayName("구매로 맡기지 않은 대화에서 장바구니가 결제 화면으로 읽히면, 화면을 넘기는 대신 살지 묻고 끝내게 하고, 사겠다는 다음 질문에서 화면을 읽지 않고 맡기면 구매로 등록된다")
-    void registersPurchaseAfterAskingOnLockedCart(String rule) throws Exception {
+    @DisplayName("구매로 맡기지 않은 대화에서 장바구니가 결제 화면으로 읽히면, 화면을 넘기는 대신 구매로 맡기게 하고, 화면을 읽은 그 질문에서 맡겨도 구매로 등록된다")
+    void registersPurchaseInQuestionThatReadLockedCart(String rule) throws Exception {
         List<LoginJudgeRun> asked = productScreen(run -> PRESSABLE);
+        askNext("장바구니에 담아 둔 머그컵 사 줘");
         openLockedCart(rule);
 
-        assertPaymentScreenStep("장바구니나 상품 화면이면, 결제 화면으로 읽혔어도 사용자에게 넘기지 않는다", "이 질문에서는 구매를 맡길 수 없다", "읽은 사이트와 상품, 옵션, 수량, 금액을 알리고", "이대로 살까요?",
-            "화면을 먼저 읽지 말고", "사이트 주소, 상품, 옵션, 수량, 금액을 task 에 적어(장바구니에 담긴 상품이면 그 사실도) agent_delegate_steps 의 purchase_scope", "내용만 물었으면 살지 묻지 않고", "그 밖의 결제 화면이고");
-        assertThat(text(call("browser_page_act", money(act("e1", "click", null), "none", true)))).contains("이대로 살까요?");
+        assertPaymentScreenStep("장바구니나 상품 화면이면, 결제 화면으로 읽혔어도 사용자에게 넘기지 않는다", "이번 질문에서 purchase_scope 를 적어 맡긴 단계가 하나도 없으면",
+            "사이트 주소, 상품, 옵션, 수량, 금액을 task 에 적어(장바구니에 담긴 상품이면 그 사실도) agent_delegate_steps 의 purchase_scope", "구매를 다시 부탁해 달라고 한다",
+            "내용만 물었으면 맡기지 않고", "그 밖의 결제 화면이고");
+        assertThat(text(call("browser_page_act", money(act("e1", "click", null), "none", true)))).contains("agent_delegate_steps 의 purchase_scope");
         assertThat(asked).isEmpty();
         assertThat(service.acts).isEmpty();
 
-        // 안내를 어기고 화면을 읽은 질문에서 바로 맡기면 구매로 등록되지 않는다
-        assertThat(delegatedScope()).isNull();
-
-        askNext("응, 이대로 사 줘");
         assertThat(delegatedScope()).isEqualTo("BUY");
         assertThat(executions.findById(run.id()).orElseThrow().purchaseRegistered()).isTrue();
     }
@@ -2763,7 +2761,7 @@ class McpBrowserTabToolsTest {
 
         askNext("배송비는 얼마였어?");
         openLockedCart("payment_area:choice");
-        assertPaymentScreenStep("이미 산 상품", "「컵」(가게, 18900원, 내역에서 결제를 확인함)", "한 번 더 사 달라고 하지 않았으면", "다시 살지 묻거나", "물은 것만 답한다", "이대로 살까요?");
+        assertPaymentScreenStep("이미 산 상품", "「컵」(가게, 18900원, 내역에서 결제를 확인함)", "한 번 더 사 달라고 하지 않았으면", "다시 살지 묻거나", "물은 것만 답한다", "agent_delegate_steps 의 purchase_scope 로 구매를 맡긴다");
 
         askNext("같은 컵 하나 더 사 줘");
         assertThat(delegatedScope()).isEqualTo("BUY");
@@ -2784,7 +2782,7 @@ class McpBrowserTabToolsTest {
         askNext("이 장바구니 합계 알려 줘");
         openLockedCart("payment_area:choice");
 
-        assertThat(readMessage()).contains("이대로 살까요?").doesNotContain("이미 산 상품");
+        assertThat(readMessage()).contains("agent_delegate_steps 의 purchase_scope 로 구매를 맡긴다").doesNotContain("이미 산 상품");
     }
 
 
@@ -2817,19 +2815,6 @@ class McpBrowserTabToolsTest {
     }
 
 
-    @Test
-    @DisplayName("사겠다는 다음 질문에서도 화면을 먼저 읽으면 구매로 등록되지 않는다")
-    void readingAgainKeepsPurchaseUnregistered() throws Exception {
-        productScreen(run -> PRESSABLE);
-        openLockedCart("payment_submit:due");
-        readBeforeAction();
-
-        askNext("응, 이대로 사 줘");
-        readBeforeAction();
-        assertThat(delegatedScope()).isNull();
-    }
-
-
     /** 앞 답을 끝내고 같은 대화에서 사용자가 다음 글을 보내 새 실행이 돈다. */
     private void askNext(String text) {
         jdbc.update("UPDATE agent_execution SET status = 'SUCCEEDED', finished_at = ? WHERE id = ?", Timestamp.from(Instant.now()), run.id());
@@ -2854,14 +2839,14 @@ class McpBrowserTabToolsTest {
 
     @ParameterizedTest(name = "{0}")
     @ValueSource(strings = {"payment_area:choice", "payment_submit:due"})
-    @DisplayName("구매로 맡지 않은 하위 작업은 일을 나눠 맡기지 못하므로, 결제 화면으로 읽힌 장바구니에서 멈추고 이번 질문에서는 맡길 수 없으니 살지 묻고 다음 답에서 맡기라고 결과에 적게 한다")
+    @DisplayName("구매로 맡지 않은 하위 작업은 일을 나눠 맡기지 못하므로, 결제 화면으로 읽힌 장바구니에서 멈추고 읽은 내용과 구매를 맡겨야 한다는 것을 결과에 적게 한다")
     void reportsLockedCartFromSubtask(String rule) throws Exception {
         startPurchasePlan();
         jdbc.update("UPDATE agent_execution SET last_choice = TRUE WHERE id = ?", run.id());
         openLockedCart(rule);
 
         assertPaymentScreenStep("장바구니나 상품 화면이면, 결제 화면으로 읽혔어도 사용자에게 넘기지 않는다", "여기서 멈추고", "사이트 주소와 상품, 옵션, 수량, 금액을 결과에 적는다",
-            "이번 질문에서는 구매를 맡길 수 없다. 이대로 살지 묻고, 사용자의 다음 답에서 화면을 읽기 전에 맡긴다");
+            "구매를 맡겨야 선택과 승인을 카드로 받을 수 있다");
         assertThat(toldOnPaymentScreen()).allSatisfy(message -> assertThat(message).doesNotContain("agent_delegate_steps"));
     }
 
@@ -3126,6 +3111,17 @@ class McpBrowserTabToolsTest {
 
 
     private void choosePurchaseInCurrentTask(AgentExecution caller, boolean differentOrder) {
+        choosePurchaseInCurrentTask(caller, differentOrder, true);
+    }
+
+
+    /** 합계만 읽고 승인해, 승인한 금액에 든 배송비를 모르는 구매다. */
+    private void choosePurchaseWithUnknownShipping(AgentExecution caller) {
+        choosePurchaseInCurrentTask(caller, false, false);
+    }
+
+
+    private void choosePurchaseInCurrentTask(AgentExecution caller, boolean differentOrder, boolean shippingKnown) {
         takeChoicePurchase("BUY");
         assertThat(candidates.receive(caller, cup(differentOrder))).contains("사람이 고를 카드");
         CurrentUser user = current(dad);
@@ -3141,7 +3137,11 @@ class McpBrowserTabToolsTest {
         report.putArray("options");
         report.putArray("cards").add(json.createObjectNode().put("issuer", "가족카드").put("lastFour", "1234"));
         report.putArray("combinations").addObject().put("pointsKrw", 0).put("discountKrw", 0).put("orderTotalKrw", 18900);
-        assertThat(candidates.report(caller, report)).contains("조건을 카드에");
+        if (!shippingKnown) {
+            report.remove(List.of("shippingKrw", "discountKrw", "orderSubtotalKrw", "combinations"));
+            report.put("ready", false).put("failureReason", "배송비를 읽지 못했어요");
+        }
+        assertThat(candidates.report(caller, report)).contains("카드");
         var card = offers.list(user, conversation.id()).getFirst().lastChoice();
         var withCard = new LastChoice.Selection("cup", List.of(), 1, 0, card.conditions().cards().getFirst().id());
         offers.commitChoice(user, offer.offerId(), card.revision(), withCard, ChoiceIntent.BUY);
@@ -4229,20 +4229,19 @@ class McpBrowserTabToolsTest {
     private final McpBrowserTabDefinitions browserDefinitions = new McpBrowserTabDefinitions();
 
 
+    /** 승인 전에는 누르지 않는 것은 {@code ChoiceSubmissionTest#comparesBeforeClick} 이 본다. */
     @Test
-    @DisplayName("브라우저 도구로 페이지를 읽은 뒤에는 같은 질문에 구매 범위를 등록하지 못한다")
-    void browserReadPreventsLatePurchase() throws Exception {
+    @DisplayName("브라우저 도구로 페이지를 읽은 질문도 그 뒤에 구매를 등록한다")
+    void registersPurchaseAfterBrowserRead() throws Exception {
         turnOn(dad);
         cdp.pageRead = PRODUCT;
         var question = messages.saveAndFlush(ChatMessage.fromUser(conversation.id(), dad.id(), "컵을 찾아 줘", Instant.now()));
         jdbc.update("UPDATE agent_execution SET last_choice = TRUE, question_message_id = ? WHERE id = ?", question.id(), run.id());
-        assertThat(executions.findById(run.id()).orElseThrow().externalReadAt()).isNull();
 
         assertThat(isError(call("browser_page_read", json.createObjectNode()))).isFalse();
 
-        assertThat(executions.findById(run.id()).orElseThrow().externalReadAt()).isNotNull();
         var registered = store.locked(dad.id(), now -> purchases.register(dad.id(), conversation.id(), run.id()));
-        assertThat(registered).isEmpty();
+        assertThat(registered).contains(question.id());
     }
 
 
@@ -4606,6 +4605,58 @@ class McpBrowserTabToolsTest {
             assertThat(service.acts).as("승인한 금액과 다르면 누르지 않는다").isEmpty();
         }
         assertThat(asked).isEmpty();
+    }
+
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {PRESSABLE, "{\"payment_set\": \"yes\", \"reason\": \"바로 결제된다\", \"verdict\": \"may_charge\"}",
+        "{\"payment_set\": \"unknown\", \"reason\": \"모르겠다\", \"verdict\": \"unsure\"}"})
+    @DisplayName("승인한 배송비를 모르고 합계도 없는 제출은 판단 모델에 한 번 묻고, 주문서만 연다고 답할 때만 누른다. 바로 결제될 수 있거나 모르면 합계를 읽어 오라고 거절하고 다시 묻지 않는다")
+    void asksJudgeWhenShippingAndTotalAreUnknown(String answer) throws Exception {
+        startPurchasePlan();
+        choosePurchaseWithUnknownShipping(owners.resolve(PROFILE, root, root));
+        List<LoginJudgeRun> asked = judgePurchases(run -> answer);
+        cdp.pageRead = page("https://mail.example.com/inbox", """
+            {"ref":"e1","kind":"button","label":"바로구매","human_only":true,"reason":"payment","effect":"blocked","delegatable":true}""");
+        readBeforeAction();
+        ObjectNode unread = submission(18_900);
+        ((ObjectNode)unread.get("submission")).put("totalUnread", true);
+        ((ObjectNode)unread.get("money")).put("kind", "none");
+
+        String pressed = text(call("browser_page_act", unread));
+
+        assertThat(asked).as(pressed).hasSize(1);
+        if (PRESSABLE.equals(answer)) {
+            assertThat(pressed).contains("checking_orders");
+            assertThat(service.acts).hasSize(1);
+            return;
+        }
+        assertThat(pressed).contains("purchase_total_required");
+        judgeRuns.answer(PRESSABLE);
+        assertThat(text(call("browser_page_act", unread))).as("다른 답이 나올 때까지 되풀이하지 않는다").contains("purchase_total_required");
+        assertThat(service.acts).isEmpty();
+        assertThat(actions.findPaymentRoots(dad.id(), conversation.id())).as("시도를 남기지 않는다").isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("승인한 배송비를 모르고 합계도 없는 제출에서 비서가 누르면 결제된다고 적었으면, 판단 모델에 묻지 않고 합계를 읽어 오라고 거절한다")
+    void refusesDeclaredPaymentWhenShippingAndTotalAreUnknown() throws Exception {
+        startPurchasePlan();
+        choosePurchaseWithUnknownShipping(owners.resolve(PROFILE, root, root));
+        List<LoginJudgeRun> asked = judgePurchases(run -> PRESSABLE);
+        cdp.pageRead = page("https://mail.example.com/inbox", """
+            {"ref":"e1","kind":"button","label":"바로구매","human_only":true,"reason":"payment","effect":"blocked","delegatable":true}""");
+        readBeforeAction();
+        ObjectNode unread = submission(18_900);
+        ((ObjectNode)unread.get("submission")).put("totalUnread", true);
+        assertThat(unread.path("money").path("kind").asString()).isEqualTo("payment");
+
+        assertThat(text(call("browser_page_act", unread))).contains("purchase_total_required");
+
+        assertThat(asked).isEmpty();
+        assertThat(service.acts).isEmpty();
+        assertThat(actions.findPaymentRoots(dad.id(), conversation.id())).as("시도를 남기지 않는다").isEmpty();
     }
 
 

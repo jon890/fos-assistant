@@ -6,6 +6,7 @@ import com.bifos.assistant.mcp.application.port.PurchaseSubmissions.Order;
 import com.bifos.assistant.mcp.browser.application.McpBrowserRetries;
 import com.bifos.assistant.mcp.browser.application.BrowserPurchaseGrant;
 import com.bifos.assistant.browser.application.dto.PageRead;
+import com.bifos.assistant.browser.application.dto.PageReadStatus;
 import com.bifos.assistant.browser.application.dto.PageStep;
 import com.bifos.assistant.browser.application.dto.ScreenRead;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.PageDialogs;
@@ -31,6 +32,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Function;
+import java.util.function.Supplier;
 import java.util.regex.Pattern;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -157,6 +159,59 @@ public class MoneyPressGate {
 
 
     /**
+     * 승인한 배송비도 주문 합계도 모르는 제출에서, 누를 단추가 주문서나 옵션 창만 여는지 승인 전과 같은 판단에 묻는다. 이미 막은 단추는 이 실행에서 다시 묻지 않는다. 비서가 누르면
+     * 결제된다고 적었으면 묻지 않고 누르지 않는다. 두 모델의 답이 다르면 누르지 않기 때문이다(같은 스펙의 DECISION8).
+     *
+     * @param reread 지금 화면을 다시 읽는다. 읽지 못하면 null 이다
+     * @return 주문서만 연다고 답했으면 다시 읽은 화면, 그 사이 바뀌었으면 읽는 동안 만난 창만 담은 읽지 못한 화면. 바로 결제될 수 있거나 모르면 비어 있다
+     * @throws com.bifos.assistant.shared.error.ApiException 판단하는 동안 원래 실행이나 루트가 멈췄을 때
+     */
+    public Optional<ScreenRead> opensOnly(McpCaller caller, ScreenRead before, PageStep step, MoneyPress money, Supplier<ScreenRead> reread) {
+        if (money != null && money.kind() == Kind.PAYMENT) {
+            return notOpening(caller, "payment");
+        }
+        String ref = step.ref();
+        String effect = money == null ? "" : money.effect();
+        String card = "card:" + button(before, ref, false);
+        String changed = "changed:" + button(before, ref, true);
+        if (retries.purchaseChecks(caller, card) > 0 || retries.purchaseChecks(caller, changed) >= CHANGED_LIMIT) {
+            return notOpening(caller, "repeated");
+        }
+        var verdict = judge.judge(caller, before.read(), ref, effect).result();
+        if (verdict != MoneyActionVerdict.Result.NONE) {
+            retries.countPurchaseCheck(caller, card);
+            return notOpening(caller, verdict.name().toLowerCase(Locale.ROOT));
+        }
+        ScreenRead after = reread.get();
+        if (after == null || !unchanged(before, after, ref, effect)) {
+            retries.countPurchaseCheck(caller, changed);
+            notOpening(caller, "page_changed");
+            return Optional.of(ScreenRead.failed(PageReadStatus.PAGE_CHANGED).with(after == null ? PageDialogs.NONE : after.dialogs()));
+        }
+        requireRunning(caller);
+        return Optional.of(after);
+    }
+
+
+    private Optional<ScreenRead> notOpening(McpCaller caller, String why) {
+        toolSites.recordRule(caller.executionId(), caller.context().toolCallId(), "money_recheck:purchase_button:" + why);
+        return Optional.empty();
+    }
+
+
+    /** 판단을 기다리는 사이 사용자가 멈췄으면 누르지 않는다. 도구 호출을 받을 때와 같은 확인이 예외로 끝낸다. */
+    private void requireRunning(McpCaller caller) {
+        sessions.resolve(caller.originExecution().profileName(), caller.context().rootSessionId(), caller.context().sessionId());
+    }
+
+
+    /** 누를 요소와 판단에 준 화면 글이 그대로인가. */
+    private static boolean unchanged(ScreenRead before, ScreenRead after, String ref, String effect) {
+        return same(before, after, ref) && MoneyActionJudge.input(before.read(), ref, effect).text().equals(MoneyActionJudge.input(after.read(), ref, effect).text());
+    }
+
+
+    /**
      * 창에 답하기 전에 인자만으로 거절할 까닭이다. 고른 답으로 돈이 나가거나 구매가 확정된다고 비서가 적었으면 누르기처럼 사람에게 넘긴다. 취소도 같게 본다. 창에는
      * 누를 단추가 없어 다시 판단하는 모델을 부르지 않는다.
      */
@@ -193,7 +248,6 @@ public class MoneyPressGate {
         if (retries.purchaseChecks(caller, "changed:" + counted) >= CHANGED_LIMIT) {
             return blockedPurchase(ask, "money_recheck:purchase_button:repeated", changedCard(caller));
         }
-        var input = MoneyActionJudge.input(before.read(), ref, ask.money().effect());
         MoneyActionVerdict verdict = judge.judge(caller, before.read(), ref, ask.money().effect());
         // 모르거나 판단하지 못한 단추도 바로 결제될 수 있는 단추와 같게 다룬다(사용자 결정 2026-12-28)
         if (verdict.result() != MoneyActionVerdict.Result.NONE) {
@@ -205,9 +259,8 @@ public class MoneyPressGate {
         if (after == null) {
             return MoneyPressChecked.refused(failure);
         }
-        if (same(before, after, ref) && input.text().equals(MoneyActionJudge.input(after.read(), ref, ask.money().effect()).text())) {
-            // 판단을 기다리는 사이 사용자가 멈췄으면 누르지 않는다. 도구 호출을 받을 때와 같은 확인이 예외로 끝낸다
-            sessions.resolve(caller.originExecution().profileName(), caller.context().rootSessionId(), caller.context().sessionId());
+        if (unchanged(before, after, ref, ask.money().effect())) {
+            requireRunning(caller);
             blockedScreens.allow(caller, before.tabId());
             purchase.pressesPurchase(caller, after);
             return MoneyPressChecked.press(after);

@@ -267,7 +267,8 @@ public class McpToolCatalog {
                     + "승인한 금액보다 커도 읽은 그대로 적는다. 그러면 누르지 않고 사용자에게 다시 묻는다. 상품 금액과 배송비를 더해 셈하지 않는다. 적힌 합계가 없으면 상품 금액을 적고 totalUnread 를 true 로 준다")),
             Map.entry("chargeKrw", number), Map.entry("humanConfirms", Map.of("type", "boolean")),
             Map.entry("totalUnread", Map.of("type", "boolean", "description",
-                "누를 화면이나 주문서에 주문 합계가 적혀 있지 않으면 true 다. 배송비를 알아도 더하지 않고, orderTotalKrw는 상품 금액, chargeKrw는 거기서 적용된 포인트를 뺀 금액으로 적는다")));
+                "누를 화면이나 주문서에 주문 합계가 적혀 있지 않으면 true 다. 배송비를 알아도 더하지 않고, orderTotalKrw는 상품 금액, chargeKrw는 거기서 적용된 포인트를 뺀 금액으로 적는다. "
+                    + "서버가 승인한 배송비를 더해 승인한 금액과 비교하고, 크면 누르지 않고 금액 확인 카드로 다시 묻는다. 승인한 배송비를 모르면 주문서만 여는 버튼일 때만 누르고 아니면 거절한다. 금액이 올라 보여도 ask_user 로 묻지 않고 그대로 보낸다")));
         var schema = new LinkedHashMap<String, Object>();
         ((Map<?, ?>)tool.get("inputSchema")).forEach((key, value) -> schema.put(key.toString(), value));
         var properties = new LinkedHashMap<String, Object>();

@@ -12,17 +12,21 @@ import com.bifos.assistant.orchestration.subtask.application.dto.AskState;
 import com.bifos.assistant.orchestration.subtask.application.dto.WorkLine;
 import com.bifos.assistant.orchestration.subtask.application.dto.SubtaskWaitState;
 import com.bifos.assistant.orchestration.subtask.application.port.SubtaskWaits;
+import com.bifos.assistant.orchestration.subtask.domain.type.PurchaseScope;
 import com.bifos.assistant.orchestration.subtask.domain.type.SubtaskStatus;
 import com.bifos.assistant.orchestration.work.application.WorkResultSource;
 import com.bifos.assistant.orchestration.work.application.dto.WorkWait;
 import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.shared.util.ExternalData;
+import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
@@ -39,6 +43,15 @@ public class WorkStates {
     private static final Duration ATTACH_POLL = Duration.ofMillis(100);
     private static final String BROWSER_TURN = "브라우저 차례를 기다려요. 지금 브라우저를 쓰는 일은 agent_status 의 browser_holder 에 있어요";
     private static final String CLOSED_PAYMENT_NEXT = "사용자가 결제를 마쳤거나 그만뒀다고 알리고 닫은 구매는 실패로 끝났어도 다시 하거나 맡기지 않고, 결과에 적은 사실만 전한다. 함께 부탁했고 아직 사지 않은 다른 상품은 그 상품만 맡길 수 있다.";
+    /** 결과를 같은 질문 안에서 바로 받았을 때만 붙인다. 구매 등록은 조회와 주문서 준비로 맡긴 것도 쓰므로, 범위를 적어 맡긴 단계가 없을 때만 이어서 맡긴다. */
+    private static final String BUY_IN_THIS_QUESTION = " 사용자가 이미 사 달라고 했고 이번 질문에서 purchase_scope 를 적어 맡긴 단계가 하나도 없으면 agent_delegate_steps 의 단계에 purchase_scope 를 적어 구매로 맡긴다. "
+        + "조회나 주문서 준비라도 그런 단계가 이미 있거나 맡긴 일의 결과를 전하는 답이거나 다시 시도한 답이면 새로 맡기지 않고 구매를 다시 부탁해 달라고 한다.";
+    /** 구매 범위를 적어 맡겼지만 등록하지 못한 일이다. 비서가 살 수 있는 것처럼 답하지 않게 한다. */
+    private static final String PURCHASE_MISSING_NOTE = "구매를 등록하지 못해 이 일은 부탁한 구매 권한 없이 만들어졌다. 한 질문에서는 구매를 한 번만 등록하고, 맡긴 일의 결과를 전하는 답이나 다시 시도한 답에서는 등록하지 않는다. "
+        + "일은 그대로 돌고, 결제 화면을 사용자에게 넘기면 사용자가 거기서 결제한다. 도는 동안에는 다시 부탁해 달라고 하지 않는다. 사용자가 사 달라고 했는데 결제도 넘기기도 없이 끝났을 때만 구매를 다시 부탁해 달라고 한다. 이번 질문에서 다시 맡기지 않는다.";
+    /** 구매 단계를 여럿 맡겼지만 하나만 등록한 일이다. 등록한 단계의 이름을 넣는다. */
+    private static final String PURCHASE_PARTLY_MISSING_NOTE = "이 일의 구매 권한은 「%s」 단계에만 등록했다. 한 질문에서는 구매를 한 번만 등록한다. "
+        + "나머지 구매 단계로는 비서가 결제하지 못하지만 그 단계도 그대로 돌고, 결제 화면을 사용자에게 넘기면 사용자가 거기서 결제한다. 도는 동안에는 다시 부탁해 달라고 하지 않는다. 결제도 넘기기도 없이 끝난 단계만 따로 다시 부탁해 달라고 한다. 이번 질문에서 다시 맡기지 않는다.";
     private static final String TIMED_OUT_NOTE = "카드의 기한이 지나 멈췄다. 사용자의 다음 행동: 일 카드의 「다시 찾기」를 누르면 이어 가고, 이 대화에 새로 부탁해도 된다. "
         + "이 일을 답할 때는 멈춘 까닭과 이 다음 행동을 함께 적는다. 새 사용자 구매 요청은 새 일로 바로 맡긴다. 사용자가 옛 카드를 다시 찾겠다고 고르면 그때만 이어 간다.";
     /** 카드의 기한이 지났고 결제했는지도 모르는 줄의 안내다. 새로 부탁하면 두 번 결제할 수 있어 {@link #TIMED_OUT_NOTE} 대신 준다. */
@@ -168,6 +181,21 @@ public class WorkStates {
     }
 
 
+    /** 구매 범위를 적어 맡긴 일이 그 범위로 등록되지 않았으면 그 사실이다. 전환 전 방식의 질문은 구매를 등록하지 않으므로 알리지 않는다. */
+    public Optional<String> purchaseNote(AgentExecution origin, Long workId, Stream<PurchaseScope> asked) {
+        List<PurchaseScope> scopes = asked.filter(Objects::nonNull).toList();
+        if (scopes.isEmpty() || !origin.lastChoice()) {
+            return Optional.empty();
+        }
+        if (views.purchaseMissing(workId, Collections.max(scopes))) {
+            return Optional.of(PURCHASE_MISSING_NOTE);
+        }
+        List<String> registered = views.purchaseSteps(workId);
+        return scopes.stream().filter(PurchaseScope::orders).count() > registered.size()
+            ? Optional.of(PURCHASE_PARTLY_MISSING_NOTE.formatted(String.join(", ", registered))) : Optional.empty();
+    }
+
+
     /**
      * 기다린 결과의 안내다. 결과를 바로 받았으면 남은 결제를 이어 맡기는 글도 붙인다.
      *
@@ -216,7 +244,7 @@ public class WorkStates {
         String next = set.part(InstructionCatalog.DELEGATE_RESULT, "failed-after-stopped",
             Map.of("stopped", WorkResultSource.stoppedNote(set), "purchase", notPressed, "next", retryNextNote(set)));
         if (failed.stream().anyMatch(WorkLine::purchaseBlocked)) {
-            next = WorkResultSource.BLOCKED_PURCHASE_NOTE.strip() + " 다른 까닭으로 실패했으면 " + next;
+            next = WorkResultSource.BLOCKED_PURCHASE.strip() + BUY_IN_THIS_QUESTION + " 다른 까닭으로 실패했으면 " + next;
         }
         return failed.stream().anyMatch(WorkLine::paymentClosed) ? CLOSED_PAYMENT_NEXT + " 나머지 실패는 " + next : next;
     }

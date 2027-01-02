@@ -106,7 +106,7 @@ class DelegationTargetsInstructionsTest {
 
 
     @Test
-    @DisplayName("합칠 부분이 있으면 같은 에이전트라도 나눠 맡기고 신규 구매는 범위를 등록한 뒤 맡은 일에서 로그인한다")
+    @DisplayName("합칠 부분이 있으면 같은 에이전트라도 나눠 맡기고 신규 구매는 구매 범위를 적어 맡기고 맡은 일에서 로그인한다")
     void instructsStepsForMergedPartsAndLoginInsideWork() {
         Agent assistant = agent(10L, "a0000000001", "비서", null);
         Agent helper = agent(11L, "a0000000002", "도우미", null);
@@ -125,7 +125,7 @@ class DelegationTargetsInstructionsTest {
                 "맡은 에이전트가 일 카드에서 사용자에게 로그인을 받고 이어 간다")
             .doesNotContain("맡기지 말고", "로그인 상태를 본다");
         if (AgentExecution.LAST_CHOICE_INTAKE) {
-            assertThat(section).containsSubsequence(DelegationTargetsInstructions.PURCHASE_SCOPE_FIRST, DelegationTargetsInstructions.LOGIN_IN_WORK);
+            assertThat(section).containsSubsequence(DelegationTargetsInstructions.PURCHASE_SCOPE, DelegationTargetsInstructions.LOGIN_IN_WORK);
         }
     }
 

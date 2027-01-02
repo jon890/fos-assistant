@@ -47,7 +47,6 @@ import com.bifos.assistant.usage.execution.application.ExecutionDeliveryWriter;
 import com.bifos.assistant.usage.execution.application.ExecutionOutputs;
 import com.bifos.assistant.usage.execution.application.ExecutionProgress;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
-import com.bifos.assistant.usage.tree.application.PurchaseRequests;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -141,7 +140,7 @@ class DelegateToolCalls {
         when(checks.checkOf(any())).thenReturn(Optional.empty());
         var controller = new McpController(service, membership, callers, mock(McpApprovalResumeTool.class),
             mock(LinkedRecordWrites.class), mock(McpBrowserTabCalls.class), mock(McpPaymentCalls.class), TestToolCatalogs.registry(tools), checks,
-            mock(PurchaseCandidates.class), mock(PurchaseRequests.class), TestToolCatalogs.server(), mock(McpToolListSessions.class), JSON);
+            mock(PurchaseCandidates.class), TestToolCatalogs.server(), mock(McpToolListSessions.class), JSON);
 
         ObjectNode given = (ObjectNode)JSON.readTree(arguments);
         given.putObject(McpCallContext.FIELD).put("sig", "signed");

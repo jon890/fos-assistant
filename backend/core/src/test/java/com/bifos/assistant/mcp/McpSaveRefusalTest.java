@@ -32,7 +32,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
-import com.bifos.assistant.usage.tree.application.PurchaseRequests;
 import com.bifos.assistant.mcp.application.port.PurchaseCandidates;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -56,7 +55,7 @@ class McpSaveRefusalTest {
             callers,
             mock(McpApprovalResumeTool.class),
             mock(LinkedRecordWrites.class), mock(McpBrowserTabCalls.class),
-            mock(McpPaymentCalls.class), TestToolCatalogs.registry(), checks, mock(PurchaseCandidates.class), mock(PurchaseRequests.class), TestToolCatalogs.server(), mock(McpToolListSessions.class), json);
+            mock(McpPaymentCalls.class), TestToolCatalogs.registry(), checks, mock(PurchaseCandidates.class), TestToolCatalogs.server(), mock(McpToolListSessions.class), json);
         AgentExecution origin = mock(AgentExecution.class);
         when(origin.id()).thenReturn(31L);
         McpCaller caller = new McpCaller(OWNER, origin, new McpCallContext("root", "root", "call_1"));

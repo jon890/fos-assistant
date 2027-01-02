@@ -403,10 +403,9 @@ class FollowUpStartTest {
 
 
     @Test
-    @DisplayName("예약 실행의 대화가 바깥 글을 읽었어도 글이 붙고, 누르면 그 글 그대로 새 사용자 메시지로 들어가 보기 전용이 아닌 실행이 돈다")
+    @DisplayName("예약 실행이 만든 할 일에도 글이 붙고, 누르면 그 글 그대로 새 사용자 메시지로 들어가 보기 전용이 아닌 실행이 돈다")
     void startsAsNewUserMessage() {
         AgentExecution run = scheduledRun(START_TEXT);
-        jdbc.update("UPDATE agent_execution SET external_read_at = ? WHERE id = ?", Timestamp.from(Instant.now()), run.id());
         open(run, "명세서 확인");
         finish(run);
 

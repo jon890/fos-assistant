@@ -330,6 +330,21 @@ public class WorkViews {
     }
 
 
+    /** 그 일에 {@code asked} 까지 구매를 등록한 줄이 없는가. 한 질문은 구매를 한 번만 등록하므로, 이미 썼거나 등록할 수 없는 실행이면 구매 범위 없이 일이 만들어진다. */
+    @Transactional(readOnly = true)
+    public boolean purchaseMissing(Long workId, PurchaseScope asked) {
+        return subtasks.findByWorkIdOrderBySeqAsc(workId).stream().map(DelegatedSubtask::purchaseScope)
+            .noneMatch(scope -> scope != null && scope.compareTo(asked) >= 0);
+    }
+
+
+    /** 그 일에서 주문서를 열거나 사도록 구매를 등록한 하위 작업의 이름이다. 순번 순이다. */
+    @Transactional(readOnly = true)
+    public List<String> purchaseSteps(Long workId) {
+        return subtasks.findByWorkIdOrderBySeqAsc(workId).stream().filter(row -> PurchaseScope.orders(row.purchaseScope())).map(texts::name).toList();
+    }
+
+
     private String lineResult(DelegatedSubtask row, int maxChars) {
         if (maxChars <= 0) {
             return null;

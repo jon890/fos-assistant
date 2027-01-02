@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.orchestration.subtask.application.WorkViews;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.mcp.tool.delegate.application.DelegateToolBeans;
@@ -178,7 +179,7 @@ class PurchaseReachNoticesTest {
             List.of(new WorkLine(1L, 1L, "컵 사기", null, SubtaskStatus.PAUSED, List.of(), null, null, null, false, true, false)), true, false, true, false));
         var waits = mock(SubtaskWaits.class);
         when(waits.of(any(), any())).thenThrow(new IllegalStateException("기다리는 일을 읽지 못했다"));
-        var tools = DelegateToolBeans.builder().works(works).waiter(waiter).clock(Clock.systemUTC()).waits(waits).notices(notices).build().delegateSteps();
+        var tools = DelegateToolBeans.builder().works(works).waiter(waiter).clock(Clock.systemUTC()).waits(waits).views(mock(WorkViews.class)).notices(notices).build().delegateSteps();
         var caller = new McpCaller(new CurrentUser(me.id(), me.email(), me.displayName(), me.groupId(), me.role()), origin,
             new McpCallContext("root", "session", "call"));
         var buy = new AgentDelegateStepsArguments(JSON.readTree("""

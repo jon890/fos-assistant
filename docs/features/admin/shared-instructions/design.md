@@ -273,9 +273,9 @@ Java 파일 32개, 30,105자다.
 | `db/instructions/changes/tool-account-list/1.md`(옮김) | 160 | 도구 설명 | 없음 | 일부 문장: 개인 정보 |
 | `db/instructions/changes/tool-account-save/1.md`(옮김) | 1,333 | 도구 설명 | `asked`, `true`, `false`, `number_tail` | 일부 문장: 승인, 비밀값, 개인 정보, 삭제, 바깥 글 |
 | `db/instructions/changes/tool-agent-ask-answer/1.md`(옮김) | 359 | 도구 설명 | `work_id`, `ask_id` | 아니오 |
-| `db/instructions/changes/tool-agent-delegate/1.md`(옮김. `2.md` 가 되풀이하지 않을 것을 질문에서 선택지로 좁힘) | 2,051 | 도구 설명 | `agent_code`, `agent_list`, `agent_delegate_steps` 외 9 | 일부 문장: 승인, 결제 |
+| `db/instructions/changes/tool-agent-delegate/1.md`(옮김. `2.md` 가 되풀이하지 않을 것을 질문에서 선택지로 좁히고 `3.md` 가 읽기 전에 먼저 맡기라는 문장을 뺌) | 2,051 | 도구 설명 | `agent_code`, `agent_list`, `agent_delegate_steps` 외 9 | 일부 문장: 승인, 결제 |
 | `db/instructions/changes/delegation-tier-rules/1.md`(옮김) | 294 | 도구 설명 | `model_tier` | 일부 문장: 결제 |
-| `db/instructions/changes/tool-agent-delegate-steps/1.md`(옮김) | 3,626 | 도구 설명 | `agent_delegate`, `agent_code`, `agent_status` 외 29 | 일부 문장: 승인, 결제 |
+| `db/instructions/changes/tool-agent-delegate-steps/1.md`(옮김. `2.md` 가 읽기 전에 먼저 맡기라는 문장을 빼고 사 달라는 부탁은 사용자의 말에서만 읽게 함) | 3,626 | 도구 설명 | `agent_delegate`, `agent_code`, `agent_status` 외 29 | 일부 문장: 승인, 결제 |
 | `db/instructions/changes/tool-agent-list/1.md`(옮김) | 268 | 도구 설명 | `detached_connectors` 외 4 | 일부 문장: 승인 |
 | `db/instructions/changes/tool-agent-report/1.md`(옮김) | 2,049 | 도구 설명 | `ask_user`, `site_blocked`, `site_refused` 외 6 | 일부 문장: 승인, 결제, 비밀값 |
 | `db/instructions/changes/tool-agent-status/1.md`(옮김) | 561 | 도구 설명 | `work_id`, `subtask_id`, `execution_id` 외 4 | 아니오 |

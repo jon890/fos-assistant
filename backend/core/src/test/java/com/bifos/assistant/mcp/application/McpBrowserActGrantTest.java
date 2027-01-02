@@ -1,5 +1,7 @@
 package com.bifos.assistant.mcp.application;
 
+import com.bifos.assistant.browser.login.application.port.LoginJudgeRuns;
+import com.bifos.assistant.mcp.browser.application.dto.SubmitJudge;
 import org.mockito.stubbing.Answer;
 import static org.mockito.Mockito.RETURNS_DEFAULTS;
 import com.bifos.assistant.mcp.browser.application.service.McpLoginResults;
@@ -132,6 +134,7 @@ class McpBrowserActGrantTest {
     private final PageActLog log = new PageActLog(new WorkLogContext(7L, 1L, "아빠", null, 31L),
         "browser:mcp:31:" + Sha256.hex("fos-root\ncall_1"));
     private final BrowserTurnRequests turns = mock(BrowserTurnRequests.class);
+    private final LoginJudgeRuns judgments = mock(LoginJudgeRuns.class);
     private McpBrowserTabTools tools;
     private Function<McpBrowserActPlan, McpBrowserTabTools> toolsWith;
 
@@ -159,7 +162,7 @@ class McpBrowserActGrantTest {
         toolsWith = plan -> new McpBrowserTabTools(control, tabs, requests, toolSites, frames, acts, access, purchase, contexts, trail, ownedSites,
             loginBoundary, TestBrowserScopes.none(),
             new McpBrowserClicks(tabs, acts, ownedSites, loginBoundary, purchase, toolSites, frames, trail, TestBrowserScopes.none(), RESOURCES, new BrowserWorkPages()), RESOURCES, plan, mock(BrowserSiteTerms.class), new BrowserWorkPages(), new BrowserReadNotices(),
-            new MoneyPressGate(new MoneyActionJudge(run -> Optional.empty(), new ModelScreenText(new HeldIdentities(Clock.systemUTC()))), null, purchase, new McpBrowserRetries(), RESOURCES, toolSites, null, blockedScreens), mock(McpBrowserDialogAnswers.class), blockedScreens, mock(McpLoginResults.class));
+            new MoneyPressGate(new MoneyActionJudge(judgments, new ModelScreenText(new HeldIdentities(Clock.systemUTC()))), null, purchase, new McpBrowserRetries(), RESOURCES, toolSites, null, blockedScreens), mock(McpBrowserDialogAnswers.class), blockedScreens, mock(McpLoginResults.class));
         tools = toolsWith.apply(new McpBrowserActPlan(RESOURCES));
     }
 
@@ -305,6 +308,26 @@ class McpBrowserActGrantTest {
         tools.submit(caller, steps, new Order(UUID.randomUUID(), 1L, "상품", "가게", List.of(), List.of(), 1, 0, "카드", "집", 1000, 1000, false), MONEY);
 
         assertThat(met.get().closed()).extracting(PageDialog::message).containsExactly("결제에 실패했습니다");
+    }
+
+
+    @Test
+    @DisplayName("주문서만 여는지 판단하는 동안 사람이 화면을 가져가면 화면 변경을 알리고 브라우저 차례를 다시 청하지 않는다")
+    void skipsTurnRequestWhenTakenDuringSubmitJudgment() {
+        delegatable();
+        var before = new ScreenRead("T1", READ, null);
+        when(judgments.run(any())).thenReturn(Optional.of("{\"payment_set\":\"no\",\"verdict\":\"none\"}"));
+        when(tabs.read(eq(caller.browserKey()), any(), any())).thenReturn(before)
+            .thenThrow(new ApiException(ErrorCode.BROWSER_HUMAN_HELD, "held"));
+        when(purchase.submit(eq(caller), any(), eq(steps), eq(log), any(), any(), any())).thenAnswer(call -> {
+            var after = call.<SubmitJudge>getArgument(6).opensOnly().apply(before, steps.getFirst()).orElseThrow();
+            assertThat(after.read().status()).isEqualTo(PageReadStatus.PAGE_CHANGED);
+            return new PurchaseActOutcome(true, Map.of("status", "purchase_page_changed"));
+        });
+
+        assertThat(tools.submit(caller, steps, ORDER, MONEY).toString()).contains("purchase_page_changed");
+        verify(tabs, times(2)).read(eq(caller.browserKey()), any(), any());
+        verify(turns, never()).interrupted(any());
     }
 
 

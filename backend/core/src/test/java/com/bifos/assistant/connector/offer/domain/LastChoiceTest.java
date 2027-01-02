@@ -366,6 +366,10 @@ class LastChoiceTest {
             assertThat(chosen.approvedShipping()).as(chosen.terms().toString()).isEmpty();
             assertThatThrownBy(() -> chosen.compareItems(1, 1)).isInstanceOf(IllegalArgumentException.class);
             assertThat(chosen.compare(chosen.price())).isSameAs(chosen);
+            long approved = chosen.price().orderTotalKrw();
+            assertThat(chosen.compareItemsOnly(approved, approved)).as("주문서만 여는 단추면 상품 금액만 본다").isSameAs(chosen);
+            assertThat(chosen.compareItemsOnly(approved + 1, approved + 1).change()).as("상품 금액만으로 이미 넘었다")
+                .satisfies(change -> assertThat(change.pending() && change.totalUnread()).isTrue());
         }
         assertThat(approvedWithoutShipping(17000L, null, null).approvedShipping()).as("승인한 금액에 배송비를 넣지 않았다").contains(0L);
     }
@@ -388,6 +392,11 @@ class LastChoiceTest {
         }
         assertThat(accepted.compare(new Price(19900, 19900))).isSameAs(accepted);
         assertThat(accepted.compare(new Price(19901, 19901)).change().pending()).isTrue();
+
+        var items = accepted.compareItemsOnly(20000, 20000).confirm(true, NOW);
+        assertThat(items.price()).as("배송비를 더하지 않은 금액").isEqualTo(new Price(20000, 20000));
+        assertThat(items.approvedShipping()).as("상품 금액만으로 오른 금액을 수락해도 배송비는 모른다").isEmpty();
+        assertThat(items.compareItemsOnly(20000, 20000)).as("수락한 금액은 다시 묻지 않는다").isSameAs(items);
     }
 
 

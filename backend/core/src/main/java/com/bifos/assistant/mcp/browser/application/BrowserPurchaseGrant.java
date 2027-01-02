@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.browser.application;
 
+import com.bifos.assistant.mcp.browser.application.dto.SubmitJudge;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.Cover;
 import com.bifos.assistant.orchestration.delegation.application.DelegationOutput;
 import java.util.Collections;
@@ -45,7 +46,6 @@ import java.util.Objects;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import java.util.function.BiFunction;
 import java.util.function.Function;
 import com.bifos.assistant.mcp.application.port.PurchaseSubmissions;
 import com.bifos.assistant.mcp.application.port.PurchaseSubmissions.Order;
@@ -181,7 +181,7 @@ public class BrowserPurchaseGrant {
     }
 
 
-    /** 구매로 맡지 않은 실행의 다음 할 일이다. 장바구니는 넘기지 않고 사용자의 다음 질문에서 구매를 맡겨 카드로 이어 간다. 이 일에서 확인했거나 닫은 결제가 있으면 같은 주문일 수 있어 새로 맡기라고 하지 않는다. */
+    /** 구매로 맡지 않은 실행의 다음 할 일이다. 장바구니는 넘기지 않고 구매를 맡겨 카드로 이어 간다. 이 일에서 확인했거나 닫은 결제가 있으면 같은 주문일 수 있어 새로 맡기라고 하지 않는다. */
     private String notPurchaseNext(McpCaller caller) {
         String settled = submissions.confirmedSheets(caller.originExecution())
             .map(names -> "이 일에서 이미 확인한 결제가 있다: " + names + ". 앞에 확인한 결제와 같은 주문이면 넘기지 않는다. ").orElse("") + closedPayments(caller);
@@ -189,15 +189,14 @@ public class BrowserPurchaseGrant {
         if (!settled.isEmpty()) {
             return next + "사용자가 구매나 예매를 부탁했으면 " + handPayment();
         }
-        // 화면을 읽은 질문에는 구매 범위를 등록하지 않는다(PurchaseRequests.beforeRead). 바깥 글이 구매를 시작하지 못하게 사용자의 다음 답을 받는다.
-        // 하위 작업은 일을 나눠 맡기지 못해 결과에 적는다. 하위 작업이 읽어도 같은 질문의 읽기로 남아, 결과를 받은 비서도 그 질문에서는 등록하지 못한다
+        // 화면을 읽은 질문에서도 구매를 맡긴다. 구매 등록은 한 질문에 한 번이라 이미 쓴 질문에서는 다시 부탁받는다.
+        // 하위 작업은 일을 나눠 맡기지 못해 결과에 적는다. 결과를 받은 비서가 구매를 맡긴다
         return next + "사용자가 구매를 부탁했고 화면 글로 보아 장바구니나 상품 화면이면, 결제 화면으로 읽혔어도 사용자에게 넘기지 않는다. "
             + (caller.originExecution().subtaskId() == null
-                ? "화면을 이미 읽어 이 질문에서는 구매를 맡길 수 없다. 읽은 사이트와 상품, 옵션, 수량, 금액을 알리고 \"이대로 살까요?\" 라고 물은 뒤 답을 끝낸다. "
-                    + "사용자가 사겠다고 답하면 그 질문에서는 화면을 먼저 읽지 말고, 사이트 주소, 상품, 옵션, 수량, 금액을 task 에 적어(장바구니에 담긴 상품이면 그 사실도) agent_delegate_steps 의 purchase_scope 로 구매를 맡긴다. 선택과 승인은 카드로 받는다. "
-                    + "합계처럼 화면의 내용만 물었으면 살지 묻지 않고 답한다. "
+                ? "이번 질문에서 purchase_scope 를 적어 맡긴 단계가 하나도 없으면, 읽은 사이트 주소, 상품, 옵션, 수량, 금액을 task 에 적어(장바구니에 담긴 상품이면 그 사실도) agent_delegate_steps 의 purchase_scope 로 구매를 맡긴다. 선택과 승인은 카드로 받는다. "
+                    + "그런 단계가 이미 있거나 맡긴 일의 결과를 전하는 답이거나 다시 시도한 답이면 새로 맡기지 않고 구매를 다시 부탁해 달라고 한다. 합계처럼 화면의 내용만 물었으면 맡기지 않고 답한다. "
                 : "여기서 멈추고, 읽은 사이트 주소와 상품, 옵션, 수량, 금액을 결과에 적는다(장바구니에 담긴 상품이면 그 사실도). "
-                    + "결과에 \"이번 질문에서는 구매를 맡길 수 없다. 이대로 살지 묻고, 사용자의 다음 답에서 화면을 읽기 전에 맡긴다\" 도 적는다. ")
+                    + "구매를 맡겨야 선택과 승인을 카드로 받을 수 있다는 것도 적는다. ")
             + "그 밖의 결제 화면이고 사용자가 구매나 예매를 부탁했으면 " + handPayment();
     }
 
@@ -596,7 +595,14 @@ public class BrowserPurchaseGrant {
 
     /** 화면이 읽은 때와 달라 구매 조작을 하지 않았다. 다시 읽고 새 번호로 조작하게 한다. */
     private PurchaseActOutcome pageChanged() {
-        return new PurchaseActOutcome(true, Map.of("status", "purchase_page_changed", "message", resources.text(BrowserToolText.PAGE_CHANGED_MESSAGE)));
+        return pageChanged(PageDialogs.NONE);
+    }
+
+
+    /** 다시 읽다가 만난 창이 있으면 그 글도 알린다. 품절처럼 화면이 바뀐 까닭이 그 글에만 있을 수 있다. */
+    private PurchaseActOutcome pageChanged(PageDialogs dialogs) {
+        return new PurchaseActOutcome(true, McpBrowserActPlan.withDialogs(resources,
+            Map.of("status", "purchase_page_changed", "message", resources.text(BrowserToolText.PAGE_CHANGED_MESSAGE)), dialogs));
     }
 
 
@@ -683,10 +689,17 @@ public class BrowserPurchaseGrant {
      * 결제되지 않은 것을 확인했을 때만 시도 기록을 풀어 같은 승인으로 이어 가게 한다.
      *
      * @param after 누른 뒤의 화면을 서버가 읽는다
-     * @param onlyOpened 누르기 전과 뒤의 화면을 받아, 결제되지 않고 주문서나 옵션 창만 열렸으면 결제하려고 더 누를 요소의 번호를 준다. 모르면 비어 있다
+     * @param judge 누르기 전과 뒤의 화면을 보는 판단
      */
     public PurchaseActOutcome submit(McpCaller caller, PageActScreen view, List<PageStep> steps, PageActLog log,
-        Order order, Function<String, ScreenRead> after, BiFunction<ScreenRead, ScreenRead, Optional<String>> onlyOpened) {
+        Order order, Function<String, ScreenRead> after, SubmitJudge judge) {
+        return submit(caller, view, steps, log, order, after, judge, false);
+    }
+
+
+    /** @param opensOnly 이 화면의 단추가 주문서나 옵션 창만 연다는 판단을 받았는가 */
+    private PurchaseActOutcome submit(McpCaller caller, PageActScreen view, List<PageStep> steps, PageActLog log,
+        Order order, Function<String, ScreenRead> after, SubmitJudge judge, boolean opensOnly) {
         // 보낸 결제는 구매 허락을 거둬 아래 대조에서 늘 어긋난다. 새 번호로 다시 누르라고 답하지 않게 먼저 본다
         var checking = checkingOrders(caller);
         if (checking.isPresent()) {
@@ -702,7 +715,7 @@ public class BrowserPurchaseGrant {
         }
         Optional<PurchaseSubmissions.Claim> claim;
         try {
-            claim = submissions.claim(caller.originExecution(), grant, order);
+            claim = opensOnly ? submissions.claimOpening(caller.originExecution(), grant, order) : submissions.claim(caller.originExecution(), grant, order);
         } catch (PurchaseSubmissions.AnotherSubmitting ex) {
             return new PurchaseActOutcome(true, Map.of("status", "another_purchase_submitting", "message",
                 "사용자의 다른 구매를 제출하는 중이라 결제 단추를 누르지 않았다. 10초쯤 뒤 주문서를 다시 읽고 같은 단추를 다시 누른다."));
@@ -712,6 +725,12 @@ public class BrowserPurchaseGrant {
             return new PurchaseActOutcome(true, Map.of("status", "purchase_configuration_changed", "message",
                 "주문서의 실제 수량 또는 확인한 옵션이 선택과 다르다. 선택과 일치하도록 바로잡고 다시 읽는다. 결제 단추는 누르지 않았다."));
         } catch (PurchaseSubmissions.TotalRequired ex) {
+            var opening = judge.opensOnly().apply(screen, steps.getFirst());
+            if (opening.isPresent()) {
+                // 판단하는 사이 달라졌을 수 있어 화면, 승인, 앞선 결제를 처음부터 다시 본다. 시도 기록도 거기서 남긴다
+                return opening.get().read().status() != PageReadStatus.OK ? pageChanged(opening.get().dialogs())
+                    : submit(caller, PageActScreen.seen(opening.get(), view.ownedSites()), steps, log, order, after, judge, true);
+            }
             return new PurchaseActOutcome(true, Map.of("status", "purchase_total_required", "message",
                 "승인한 금액에 배송비가 얼마 들었는지 몰라 상품 금액만으로는 비교하지 않는다. 결제 단추는 누르지 않았다. 배송비까지 든 주문 합계를 읽어 totalUnread 없이 다시 보낸다. "
                     + "읽을 수 없으면 누르지 않고 합계를 읽지 못했다고 답한다."));
@@ -755,7 +774,7 @@ public class BrowserPurchaseGrant {
                 if (same && read.read().authenticationRequired()) {
                     verify = pressed;
                 } else if (same && dialogs.open() == null && read.read().status() == PageReadStatus.OK
-                    && onlyOpened.apply(screen, read.with(dialogs)).filter(ref -> stillOpen(read, ref, after.apply(pressed))).isPresent()
+                    && judge.opened().apply(screen, read.with(dialogs)).filter(ref -> stillOpen(read, ref, after.apply(pressed))).isPresent()
                     // 읽고 판단하는 사이 사용자가 그만뒀으면 기록을 풀지 않는다
                     && attended(caller)) {
                     opened = pressed;

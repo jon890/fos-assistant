@@ -112,7 +112,7 @@ class PlanPreviewInstructionRunTest {
                 .doesNotContain("맡기지 말고 로그인");
             if (AgentExecution.LAST_CHOICE_INTAKE) {
                 assertThat(run.instructions()).containsSubsequence(
-                    "# 맡길 수 있는 에이전트", "purchase_scope 로 먼저 맡긴다", "일 카드에서 사용자에게 로그인을 받고");
+                    "# 맡길 수 있는 에이전트", "purchase_scope 로 맡긴다", "일 카드에서 사용자에게 로그인을 받고");
             }
         });
     }

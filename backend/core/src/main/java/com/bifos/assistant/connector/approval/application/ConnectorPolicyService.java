@@ -4,7 +4,6 @@ import java.time.Duration;
 import com.bifos.assistant.shared.util.RunRetryBudget;
 import com.bifos.assistant.connector.approval.application.port.DirectedWrites;
 import com.bifos.assistant.connector.connection.application.ConnectorManifests;
-import com.bifos.assistant.usage.tree.application.PurchaseRequests;
 import com.bifos.assistant.chat.conversation.domain.RunSession;
 import static com.bifos.assistant.connector.connection.domain.ConnectorToolPolicies.confirmedTool;
 import static com.bifos.assistant.connector.connection.domain.ConnectorToolPolicies.ownServerTool;
@@ -137,7 +136,6 @@ public class ConnectorPolicyService {
         "사용자가 되살린 대상인지 확인하지 못해 쓰지 않았다. 전에 되살리기를 부른 기록 가운데 어느 대상을 되살렸는지 알 수 없는 것이 있다.",
         PROPOSE_NEXT + ". 대화에서 직접 시키면 된다고 결과에 까닭과 함께 적는다");
 
-    private final PurchaseRequests purchaseRequests;
     private final ConnectorActionRepository actions;
     private final ConnectorBindingRepository bindings;
     private final SessionOwnerResolver owners;
@@ -163,7 +161,6 @@ public class ConnectorPolicyService {
     // 생성자를 직접 쓴다. TransactionTemplate 은 transaction manager 로 만들고, 검사가 시각을 고정하게 Clock 을 받는 생성자를 따로 둔다.
     @Autowired
     public ConnectorPolicyService(
-        PurchaseRequests purchaseRequests,
         ConnectorActionRepository actions,
         ConnectorBindingRepository bindings,
         SessionOwnerResolver owners,
@@ -184,7 +181,6 @@ public class ConnectorPolicyService {
         RestoredTargets restoredTargets,
         PlatformTransactionManager transactionManager) {
         this(
-            purchaseRequests,
             actions,
             bindings,
             owners,
@@ -209,7 +205,6 @@ public class ConnectorPolicyService {
 
 
     public ConnectorPolicyService(
-        PurchaseRequests purchaseRequests,
         ConnectorActionRepository actions,
         ConnectorBindingRepository bindings,
         SessionOwnerResolver owners,
@@ -230,7 +225,6 @@ public class ConnectorPolicyService {
         RestoredTargets restoredTargets,
         PlatformTransactionManager transactionManager,
         Clock clock) {
-        this.purchaseRequests = purchaseRequests;
         this.actions = actions;
         this.bindings = bindings;
         this.owners = owners;
@@ -303,7 +297,6 @@ public class ConnectorPolicyService {
             // 프로필 처음 나누기 트리는 플러그인 도구를 읽기도 쓰지 않는다(ADR-20261204 / memory-job-runs)
             return blockedWithoutRecord("기억 작업 트리다");
         }
-        purchaseRequests.beforeRead(origin);
         List<ConnectorBinding> attached = origin.agentId() == null ? List.of() : bindings.findByAgentId(origin.agentId());
         // 등록 이름의 서버 앞부분으로 그 호출의 연결을 고른다. 대시보드가 한 profile 에서 서버 이름이 겹치지 않게 막으므로
         // 맞는 바인딩은 하나다. 둘 이상이면 어느 연결의 정책으로 판정할지 정할 수 없어 막는다.

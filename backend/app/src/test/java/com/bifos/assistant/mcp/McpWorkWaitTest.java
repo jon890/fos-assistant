@@ -2,6 +2,8 @@ package com.bifos.assistant.mcp;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
+import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.instruction.application.InstructionSets;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.domain.type.CostMode;
@@ -99,6 +101,9 @@ class McpWorkWaitTest {
 
     @Autowired
     DelegatedSubtaskRepository subtasks;
+
+    @Autowired
+    ChatMessageRepository messages;
 
     @Autowired
     HermesRunsClient hermes;
@@ -250,12 +255,11 @@ class McpWorkWaitTest {
     void stoppedPurchaseIsRedelegatedNotOfferedAgain() throws Exception {
         String root = McpCallSigner.newRoot();
         AgentExecution answer = turn(root);
-        stub().willAnswer(command -> {
-            // 구매 표시는 사용자의 질문에 연결된 구매에만 적힌다. 이 대화에는 질문 줄이 없어 직접 적는다
-            jdbc.update("UPDATE delegated_subtask SET purchase_scope = 'BUY' WHERE origin_execution_id = ? AND seq = 1", answer.id());
-            return HermesRunResult.of("run-" + UUID.randomUUID(), command.sessionId(), "failed", "화면이 계속 바뀌어 누르지 못했다",
-                "example-model", "example-provider", new TokenUsage(3L, 0L, 2L, 5L));
-        });
+        // 구매 범위는 사용자의 질문에 연결된 답에서만 등록된다
+        var question = messages.saveAndFlush(ChatMessage.fromUser(answer.conversationId(), user.id(), "컵을 사 줘", Instant.now()));
+        jdbc.update("UPDATE agent_execution SET last_choice = TRUE, question_message_id = ? WHERE id = ?", question.id(), answer.id());
+        stub().willAnswer(command -> HermesRunResult.of("run-" + UUID.randomUUID(), command.sessionId(), "failed", "화면이 계속 바뀌어 누르지 못했다",
+            "example-model", "example-provider", new TokenUsage(3L, 0L, 2L, 5L)));
         ObjectNode arguments = stepsArguments(json.createArrayNode()
             .add(step("look", "조회", "배송 안내를 찾아 줘", TARGET_CODE))
             .add(step("shop", "컵 사기", "컵을 산다", TARGET_CODE).put("purchase_scope", "BUY")

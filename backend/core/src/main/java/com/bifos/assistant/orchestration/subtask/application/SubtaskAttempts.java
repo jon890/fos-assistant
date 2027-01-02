@@ -5,6 +5,7 @@ import com.bifos.assistant.browser.lock.application.BrowserTurns;
 import com.bifos.assistant.orchestration.subtask.application.dto.SubtaskWaitState;
 import com.bifos.assistant.orchestration.subtask.application.port.SubtaskWaits;
 import com.bifos.assistant.orchestration.subtask.application.port.UnconfirmedPayments;
+import com.bifos.assistant.orchestration.subtask.application.port.UnconfirmedPayments.Settlement;
 import com.bifos.assistant.orchestration.delegation.config.DelegationProperties;
 import com.bifos.assistant.orchestration.subtask.domain.DelegatedSubtask;
 import com.bifos.assistant.orchestration.subtask.domain.SubtaskReport;
@@ -139,14 +140,19 @@ class SubtaskAttempts {
                         }
                         return false;
                     }
-                    if (state.resumable() || grandchildResume || resumes.nextGrandchild(subtask).isPresent()) {
+                    Settlement settlement = payments.getObject().settlement(subtaskId, subtask.queuedAt());
+                    if (settlement == Settlement.UNKNOWN) {
+                        fail(userId, subtask, now);
+                        break;
+                    }
+                    if (grandchildResume || hasResumeInput(subtask, state)) {
                         subtasks.requeue(subtaskId, subtask.updatedAt(), now);
                         return false;
                     }
-                    if (payments.getObject().unconfirmed(subtaskId, subtask.queuedAt())) {
-                        // 결제가 됐는지 모르면 맡은 에이전트가 무엇이라 답했든 끝낸 일이 아니다. 다시 하면 두 번 결제할 수 있어 바로 실패로 끝낸다
-                        fail(userId, subtask, now);
-                        break;
+                    // 결제 재준비가 남아 있으면 보고만으로 완료하거나 일반 재시도로 다시 구매하지 않는다.
+                    if (settlement == Settlement.REOPENING) {
+                        subtasks.pause(subtaskId, subtask.updatedAt(), now);
+                        return false;
                     }
                     // 실행이 답을 돌려줘도 맡은 목표를 이루지 못할 수 있다. 이어 가기 전의 보고는 쓰지 않는다. 상한 안이면 까닭을 주고 다시 한다.
                     // 이미 제출하고 확인만 못 했다는 보고는 다시 하면 두 번 제출되므로 끝낸다(docs/features/agent/verify-before-done/design.md 의 「하위 작업의 보고와 끝 상태」).
@@ -237,7 +243,7 @@ class SubtaskAttempts {
     /** 이번 지시에서 거절한 동작, 이미 한 금융 동작, 결과를 모르는 결제가 없어 다시 해도 되는가. */
     private boolean repeatable(DelegatedSubtask subtask) {
         return waits.noRetryReason(subtask.id(), subtask.queuedAt()).isEmpty()
-            && !payments.getObject().unconfirmed(subtask.id(), subtask.queuedAt());
+            && payments.getObject().settlement(subtask.id(), subtask.queuedAt()) == Settlement.CLEAR;
     }
 
 
@@ -253,14 +259,35 @@ class SubtaskAttempts {
      * @return 다시 줄 세웠다. 부르는 쪽이 차례 정하기를 부른다
      */
     boolean resumeIfReady(Long userId, Long subtaskId) {
-        return Boolean.TRUE.equals(store.locked(userId, now -> {
+        return Boolean.TRUE.equals(store.lockedWithPayments(userId, now -> {
             DelegatedSubtask subtask = subtasks.findById(subtaskId).orElse(null);
-            Instant since = subtask == null ? null : resumeSince(subtask);
-            if (subtask == null || subtask.status() != SubtaskStatus.PAUSED || resumes.merge(subtask, since, waits.of(subtaskId, since)).blocked()) {
+            if (subtask == null || subtask.status() != SubtaskStatus.PAUSED) {
+                return false;
+            }
+            Instant since = resumeSince(subtask);
+            SubtaskWaitState state = resumes.merge(subtask, since, waits.of(subtaskId, since));
+            if (state.blocked()) {
+                return false;
+            }
+            Settlement settlement = payments.getObject().settlement(subtaskId, subtask.queuedAt());
+            if (settlement == Settlement.UNKNOWN) {
+                if (subtasks.end(subtaskId, SubtaskStatus.PAUSED, SubtaskStatus.FAILED, subtask.updatedAt(), now) == 1) {
+                    askOpening.resolveClosed(userId, subtaskId);
+                    store.settleWorkLocked(subtask.workId(), now);
+                }
+                return false;
+            }
+            if (settlement == Settlement.REOPENING && !hasResumeInput(subtask, state)) {
                 return false;
             }
             return subtasks.resumePaused(subtaskId, now) == 1;
         }));
+    }
+
+
+    /** 손자의 답은 부모 입력에 섞이지 않으므로 실행이 끝날 때와 멈춘 뒤 모두 아직 이어 가지 않은 손자도 확인한다. */
+    private boolean hasResumeInput(DelegatedSubtask subtask, SubtaskWaitState state) {
+        return state.resumable() || resumes.nextGrandchild(subtask).isPresent();
     }
 
 

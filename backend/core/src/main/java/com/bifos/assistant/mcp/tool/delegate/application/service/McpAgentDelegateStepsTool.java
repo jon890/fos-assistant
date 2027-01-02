@@ -27,6 +27,8 @@ import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -113,9 +115,11 @@ public class McpAgentDelegateStepsTool implements McpTool<AgentDelegateStepsArgu
             return DelegationCalls.refusal(created);
         }
         return reachNotices.keepUnlessFailed(notice, () -> {
+            var missing = states.purchaseNote(origin, created.workId(), request.steps().stream().map(WorkStep::purchaseScope));
             WorkWait waited = waiter.awaitWork(origin, created.workId());
+            var notes = Stream.of(missing, states.note(created.workId(), waited, waited.lines())).flatMap(Optional::stream).toList();
             return McpToolResult.json(new WorkState(created.workId(), states.subtasks(waited.lines()), notice.body(),
-                states.note(created.workId(), waited, waited.lines()).orElse(null), null));
+                notes.isEmpty() ? null : String.join(" ", notes), null));
         });
     }
 }

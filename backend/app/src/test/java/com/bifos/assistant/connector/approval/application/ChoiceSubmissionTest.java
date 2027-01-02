@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.approval.application;
 
+import com.bifos.assistant.mcp.browser.application.dto.SubmitJudge;
 import com.bifos.assistant.testsupport.TrackingBackgroundTasks;
 import com.bifos.assistant.chat.nextturn.application.dto.DelegationFinished;
 import com.bifos.assistant.mcp.tool.delegate.application.dto.WorkSubtaskStatus;
@@ -8,6 +9,8 @@ import com.bifos.assistant.connector.offer.application.SubtaskOfferWaits;
 import com.bifos.assistant.connector.offer.domain.type.OfferStatus;
 import com.bifos.assistant.connector.offer.infra.ProductOfferRepository;
 import com.bifos.assistant.orchestration.subtask.domain.BrowserTurnKeys;
+import com.bifos.assistant.browser.domain.BrowserScreenLink.PageDialog;
+import com.bifos.assistant.browser.domain.BrowserScreenLink.PageDialogs;
 import com.bifos.assistant.browser.domain.BrowserSeat;
 import com.bifos.assistant.browser.domain.BrowserSeatMap;
 import com.bifos.assistant.browser.lock.application.BrowserTurns;
@@ -119,6 +122,7 @@ import com.bifos.assistant.usage.execution.domain.type.ExecutionEventType;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.usage.execution.infra.ExecutionEventRepository;
+import jakarta.persistence.EntityManager;
 import java.sql.Timestamp;
 import com.bifos.assistant.mcp.application.dto.McpCallContext;
 import java.time.Instant;
@@ -184,6 +188,8 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
     @Autowired
     WorkStates workStates;
     @Autowired
+    EntityManager entityManager;
+    @Autowired
     SubtaskScheduler scheduler;
     @Autowired
     TrackingBackgroundTasks background;
@@ -242,6 +248,10 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
     PageRead onScreen;
     /** 결제되지 않고 주문서나 옵션 창만 열렸다고 판단한 화면에서 더 누를 요소다. 비우면 확인하지 못한 것이다. */
     String stillToPress;
+    /** 승인한 배송비도 합계도 모를 때 주문서만 연다고 판단한 화면이다. 바로 결제될 수 있거나 모르면 null 이다. */
+    private ScreenRead judgedOpening;
+    private Object closedAlerts;
+    private final AtomicInteger openingAsked = new AtomicInteger();
     /** 누르기가 새로 연 탭이다. 비우면 같은 탭이다. */
     String openedTab;
     /** 누른 뒤 화면이 넘어가는 중이라 읽지 못하는 횟수다. */
@@ -467,14 +477,19 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
     }
 
 
+    private ScreenRead checkoutScreen() {
+        var read = new PageRead(PageReadStatus.OK, "example.org", "주문서", "", false,
+            List.of(Map.of("ref", "e1", "kind", "button", "label", "결제하기", "delegatable", true)), false, "doc");
+        return new ScreenRead(screenTab, read, null, "https://example.org/checkout", "1");
+    }
+
+
     private boolean click(Order order, boolean auth, Runnable afterClick, PageActStatus result) {
         var tabs = mock(BrowserTabControl.class);
         var acts = mock(BrowserPageActs.class);
         var gate = new BrowserPurchaseGrant(null, grants, tabs, acts, new McpBrowserTabDefinitions(), null, submissions, new BrowserToolSites());
         var actor = new McpCaller(user, caller, new McpCallContext(session, session, "call-1"));
-        var read = new PageRead(PageReadStatus.OK, "example.org", "주문서", "", false,
-            List.of(Map.of("ref", "e1", "kind", "button", "label", "결제하기", "delegatable", true)), false, "doc");
-        var screen = new ScreenRead(screenTab, read, null, "https://example.org/checkout", "1");
+        var screen = checkoutScreen();
         when(tabs.screenSince(actor.browserKey())).thenReturn(Optional.of(now));
         when(tabs.stillOpen(eq(actor.browserKey()), any(), eq(now))).thenAnswer(call -> tabStays);
         when(tabs.readAssigned(any(), any(), any(), any(), any(), any())).thenReturn(screen);
@@ -505,13 +520,17 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
                     return ScreenRead.failed(PageReadStatus.PAGE_CHANGED);
                 }
                 return new ScreenRead(next, onScreen != null ? onScreen : after, null, "https://example.org/after", "1");
-            }, (before, now) -> {
+            }, new SubmitJudge((before, now) -> {
                 whileJudging.run();
                 return Optional.ofNullable(stillToPress);
-            });
+            }, (before, step) -> {
+                openingAsked.incrementAndGet();
+                return Optional.ofNullable(judgedOpening);
+            }));
         status = String.valueOf(outcome.body().get("status"));
         told = new ToldCard(outcome.body().get("offerId"), outcome.body().get("revision"));
         refusal = String.valueOf(outcome.body().get("message"));
+        closedAlerts = outcome.body().get("closed_alerts");
         return !outcome.refused();
     }
 
@@ -810,6 +829,97 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
 
         assertThat(click(order("컵", 0, 21900, false), false)).isTrue();
         assertThat(clicks).hasValue(1);
+    }
+
+
+    @Test
+    @DisplayName("승인한 배송비를 모르고 합계도 없을 때 주문서만 연다고 판단하면 시도를 남기고 누르며, 열린 주문서의 합계로 같은 승인을 이어 한 번 결제한다")
+    void opensSheetToReadUnknownTotal() {
+        acceptTotal();
+        judgedOpening = checkoutScreen();
+        opensSheet(null);
+
+        assertThat(click(itemsOnly(18900), false)).as(status).isTrue();
+        assertThat(status).isEqualTo("purchase_continues");
+        assertThat(flow().phase()).isEqualTo(PaymentPhase.NOT_SENT);
+        assertThat(clicks).hasValue(1);
+
+        paysNow();
+        assertThat(click(order("컵", 0, 21900, false), false)).isTrue();
+        assertThat(status).isEqualTo("checking_orders");
+        assertThat(clicks).hasValue(2);
+        assertThat(openingAsked).as("합계가 있으면 묻지 않는다").hasValue(1);
+    }
+
+
+    @Test
+    @DisplayName("주문서만 연다고 판단했어도 누른 뒤 주문서만 열린 것을 확인하지 못하면 시도가 남아 다시 누르지 않는다")
+    void judgedOpeningStillCountsAsSent() {
+        acceptTotal();
+        judgedOpening = checkoutScreen();
+
+        assertThat(click(itemsOnly(18900), false)).isTrue();
+        assertThat(status).isEqualTo("checking_orders");
+        assertThat(flow().phase()).isEqualTo(PaymentPhase.LOOKUP);
+        assertThat(flow().choice().current().totalUnread()).isTrue();
+
+        assertThat(click(itemsOnly(18900), false)).isFalse();
+        assertThat(clicks).hasValue(1);
+    }
+
+
+    @Test
+    @DisplayName("주문서만 연다고 판단했어도 상품 금액만으로 승인한 금액보다 크면 누르지 않고 금액 확인 카드로 묻고, 판단하는 사이 화면이 바뀌었으면 시도도 남기지 않는다")
+    void judgedOpeningKeepsOtherChecks() {
+        acceptTotal();
+        judgedOpening = ScreenRead.failed(PageReadStatus.PAGE_CHANGED).with(new PageDialogs(null, List.of(new PageDialog("alert", "품절된 상품입니다"))));
+        assertThat(click(itemsOnly(18900), false)).isFalse();
+        assertThat(status).isEqualTo("purchase_page_changed");
+        assertThat(closedAlerts).as("화면이 바뀐 까닭").isEqualTo(List.of("품절된 상품입니다"));
+        assertThat(actions.findPaymentRoots(user.id(), conversationId())).isEmpty();
+
+        judgedOpening = checkoutScreen();
+        assertThat(click(itemsOnly(21901), false)).isFalse();
+        assertThat(status).isEqualTo("price_confirmation_required");
+        assertThat(onlyCard().lastChoice().stage()).isEqualTo(ChoiceStage.PRICE);
+        assertThat(clicks).hasValue(0);
+    }
+
+
+    @Test
+    @DisplayName("배송비를 모르는 승인에서 상품 금액만으로 다시 물어 수락받아도 배송비는 모르는 채라, 다음 제출도 주문서만 여는 단추인지 다시 판단하고 주문서의 합계가 더 크면 다시 묻는다")
+    void acceptedItemsOnlyStillNeedsJudging() {
+        acceptTotal();
+        judgedOpening = checkoutScreen();
+        assertThat(click(itemsOnly(22000), false)).isFalse();
+        assertThat(status).isEqualTo("price_confirmation_required");
+        assertThat(onlyCard().lastChoice().change().orderTotalKrw()).as("배송비를 더하지 않은 상품 금액이다").isEqualTo(22000);
+        offers.confirmPrice(user, id, onlyCard().lastChoice().revision(), true);
+        nextRun();
+
+        judgedOpening = null;
+        assertThat(click(itemsOnly(22000), false)).as("주문서만 연다는 답이 없다").isFalse();
+        assertThat(status).isEqualTo("purchase_total_required");
+        assertThat(openingAsked).hasValue(2);
+        assertThat(clicks).hasValue(0);
+
+        judgedOpening = checkoutScreen();
+        opensSheet(null);
+        assertThat(click(itemsOnly(22000), false)).as(status).isTrue();
+        assertThat(status).isEqualTo("purchase_continues");
+        paysNow();
+        assertThat(click(order("컵", 0, 25000, false), false)).as("배송비가 든 합계는 수락한 적이 없다").isFalse();
+        assertThat(status).isEqualTo("price_confirmation_required");
+        assertThat(clicks).hasValue(1);
+    }
+
+
+    /** 화면에서 읽은 오른 합계를 수락해, 승인한 금액에 든 배송비를 모르는 승인이다. */
+    private void acceptTotal() {
+        choose(0);
+        assertThat(click(order("컵", 0, 21900, false), false)).isFalse();
+        offers.confirmPrice(user, id, onlyCard().lastChoice().revision(), true);
+        nextRun();
     }
 
 
@@ -3351,8 +3461,10 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         try {
             assertThat(grants.bind(caller, "tab", now, "doc", true)).isEmpty();
             assertThatThrownBy(() -> grants.moving(caller, bound)).isInstanceOf(ApiException.class);
-            assertThatThrownBy(() -> new TransactionTemplate(transactionManager).execute(status -> lastChoices.submitting(caller, bound, order("컵", 0, 18900, false), (choice, createdAt) -> {
+            assertThatThrownBy(() -> new TransactionTemplate(transactionManager).execute(status -> lastChoices.submitting(caller, bound, order("컵", 0, 18900, false), false, (choice, createdAt) -> {
             }))).isInstanceOf(ApiException.class);
+            assertThatThrownBy(() -> new TransactionTemplate(transactionManager).execute(status -> lastChoices.submitting(caller, bound, itemsOnly(18900), true, (choice, createdAt) -> {
+            }))).as("주문서만 여는 단추여도 같다").isInstanceOf(ApiException.class);
         } finally {
             ReflectionTestUtils.setField(target, "browserSeats", assigned);
         }
@@ -3862,6 +3974,121 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
 
     void empty(UUID lookup) {
         flows.report(user.id(), conversationId(), caller.id(), lookup, PaymentReports.read(true, List.of(), true, true));
+    }
+
+
+    /** 테스트의 JDBC 시각과 서버의 UTC 시각이 어긋나지 않도록 결제와 비교하는 시각은 제품과 같은 JPA로 적는다. */
+    private void prepareReopening() {
+        Instant queuedAt = clock.instant();
+        choose(0);
+        click(order("컵", 0, 18900, true), true);
+        empty(expired());
+        assertThat(flow().phase()).isEqualTo(PaymentPhase.REOPENING);
+        assertThat(waits.of(subtaskId, Instant.EPOCH).inputs()).as("상품 카드에서 재준비 지시를 한 번만 받는다")
+            .singleElement().asString().contains(id.toString());
+        clock.advance(Duration.ofSeconds(1));
+        Instant startedAt = clock.instant();
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+            entityManager.createQuery("update DelegatedSubtask s set s.queuedAt = :queued, s.updatedAt = :queued where s.id = :id")
+                .setParameter("queued", queuedAt).setParameter("id", subtaskId).executeUpdate();
+            entityManager.createQuery("update AgentExecution e set e.startedAt = :started, e.finishedAt = :started, e.status = :done where e.id = :id")
+                .setParameter("started", startedAt).setParameter("done", ExecutionStatus.SUCCEEDED).setParameter("id", caller.id()).executeUpdate();
+        });
+        assertThat(waits.of(subtaskId, startedAt).inputs()).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("주문서를 다시 준비하지 않고 답만 하면 새 입력 전까지 기다리고 기한이 지나면 재구매 없이 실패로 닫는다")
+    void waitsForReopeningUntilTimeout() throws Exception {
+        prepareReopening();
+        scheduler.onDelegationFinished(new DelegationFinished(conversationId(), caller.id()));
+        background.awaitIdle(Duration.ofSeconds(20));
+        assertThat(subtaskStatus()).isEqualTo("PAUSED");
+        assertNoRepurchase();
+        scheduler.requestResume(user.id(), subtaskId);
+        assertThat(subtaskStatus()).isEqualTo("PAUSED");
+        assertNoRepurchase();
+
+        clock.advance(Duration.ofMinutes(11));
+        limits.closeOverdue(clock.instant());
+        assertThat(flow().phase()).isEqualTo(PaymentPhase.UNKNOWN);
+        scheduler.requestResume(user.id(), subtaskId);
+        scheduler.requestResume(user.id(), subtaskId);
+
+        assertThat(subtaskStatus()).isEqualTo("FAILED");
+        assertNoRepurchase();
+    }
+
+
+    @MysqlCase(MysqlCase.Reason.ROW_LOCK)
+    @Test
+    @DisplayName("기한을 넘겨 결제를 닫는 동안 도착한 재개 요청은 닫힌 결과를 읽고 재구매하지 않는다")
+    void resumesAfterTimeoutCommit() throws Exception {
+        prepareReopening();
+        // 종료 판정과 독립적으로 이미 멈춘 작업의 복귀 경합을 본다.
+        jdbc.update("update delegated_subtask set status = 'PAUSED' where id = ?", subtaskId);
+        clock.advance(Duration.ofMinutes(11));
+        var closed = new CountDownLatch(1);
+        var commit = new CountDownLatch(1);
+        try (var pool = Executors.newFixedThreadPool(2)) {
+            try {
+                var closing = pool.submit(() -> new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+                    limits.closeOverdue(clock.instant());
+                    assertThat(flow().phase()).isEqualTo(PaymentPhase.UNKNOWN);
+                    closed.countDown();
+                    await(commit);
+                }));
+                assertThat(closed.await(10, TimeUnit.SECONDS)).isTrue();
+                var resuming = pool.submit(() -> scheduler.requestResume(user.id(), subtaskId));
+                assertThatThrownBy(() -> resuming.get(700, TimeUnit.MILLISECONDS)).isInstanceOf(TimeoutException.class);
+                commit.countDown();
+                closing.get(10, TimeUnit.SECONDS);
+                resuming.get(10, TimeUnit.SECONDS);
+            } finally {
+                commit.countDown();
+            }
+        }
+        assertThat(subtaskStatus()).isEqualTo("FAILED");
+        assertNoRepurchase();
+    }
+
+
+    @Test
+    @DisplayName("더 최근에 끝난 결제가 많아도 오래된 재준비를 찾고 닫힌 뒤에도 결과 모름을 놓치지 않는다")
+    void keepsOlderPaymentWhenNewerPaymentsEnded() {
+        prepareReopening();
+        Long rootId = actions.findPaymentRoots(user.id(), conversationId()).getFirst().id();
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+            for (int i = 0; i < 20; i++) {
+                var row = actions.saveAndFlush(ConnectorAction.decided(user.id(), "other-shop", caller.agentId(), caller, "mcp__other-shop__sheet", "sheet",
+                    new ToolPolicyDecision(ActionDecision.ALLOWED, null, ToolRisk.WRITE, ToolApproval.NONE), true, UUID.randomUUID().toString(), "b".repeat(64), clock.instant()));
+                row.joinPayment(row.id());
+                var sheet = PaymentFlow.orderSheet(new PaymentFlow.Scope(null, conversationId()), clock.instant(), null);
+                codec.seal(row, sheet.withPhase(PaymentPhase.DONE), null);
+            }
+        });
+
+        assertThat(continuations.of(subtaskId, null)).hasValueSatisfying(state -> assertThat(state.roots()).containsExactly(rootId));
+        clock.advance(Duration.ofMinutes(11));
+        limits.closeOverdue(clock.instant());
+        assertThat(continuations.of(subtaskId, null)).isEmpty();
+        jdbc.update("update delegated_subtask set status = 'PAUSED', paused_at = ? where id = ?", Timestamp.from(clock.instant()), subtaskId);
+        scheduler.requestResume(user.id(), subtaskId);
+        assertThat(subtaskStatus()).isEqualTo("FAILED");
+        assertNoRepurchase();
+    }
+
+
+    private void assertNoRepurchase() {
+        assertThat(clicks).as("처음 결제할 때만 눌렀다").hasValue(1);
+        Long root = productOffers.findByPublicIdAndUserId(id, user.id()).orElseThrow().actionId();
+        var payment = codec.open(actions.findById(root).orElseThrow()).orElseThrow();
+        assertThat(payment.choice().attempts()).as("최초 제출 이후 새 결제 시도가 없다").hasSize(1);
+        assertThat(jdbc.queryForObject("select retry_count from delegated_subtask where id = ?", Integer.class, subtaskId))
+            .as("일반 재시도에 넣지 않았다").isZero();
+        assertThat(jdbc.queryForObject("select count(*) from agent_execution where subtask_id = ?", Long.class, subtaskId))
+            .as("재구매를 맡는 실행을 새로 만들지 않았다").isOne();
     }
 
 

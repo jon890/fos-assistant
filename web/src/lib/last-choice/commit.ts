@@ -56,12 +56,12 @@ export function changedTotals(
   return `${previousName(choice)} ${won(change.previousTotalKrw)} → ${after}${won(change.orderTotalKrw)}`;
 }
 
-/** 오른 금액이 주문 합계를 읽은 것이 아닐 때의 안내다. 승인할 때 배송비를 읽었으면 그 배송비를 더한 금액이라고 알린다 */
+/** 오른 금액이 주문 합계를 읽은 것이 아닐 때의 안내다. 승인한 배송비를 더한 금액일 수도, 배송비를 몰라 상품 금액만일 수도 있어 둘 다에 맞는 말로 쓴다 */
 export function changeWarning(choice: LastChoice): string | null {
   if (choice.change === undefined || !totalUnread(choice)) return null;
   return (
     shippingWarning(choice) ??
-    "주문 합계를 읽지 못해 승인할 때 확인한 조건으로 계산했어요. 바로 결제되면 이 금액보다 더 나올 수 있어요."
+    "주문 합계를 읽지 못해 확인한 금액으로 계산했어요. 바로 결제되면 이 금액보다 더 나올 수 있어요."
   );
 }
 

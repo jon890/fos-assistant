@@ -739,11 +739,12 @@ public class LastChoiceOffers implements PurchaseCandidates {
     /**
      * 상위 결제 기능이 여는 한 트랜잭션에서 카드와 금액을 검사하고 시도 기록까지 연결한다.
      *
+     * @param opensOnly 누를 단추가 주문서나 옵션 창만 연다는 판단을 받았는가. 승인한 배송비를 몰라도 받는다
      * @param handoffs 승인한 카드의 선택과 그 카드를 만든 때를 받아, 승인한 뒤 사람에게 넘긴 화면 때문에 보내면 안 되면 예외를 던진다.
      * 사용자 줄을 잠근 뒤에 부른다
      */
     @Transactional(propagation = Propagation.MANDATORY)
-    public Optional<ProductOffer> submitting(AgentExecution caller, Bound bound, Order order, BiConsumer<LastChoice, Instant> handoffs) {
+    public Optional<ProductOffer> submitting(AgentExecution caller, Bound bound, Order order, boolean opensOnly, BiConsumer<LastChoice, Instant> handoffs) {
         require(bound.offerId().equals(order.offerId()) && bound.revision() == order.revision());
         var state = lock(caller.userId(), bound.offerId(), bound.revision(), OfferStatus.CHOSEN);
         require(current(caller, state.task()) && state.row().bindingId() == null && state.task().purchaseScope() == PurchaseScope.BUY);
@@ -755,10 +756,10 @@ public class LastChoiceOffers implements PurchaseCandidates {
         if (!choice.matchesConfiguration(state.listing(), order.quantity(), order.matchedOptions())) {
             throw new ConfigurationMismatch();
         }
-        if (order.totalUnread() && choice.approvedShipping().isEmpty()) {
+        if (order.totalUnread() && !opensOnly && choice.approvedShipping().isEmpty()) {
             throw new TotalRequired();
         }
-        var compared = order.totalUnread() ? choice.compareItems(order.orderTotalKrw(), order.chargeKrw()) : choice.compare(new LastChoice.Price(order.orderTotalKrw(), order.chargeKrw()));
+        var compared = order.totalUnread() ? comparedItems(choice, order) : choice.compare(new LastChoice.Price(order.orderTotalKrw(), order.chargeKrw()));
         if (compared != choice) {
             cards.save(state.row(), compared);
             if (compared.change().pending()) {
@@ -769,6 +770,13 @@ public class LastChoiceOffers implements PurchaseCandidates {
             cards.save(state.row(), compared.consumed());
         }
         return Optional.of(state.row());
+    }
+
+
+    /** 배송비를 모르면 읽은 상품 금액만으로 이미 승인한 금액을 넘는지 본다. */
+    private static LastChoice comparedItems(LastChoice choice, Order order) {
+        return choice.approvedShipping().isPresent() ? choice.compareItems(order.orderTotalKrw(), order.chargeKrw())
+            : choice.compareItemsOnly(order.orderTotalKrw(), order.chargeKrw());
     }
 
 

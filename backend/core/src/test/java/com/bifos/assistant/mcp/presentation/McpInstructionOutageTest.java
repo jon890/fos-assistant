@@ -34,7 +34,6 @@ import com.bifos.assistant.proactive.check.application.ProactiveCheckGuard;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
-import com.bifos.assistant.usage.tree.application.PurchaseRequests;
 import java.time.Clock;
 import java.time.Duration;
 import org.junit.jupiter.api.BeforeEach;
@@ -81,7 +80,7 @@ class McpInstructionOutageTest {
             new CurrentUser(7L, "owner@example.com", "주인", 1L, UserRole.MEMBER), mock(AgentExecution.class), new McpCallContext("root", "root", "call_1")));
         controller = new McpController(tools, mock(WorkMembership.class), callers, mock(McpApprovalResumeTool.class), mock(LinkedRecordWrites.class),
             mock(McpBrowserTabCalls.class), mock(McpPaymentCalls.class), registry, mock(ProactiveCheckGuard.class), mock(PurchaseCandidates.class),
-            mock(PurchaseRequests.class), TestToolCatalogs.server(), sessions, json);
+            TestToolCatalogs.server(), sessions, json);
     }
 
 

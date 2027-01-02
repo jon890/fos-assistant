@@ -65,6 +65,22 @@ class McpPlanToolsTest extends McpPlanToolsSupport {
 
 
     @Test
+    @DisplayName("같은 질문에서 구매를 이미 등록했으면 새 구매 계획의 결과가 구매 권한 없이 만들어졌다고 알린다")
+    void planTellsWhenPurchaseIsNotRegistered() throws Exception {
+        String root = McpCallSigner.newRoot();
+        var run = turn(root);
+        var question = messages.saveAndFlush(ChatMessage.fromUser(run.conversationId(), user.id(), "컵을 사 줘", Instant.now()));
+        jdbc.update("UPDATE agent_execution SET last_choice = TRUE, question_message_id = ? WHERE id = ?", question.id(), run.id());
+
+        JsonNode first = result(call("agent_delegate_steps", plan(null, purchase(TARGET_CODE, "LOOKUP"), questions(1)), root));
+        JsonNode again = result(call("agent_delegate_steps", plan(null, purchase(TARGET_CODE, "BUY"), questions(1)), root));
+
+        assertThat(first.path("note").asString()).doesNotContain("구매 권한 없이");
+        assertThat(again.path("note").asString()).contains("구매 권한 없이 만들어졌다", "계획");
+    }
+
+
+    @Test
     @DisplayName("기존 구매 방식에서도 주문서 준비 단계가 든 계획은 사람이 단추를 누르지 않아도 바로 대기열에 들어가고 주문 준비를 맡긴 계획으로 남는다")
     void startsPurchasePreparationWithoutApproval() throws Exception {
         String root = McpCallSigner.newRoot();
