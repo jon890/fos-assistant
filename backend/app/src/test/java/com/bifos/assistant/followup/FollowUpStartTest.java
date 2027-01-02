@@ -1066,7 +1066,7 @@ class FollowUpStartTest {
         assertThat(running(id)).as("고친 뒤에도 기존 일이 진행 중이다").isEqualTo(room.publicId());
         assertThat(starts.start(owner, id, false)).isEqualTo(new FollowUpStart(false, room.publicId()));
         assertThat(starts.redirect(owner, id, false, "다시 해 줘")).isEqualTo(new FollowUpStart(false, room.publicId()));
-        assertThat(agentRequests.finish(owner, id.toString(), run.id(), FollowUpFinish.Source.STARTED_WORK_ONLY).status()).isEqualTo(FollowUpFinish.Status.NOT_FOUND);
+        // 고치기 전에 받은 옛 완료 요청만 남긴다. 같은 시작에서 고친 뒤 새로 요청하는 완료는 별도 HTTP 검사로 본다.
 
         stub().releaseSubmits();
         awaitSent(1);

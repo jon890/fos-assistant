@@ -22,7 +22,7 @@ PR 은 넷이다. PR1 은 카드의 저장과 API, PR2 는 대화의 카드 화�
 | REQ11 | (PR2) "할 일" 화면과 그 API 는 바꾸지 않는다. 카드는 대화 화면에서만 그린다 |
 | REQ12 | (PR3) 카드를 만든 도구 결과(`confirm`, `confirm_exists`)와 `follow_up_done` 도구 설명이 "카드를 띄운 할 일이 끝났는지 물으면 `work_tree_list` 를 `column` `finished`, `query` 에 그 제목으로 불러 완료 열에서 본다" 를 준다. 모든 루트 실행에 들어가는 작업 보드 구역 안내는 바꾸지 않는다. 잘못 끝냈다는 말은 지금 `follow_up_propose` 의 다시 적기 길을 그대로 탄다 |
 | REQ13 | `follow_up_done` 의 `user_said` 가 이번 질문의 직접 쓴 글에 그대로 있으면 `FollowUpRights` 가 바로 끝내기로 나눈다. 아래 "실행 나누기" |
-| REQ14 | 카드를 만들기 전에 `FollowUpAgentRequests.startedByAssistant` 가 시작 표시를 보고, 있으면 바로 끝낸다. 결과를 전하거나 이어 가는 실행은 `DeliveredStarts.finishableBy` 가 찾은 할 일을 바로 끝낸다. 아래 "실행 나누기" |
+| REQ14 | 카드를 만들기 전에 `FollowUpAgentRequests.startedByAssistant` 가 시작 표시를 보고, 있으면 답과 함께 끝낸다. 제목이나 기한을 고친 단추의 시작 자리는 보존하되 같은 시작 글로 이어진 실행임을 확인할 때만 답과 함께 끝낸다. 일반 후속 질문에서 바깥 글을 읽었으면 확인 카드를 만들고, 새 단추로 시작하면 기존 완료 권한으로 돌아온다. 결과를 전하거나 이어 가는 실행은 `DeliveredStarts.finishableBy` 가 찾은 할 일을 바로 끝낸다. 아래 "실행 나누기" |
 
 ## 책임과 경계
 

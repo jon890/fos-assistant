@@ -106,7 +106,7 @@ public record StartDetail(String startText, Started started, Proposal proposal, 
      *
      * @param conversationId 넣은 대화 번호
      * @param afterMessageId 넣을 때 그 대화의 마지막 메시지 번호. 보낸 메시지는 이 번호 뒤에 있다
-     * @param completionConfirmationRequired 제목이나 기한만 고쳐 비서가 시작한 일로 바로 끝낼 수 없는가. 값이 없으면 그대로 완료할 수 있다
+     * @param completionConfirmationRequired 제목이나 기한만 고쳐 이어진 시작 글의 근거 없이 완료할 수 없는가. 값이 없으면 그대로 완료할 수 있다
      */
     @JsonInclude(JsonInclude.Include.NON_NULL)
     public record Started(long conversationId, long afterMessageId, @Nullable Boolean completionConfirmationRequired) {

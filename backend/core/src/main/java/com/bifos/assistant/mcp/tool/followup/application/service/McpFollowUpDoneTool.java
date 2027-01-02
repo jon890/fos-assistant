@@ -197,7 +197,7 @@ public class McpFollowUpDoneTool implements McpTool<FollowUpDoneArguments> {
         return switch (found.status()) {
             case ONE -> {
                 UUID id = found.matches().getFirst().publicId();
-                if (right.run() == FollowUpRight.Run.CONFIRM && !requests.startedByAssistant(caller.user(), caller.originExecution().conversationId(), id)) {
+                if (right.run() == FollowUpRight.Run.CONFIRM && !requests.startedByAssistant(caller.user(), caller.originExecution().conversationId(), caller.originExecution().id(), id)) {
                     yield replies.failed(FollowUpReplyStatus.NOT_DIRECTED, NOT_REVISED, List.of());
                 }
                 yield requests.revise(caller.user(), id, patch)
@@ -317,7 +317,7 @@ public class McpFollowUpDoneTool implements McpTool<FollowUpDoneArguments> {
             case ONE -> {
                 FollowUpSnapshot target = found.matches().getFirst();
                 AgentExecution origin = caller.originExecution();
-                if (requests.startedByAssistant(caller.user(), origin.conversationId(), target.publicId())
+                if (requests.startedByAssistant(caller.user(), origin.conversationId(), origin.id(), target.publicId())
                     && !requests.payment(caller.user(), target.publicId())) {
                     // 사용자가 비서에게 맡긴 일이다. 비서가 마쳤으니 사용자에게 다 했는지 묻지 않는다
                     yield finish(caller, target.publicId().toString(), FollowUpFinish.Source.STARTED_WORK_ONLY);

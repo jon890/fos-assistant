@@ -194,9 +194,10 @@ public class FollowUpAgentRequests {
 
 
     /** 단추나 대화에서 맡겼고 아직 비서가 시작한 일로 고치거나 끝낼 수 있는가. 단추로 고치기만 했으면 옛 대화 시작으로 대신하지 않는다. */
-    public boolean startedByAssistant(CurrentUser user, Long conversationId, UUID publicId) {
+    public boolean startedByAssistant(CurrentUser user, Long conversationId, Long executionId, UUID publicId) {
         return followUps.findByPublicIdAndUserId(publicId, user.id()).flatMap(startDetails::read).map(StartDetail::started)
-            .map(started -> !started.requiresCompletionConfirmation())
+            .map(started -> !started.requiresCompletionConfirmation()
+                || finishes.continuesRevisedStart(user.id(), conversationId, executionId, publicId, started))
             .orElseGet(() -> chatStarts.startedIn(user.id(), conversationId, publicId));
     }
 

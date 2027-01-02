@@ -1108,6 +1108,61 @@ class McpFollowUpDirectToolTest {
     }
 
 
+    @ParameterizedTest(name = "바깥 글 읽음: {0}")
+    @ValueSource(booleans = {false, true})
+    @DisplayName("다르게 하기에서 고치면서 맡긴 일을 마치면 같은 시작 글의 완료 요청은 답 저장과 함께 반영한다")
+    void revisedDeliveredStartFinishesWithAnswer(boolean externalRead) throws Exception {
+        UUID id = directedRevisionStart();
+        String key = "follow-up:" + id;
+
+        if (externalRead) {
+            toolStarted(run.id(), "web_search");
+        }
+        JsonNode result = call(DONE, json.createObjectNode().put("follow_up", key));
+        assertThat(text(result)).contains("\"status\":\"done\"", "이번 답이 저장되면");
+        assertThat(onlyRow().status()).isEqualTo(FollowUpStatus.OPEN);
+        assertThat(cardEvents()).isZero();
+        if (externalRead) {
+            saveAnswer(run);
+            assertThat(onlyRow().status()).isEqualTo(FollowUpStatus.DONE);
+        } else {
+            run.markFailed("HERMES_UNAVAILABLE", Instant.now());
+            executions.save(run);
+            assertThat(onlyRow().status()).isEqualTo(FollowUpStatus.OPEN);
+        }
+    }
+
+
+    @Test
+    @DisplayName("고친 단추와 관련 없는 나중의 직접 실행은 할 일을 즉시 끝내지 않는다")
+    void revisedStartDoesNotFinishInUnrelatedDirectQuestion() throws Exception {
+        UUID id = directedRevisionStart();
+        saveAnswer(run);
+        String nextRoot = McpCallSigner.newRoot();
+        AgentExecution next = McpCallSigner.running(executions, agents, dad.id(), conversation.id(), PROFILE, nextRoot);
+        questions.link(next.id(), messages.save(ChatMessage.fromUser(conversation.id(), dad.id(), "오늘 일정 알려 줘", Instant.now())).id());
+
+        assertThat(text(call(DONE, json.createObjectNode().put("follow_up", id.toString()), nextRoot))).doesNotContain("\"status\":\"done\"");
+        saveAnswer(next);
+        assertThat(onlyRow().status()).isEqualTo(FollowUpStatus.OPEN);
+    }
+
+
+    private UUID directedRevisionStart() throws Exception {
+        UUID id = followUpService.create(current(dad), new NewFollowUp(TITLE, null, false, null)).publicId();
+        String direction = "제목을 바꾸고 명세서도 확인해 줘";
+        Instant now = Instant.now();
+        ChatMessage question = asked(ChatMessage.fromUser(conversation.id(), dad.id(), TITLE + "\n\n" + direction, now)
+            .withSentParts(new SentParts(List.of(new SentParts.Part(1L, TITLE.length(), now, null, ResumeRef.followUp(id)),
+                new SentParts.Part(2L, direction.length(), now, null, ResumeRef.direction(id))))));
+        FollowUp row = onlyRow();
+        startDetails.write(row, StartDetail.markOnly().startedAt(new StartDetail.Started(conversation.id(), question.id() - 1)));
+        followUps.saveAndFlush(row);
+        assertThat(text(call(DONE, json.createObjectNode().put("follow_up", id.toString()).put("title", OTHER_TITLE)))).contains("\"status\":\"revised\"");
+        return id;
+    }
+
+
     @Test
     @DisplayName("단추로 다시 시작해 고친 할 일은 옛 대화에서 시작한 기록을 남기지만 그 기록으로 바로 끝내지 않는다")
     void revisedButtonDoesNotReuseOlderChatStart() throws Exception {
@@ -1117,7 +1172,8 @@ class McpFollowUpDirectToolTest {
         String key = "follow-up:" + id;
         assertThat(text(call(DONE, startedInChat(key)))).contains("\"status\":\"started\"");
         FollowUp pressed = onlyRow();
-        startDetails.write(pressed, startDetails.read(pressed).orElseThrow().startedAt(new StartDetail.Started(conversation.id(), 0)));
+        long earlierQuestion = questions.messageIdOf(run.id()).orElseThrow();
+        startDetails.write(pressed, startDetails.read(pressed).orElseThrow().startedAt(new StartDetail.Started(conversation.id(), earlierQuestion)));
         followUps.saveAndFlush(pressed);
         assertThat(text(call(DONE, json.createObjectNode().put("follow_up", key).put("title", OTHER_TITLE)))).contains("\"status\":\"revised\"");
         toolStarted(run.id(), "web_search");

@@ -20,6 +20,7 @@ import com.bifos.assistant.chat.turn.application.DeliveredStarts;
 import com.bifos.assistant.followup.application.FollowUpChatStarts;
 import com.bifos.assistant.followup.application.FollowUpService;
 import com.bifos.assistant.followup.application.dto.NewFollowUp;
+import com.bifos.assistant.followup.application.dto.FollowUpPatch;
 import com.bifos.assistant.chat.turn.application.dto.AnswerSaved;
 import org.springframework.context.ApplicationEventPublisher;
 import com.bifos.assistant.followup.domain.type.FollowUpStatus;
@@ -203,6 +204,20 @@ class McpDeliveredStartDoneTest {
             .contains("id_required", bill.toString()).doesNotContain(book.toString(), other.toString());
         assertThat(text(done(root, "follow-up:" + bill))).contains("\"status\":\"done\"");
 
+        saveAnswer(runOf(root));
+        assertStatuses(FollowUpStatus.DONE, FollowUpStatus.OPEN, FollowUpStatus.OPEN);
+    }
+
+
+    @Test
+    @DisplayName("고친 할 일의 바로 그 시작에서 맡긴 성공한 결과는 답과 함께 끝낸다")
+    void revisedStartFinishesSuccessfulDelegation() throws Exception {
+        AgentExecution start = startedBy(bill);
+        CurrentUser owner = new CurrentUser(dad.id(), dad.email(), dad.displayName(), dad.groupId(), dad.role());
+        followUpService.update(owner, bill, new FollowUpPatch("금요일 공과금 확인", false, null, null));
+        String root = delivering(delegated(start, ExecutionStatus.SUCCEEDED));
+        assertThat(text(done(root, bill.toString()))).contains("\"status\":\"done\"", "이번 답이 저장되면");
+        assertStatuses(FollowUpStatus.OPEN, FollowUpStatus.OPEN, FollowUpStatus.OPEN);
         saveAnswer(runOf(root));
         assertStatuses(FollowUpStatus.DONE, FollowUpStatus.OPEN, FollowUpStatus.OPEN);
     }
