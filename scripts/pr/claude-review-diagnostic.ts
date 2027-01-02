@@ -60,14 +60,44 @@ export function reviewDiagnostic(text: string) {
   const resultAt = messages.findLastIndex(({ type }) => type === "result");
   if (resultAt < 0) return { state: "no-result" };
   const result = messages[resultAt];
-  const assistant = messages
-    .slice(0, resultAt)
-    .findLast(({ type }) => type === "assistant");
+  const beforeResult = messages.slice(0, resultAt);
+  const assistantAt = beforeResult.findLastIndex(
+    ({ type }) => type === "assistant",
+  );
+  const assistant = beforeResult[assistantAt];
   const status = result.api_error_status;
   const subtype = category(result.subtype, RESULT_SUBTYPES);
   const isError = typeof result.is_error === "boolean" ? result.is_error : null;
+  // 429만으로는 순간 요청 제한과 구독 사용량 소진을 가를 수 없다.
+  const previousAnswer = beforeResult
+    .slice(0, assistantAt)
+    .findLastIndex(({ type }) => type === "assistant");
+  const limit = fields(
+    messages
+      .slice(previousAnswer + 1, resultAt)
+      .findLast(({ type }) => type === "rate_limit_event")?.rate_limit_info,
+  );
+  const quotaExhausted =
+    messages.length === data.length &&
+    messages.every((message) => typeof message.type === "string") &&
+    messages.findIndex(({ type }) => type === "result") === resultAt &&
+    resultAt === messages.length - 1 &&
+    subtype === "success" &&
+    isError === true &&
+    result.structured_output == null &&
+    assistant?.error === "rate_limit" &&
+    (status == null || status === 429) &&
+    limit?.status === "rejected" &&
+    [
+      "five_hour",
+      "seven_day",
+      "seven_day_opus",
+      "seven_day_sonnet",
+      "overage",
+    ].some((kind) => kind === limit.rateLimitType);
   return {
     state: "result-metadata",
+    ...(quotaExhausted ? { quotaExhausted: true } : {}),
     subtype,
     isError,
     assistantError: category(assistant?.error, ASSISTANT_ERRORS),
@@ -81,6 +111,13 @@ export function reviewDiagnostic(text: string) {
     hasStructuredOutput: result.structured_output != null,
     hasModelUsage: Object.keys(fields(result.modelUsage) ?? {}).length > 0,
   };
+}
+
+/** 실행 기록을 읽지 못했거나 판정에 필요한 칸이 없으면 사용량 소진으로 간주하지 않는다. */
+export function isQuotaExhausted(
+  diagnostic: ReturnType<typeof actionDiagnostic>,
+): boolean {
+  return "quotaExhausted" in diagnostic && diagnostic.quotaExhausted === true;
 }
 
 /** action 이 남긴 임시 파일 하나만 읽는다. 경로나 읽기 오류의 원문도 출력하지 않는다. */
