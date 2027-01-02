@@ -120,16 +120,27 @@ public class SavedLoginFill {
             || (step != LoginStep.CREDENTIALS && step != LoginStep.USERNAME)) {
             return Optional.empty();
         }
+        boolean pickedAccount = count && entry.provider != null && entry.provider.passwordOnly;
         if (count) {
             if (target.get().recentAttempts() >= BrowserRelogin.MAX_ATTEMPTS) {
                 record(userId, accountSite, SavedLoginEvent.FAILED, SavedLoginReason.RATE_LIMITED);
                 return Optional.empty();
             }
-            savedLogins.markAttempt(userId, accountSite);
+            if (!pickedAccount) {
+                savedLogins.markAttempt(userId, accountSite);
+            }
         }
         Long[] workLog = new Long[1];
         try {
-            return Optional.of(new ProviderFill(fillLogged(entry, accountSite, entry.originExecutionId, workLog, false), workLog[0]));
+            LoggedFill filled = fillLogged(entry, accountSite, entry.originExecutionId, workLog, false, pickedAccount);
+            if (pickedAccount && !filled.attemptRecorded()) {
+                // 로그인 시도는 아니지만 계정을 비교하려고 값을 풀었다면 꺼내기 감사 기록은 남긴다.
+                if (workLog[0] != null) {
+                    workLogs.finished(workLog[0], WorkLogResult.FAILED);
+                }
+                return Optional.empty();
+            }
+            return Optional.of(new ProviderFill(filled.judged(), workLog[0]));
         } catch (OpeningNotLogged ex) {
             return Optional.empty();
         } catch (RuntimeException ex) {
@@ -138,6 +149,41 @@ public class SavedLoginFill {
             }
             throw ex;
         }
+    }
+
+
+    /** 같은 계정임을 확인한 시도의 시간당 상한을 다시 보고 센다. */
+    private boolean reservePickedAttempt(LoginEntry entry, String site) {
+        if (savedLogins.markAttemptIfAllowed(entry.userId, site)) {
+            return true;
+        }
+        if (savedLogins.target(entry.userId, site).filter(target -> target.recentAttempts() >= BrowserRelogin.MAX_ATTEMPTS).isPresent()) {
+            record(entry.userId, site, SavedLoginEvent.FAILED, SavedLoginReason.RATE_LIMITED);
+        }
+        return false;
+    }
+
+
+    /**
+     * 판단을 다시 부르지 않고 지금 화면이 그 계정을 보인 같은 로그인 화면인지 확인한다. 지문은 숫자를 빼므로 계정 글은 별도로 정확히 비교한다.
+     * 사람의 계정 고르기 뒤 시도를 세기 전과 비밀번호를 풀기 전에만 부른다.
+     */
+    private boolean pickedAccountStillShown(LoginEntry entry, String site, LoginTab tab, JudgeSlot.Result shown, byte[] account) {
+        if (account == null || entry.ended || entry.finished || entry.taken.getAsBoolean() || !site.equals(entry.workingSite())
+            || !tab.tab().equals(entry.working().tab())) {
+            return false;
+        }
+        LoginScreenDigest before = shown.digest();
+        // 가리거나 되살린 글은 판단 지문에만 맞춘다. 계정 글은 화면에서 지금 읽은 원문으로 확인한다.
+        return elements.digest(entry.browserKey, tab.tab())
+            .filter(now -> before.fingerprint().equals(entry.withDialog(now).fingerprint()) && before.formPrint().equals(now.formPrint())
+                && pickedAccountPage(now, site) && SignedOutAccount.matches(shown, now, account))
+            .isPresent() && !driver.paymentScreen(entry.browserKey, tab.tab()).orElse(true) && !entry.ended && !entry.finished && !entry.taken.getAsBoolean();
+    }
+
+
+    private static boolean pickedAccountPage(LoginScreenDigest digest, String site) {
+        return BrowserLoginDriver.https(digest.url()) && !BrowserTabControl.nonPublicAddress(digest.url()) && LoginSites.belongs(digest.host(), site);
     }
 
 
@@ -197,7 +243,7 @@ public class SavedLoginFill {
         Long[] workLog = new Long[1];
         WorkLogResult outcome = WorkLogResult.UNKNOWN;
         try {
-            Judged last = fillLogged(entry, entry.site, executionId, workLog, humanRetry);
+            Judged last = fillLogged(entry, entry.site, executionId, workLog, humanRetry, false).judged();
             // 끝은 판단이 정했다. 기억한 작업 주소로 돌아가고 다시 판정하지 않는다. 돌아간 화면에 로그인이 다시 보이면 비서가 고리를 처음부터 다시 연다.
             // 그동안 사람이 카드의 화면을 열었으면 작업 탭을 되돌리지 않는다. 사람이 쓰는 화면을 다시 열면 넣던 값을 잃는다
             if (last.step() == LoginStep.DONE && !entry.taken.getAsBoolean() && !driver.resumeWork(entry.browserKey, entry.tab)) {
@@ -216,12 +262,18 @@ public class SavedLoginFill {
     }
 
 
-    private Judged fillLogged(LoginEntry entry, String site, Long executionId, Long[] workLog, boolean humanRetry) {
+    /** 저장값 넣기의 끝 단계와, 사람이 고른 계정의 시도를 세었는지다. */
+    private record LoggedFill(Judged judged, boolean attemptRecorded) {
+    }
+
+
+    private LoggedFill fillLogged(LoginEntry entry, String site, Long executionId, Long[] workLog, boolean humanRetry, boolean pickedAccount) {
         LoginTab tab = entry.working();
         Judged judged = new Judged(LoginStep.UNKNOWN, null, entry.progress);
         Optional<JudgeSlot.Result> shown = openSiteFields(entry, tab, first(entry, tab));
         boolean usernameFilled = false;
         boolean passwordFilled = false;
+        boolean attemptRecorded = false;
         for (int i = 0; i < MAX_FILLS; i++) {
             // 틀렸다는 글이 남은 로그인 화면은 처음 넣을 때만 넣는다. 우리가 넣은 뒤의 틀림은 다시 넣지 않는다
             boolean first = !usernameFilled && !passwordFilled;
@@ -238,7 +290,8 @@ public class SavedLoginFill {
                 break;
             }
             // 비서의 다시 로그인이면 넣기마다 사람이 카드의 화면을 열었는지 다시 본다. 열었으면 저장한 값을 더 꺼내지 않는다
-            if (!fillable || entry.taken.getAsBoolean()) {
+            if (!fillable || entry.taken.getAsBoolean()
+                || pickedAccount && (entry.ended || entry.finished || !pickedAccountPage(shown.orElseThrow().digest(), site))) {
                 break;
             }
             if (accountShown) {
@@ -254,31 +307,43 @@ public class SavedLoginFill {
             if (accountShown && account == null) {
                 break;
             }
-            Optional<LoginCredentials> credentials = humanRetry ? savedLogins.open(entry.userId, site, Set.copyOf(fields), true)
-                : savedLogins.open(entry.userId, site, Set.copyOf(fields));
-            if (credentials.isEmpty()) {
-                Optional.ofNullable(account).ifPresent(value -> Arrays.fill(value, (byte)0));
-                break;
-            }
-            Map<String, byte[]> values = new HashMap<>();
-            fields.forEach(field -> values.put(field, "username".equals(field) ? credentials.get().username() : credentials.get().password()));
-            LoginValues filling = new LoginValues(values);
             try {
-                if (fields.contains("username")) {
-                    // 다음 화면이 넣은 아이디를 그려도 판단에 가지 않게 흐름이 끝날 때까지 가리기용으로 쥔다(스펙 REQ7)
-                    entry.savedUsername = LoginEntry.replace(entry.savedUsername, credentials.get().username());
+                if (pickedAccount && !attemptRecorded) {
+                    if (!pickedAccountStillShown(entry, site, tab, shown.get(), account) || !reservePickedAttempt(entry, site)) {
+                        break;
+                    }
+                    attemptRecorded = true;
+                    // 시도를 센 뒤 바뀐 화면이면 비밀번호를 풀지 않는다. 넣기 직전의 LoginFill 경계 역시 그대로 본다.
+                    if (!pickedAccountStillShown(entry, site, tab, shown.get(), account)) {
+                        break;
+                    }
                 }
-                if (account != null) {
-                    // 다음 화면이 같은 아이디를 그려도 판단에 가지 않게 쥔다
-                    entry.savedUsername = LoginEntry.replace(entry.savedUsername, account);
+                Optional<LoginCredentials> credentials = humanRetry ? savedLogins.open(entry.userId, site, Set.copyOf(fields), true)
+                    : savedLogins.open(entry.userId, site, Set.copyOf(fields));
+                if (credentials.isEmpty()) {
+                    break;
                 }
-                entry.filling();
-                judged = (account == null ? loginFill.fill(entry, filling) : loginFill.fill(entry, filling, account))
-                    .orElseGet(() -> new Judged(LoginStep.UNKNOWN, null, entry.progress));
-                entry.shown = null;
+                Map<String, byte[]> values = new HashMap<>();
+                fields.forEach(field -> values.put(field, "username".equals(field) ? credentials.get().username() : credentials.get().password()));
+                LoginValues filling = new LoginValues(values);
+                try {
+                    if (fields.contains("username")) {
+                        // 다음 화면이 넣은 아이디를 그려도 판단에 가지 않게 흐름이 끝날 때까지 가리기용으로 쥔다(스펙 REQ7)
+                        entry.savedUsername = LoginEntry.replace(entry.savedUsername, credentials.get().username());
+                    }
+                    if (account != null) {
+                        // 다음 화면이 같은 아이디를 그려도 판단에 가지 않게 쥔다
+                        entry.savedUsername = LoginEntry.replace(entry.savedUsername, account);
+                    }
+                    entry.filling();
+                    judged = (account == null ? loginFill.fill(entry, filling) : loginFill.fill(entry, filling, account))
+                        .orElseGet(() -> new Judged(LoginStep.UNKNOWN, null, entry.progress));
+                    entry.shown = null;
+                } finally {
+                    filling.wipe();
+                    credentials.get().wipe();
+                }
             } finally {
-                filling.wipe();
-                credentials.get().wipe();
                 Optional.ofNullable(account).ifPresent(value -> Arrays.fill(value, (byte)0));
             }
             entry.progress = judged.progress();
@@ -298,11 +363,11 @@ public class SavedLoginFill {
             }
             if (entry.provider != null && judged.step() == LoginStep.LEFT) {
                 // 간편 로그인의 계정 탭이 계정 호스트를 떠났다. 계정 단계의 끝은 ProviderSteps 가 본다
-                return judged;
+                return new LoggedFill(judged, attemptRecorded);
             }
             shown = afterSubmit(entry, tab, judgeNow(entry, tab.tab()));
         }
-        return new Judged(stepOf(entry, shown, entry.submits > 0), judged.form(), entry.progress, judged.submitted());
+        return new LoggedFill(new Judged(stepOf(entry, shown, entry.submits > 0), judged.form(), entry.progress, judged.submitted()), attemptRecorded);
     }
 
 
