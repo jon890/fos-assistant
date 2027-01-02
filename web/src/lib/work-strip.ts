@@ -11,7 +11,13 @@ import {
   type TaskCard,
 } from "./task-card.ts";
 import { taskProgressLine } from "./task-progress.ts";
-import { isMultiWork, workCardName, type SubtaskLine } from "./work-card.ts";
+import {
+  isMultiWork,
+  subtaskOpen,
+  workCardName,
+  workIssueCounts,
+  type SubtaskLine,
+} from "./work-card.ts";
 import { workElapsedText } from "./work-report.ts";
 import { currentStep } from "./work-steps.ts";
 
@@ -84,7 +90,8 @@ function stripName(card: TaskCard): string {
 
 /**
  * 「2/3 옵션 확인」 이다(spec DECISION12). 단계 보고가 있으면 그 칸 수가 분모이고 반영하지 않은 첫 칸이 지금 단계다. 없고 하위 작업이
- * 둘 이상이면 하위 작업 수가 분모이고, 끝난 줄 수에 1을 더한 것이 분자, 진행 중인 줄 이름이 단계 이름이다.
+ * 둘 이상이면 하위 작업 수가 분모이고, 끝난 줄 수에 1을 더한 것이 분자, 진행 중인 줄 이름이 단계 이름이다. 실패와 중단 등으로 끝난 줄도
+ * 위치 셈에는 포함하되 성공했다는 뜻이 아니므로 카드와 같은 실패 등의 셈을 함께 적는다.
  */
 function stripStage(card: TaskCard): string | null {
   const lines = card.subtasks;
@@ -96,12 +103,14 @@ function stripStage(card: TaskCard): string | null {
     return `${index + 1}/${fields.length} ${fields[index].name}`;
   }
   if (lines.length < 2) return null;
-  const done = lines.filter((line) => line.state === "SUCCEEDED").length;
-  // 앞 줄이 끝나고 다음 줄이 아직 시작 전이면 그 다음 줄 이름을 보인다. 모두 끝나 정리 중이면 이름 없이 수만 보인다.
+  const done = lines.filter((line) => !subtaskOpen(line)).length;
+  // 앞 줄이 끝나고 다음 줄이 아직 시작 전이면 그 다음 줄 이름을 보인다. 모두 끝나 정리 중이면 줄 이름 없이 위치와 실패 등의 셈만 보인다.
   const running =
     openLines(lines)[0] ?? lines.find((line) => WAITING.has(line.state));
   const count = `${Math.min(done + 1, lines.length)}/${lines.length}`;
-  return running ? `${count} ${running.name}` : count;
+  const position = running ? `${count} ${running.name}` : count;
+  const issues = workIssueCounts(lines);
+  return issues.length > 0 ? `${position} · ${issues.join(", ")}` : position;
 }
 
 /** 차례를 기다리는 줄의 상태다 */

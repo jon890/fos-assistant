@@ -142,6 +142,38 @@ async function routeTasks(
 const stripShown = (strip: Locator) =>
   expect.poll(() => strip.isVisible(), { intervals: [20] }).toBe(true);
 
+test("실패한 줄이 먼저 끝나도 진행 띠의 단계 위치와 실패 셈을 구분하고 카드의 실제 성공 수와 일치한다 @both", async ({
+  page,
+}) => {
+  const conversationId = await longConversation(page);
+  const multi = work(1, 60, "RUNNING", { workTitle: "장보기" });
+  const base = multi.subtasks[0];
+  multi.subtasks = [
+    { ...base, subtaskId: 1, name: "쿠팡 조회", state: "FAILED" },
+    { ...base, subtaskId: 2, name: "컬리 조회", state: "RUNNING" },
+    { ...base, subtaskId: 3, name: "비교", state: "QUEUED" },
+  ];
+  await routeTasks(page, conversationId, () => [multi]);
+  await page.goto(`/chat/${conversationId}`);
+
+  const strip = page.getByTestId("work-strip");
+  await stripShown(strip);
+  await expect(strip).toContainText("2/3 컬리 조회 · 1건 실패");
+  await expect(strip).toHaveAttribute(
+    "aria-label",
+    /장보기, 2\/3 컬리 조회 · 1건 실패/,
+  );
+  await strip.click();
+  const card = page.locator(
+    '[data-testid="task-card"][data-task-key="work:1"]',
+  );
+  await expect(card.getByTestId("work-card-count")).toHaveText(
+    "3건 가운데 0건 끝남, 1건 실패",
+  );
+  await expect(card.getByTestId("task-card-name")).toBeInViewport();
+  await expect(strip).toHaveCount(0);
+});
+
 test("화면 밖의 진행 중 카드는 띠 한 줄로 알리고 누르면 앞 기록이라도 그 카드로 간다 @both", async ({
   page,
 }) => {

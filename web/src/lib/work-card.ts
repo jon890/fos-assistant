@@ -176,10 +176,25 @@ export function workCountText(
   card: Pick<TaskCard, "state" | "subtasks">,
 ): string {
   const lines = card.subtasks;
+  const expired = lines.some((line) => line.timedOut === "LOGIN");
+  const parts = workIssueCounts(lines);
+  const ended =
+    (card.state === "SUCCEEDED" && !expired) ||
+    (card.state === "TIMED_OUT" && expired && !lines.some(subtaskOpen)) ||
+    card.state === "FAILED" ||
+    card.state === "STOPPED";
+  if (ended && parts.length > 0)
+    return `${lines.length}건 중 ${parts.join(", ")}`;
+  const succeeded = lines.filter((line) => line.state === "SUCCEEDED").length;
+  return [`${lines.length}건 가운데 ${succeeded}건 끝남`, ...parts].join(", ");
+}
+
+/** 카드 머리와 진행 띠가 함께 쓰는 성공하지 못한 줄의 셈이다. 다시 이어 갈 수 있는 시간 지남은 세지 않는다. */
+export function workIssueCounts(lines: readonly SubtaskLine[]): string[] {
   const count = (state: SubtaskLineState) =>
     lines.filter((line) => line.state === state).length;
   const expired = lines.filter((line) => line.timedOut === "LOGIN").length;
-  const parts = (
+  return (
     [
       ["FAILED", "실패"],
       ["TIMED_OUT", "시간 지남"],
@@ -193,17 +208,6 @@ export function workCountText(
     )
     .filter(([n]) => n > 0)
     .map(([n, word]) => `${n}건 ${word}`);
-  const ended =
-    (card.state === "SUCCEEDED" && !expired) ||
-    (card.state === "TIMED_OUT" && expired && !lines.some(subtaskOpen)) ||
-    card.state === "FAILED" ||
-    card.state === "STOPPED";
-  if (ended && parts.length > 0)
-    return `${lines.length}건 중 ${parts.join(", ")}`;
-  return [
-    `${lines.length}건 가운데 ${count("SUCCEEDED")}건 끝남`,
-    ...parts,
-  ].join(", ");
 }
 
 /**

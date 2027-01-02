@@ -155,6 +155,50 @@ test("단계 보고 없이 하위 작업이 둘 이상이면 하위 작업 수�
   assert.equal(workStrip([single], offscreen(single), NOW)?.stage, null);
 });
 
+test("진행 띠의 위치는 성공 여부와 달리 끝난 줄을 세고 실패, 못 함, 중단과 로그인 만료를 따로 알린다", () => {
+  const terminal = [
+    [line(1, "FAILED"), "실패"],
+    [line(1, "SKIPPED"), "못 함"],
+    [line(1, "STOPPED"), "그만둠"],
+    [line(1, "TIMED_OUT", { timedOut: "LOGIN" }), "시간 지남"],
+  ] as const;
+  for (const [ended, reason] of terminal) {
+    const multi = work(1, "RUNNING", {
+      subtasks: [
+        ended,
+        line(2, "RUNNING", { name: "컬리 조회" }),
+        line(3, "QUEUED", { name: "비교" }),
+      ],
+    });
+    assert.equal(
+      workStrip([multi], offscreen(multi), NOW)?.stage,
+      `2/3 컬리 조회 · 1건 ${reason}`,
+    );
+  }
+
+  const summarizing = work(2, "RUNNING", {
+    summarizing: true,
+    subtasks: [line(1, "SUCCEEDED"), line(2, "FAILED"), line(3, "SKIPPED")],
+  });
+  const summary = workStrip([summarizing], offscreen(summarizing), NOW);
+  assert.equal(summary?.stage, "3/3 · 1건 실패, 1건 못 함");
+  assert.equal(summary?.last, "결과를 정리하고 있어요");
+});
+
+test("다시 이어 갈 수 있는 시간 지남은 끝난 줄에 넣지 않는다", () => {
+  const multi = work(1, "RUNNING", {
+    subtasks: [
+      line(1, "TIMED_OUT", { timedOut: "BROWSER" }),
+      line(2, "RUNNING", { name: "컬리 조회" }),
+      line(3, "QUEUED", { name: "비교" }),
+    ],
+  });
+  assert.equal(
+    workStrip([multi], offscreen(multi), NOW)?.stage,
+    "1/3 컬리 조회",
+  );
+});
+
 test("화면 밖 카드가 둘이면 가장 최근에 움직인 일 하나와 외 N건이고, 화면 안 카드는 세지 않는다", () => {
   const buying = work(1, "RUNNING", {
     subtasks: [line(100, "RUNNING", { lastStepAt: "2026-12-14T10:03:30Z" })],
