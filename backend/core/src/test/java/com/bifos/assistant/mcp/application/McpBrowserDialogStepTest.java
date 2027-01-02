@@ -57,6 +57,7 @@ import com.bifos.assistant.mcp.browser.application.BriefingBrowserScope;
 import com.bifos.assistant.mcp.browser.application.BrowserOwnedSites;
 import com.bifos.assistant.mcp.browser.application.BrowserPurchaseGrant;
 import com.bifos.assistant.mcp.browser.application.BrowserReadNotices;
+import com.bifos.assistant.mcp.browser.application.service.ScreenReadReceipts;
 import com.bifos.assistant.mcp.browser.application.BrowserSiteTerms;
 import com.bifos.assistant.mcp.browser.application.BrowserToolAccess;
 import com.bifos.assistant.mcp.browser.application.BrowserTurnRequests;
@@ -151,7 +152,7 @@ class McpBrowserDialogStepTest {
         var plan = new McpBrowserActPlan(RESOURCES, null, beans.getBeanProvider(PaymentHandoffGuard.class), null);
         var boundary = new LoginBoundary(mock(LoginPages.class), mock(BrowserLoginRequests.class), tabs, RESOURCES,
             new ModelScreenText(new HeldIdentities(Clock.systemUTC())));
-        tools = new McpBrowserTabTools(control, tabs, mock(BrowserTabRequests.class), toolSites, frames, acts, access, purchase, contexts, trail, ownedSites,
+        tools = new McpBrowserTabTools(control, tabs, mock(BrowserTabRequests.class), new ScreenReadReceipts(Clock.systemUTC()), toolSites, frames, acts, access, purchase, contexts, trail, ownedSites,
             boundary, scope, new McpBrowserClicks(tabs, acts, ownedSites, boundary, purchase, toolSites, frames, trail, scope, RESOURCES, pages), RESOURCES, plan,
             mock(BrowserSiteTerms.class), pages, new BrowserReadNotices(),
             new MoneyPressGate(judge, null, purchase, new McpBrowserRetries(), RESOURCES, toolSites, mock(SessionOwnerResolver.class), blockedScreens),

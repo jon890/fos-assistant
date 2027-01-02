@@ -46,6 +46,7 @@ import com.bifos.assistant.mcp.browser.application.dto.BrowserScopeAccess;
 import com.bifos.assistant.mcp.browser.application.dto.BrowserScopeRoot;
 import com.bifos.assistant.mcp.browser.application.service.BlockedPurchaseScreens;
 import com.bifos.assistant.mcp.browser.application.service.McpLoginResults;
+import com.bifos.assistant.mcp.browser.application.service.ScreenReadReceipts;
 import com.bifos.assistant.mcp.browser.application.dto.SecretFillScreen;
 import com.bifos.assistant.mcp.browser.domain.LoginResult;
 import com.bifos.assistant.browser.login.domain.type.ValueFillStatus;
@@ -144,6 +145,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
     private final BrowserAgentControl control;
     private final BrowserTabControl tabs;
     private final BrowserTabRequests requests;
+    private final ScreenReadReceipts readReceipts;
     private final BrowserToolSites toolSites;
     private final BrowserRunFrames runFrames;
     private final BrowserPageActs acts;
@@ -225,7 +227,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
 
 
     private Map<String, Object> read(McpCaller caller, String tabId, Asked asked) {
-        return runTool(caller, READ, () -> scoped(caller, true, root -> onScreen(caller, () -> readPage(caller, tabId, root, asked))));
+        return runTool(caller, READ, () -> scoped(caller, true, root -> onScreen(caller, () -> readPage(caller, tabId, root, asked, true))));
     }
 
 
@@ -389,7 +391,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
 
 
     public Map<String, Object> read(McpCaller caller, String tabId) {
-        return scoped(caller, true, root -> ready(caller).orElseGet(() -> readPage(caller, tabId, root, Asked.NONE)));
+        return scoped(caller, true, root -> ready(caller).orElseGet(() -> readPage(caller, tabId, root, Asked.NONE, false)));
     }
 
 
@@ -412,7 +414,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
     }
 
 
-    private Map<String, Object> readPage(McpCaller caller, String tabId, BrowserScopeRoot root, Asked asked) {
+    private Map<String, Object> readPage(McpCaller caller, String tabId, BrowserScopeRoot root, Asked asked, boolean outward) {
         Map<String, Object> failure = new LinkedHashMap<>();
         ScreenRead screen = readPage(caller, tabId, failure, false, root, asked);
         if (screen == null) {
@@ -496,7 +498,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
         if (!received && fits) {
             readNotices.gave(caller);
         }
-        return McpToolService.success(result);
+        return McpToolService.success(outward ? readReceipts.prepare(caller, screen, result) : result);
     }
 
 
@@ -529,7 +531,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
                 if (status == ValueFillStatus.SUBMITTED || status == ValueFillStatus.SUBMITTED_UNKNOWN) {
                     loginResults.filled(caller, screen, opener.get());
                 }
-                Map<String, Object> after = readPage(caller, null, root, Asked.NONE);
+                Map<String, Object> after = readPage(caller, null, root, Asked.NONE, false);
                 if (status == ValueFillStatus.FILLED && root != null) {
                     // 브리핑이 단추를 직접 눌러 들어갈 수 있다. 방금 읽은 화면은 아직 내기 전이라 결과로 받지 않는다
                     loginResults.filled(caller, screen, opener.get());
