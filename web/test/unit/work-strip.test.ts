@@ -178,11 +178,7 @@ test("진행 띠의 위치는 성공 여부와 달리 끝난 줄을 세고 실�
 
   const summarizing = work(2, "RUNNING", {
     summarizing: true,
-    subtasks: [
-      line(1, "SUCCEEDED"),
-      line(2, "FAILED"),
-      line(3, "SKIPPED"),
-    ],
+    subtasks: [line(1, "SUCCEEDED"), line(2, "FAILED"), line(3, "SKIPPED")],
   });
   const summary = workStrip([summarizing], offscreen(summarizing), NOW);
   assert.equal(summary?.stage, "3/3 · 1건 실패, 1건 못 함");
