@@ -65,7 +65,7 @@ public class FollowUpAnswerFinishes {
             return FollowUpFinish.Status.DONE;
         }
         if (!belongsToStart(run, row, start)) {
-            return FollowUpFinish.Status.NOT_FOUND;
+            return start.revised() ? FollowUpFinish.Status.CONFIRMATION_REQUIRED : FollowUpFinish.Status.NOT_FOUND;
         }
         String key = start.key(id);
         if (!requests(executionId).contains(key)) {
@@ -132,22 +132,22 @@ public class FollowUpAnswerFinishes {
     private Optional<Start> currentStart(FollowUp row) {
         Optional<StartDetail.Started> button = details.read(row).map(StartDetail::started);
         if (button.isPresent()) {
-            return button.map(kept -> new Start(kept.conversationId(), true, kept.afterMessageId(), kept.requiresCompletionConfirmation()));
+            return button.map(kept -> new Start(kept.conversationId(), true, kept.afterMessageId(), kept.requiresCompletionConfirmation(), kept.revisionNumber()));
         }
         return chatStarts.startExecution(row.userId(), row.publicId()).map(id -> {
             Long conversationId = executions.findById(id).filter(run -> row.userId().equals(run.userId()))
                 .map(AgentExecution::conversationId).orElse(null);
-            return new Start(conversationId, false, id, false);
+            return new Start(conversationId, false, id, false, 0);
         });
     }
 
 
     /** 버튼이면 누르기 직전 메시지 번호, 대화에서 시작했으면 제안을 내린 실행 번호다. */
-    private record Start(Long conversationId, boolean button, long number, boolean revised) {
+    private record Start(Long conversationId, boolean button, long number, boolean revised, long revision) {
         String key(UUID id) {
             // 고치기 전에 받은 완료 요청이 뒤늦게 저장된 답으로 할 일을 닫지 않게 나눈다.
             String kind = revised ? ":revised-button:" : button ? ":button:" : ":chat:";
-            return id + kind + number;
+            return id + kind + number + (revised ? ":" + revision : "");
         }
     }
 }

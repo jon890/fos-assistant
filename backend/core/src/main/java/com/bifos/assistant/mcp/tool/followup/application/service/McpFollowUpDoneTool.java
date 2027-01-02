@@ -261,6 +261,8 @@ public class McpFollowUpDoneTool implements McpTool<FollowUpDoneArguments> {
             case CLOSED -> completed(caller, closed(replies.item(finished.matches().getFirst()), finished.payment()));
             case ID_REQUIRED -> idRequired(finished.matches());
             case NOT_ACCEPTED -> notAccepted();
+            case CONFIRMATION_REQUIRED -> replies.failed(FollowUpReplyStatus.NOT_DIRECTED,
+                "할 일은 아직 열려 있다. 고친 할 일의 시작 글에서 이어진 실행인지 확인하지 못해 끝내지 않았다. 사용자에게 끝났는지 묻고, 끝났다고 직접 답하면 그 말 그대로 user_said 에 넣어 다시 부른다.", List.of());
             case NOT_FOUND -> notFound();
         };
     }

@@ -264,7 +264,8 @@ public class FollowUpAgentRequests {
                 return new FollowUpFinish(FollowUpFinish.Status.DONE, List.of(service.done(user, id)));
             }
             FollowUpFinish.Status result = finishes.request(user.id(), executionId, id, source);
-            return new FollowUpFinish(result, result == FollowUpFinish.Status.NOT_FOUND ? List.of() : found.matches());
+            return new FollowUpFinish(result, result == FollowUpFinish.Status.NOT_FOUND || result == FollowUpFinish.Status.CONFIRMATION_REQUIRED
+                ? List.of() : found.matches());
         } catch (ApiException ex) {
             if (ex.code() != ErrorCode.FOLLOW_UP_NOT_FOUND && ex.code() != ErrorCode.FOLLOW_UP_STATE_CONFLICT) {
                 throw ex;

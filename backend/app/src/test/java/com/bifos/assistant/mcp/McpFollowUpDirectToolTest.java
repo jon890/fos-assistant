@@ -1104,7 +1104,7 @@ class McpFollowUpDirectToolTest {
         assertConfirmedOnly(call(DONE, json.createObjectNode().put("follow_up", id), nextRoot));
         saveAnswer(next);
         assertThat(onlyRow().status()).isEqualTo(FollowUpStatus.OPEN);
-        assertThat(startDetails.read(onlyRow())).contains(original.startedAt(new StartDetail.Started(conversation.id(), 0, true)));
+        assertThat(startDetails.read(onlyRow())).contains(original.startedAt(new StartDetail.Started(conversation.id(), 0, true, 1L)));
     }
 
 
@@ -1133,6 +1133,36 @@ class McpFollowUpDirectToolTest {
     }
 
 
+    @ParameterizedTest(name = "두 번째 수정 뒤 새 완료 요청: {0}")
+    @ValueSource(booleans = {false, true})
+    @DisplayName("첫 수정 뒤 받은 완료 요청은 두 번째 수정으로 무효가 되고 새로 받은 요청만 답 저장과 함께 끝낸다")
+    void repeatedRevisionInvalidatesEarlierCompletion(boolean completeAgain) throws Exception {
+        UUID id = directedRevisionStart();
+        String key = id.toString();
+        assertThat(text(call(DONE, json.createObjectNode().put("follow_up", key)))).contains("이번 답이 저장되면");
+
+        assertThat(text(call(DONE, json.createObjectNode().put("follow_up", key).put("due_at", "2027-01-05")))).contains("\"status\":\"revised\"");
+        if (completeAgain) {
+            assertThat(text(call(DONE, json.createObjectNode().put("follow_up", key)))).contains("이번 답이 저장되면");
+        }
+        assertThat(onlyRow().status()).isEqualTo(FollowUpStatus.OPEN);
+        saveAnswer(run);
+        assertThat(onlyRow().status()).isEqualTo(completeAgain ? FollowUpStatus.DONE : FollowUpStatus.OPEN);
+    }
+
+
+    @Test
+    @DisplayName("같은 제목을 다시 적은 수정 요청도 끝내기 요청이 아닌 수정으로 받아 기존 완료 요청을 거둔다")
+    void explicitSameTitleRevisionInvalidatesCompletion() throws Exception {
+        UUID id = directedRevisionStart();
+        String key = id.toString();
+        assertThat(text(call(DONE, json.createObjectNode().put("follow_up", key)))).contains("이번 답이 저장되면");
+        assertThat(text(call(DONE, json.createObjectNode().put("follow_up", key).put("title", OTHER_TITLE)))).contains("\"status\":\"revised\"");
+        saveAnswer(run);
+        assertThat(onlyRow().status()).isEqualTo(FollowUpStatus.OPEN);
+    }
+
+
     @Test
     @DisplayName("고친 단추와 관련 없는 나중의 직접 실행은 할 일을 즉시 끝내지 않는다")
     void revisedStartDoesNotFinishInUnrelatedDirectQuestion() throws Exception {
@@ -1142,9 +1172,17 @@ class McpFollowUpDirectToolTest {
         AgentExecution next = McpCallSigner.running(executions, agents, dad.id(), conversation.id(), PROFILE, nextRoot);
         questions.link(next.id(), messages.save(ChatMessage.fromUser(conversation.id(), dad.id(), "오늘 일정 알려 줘", Instant.now())).id());
 
-        assertThat(text(call(DONE, json.createObjectNode().put("follow_up", id.toString()), nextRoot))).doesNotContain("\"status\":\"done\"");
+        assertThat(text(call(DONE, json.createObjectNode().put("follow_up", id.toString()), nextRoot)))
+            .contains("not_directed", "열려", "끝났다고 직접 답하면", "user_said").doesNotContain("not_found", "\"status\":\"done\"");
         saveAnswer(next);
         assertThat(onlyRow().status()).isEqualTo(FollowUpStatus.OPEN);
+
+        String confirmedRoot = McpCallSigner.newRoot();
+        AgentExecution confirmed = McpCallSigner.running(executions, agents, dad.id(), conversation.id(), PROFILE, confirmedRoot);
+        String said = "명세서 확인 끝냈어";
+        questions.link(confirmed.id(), messages.save(ChatMessage.fromUser(conversation.id(), dad.id(), said, Instant.now())).id());
+        assertThat(text(call(DONE, doneSaying(id.toString(), said), confirmedRoot))).contains("\"status\":\"done\"");
+        assertThat(onlyRow().status()).isEqualTo(FollowUpStatus.DONE);
     }
 
 
