@@ -1,11 +1,11 @@
-// 타입 없는 코드 검사(check-untyped-code.ts, signatures.ts)가 함께 쓰는 Java 소스 읽기다.
+// 타입 없는 코드 검사와 런타임 결합 검사가 함께 쓰는 Java 소스 읽기다.
 import { basename } from "node:path";
 
 export type Token = { text: string; string: boolean; line: number };
 
 /** 먼저 시작한 것이 이긴다. 문자열 안의 `//` 를 주석으로, 주석 안의 따옴표를 문자열로 보지 않는다. */
 const TOKEN =
-  /(?<comment>\/\/[^\n]*|\/\*[\s\S]*?\*\/)|(?<string>"""(?:\\[\s\S]|[^\\])*?"""|"(?:\\.|[^"\\\n])*")|'(?:\\.|[^'\\\n])*'|[\p{L}\p{N}_$]+|[^\s]/gu;
+  /(?<comment>\/\/[^\n]*|\/\*[\s\S]*?\*\/)|(?<string>"""(?:\\[\s\S]|[^\\])*?"""|"(?:\\.|[^"\\\n])*")|(?<character>'(?:\\.|[^'\\\n])*')|[\p{L}\p{N}_$]+|[^\s]/gu;
 
 /** 주석과 공백을 뺀 낱말 목록이다. 줄을 어디서 나눠도 같은 수를 세게 한다. */
 export function tokensOf(source: string): Token[] {
@@ -23,6 +23,27 @@ export function tokensOf(source: string): Token[] {
     });
   }
   return tokens;
+}
+
+/** 주석과 리터럴을 공백으로 가리고 줄 위치와 나머지 소스는 유지한다. */
+export function sourceCode(source: string): string {
+  const parts: string[] = [];
+  let read = 0;
+  for (const match of source.matchAll(TOKEN)) {
+    if (
+      match.groups?.comment === undefined &&
+      match.groups?.string === undefined &&
+      match.groups?.character === undefined
+    )
+      continue;
+    parts.push(
+      source.slice(read, match.index),
+      match[0].replace(/[^\r\n]/g, " "),
+    );
+    read = match.index + match[0].length;
+  }
+  parts.push(source.slice(read));
+  return parts.join("");
 }
 
 export const STRING_OBJECT_MAP = ["Map", "<", "String", ",", "Object", ">"];

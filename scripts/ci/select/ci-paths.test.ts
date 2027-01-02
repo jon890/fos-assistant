@@ -254,6 +254,21 @@ test("플러그인 README 는 존재 여부를 확인하는 hermes 검사만 돌
   assert.deepEqual(running([".github/CODEOWNERS"]), ["hermes"]);
 });
 
+test("런타임 결합 검사와 기준선만 바꾸면 품질 검사만 돌고 운영 코드의 검사 선택은 그대로다", () => {
+  const checks = [
+    "scripts/checks/runtime-coupling.ts",
+    "scripts/checks/runtime-coupling-baseline.json",
+  ];
+  for (const path of checks) {
+    assert.deepEqual(running([path]), ["quality"], path);
+    assert.equal(needsGradleQuality([path]), true, path);
+  }
+  const production =
+    "backend/core/src/main/java/com/bifos/assistant/chat/Agent.java";
+  assert.deepEqual(running([...checks, production]), running([production]));
+  assert.deepEqual(running(["scripts/checks/runtime-coupling-other.ts"]), JOBS);
+});
+
 test("모듈 코드는 그 모듈과 그것을 띄우는 job 을 돌린다", () => {
   assert.deepEqual(running(["backend/src/main/java/A.java"]), [
     "backend",
@@ -2256,7 +2271,7 @@ test("플러그인 버전만 바꾼 PR 은 quality 가 Python 을 준비해 버�
   }
 });
 
-test("Gradle을 뺄 때만 Java 준비와 포맷 회귀, 패키지 크기 알림을 함께 빼고 계약과 웹 품질 검사는 유지한다", () => {
+test("Gradle을 뺄 때만 Java 준비와 포맷 회귀, 패키지 크기·런타임 결합 알림을 함께 빼고 계약과 웹 품질 검사는 유지한다", () => {
   const jobs = workflowJobs();
   assert.match(
     jobs.get("changes")!,
@@ -2280,7 +2295,7 @@ test("Gradle을 뺄 때만 Java 준비와 포맷 회귀, 패키지 크기 알림
     );
   assert.deepEqual(
     names("true").filter((name) => !names("false").includes(name)),
-    ["패키지 크기 알림", "포맷 회귀 테스트"],
+    ["패키지 크기 알림", "런타임 결합 알림", "포맷 회귀 테스트"],
   );
   for (const name of ["계약 lint", "품질 검사", WEB_CHECK])
     assert.ok(names("false").includes(name), name);
