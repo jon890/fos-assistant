@@ -533,6 +533,100 @@ test("살펴보기의 승인과 넘기기, 로그인은 기본 대화에서 원�
   });
 });
 
+for (const kind of ["STOP", "DONE", "UNCONFIRMED"] as const) {
+  test(`살펴보기 로그인에서 ${kind} 거절 뒤 화면의 새 실패를 알린다 @both`, async ({
+    page,
+  }, testInfo) => {
+    const roomId = await openRoom(page, testInfo);
+    const fake = await fakeScreen(page);
+    const handoff = { ...OTHER_HANDOFF, need: "LOGIN" };
+    const { release } = await routeElsewhere(page, roomId, CHECK_RUN, {
+      actions: [],
+      handoffs: [handoff],
+    });
+    release();
+    const state = {
+      site: "example.com",
+      siteName: "Example",
+      step: "UNKNOWN",
+      fields: [],
+      notice: null,
+      tab: "LOGIN1",
+      screen: "primary",
+    };
+    const prefix = `**/api/chat/conversations/${CHECK_RUN}/handoffs/${handoff.handoffId}`;
+    await page.route(`${prefix}/login`, (route) =>
+      route.fulfill({ json: state }),
+    );
+    const code =
+      kind === "STOP"
+        ? "BROWSER_LOGIN_BUSY"
+        : kind === "UNCONFIRMED"
+          ? "BROWSER_LOGIN_UNCONFIRMED"
+          : "BROWSER_LOGIN_NOT_DONE";
+    const old =
+      kind === "STOP"
+        ? "로그인 완료를 기다리고 있어요"
+        : kind === "UNCONFIRMED"
+          ? "로그인됐는지 확인하지 못했어요"
+          : "아직 로그인이 안 됐어요";
+    const closes: unknown[] = [];
+    await page.route(`${prefix}/close`, (route) => {
+      closes.push(route.request().postDataJSON());
+      return route.fulfill({ status: 409, json: { code, message: "" } });
+    });
+    let opens = 0;
+    await page.route(`${prefix}/login/screen`, (route) => {
+      opens += 1;
+      return route.fulfill(
+        opens === 1
+          ? { status: 409, json: { code: "BROWSER_HUMAN_HELD", message: "" } }
+          : { json: state },
+      );
+    });
+    await page.reload();
+    const card = page.getByTestId("todo-elsewhere").getByTestId("login-card");
+    await card.getByRole("button", { name: "로그인하기" }).click();
+    await card
+      .getByRole("button", {
+        name: kind === "STOP" ? "그만할래요" : "로그인을 마쳤어요",
+      })
+      .click();
+    await expect(card).toContainText(old);
+    await card.getByRole("button", { name: "화면 열기" }).click();
+    await expect(card).toContainText(
+      "다른 카드에서 화면을 직접 쓰는 중이에요. 그 카드를 마친 뒤 다시 해 주세요.",
+    );
+    await expect(card).not.toContainText(old);
+    const continued = card.getByRole("button", {
+      name: "이대로 이어서 할게요",
+    });
+    await expect(continued).toHaveCount(kind === "UNCONFIRMED" ? 1 : 0);
+    expect(closes).toEqual([{ outcome: kind === "STOP" ? "STOP" : "DONE" }]);
+    expect(opens).toBe(1);
+    expect(await fake.opens()).toHaveLength(0);
+    if (kind === "UNCONFIRMED") {
+      await card.getByRole("button", { name: "로그인을 마쳤어요" }).click();
+      await expect(card).toContainText(old);
+      await expect(card).not.toContainText(
+        "다른 카드에서 화면을 직접 쓰는 중이에요",
+      );
+      expect(closes).toEqual([{ outcome: "DONE" }, { outcome: "DONE" }]);
+      expect(opens).toBe(1);
+      await card.getByRole("button", { name: "화면 열기" }).click();
+      const screen = page.getByTestId("login-card-screen");
+      await expect(screen).toBeVisible();
+      await expect.poll(fake.opens).toHaveLength(1);
+      await screen.getByRole("button", { name: "그만할래요" }).click();
+      await expect(screen).toHaveCount(0);
+      await expect(continued).toBeVisible();
+      await expect(card).toContainText(old);
+      expect(opens).toBe(2);
+      expect(closes).toEqual([{ outcome: "DONE" }, { outcome: "DONE" }]);
+    }
+  });
+}
+
 test("대화 끝의 제안이 챙기는 할 일로 바뀌어도 전달 여부를 확인할 방향과 대화 링크가 남는다", async ({
   page,
 }, testInfo) => {

@@ -336,6 +336,7 @@ export function useLoginCard(
     workingLine,
     openingScreen,
     cancelOpeningScreen,
+    clearFailure: () => setFailure(null),
     openScreen,
     finishScreen,
     finish,

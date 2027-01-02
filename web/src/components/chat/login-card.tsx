@@ -169,14 +169,21 @@ export function LoginCard({
     favicon: face.favicon,
     domain: state ? face.domain : PENDING_DOMAIN,
   };
-  const shown = error ?? login.failure;
+  // 로그인 확인을 못 했다는 선택은 남겨 두되, 지금 한 화면 요청이 실패했으면 그 까닭을 먼저 보인다.
+  const shown = unconfirmed
+    ? (login.failure ?? error)
+    : (error ?? login.failure);
   const step = state?.step;
   // 제출 감지를 준비하는 요청의 응답을 기다리는 동안만 보인다. 화면 연결 상태와 별개다.
   const opening = login.openingScreen && !screenOpen;
   const openingNotice = <ScreenOpeningNotice opening={opening} />;
+  const finishCard = (action: HandoffAction) => {
+    login.clearFailure();
+    return onDone(handoff, action);
+  };
   const stopCard = () => {
     const allowRetry = login.cancelOpeningScreen();
-    const stopped = onDone(handoff, stop);
+    const stopped = finishCard(stop);
     login.finish.stopping(stopped);
     if (allowRetry)
       void stopped.then((end) => {
@@ -328,11 +335,9 @@ export function LoginCard({
             login={login}
             text={text}
             stopLabel={stop.label}
-            onFinished={() => onDone(handoff, done)}
+            onFinished={() => finishCard(done)}
             onContinue={
-              unconfirmed
-                ? () => onDone(handoff, CONTINUE_UNCONFIRMED)
-                : undefined
+              unconfirmed ? () => finishCard(CONTINUE_UNCONFIRMED) : undefined
             }
             onScreen={login.openScreen}
             onStop={stopCard}
