@@ -232,7 +232,7 @@ class ToolDetailEventStreamTest {
     @DisplayName("자식이나 형제의 커넥터 호출 뒤에는 연결 없는 부모도 목표와 일반 도구를 가린다")
     void usesTreeHistoryAtEventTimeAndDoesNotLeakIntoNextStream() throws IOException {
         String raw = """
-                data: {"event":"tool.started","timestamp":1000,"tool":"agent_delegate","preview":"호출 전"}
+                data: {"event":"tool.started","timestamp":1000,"tool":"terminal","preview":"호출 전"}
 
                 data: {"event":"subagent.start","timestamp":1002,"goal":"메일 본문 전달"}
 
@@ -248,6 +248,33 @@ class ToolDetailEventStreamTest {
             assertThat(read(server, ToolDetailScope.NONE))
                 .extracting(HermesRunEvent::detail)
                 .containsExactly("호출 전", null, "메일 본문 반환");
+        } finally {
+            server.stop(0);
+        }
+    }
+
+
+    @Test
+    @DisplayName("단일 위임의 브리프는 시작 글, 오류나 결과가 확인되지 않은 완료에 남기지 않고 성공한 결과는 그대로 둔다")
+    void withholdsDelegationBriefPreviewAndError() throws IOException {
+        String raw = """
+                data: {"event":"tool.started","tool":"agent_delegate","preview":"합성 비공개 브리프 원문","text":"합성 비공개 브리프 원문"}
+
+                data: {"event":"tool.completed","tool":"mcp__fos_assistant__agent_delegate","error":true,"result":"합성 비공개 브리프 오류","text":"합성 비공개 브리프 오류"}
+
+                data: {"event":"tool.completed","tool":"agent_delegate","preview":"합성 비공개 브리프 미확인","text":"합성 비공개 브리프 미확인","result":"합성 비공개 결과 미확인"}
+
+                data: {"event":"tool.completed","tool":"agent_delegate","error":false,"result":"작업 번호 1"}
+
+                """;
+        HttpServer server = startServer(raw);
+        try {
+            List<HermesRunEvent> events = read(server, ToolDetailScope.NONE);
+            assertThat(events).extracting(HermesRunEvent::detail).containsExactly(null, null, null, "작업 번호 1");
+            assertThat(events).extracting(HermesRunEvent::failed).containsExactly(null, true, null, false);
+            assertThat(events.get(0).text()).isNull();
+            assertThat(events.get(1).text()).isNull();
+            assertThat(events.get(2).text()).isNull();
         } finally {
             server.stop(0);
         }

@@ -142,7 +142,7 @@ H2 용 `*MigrationTest` 가 데이터베이스를 만드는 메서드를 열어 
 | `connector_action` | `args_json`, `result_text` | 함. 옆 칸은 각각 `args_key_id`, `result_key_id`. 금융은 암호화 필수 |
 | `connector_action` | `payment_flow` | 함. 옆 칸 `payment_flow_key_id`. AAD 는 `connector_action:<id>:column:payment_flow:user:<user_id>` 다. KEK 가 없는 설치의 줄은 평문이다 |
 | `connector_action_execution` | `execution_args_json`, `summary_json`, `scope_json`, `resubmit_evidence` | 함. 네 칸이 같은 `content_key_id`를 사용하며 key가 없던 줄은 평문이다 |
-| `delegated_subtask` | `name_text`, `task_text`, `work_title_text`, `work_plan_text` | 함. 네 칸이 같은 `text_key_id` 를 쓴다. KEK 가 없는 설치의 줄은 평문이다 |
+| `delegated_subtask` | `name_text`, `task_text`, `work_title_text`, `work_plan_text`, `delegation_guidance_text` | 함. 다섯 칸이 같은 `text_key_id` 를 쓴다. KEK 가 없는 설치의 줄은 평문이다 |
 | `delegated_subtask` | `report_text` | 함. 옆 칸 `report_key_id`. KEK 가 없는 설치의 줄은 평문이다 |
 | `product_offer` | `snapshot`, `checkout_draft` | 함. 각 암호문 옆에 사용자 key 번호를 둔다 |
 | `notification` | `title`, `body` | 함. 두 칸이 같은 `content_key_id` 를 쓰고 빈 본문도 암호화한다. 이 결정 앞의 줄과 KEK 가 없는 설치의 줄은 평문이다. 앞의 것은 옛 줄 배치가 암호화한다 |
@@ -632,11 +632,12 @@ Control Plane 이 다시 떠도 등록 줄은 그대로라, 이미 등록한 하
 - `start_failure_pending` 은 결과를 전할 실행 없이 시작에 실패한 일이면 첫 줄에서만 켠다. 개별 중지한 실행은 전달할 실행으로 세지 않는다. 결과를 처음 가져가는 쪽이 조건부 갱신으로 끈다. 기존 일은 기본값인 거짓을 유지한다. 기다리던 답이 직접 받으면 같은 갱신에서 `start_failure_receiver_id` 에 받은 실행 번호를 남긴다. 기존 일과 자동 전달은 비어 있다.
 - `retry_count` 는 실패하거나 목표를 이루지 못한 시도 뒤에 까닭을 받아 다시 한 횟수다. 다시 줄 세우는 조건부 update(`retry`)가 상한(`assistant.delegation.subtask-max-retries`) 아래일 때만 올리고, 대화로 고쳐 다시 줄 서도 횟수를 유지한다. 규칙은 [큰 작업 카드 설계](../../docs/features/agent/multi-task-card/design.md) 의 "실패한 하위 작업 다시 하기" 가 갖는다
 - `continue_dependents` 는 로그인 넘기기의 "그만할래요" 로 그 줄만 그만뒀는가다. 줄을 그만두는 조건부 update 가 상태와 함께 적고, 기본은 거짓이다. 참인 `STOPPED` 줄은 뒤에 이어지는 줄이 끝난 앞 작업으로 보아(`SubtaskStatus.forDependents`), 뒤 줄은 `STOPPED` 로 바뀌지 않고 그 앞 작업의 결과 없이 시작한다. 범위는 [대화 안 로그인 설계](../../docs/features/browser/in-chat-login/design.md) 의 "PR8 로그인에서 기다리던 작업만 그만두기" 가 갖는다
-- `name_text`, `task_text`, `work_title_text`, `work_plan_text` 는 사용자 데이터 key 로 암호화하고 key 칸 `text_key_id` 하나를 함께 쓴다. AAD 는 `delegated_subtask:<id>:<name|task|title|work_plan_text>:user:<user_id>` 다
+- `name_text`, `task_text`, `work_title_text`, `work_plan_text`, `delegation_guidance_text` 는 사용자 데이터 key 로 암호화하고 key 칸 `text_key_id` 하나를 함께 쓴다. AAD 는 `delegated_subtask:<id>:<name|task|title|work_plan_text|delegation_guidance_text>:user:<user_id>` 다. KEK 가 없는 설치에서는 기존 본문과 같이 평문이다
 - 상태(`status`)는 `WAITING`, `RUNNING`, `PAUSED`, `BROWSER_WAIT`, `SUCCEEDED`, `FAILED`, `SKIPPED`, `STOPPED` 에 계획 카드의 두 값을 더한다. `PLANNED` 는 계획만 보인 줄이라 차례 정하기, 훑기의 실행 정리, 4자리 셈, 브라우저 차례가 보지 않는다. `UNSTARTED` 는 시작하지 않고 접은 끝 상태이고, 접을 때 `ended_at` 과 `work_finished_at` 을 함께 적어 일의 마무리와 결과 답을 거치지 않는다([계획 카드 설계](../../docs/features/agent/plan-preview/design.md) 의 "계획 저장")
 - `work_plan_text` 는 계획 JSON(조건 질문, 비서가 대화에서 읽은 조건, 단계마다 한 줄 설명, 로그인 확인, 시작 때 확정한 조건, 최초 요청 원문 전달 여부, 로그인 확인 turn 번호)이다. 일의 값이라 같은 일의 줄마다 같은 값을 적고, 계획을 고치면 엔티티 저장으로 다시 감싼다. 계획 없이 만든 일은 비어 있다
 - `planned_at` 은 계획을 마지막으로 만들거나 고친 시각이고 24시간 기한의 기준이다. 시작한 뒤에도 남아 계획으로 시작한 일인지 알린다. `start_requested_at` 은 계획을 시작해 대기열에 넣은 시각이다. 두 칸은 지금 상태를 조건으로 건 update 로만 바꾼다. 운영 조회 권한은 `work_plan_text` 를 뺀다
 - `work_title_text` 는 일 이름이다. `agent_delegate_steps` 의 `title` 을 처음 저장할 때 같은 일의 줄마다 적고, 열린 일에 더하는 줄은 첫 줄의 이름을 적는다. 없으면 비어 있다
+- `delegation_guidance_text` 는 알려진 비밀값과 개인 식별 값을 가린 선택 모델 안내다. 없거나 옛 줄이면 null 이며, 이름·지시·관련 기억 검색 질문과 별도로 보관해 같은 일의 다시 시도에서 읽는다. 사람의 새 지시로 줄을 고치면 비운다. 원문이나 인증값을 보관하는 칸이 아니며 카드와 관리 실행 기록 조회에 이 본문을 내지 않는다.
 - `report_text` 는 하위 작업의 마지막 보고 JSON 이다. `agent_report` 는 가린 보고에 실행 번호와 시각을 넣고, `id`, `current_execution_id`, `RUNNING` 상태를 조건으로 갱신한다. 사용자 원문을 넘기지 못해 실행 전에 끝난 경우에는 같은 트랜잭션에서 `FAILED` 상태로 바꾸고, 해당 줄 번호와 `FAILED` 상태를 조건으로 실패 까닭과 시각을 적는다. 엔티티는 보고를 읽기만 한다. 데이터를 쓸 때 쓴 key 는 옆 칸 `report_key_id` 에 적고, AAD 는 `delegated_subtask:<id>:report:user:<user_id>` 다. 대화로 고쳐 다시 줄 서는 전이(`requeueAsNew`)가 두 칸을 비우고, 멈춘 줄을 이어 갈 때는 남긴다. 이어서 도는 동안 카드 조회는 실행 번호와 시각으로 멈추기 전의 보고를 찾아 응답에서 뺀다. `agent_report` 는 실행 사건에 인자와 결과를 남기지 않는 도구다(`WithheldToolContent`)
 - 처음 저장할 때 적는 칸 말고는 엔티티 저장으로 바꾸지 않는다. 상태와 실행 칸(`current_execution_id`, `result_execution_id`), 시각 칸, 일의 두 시각(`work_stopped_at`, `work_finished_at`)은 지금 상태를 조건으로 건 update 로만 바꾼다. 일의 두 시각은 같은 일의 모든 줄에 한 번에 적는다
 - 예외는 사람의 고침이다(큰 작업 카드 스펙 DECISION32). 고친 줄은 엔티티 저장으로 `name_text`, `task_text`, `depends_on`, `edit_keys` 를 바꾸고, 고친 줄과 그 뒤 줄은 `STOPPED` 가 아니면 끝 상태여도 `WAITING` 으로 돌아가며 `queued_at` 을 새로 적고 `result_execution_id` 를 비운다. 그 앞의 실행은 옛 지시의 것이라 이어 가기의 기준으로 보지 않는다

@@ -1,6 +1,6 @@
 package com.bifos.assistant.orchestration.delegation.application;
 
-import com.bifos.assistant.model.domain.type.ModelTier;
+import com.bifos.assistant.orchestration.delegation.application.dto.DelegationPromotionInput;
 import com.bifos.assistant.orchestration.delegation.domain.RunningDelegation;
 import com.bifos.assistant.agent.application.AgentService;
 import com.bifos.assistant.agent.domain.Agent;
@@ -99,16 +99,11 @@ public class DelegationRuns {
     }
 
 
-    public String taskOf(Long executionId) {
+    /** 실행이 끝나도 서로 다른 순간의 지시와 안내가 섞이지 않게 한 실행에서 함께 얻는다. */
+    public DelegationPromotionInput promotionInputOf(Long executionId) {
         RunningDelegation delegation = find(executionId);
-        return delegation == null ? "" : delegation.task();
-    }
-
-
-    /** 도는 실행을 맡기며 고른 모델 단계다. 고르지 않았거나 이 서버가 돌리지 않으면 null 이다. */
-    public ModelTier pickedTierOf(Long executionId) {
-        RunningDelegation delegation = find(executionId);
-        return delegation == null ? null : delegation.pickedTier();
+        return delegation == null ? new DelegationPromotionInput("", null, null)
+            : new DelegationPromotionInput(delegation.task(), delegation.pickedTier(), delegation.guidance());
     }
 
 

@@ -3,6 +3,12 @@ package com.bifos.assistant.orchestration;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bifos.assistant.orchestration.work.application.WorkDelegations;
+import com.bifos.assistant.mcp.application.dto.McpCallContext;
+import com.bifos.assistant.mcp.application.dto.McpCaller;
+import com.bifos.assistant.mcp.tool.delegate.application.dto.AgentDelegateArguments;
+import com.bifos.assistant.mcp.tool.delegate.application.dto.DelegationBrief;
+import com.bifos.assistant.mcp.tool.delegate.application.service.McpAgentDelegateTool;
+import tools.jackson.databind.json.JsonMapper;
 import com.bifos.assistant.orchestration.work.application.dto.WorkCreated;
 import com.bifos.assistant.orchestration.work.application.dto.WorkCreated.Refusal;
 import com.bifos.assistant.orchestration.work.application.dto.WorkOrigin;
@@ -39,6 +45,9 @@ class WorkDelegationsTest extends SubtaskTestSupport {
 
     @Autowired
     ExecutionQuestions questions;
+
+    @Autowired
+    McpAgentDelegateTool delegateTool;
 
 
     @Test
@@ -182,6 +191,46 @@ class WorkDelegationsTest extends SubtaskTestSupport {
 
         assertThat(created.subtaskIds()).hasSize(1);
         assertThat(store.name(row(created.workId(), 0))).isEqualTo("[One] 을 한다");
+    }
+
+
+    @Test
+    @DisplayName("선택 브리프의 합성 안내는 실제 하위 작업에게 전달되고 task 이름과 소유, 비동기 선택은 그대로다")
+    void optionalBriefReachesWorkerWithoutWaiting() {
+        AgentExecution origin = originTurn();
+        String mark = held("[BRIEF]");
+        String task = mark + " 조회를 한다";
+        DelegationBrief brief = new DelegationBrief("합성 목표 확인", "외부 변경 금지", "앱 전용이면 종료", "합성 결과 요약");
+        JsonMapper json = JsonMapper.builder().build();
+        var caller = new McpCaller(dad, origin, new McpCallContext(origin.hermesSessionId(), origin.hermesSessionId(), "brief-" + UUID.randomUUID()));
+        try {
+            var result = delegateTool.call(caller, new AgentDelegateArguments(WORKER, task, null, json.readTree("false"), null, null, brief));
+            assertThat(result.error()).isFalse();
+            Long workId = json.readTree(result.text()).path("work_id").asLong();
+            assertThat(workId).isPositive();
+            assertThat(store.name(row(workId, 0))).isEqualTo(task);
+            assertThat(row(workId, 0).userId()).isEqualTo(dad.id());
+            assertThat(row(workId, 0).originExecutionId()).isEqualTo(origin.id());
+            assertThat(row(workId, 0).delegationGuidanceText()).doesNotContain("합성 목표 확인");
+            eventually(() -> stub().received().stream().anyMatch(command -> instructionOf(command.input()).contains(mark)), "합성 하위 작업이 시작한다");
+            String input = stub().received().stream().filter(command -> instructionOf(command.input()).contains(mark)).findFirst().orElseThrow().input();
+            assertThat(input).contains("합성 목표 확인", "외부 변경 금지", "앱 전용이면 종료", "합성 결과 요약", task);
+            assertThat(row(workId, 0).status()).isEqualTo(SubtaskStatus.RUNNING);
+            String replacement = held("[BRIEF-NEW]");
+            try {
+                assertThat(create(dad, origin, "brief-redo", List.of(redo("edit", replacement, row(workId, 0).id(), List.of())), workId).accepted()).isTrue();
+                assertThat(row(workId, 0).delegationGuidanceText()).isNull();
+                release(mark);
+                eventually(() -> submitted(replacement), "새 지시로 시작한다");
+                String newInput = stub().received().stream().filter(command -> instructionOf(command.input()).contains(replacement)).findFirst().orElseThrow().input();
+                assertThat(newInput).doesNotContain("합성 목표 확인", "외부 변경 금지", "앱 전용이면 종료", "합성 결과 요약");
+            } finally {
+                release(replacement);
+            }
+            eventually(() -> row(workId, 0).status() == SubtaskStatus.SUCCEEDED, "새 지시가 끝난다");
+        } finally {
+            release(mark);
+        }
     }
 
 

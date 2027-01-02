@@ -87,6 +87,12 @@ public final class WithheldToolContent {
     public static final List<McpToolName> FILE_SEND_TOOLS = List.of(McpToolName.FILE_SPACE_SEND);
 
 
+    /** 모델의 선택 브리프 원문이 시작 preview 와 오류에 실릴 수 있는 단일 위임 도구다. */
+    public static boolean delegationBrief(String toolName) {
+        return McpToolName.AGENT_DELEGATE.recordedAs(toolName);
+    }
+
+
     /** 예약 작업을 읽는 도구인가. */
     public static boolean taskRead(String toolName) {
         return named(toolName, TASK_READ_TOOLS);
@@ -170,6 +176,7 @@ public final class WithheldToolContent {
         }
         return mediaObservation(toolName)
             || contentDraft(toolName)
+            || delegationBrief(toolName)
             || browser(toolName)
             || conversation(toolName)
             || taskRead(toolName)

@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.tool.delegate.application.support;
 
+import com.bifos.assistant.orchestration.delegation.domain.DelegationGuidance;
 import com.bifos.assistant.agent.application.port.AgentConnectorBindings;
 import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.instruction.application.InstructionSets;
@@ -70,7 +71,10 @@ public class SingleDelegations {
      */
     public McpToolResult delegate(McpCaller caller, DelegationKey key, AgentDelegateArguments arguments, String prefix) {
         AgentExecution origin = caller.originExecution();
-        DelegationResult delegated = delegations.delegate(caller.user(), origin, key, arguments.agentCode(), prefix + arguments.task(), arguments.modelTier());
+        DelegationGuidance guidance = arguments.guidance();
+        DelegationResult delegated = guidance == null
+            ? delegations.delegate(caller.user(), origin, key, arguments.agentCode(), prefix + arguments.task(), arguments.modelTier())
+            : delegations.delegate(caller.user(), origin, key, arguments.agentCode(), prefix + arguments.task(), arguments.modelTier(), arguments.task(), guidance);
         if (!delegated.accepted()) {
             return refusal(delegated);
         }

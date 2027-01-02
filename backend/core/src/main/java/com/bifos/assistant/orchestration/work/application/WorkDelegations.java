@@ -1,5 +1,6 @@
 package com.bifos.assistant.orchestration.work.application;
 
+import com.bifos.assistant.orchestration.delegation.domain.DelegationGuidance;
 import com.bifos.assistant.chat.modelchoice.application.DelegatedModelTiers;
 import com.bifos.assistant.chat.modelchoice.application.dto.PickedTier;
 import com.bifos.assistant.model.domain.type.ModelTier;
@@ -90,9 +91,16 @@ public class WorkDelegations {
     /** {@code agent_delegate} 하나를 하위 작업 하나인 일로 만든다. 줄 이름은 {@code title}, 비었으면 지시의 첫 줄이다. {@code modelTier} 와 {@code handovers} 는 {@link #create} 와 같다. */
     public WorkCreated createSingle(CurrentUser user, AgentExecution origin, String createKey, String agentCode, String task, String title,
         String modelTier, Map<String, String> handovers) {
+        return createSingle(user, origin, createKey, agentCode, task, title, modelTier, handovers, null);
+    }
+
+
+    /** 별도 안내와 원래 지시를 섞지 않고 하위 작업 하나인 일을 만든다. */
+    public WorkCreated createSingle(CurrentUser user, AgentExecution origin, String createKey, String agentCode, String task, String title,
+        String modelTier, Map<String, String> handovers, DelegationGuidance guidance) {
         String name = WorkStep.nameOf(title == null || title.isBlank() ? task : title, NAME_MAX_CHARS);
         WorkStep step = new WorkStep("1", name, agentCode, task, List.of(), List.of(), null, null, List.of(), modelTier);
-        return create(user, origin, createKey, List.of(step), null, null, handovers);
+        return create(user, origin, createKey, List.of(step), null, null, handovers, guidance);
     }
 
 
@@ -101,10 +109,16 @@ public class WorkDelegations {
      * 자리에서 다시 하고, 그 뒤에 이어지는 줄도 함께 다시 한다(스펙 DECISION32). 일 이름 {@code title} 은 새 일에만 적고, 더한 줄은 그 일의 이름을 잇는다.
      *
      * @param createKey 이 요청의 키. 같은 요청이 다시 오면 먼저 저장한 일을 돌려준다
-     * @param handovers 에이전트 코드마다 지시 앞에 붙일 서버 안내(사용자 원문 파일). 길이 상한은 모델이 쓴 지시로만 재고, 안내는 잰 뒤에 붙인다. 다시 시도할 때도 보내도록 지시와 함께 저장한다
+     * @param handovers 에이전트 코드마다 지시 앞에 붙일 서버 안내(사용자 원문 파일). 길이 상한은 task 로 재고, 안내는 잰 뒤에 붙인다. 다시 시도할 때도 보내도록 지시와 함께 저장한다
      */
     public WorkCreated create(
         CurrentUser user, AgentExecution origin, String createKey, List<WorkStep> written, Long workId, String title, Map<String, String> handovers) {
+        return create(user, origin, createKey, written, workId, title, handovers, null);
+    }
+
+
+    private WorkCreated create(CurrentUser user, AgentExecution origin, String createKey, List<WorkStep> written, Long workId, String title,
+        Map<String, String> handovers, DelegationGuidance guidance) {
         try {
             WorkOrigin kind = kindOf(origin);
             if (kind != WorkOrigin.WORK) {
@@ -130,7 +144,7 @@ public class WorkDelegations {
             if (target.workId() == null && written.size() > MAX_STEPS) {
                 throw refused(Refusal.TOO_MANY_STEPS, TOO_MANY);
             }
-            Plan plan = planOf(user, origin, target, written, checked.order(), handovers);
+            Plan plan = planOf(user, origin, target, written, checked.order(), handovers, guidance);
             if (target.workId() == null) {
                 // 같은 결과 답에서 두 호출이 겹쳐도 앞 호출이 저장한 일을 상한에 센다. 같은 도구 호출을 재전송하면 원래 결과를 준다.
                 Long created = store.locked(user.id(), now -> {
@@ -273,7 +287,7 @@ public class WorkDelegations {
     }
 
 
-    private Plan planOf(CurrentUser user, AgentExecution origin, Target target, List<WorkStep> steps, List<Integer> order, Map<String, String> handovers) {
+    private Plan planOf(CurrentUser user, AgentExecution origin, Target target, List<WorkStep> steps, List<Integer> order, Map<String, String> handovers, DelegationGuidance guidance) {
         Map<String, Integer> newIndex = new HashMap<>();
         Map<String, Long> redoId = new HashMap<>();
         for (Integer index : order) {
@@ -296,7 +310,7 @@ public class WorkDelegations {
             String task = handovers.getOrDefault(step.agentCode(), "") + step.task();
             if (step.replaces() == null) {
                 news.add(new NewSubtask(step.name().strip(), agent.id(), task, afterNew, afterExisting, step.purchaseScope(),
-                    pickedTier(user, origin, target, agent, step.modelTier())));
+                    pickedTier(user, origin, target, agent, step.modelTier()), guidance));
             } else {
                 String summary = WorkStep.nameOf(step.task(), WorkPlan.MAX_SUMMARY);
                 ModelTier tier = WorkStepOrder.blank(step.modelTier()) ? usableStoredTier(user, origin, target, agent, step.replaces())

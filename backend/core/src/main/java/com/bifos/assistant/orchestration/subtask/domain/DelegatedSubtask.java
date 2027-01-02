@@ -1,5 +1,6 @@
 package com.bifos.assistant.orchestration.subtask.domain;
 
+import com.bifos.assistant.orchestration.delegation.domain.DelegationGuidance;
 import com.bifos.assistant.model.domain.type.ModelTier;
 import com.bifos.assistant.orchestration.subtask.domain.type.PurchaseScope;
 import com.bifos.assistant.orchestration.subtask.domain.type.SubtaskStatus;
@@ -34,7 +35,7 @@ import lombok.experimental.Accessors;
  * <p>일(카드)의 값은 같은 일의 줄마다 적는다. 처음 저장할 때 적는 칸 말고는 엔티티 저장으로 바꾸지 않는다. 상태와 실행 칸, 일의 두 시각은
  * {@code DelegatedSubtaskRepository} 의 조건부 update 로만 바꾼다(rule-68). 그래서 그 칸들은 {@code updatable = false} 다.
  *
- * <p>{@code name_text}, {@code task_text}, {@code work_title_text} 는 모델이 쓴 글이라 사용자 데이터 key 로 암호화한다. AAD 에 줄 번호가 들어가
+ * <p>{@code name_text}, {@code task_text}, {@code work_title_text}, {@code delegation_guidance_text} 는 모델이 쓴 글이라 사용자 데이터 key 로 암호화한다. AAD 에 줄 번호가 들어가
  * 저장한 뒤 {@link #sealTexts} 로 바꾼다. 맡은 에이전트의 보고({@code report_text})는 {@code DelegatedSubtaskRepository} 의 조건부 update 로만
  * 적는다.
  */
@@ -92,6 +93,10 @@ public class DelegatedSubtask extends CreatedAtEntity {
 
     @Column(name = "task_text", nullable = false, columnDefinition = "MEDIUMTEXT")
     private String taskText;
+
+    /** 선택 안내는 원래 지시와 분리하고 같은 사용자 key 로 감싼다. 옛 줄에는 null 이다. */
+    @Column(name = "delegation_guidance_text", columnDefinition = "TEXT")
+    private String delegationGuidanceText;
 
     @Column(name = "text_key_id")
     private Long textKeyId;
@@ -409,6 +414,19 @@ public class DelegatedSubtask extends CreatedAtEntity {
     }
 
 
+    /** 새 줄에만 모델의 별도 안내를 넣는다. 다른 일로 고쳐 쓰면 이전 안내를 잇지 않는다. */
+    public DelegatedSubtask withGuidance(DelegationGuidance guidance) {
+        this.delegationGuidanceText = guidance == null ? null : guidance.text();
+        return this;
+    }
+
+
+    /** 저장한 뒤 별도 안내를 같은 key 로 감싼 값으로 바꾼다. */
+    public void sealGuidance(String sealedGuidance) {
+        this.delegationGuidanceText = sealedGuidance;
+    }
+
+
     /** 저장한 뒤 이름, 지시, 일 이름을 암호문으로 바꾼다. 같은 트랜잭션 안에서만 부른다. */
     public void sealTexts(String sealedName, String sealedTask, String sealedTitle, Long keyId) {
         this.nameText = sealedName;
@@ -431,6 +449,7 @@ public class DelegatedSubtask extends CreatedAtEntity {
         this.taskText = task;
         this.workTitleText = workTitle;
         this.workPlanText = planJson;
+        this.delegationGuidanceText = null;
         this.textKeyId = null;
         this.dependsOnJson = dependsOn.stream().map(String::valueOf).collect(Collectors.joining(",", "[", "]"));
     }

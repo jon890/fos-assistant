@@ -1,5 +1,6 @@
 package com.bifos.assistant.orchestration.delegation.application;
 
+import com.bifos.assistant.orchestration.delegation.domain.DelegationGuidance;
 import com.bifos.assistant.chat.modelchoice.application.DelegatedModelTiers;
 import com.bifos.assistant.chat.modelchoice.application.dto.PickedTier;
 import com.bifos.assistant.instruction.application.InstructionSets;
@@ -281,6 +282,13 @@ public class AgentDelegationService {
      */
     public DelegationResult delegate(
         CurrentUser user, AgentExecution origin, DelegationKey delegationKey, String agentCode, String task, String modelTier) {
+        return delegate(user, origin, delegationKey, agentCode, task, modelTier, null, null);
+    }
+
+
+    /** 선택 안내와 관련 기억을 고르는 원래 지시는 기존 파일 안내와 따로 받는다. */
+    public DelegationResult delegate(CurrentUser user, AgentExecution origin, DelegationKey delegationKey, String agentCode, String task, String modelTier,
+        String originalTask, DelegationGuidance guidance) {
         DelegationProperties settings = properties.current();
         Optional<Conversation> conversation = conversationOf(user, origin);
         if (conversation.isEmpty()) {
@@ -315,8 +323,9 @@ public class AgentDelegationService {
         // 필요 없는 연결 카드를 스스로 닫게 하는 안내도 붙인다. 브리핑이 아닌 살펴보기가 맡긴 실행은 질문을 올려 하위 작업이 되지 못하므로 붙이지 않는다. 안내는 모델에 보내는 글에만 있다
         Long subtaskId = subtaskExecutions.findSubtaskId(origin.id());
         boolean briefing = checkTree && checkGuard.isBriefingTree(origin);
-        RunInput sent = (checkTree && !briefing ? RunInput.of(task)
+        RunInput baseInput = (checkTree && !briefing ? RunInput.of(task)
             : RunInput.withNote(briefing ? withBriefingGuides(user, agent, task) : task, CONNECTION_NOTE)).on(PickedModel.of(picked.tier()));
+        RunInput sent = guidance == null ? baseInput : baseInput.askedAs(originalTask).guided(guidance);
         Long rootId = origin.treeRootId();
         long deadline = System.nanoTime() + settings.submitTimeout().toNanos();
         Handoff handoff;

@@ -185,6 +185,31 @@ public final class ToolDetailRedactor {
     }
 
 
+    /**
+     * 이미 읽은 자유 글의 첫 괄호 안내가 명확한 경우만 기존 글 가림으로 보존한다. 구조나 비밀값 쌍이 모호하면 원래 실패 인자 가림으로 돌아간다.
+     * 기존 실행 기록의 실패 인자 경로와 같은 비밀값, 식별자, 주소, 계좌, 셸 명령 규칙 및 길이 상한을 적용한다.
+     */
+    public static String redactFailedNaturalHeading(String text) {
+        if (text == null || text.isBlank() || text.length() > INPUT_LIMIT) {
+            return redactFailedArguments(text, null);
+        }
+        try {
+            String redacted = FailedArgumentsRedactor.redactNaturalHeadingOrNull(text);
+            if (redacted == null) {
+                return redactFailedArguments(text, null);
+            }
+            // 실패한 인자를 가릴 때와 같은 순서다. 기존 기록 입구의 흐름은 바꾸지 않는다.
+            String masked = UrlSecrets.maskUserInfo(redacted);
+            masked = PersonalDataPatterns.mask(masked);
+            masked = PersonalDataPatterns.maskAccountAfterWord(masked);
+            masked = UrlSecrets.maskQueryValues(masked);
+            return truncate(CommandSecrets.maskOptions(masked), FAILED_ARGUMENTS_LIMIT);
+        } catch (StackOverflowError ex) {
+            return FAILED_ARGUMENTS_UNREADABLE;
+        }
+    }
+
+
     private static String truncate(String redacted, int limit) {
         if (redacted.length() <= limit) {
             return redacted;
