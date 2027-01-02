@@ -41,4 +41,5 @@ worktrees/
 /connectors/career/dist/career-local.js
 /connectors/github/dist/github-mcp.js
 /connectors/gmail/dist/gmail-mcp.js
+/connectors/naver-mail/dist/naver-mail-mcp.js
 /connectors/tossinvest/dist/tossinvest-mcp.js

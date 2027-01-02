@@ -15,6 +15,7 @@ import {
   isDeadline,
   truncateCodePoints,
 } from "./errors.ts";
+import { decodeHeader, readableLength } from "../../core/runtime/mail-text.ts";
 import { plainHtml } from "./html.ts";
 import type {
   AttachmentResponse,
@@ -41,61 +42,6 @@ export function headers(
     )
       found[header.name.toLowerCase()] = header.value;
   return found;
-}
-
-/** RFC 2047 Q 구문의 ASCII와 `=HH`를 UTF-8 문자열로 바꾸기 전에 원래 바이트로 복원한다. */
-function decodeQuotedPrintableWord(value: string) {
-  const bytes: number[] = [];
-  for (let index = 0; index < value.length; index += 1) {
-    const character = value[index]!;
-    if (character === "_") {
-      bytes.push(0x20);
-      continue;
-    }
-    if (
-      character === "=" &&
-      /^[0-9a-f]{2}$/i.test(value.slice(index + 1, index + 3))
-    ) {
-      bytes.push(Number.parseInt(value.slice(index + 1, index + 3), 16));
-      index += 2;
-      continue;
-    }
-    const code = character.charCodeAt(0);
-    if (code > 0x7f) throw new Error("RFC2047_Q_NON_ASCII");
-    bytes.push(code);
-  }
-  return Uint8Array.from(bytes);
-}
-
-export function decodeHeader(value: string) {
-  // RFC 2047은 인접한 encoded-word 사이의 접힌 공백을 표시하지 않는다.
-  const joined = value.replace(/\?=[ \t\r\n]+(?==\?)/g, "?=");
-  return joined.replace(
-    /=\?([^?\s]+)\?([bqBQ])\?([^?]*)\?=/g,
-    (_word, charset, encoding, text) => {
-      try {
-        const bytes =
-          encoding.toUpperCase() === "B"
-            ? Uint8Array.fromBase64(text, {
-                alphabet: "base64",
-                lastChunkHandling: "loose",
-              })
-            : decodeQuotedPrintableWord(text);
-        return new TextDecoder(charset).decode(bytes);
-      } catch {
-        try {
-          return new TextDecoder().decode(
-            Uint8Array.fromBase64(text, {
-              alphabet: "base64",
-              lastChunkHandling: "loose",
-            }),
-          );
-        } catch {
-          return text;
-        }
-      }
-    },
-  );
 }
 
 /** UTF-8 제목을 RFC 2047 B encoded-word로 만들되 Unicode code point를 중간에서 나누지 않는다. */
@@ -316,18 +262,6 @@ function isBodyForm(part: PartResource | null | undefined) {
   const mime =
     typeof part?.mimeType === "string" ? part.mimeType.toLowerCase() : "";
   return mime === "text/plain" || isHtml(mime) || mime.startsWith("multipart/");
-}
-/**
- * 사람이 읽을 글의 길이다. 링크 주소와 공백, 미리보기 칸을 채우는 보이지 않는 글자는 세지 않는다.
- * HTML 은 글로 바꿀 때 링크 주소를 버리므로, 주소를 세면 긴 링크만 든 안내가 내용 있는 HTML 을 이긴다.
- */
-function readableLength(text: string) {
-  return codePoints(
-    text.replace(
-      /https?:\/\/[\x21-\x7e]+|[\s\p{Cf}\p{Default_Ignorable_Code_Point}]+/giu,
-      "",
-    ),
-  );
 }
 /** 나눠 읽을 메일이다. 본문은 읽기 상한까지만 갖고 그보다 길었는지를 함께 적는다. `points` 가 없으면 본문 조각을 읽지 못한 것이다. */
 export interface ReadableMessage {

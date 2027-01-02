@@ -10,6 +10,7 @@ COPY connectors/career/runner/package.json connectors/career/runner/bun.lock con
 COPY connectors/github/package.json connectors/github/bun.lock connectors/github/
 COPY connectors/gmail/package.json connectors/gmail/bun.lock connectors/gmail/
 COPY connectors/google-calendar/package.json connectors/google-calendar/bun.lock connectors/google-calendar/
+COPY connectors/naver-mail/package.json connectors/naver-mail/bun.lock connectors/naver-mail/
 COPY connectors/tossinvest/package.json connectors/tossinvest/bun.lock connectors/tossinvest/
 RUN set -e; for lock in connectors/*/bun.lock; do bun install --cwd "$(dirname "$lock")" --frozen-lockfile --network-concurrency=1; done
 COPY connectors connectors
