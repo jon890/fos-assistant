@@ -271,7 +271,7 @@ function pages<T>(route: string): T[] {
   ).flat();
 }
 
-function loadThreads(repo: string, number: string, settled: number[]) {
+function loadThreadNodes(repo: string, number: string): ThreadNode[] {
   const [owner, name] = repo.split("/");
   const query = `query($owner: String!, $name: String!, $number: Int!, $endCursor: String) {
     repository(owner: $owner, name: $name) { pullRequest(number: $number) {
@@ -301,12 +301,55 @@ function loadThreads(repo: string, number: string, settled: number[]) {
       repository: { pullRequest: { reviewThreads: { nodes: ThreadNode[] } } };
     };
   }[];
-  return openThreads(
-    result.flatMap(
-      ({ data }) => data.repository.pullRequest.reviewThreads.nodes,
-    ),
-    settled,
+  if (
+    !Array.isArray(result) ||
+    result.length === 0 ||
+    result.some(
+      ({ data }) =>
+        !Array.isArray(data?.repository?.pullRequest?.reviewThreads?.nodes),
+    )
+  )
+    throw new Error("리뷰 스레드를 확인하지 못했다");
+  return result.flatMap(
+    ({ data }) => data.repository.pullRequest.reviewThreads.nodes,
   );
+}
+
+function loadThreads(repo: string, number: string, settled: number[]) {
+  return openThreads(loadThreadNodes(repo, number), settled);
+}
+
+type IssueComment = {
+  user: { login: string; type: string } | null;
+  body: string | null;
+};
+
+/** Codex 앱이 직접 게시한 현재 상태만 읽는다. 짧은 SHA, 요청 댓글, 이전 영수증은 완료 증거가 아니다. */
+function codexReviewedHead(comments: IssueComment[], head: string): boolean {
+  if (!/^[0-9a-f]{40}$/.test(head)) return false;
+  const summaries = comments.filter(
+    ({ user, body }) =>
+      user?.login === "chatgpt-codex-connector[bot]" &&
+      user.type === "Bot" &&
+      typeof body === "string" &&
+      body.startsWith("<!-- codex-pull-request-review-summary -->\n"),
+  );
+  if (summaries.length !== 1) return false;
+  const state = /^<!-- codex-review-state:v1 (.+) -->$/.exec(
+    summaries[0].body?.split("\n")[1] ?? "",
+  )?.[1];
+  if (!state) return false;
+  try {
+    const review = JSON.parse(state)?.code_review;
+    return (
+      review?.commit_sha === head &&
+      review.status === "completed" &&
+      review.has_any_findings === false &&
+      review.has_unresolved_findings === false
+    );
+  } catch {
+    return false;
+  }
 }
 
 /** 재지 못해도 리뷰는 게시한다. */
@@ -583,7 +626,8 @@ function publish(directory: string): void {
   const last = lastMark(
     pages(`repos/${repo}/pulls/${number}/reviews?per_page=100`),
   );
-  const threads = loadThreads(repo, number, last?.settled ?? []);
+  const nodes = loadThreadNodes(repo, number);
+  const threads = openThreads(nodes, last?.settled ?? []);
   if (env.REVIEW_NEEDED === "false") {
     // 준비할 때 이런 지적이 있었으면 모델을 불렀다. 여기 있는 것은 준비한 뒤에 닫혀 아무도 확인하지 않았다.
     const unchecked = threads.filter(({ resolved }) => resolved).length;
@@ -597,7 +641,38 @@ function publish(directory: string): void {
   const { result, used } = readParts(directory, threads);
   if (!result) {
     const warning = `Claude 사용량 소진 · PR #${number} · ${head} · 대체 요청 미발송`;
-    summary(warning, `orch-claude-review:v1 ${warning}`);
+    // 사용량 소진은 검토 결과가 아니다. 다른 모델의 완료 증거를 읽기만 하고
+    // 새 검토를 요청하거나 Claude 완료 기록을 남기지 않는다.
+    let reviewed = false;
+    if (
+      threads.length === 0 &&
+      nodes.every(({ isResolved }) => isResolved === true)
+    ) {
+      try {
+        reviewed = codexReviewedHead(
+          pages<IssueComment>(
+            `repos/${repo}/issues/${number}/comments?per_page=100`,
+          ),
+          head,
+        );
+      } catch {
+        // 조회 실패도 결정되지 않은 검토로 처리한다.
+      }
+    }
+    if (!reviewed) {
+      summary(warning, `orch-claude-review:v1 ${warning}`);
+      throw new Error(
+        "needs_review: 현재 커밋의 완료된 Codex 리뷰와 해결된 스레드를 확인하지 못했다",
+      );
+    }
+    const current = JSON.parse(
+      gh(["api", `repos/${repo}/pulls/${number}`]),
+    ) as Pull;
+    if (current.head.sha !== head)
+      throw new Error("needs_review: 리뷰 확인 중 PR 에 새 커밋이 올라왔다");
+    summary(
+      `Claude 사용량 소진 · Codex 리뷰 완료 확인 · PR #${number} · ${head}`,
+    );
     return;
   }
   const ancestor = git(".", ["merge-base", pull.base.sha, head]).trim();

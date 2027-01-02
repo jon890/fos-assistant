@@ -158,8 +158,14 @@ test("기록과 게시에서 명시적 소진만 경고하고 오류, 결과 누
   mkdirSync(join(cwd, "input", "1"), { recursive: true });
   writeFileSync(join(cwd, "input", "1", "paths.json"), '["a.ts"]');
   const execution = join(cwd, "claude-execution-output.json");
-  const run = (command: string, env: Record<string, string> = {}) =>
-    spawnSync(
+  const comments = join(cwd, "comments.json");
+  const threads = join(cwd, "threads.json");
+  const calls = join(cwd, "gh-calls.txt");
+  writeFileSync(comments, "[]");
+  writeFileSync(threads, "[]");
+  const run = (command: string, env: Record<string, string> = {}) => {
+    writeFileSync(calls, "");
+    return spawnSync(
       process.execPath,
       [resolve("scripts/pr/claude-review.ts"), command, "result"],
       {
@@ -178,19 +184,33 @@ test("기록과 게시에서 명시적 소진만 경고하고 오류, 결과 누
           CLAUDE_OUTCOME: "failure",
           RUNNER_TEMP: cwd,
           EXECUTION_FILE: execution,
+          FIXTURE_COMMENTS: comments,
+          FIXTURE_THREADS: threads,
+          FIXTURE_CALLS: calls,
           ...env,
         },
       },
     );
+  };
   // 조회만 허용하는 대역이다. 댓글이나 리뷰 게시 요청은 실패한다.
   writeFileSync(
     join(cwd, "gh"),
     `#!/usr/bin/env node
  const args=process.argv.slice(2).join(" ");
+ const {readFileSync,appendFileSync} = require("node:fs");
+ const priorCalls=readFileSync(process.env.FIXTURE_CALLS,"utf8");
+ appendFileSync(process.env.FIXTURE_CALLS,args+"\\n");
  if(args.includes("--method"))process.exit(1);
- if(args.includes("graphql"))console.log(JSON.stringify([{data:{repository:{pullRequest:{reviewThreads:{nodes:[]}}}}}]));
+ if(args.includes("graphql"))console.log(JSON.stringify([{data:{repository:{pullRequest:{reviewThreads:{nodes:JSON.parse(readFileSync(process.env.FIXTURE_THREADS,"utf8"))}}}}}]));
+ else if(args.includes("/comments?")) {
+   if(process.env.FIXTURE_COMMENTS_ERROR==="1")process.exit(1);
+   console.log(readFileSync(process.env.FIXTURE_COMMENTS,"utf8"));
+ }
  else if(args.includes("reviews?"))console.log("[]");
- else console.log(JSON.stringify({head:{sha:"${head}"},base:{sha:"${head}"},labels:[]}));
+ else {
+   const changed=process.env.FIXTURE_NEW_HEAD && priorCalls.includes("/comments?");
+   console.log(JSON.stringify({head:{sha:changed?process.env.FIXTURE_NEW_HEAD:"${head}"},base:{sha:"${head}"},labels:[]}));
+ }
  `,
     { mode: 0o755 },
   );
@@ -222,10 +242,108 @@ test("기록과 게시에서 명시적 소진만 경고하고 오류, 결과 누
   );
   const summaryFile = join(cwd, "summary.md");
   const published = run("publish", { GITHUB_STEP_SUMMARY: summaryFile });
-  assert.equal(published.status, 0, published.stdout);
-  const warning = `Claude 사용량 소진 · PR #7 · ${head} · 대체 요청 미발송`;
-  assert.equal(published.stdout, `orch-claude-review:v1 ${warning}\n`);
-  assert.equal(readFileSync(summaryFile, "utf8").trim(), warning);
+  assert.equal(published.status, 1, published.stdout);
+  assert.match(published.stdout, /needs_review/);
+  assert.match(published.stdout, /orch-claude-review:v1/);
+  assert.match(readFileSync(summaryFile, "utf8"), /Claude 사용량 소진/);
+
+  const codex = (
+    state: object = {},
+    user: object = { login: "chatgpt-codex-connector[bot]", type: "Bot" },
+  ) => ({
+    user,
+    body:
+      "<!-- codex-pull-request-review-summary -->\n" +
+      "<!-- codex-review-state:v1 " +
+      JSON.stringify({
+        code_review: {
+          commit_sha: head,
+          status: "completed",
+          has_any_findings: false,
+          has_unresolved_findings: false,
+          ...state,
+        },
+      }) +
+      " -->",
+  });
+  for (const entry of [
+    codex({ commit_sha: "b".repeat(40) }),
+    codex({ commit_sha: head.slice(0, 10) }),
+    codex({ status: "in_progress" }),
+    codex({ status: "failed" }),
+    codex({ has_any_findings: true }),
+    codex({ has_unresolved_findings: true }),
+    codex({ has_unresolved_findings: null }),
+    codex({}, { login: "someone", type: "User" }),
+    codex({}, { login: "chatgpt-codex-connector[bot]", type: "User" }),
+    { ...codex(), body: "<!-- codex-review-receipt:v1 -->" },
+    {
+      ...codex(),
+      body: "<!-- codex-pull-request-review-summary -->\n<!-- codex-review-state:v1 broken -->",
+    },
+  ]) {
+    writeFileSync(comments, JSON.stringify([[entry]]));
+    const pending = run("publish");
+    assert.equal(pending.status, 1, pending.stdout);
+    assert.match(pending.stdout, /needs_review/);
+  }
+  for (const response of [
+    "broken",
+    "{}",
+    "[]",
+    JSON.stringify([[codex(), codex()]]),
+  ]) {
+    writeFileSync(comments, response);
+    const pending = run("publish");
+    assert.equal(pending.status, 1, pending.stdout);
+    assert.match(pending.stdout, /needs_review/);
+  }
+  // 공식 요약을 읽을 뿐 요청 댓글이나 Claude 리뷰 기록을 게시하지 않는다.
+  writeFileSync(comments, JSON.stringify([[codex()]]));
+  const inaccessible = run("publish", { FIXTURE_COMMENTS_ERROR: "1" });
+  assert.equal(inaccessible.status, 1, inaccessible.stdout);
+  assert.match(inaccessible.stdout, /needs_review/);
+  const changed = run("publish", { FIXTURE_NEW_HEAD: "b".repeat(40) });
+  assert.equal(changed.status, 1, changed.stdout);
+  assert.match(changed.stdout, /needs_review/);
+  const verified = run("publish");
+  assert.equal(verified.status, 0, verified.stdout);
+  assert.match(verified.stdout, /Codex/);
+  assert.match(verified.stdout, new RegExp(head));
+  // 큐가 새 검토를 요청하게 만드는 소진 표시는 이미 완료된 검토에는 내지 않는다.
+  assert.doesNotMatch(verified.stdout, /orch-claude-review:v1/);
+  const repeated = run("publish");
+  assert.equal(repeated.status, 0, repeated.stdout);
+  assert.doesNotMatch(
+    readFileSync(calls, "utf8"),
+    /(?:comments|reviews).*--method/,
+  );
+  // 해결되지 않은 스레드는 동일 커밋의 clean 요약이 있어도 통과하지 않는다.
+  writeFileSync(
+    threads,
+    JSON.stringify([
+      {
+        isResolved: false,
+        path: "a.ts",
+        line: 1,
+        comments: {
+          nodes: [
+            {
+              databaseId: 9,
+              url: "",
+              body: "P2",
+              author: { login: "chatgpt-codex-connector", __typename: "Bot" },
+              authorAssociation: "NONE",
+            },
+          ],
+        },
+      },
+    ]),
+  );
+  const unresolved = run("publish");
+  assert.equal(unresolved.status, 1, unresolved.stdout);
+  assert.match(unresolved.stdout, /needs_review/);
+  writeFileSync(threads, "[]");
   const failures: Record<string, string>[] = [
     { REVIEW_JOB: "failure" },
     { REVIEW_KEY: "other" },

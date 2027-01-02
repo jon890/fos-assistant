@@ -1,7 +1,8 @@
 name: Claude 리뷰
 
 # PR 을 Claude 가 리뷰한다. 판단 기준은 docs/code-review.md, 범위 계산과 게시는 scripts/pr/claude-review.ts 가 갖는다.
-# claude-review 체크의 성공은 「지금 HEAD 를 리뷰했다」 는 뜻이다. 지적은 줄 댓글로 달려 해결할 때까지 머지를 막는다.
+# claude-review 체크의 성공은 「지금 HEAD 를 리뷰했다」 는 뜻이다. Claude 사용량 소진 때는 같은 HEAD 에서 완료된 Codex 리뷰를 확인한다.
+# 지적은 줄 댓글로 달려 해결할 때까지 머지를 막는다.
 #
 # 공개 저장소다. pull_request 는 포크 PR 에 비밀값을 주지 않는다. 포크 코드와 비밀값이 만나는 pull_request_target 을 쓰지 않는다.
 # 모델을 부르는 job 은 읽기 권한만, 게시하는 job 은 쓰기 권한만 갖고 PR 의 코드를 받지 않는다.
