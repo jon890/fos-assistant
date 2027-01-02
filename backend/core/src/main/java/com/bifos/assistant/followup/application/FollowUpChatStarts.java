@@ -13,6 +13,7 @@ import com.bifos.assistant.followup.application.dto.ChatStart;
 import com.bifos.assistant.followup.application.dto.FollowUpSnapshot;
 import com.bifos.assistant.followup.domain.FollowUp;
 import com.bifos.assistant.followup.domain.type.FollowUpStatus;
+import com.bifos.assistant.followup.infra.FollowUpStartDetails;
 import com.bifos.assistant.followup.infra.repository.FollowUpRepository;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
@@ -63,6 +64,7 @@ public class FollowUpChatStarts {
     private static final Set<FollowUpStatus> UNDOABLE = Set.of(FollowUpStatus.OPEN, FollowUpStatus.DONE);
 
     private final FollowUpRepository followUps;
+    private final FollowUpStartDetails details;
     private final FollowUpService service;
     private final ProposalHomes homes;
     private final ReactionLedger ledger;
@@ -109,6 +111,9 @@ public class FollowUpChatStarts {
             return false;
         }
         row.accept(now);
+        // 실제로 새 제안을 내린 경우에만 권한을 새 실행에 준다. 앞선 단추의 진행 자리는 지우지 않는다.
+        details.read(row).filter(detail -> detail.started() != null && detail.started().requiresCompletionConfirmation())
+            .ifPresent(detail -> details.write(row, detail.completionFromChat(rootExecutionId)));
         followUps.saveAndFlush(row);
         feedback.record(FollowUpService.feedbackOf(row, FeedbackEventType.ACCEPTED, FeedbackActor.USER, now).reason(STARTED_REASON));
         return true;

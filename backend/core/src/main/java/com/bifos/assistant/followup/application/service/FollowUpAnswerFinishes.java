@@ -124,15 +124,16 @@ public class FollowUpAnswerFinishes {
     /** 완료할 수 있는 시작이다. 단추의 완료 권한을 거두었으면 더 옛 대화 시작으로 돌아가지 않는다. */
     private Optional<Start> currentStart(FollowUp row) {
         Optional<StartDetail.Started> button = details.read(row).map(StartDetail::started);
-        if (button.isPresent()) {
-            return button.filter(kept -> !kept.requiresCompletionConfirmation())
-                .map(kept -> new Start(kept.conversationId(), true, kept.afterMessageId()));
+        if (button.isPresent() && !button.get().requiresCompletionConfirmation()) {
+            return button.map(kept -> new Start(kept.conversationId(), true, kept.afterMessageId()));
         }
-        return chatStarts.startExecution(row.userId(), row.publicId()).map(id -> {
-            Long conversationId = executions.findById(id).filter(run -> row.userId().equals(run.userId()))
-                .map(AgentExecution::conversationId).orElse(null);
-            return new Start(conversationId, false, id);
-        });
+        return chatStarts.startExecution(row.userId(), row.publicId())
+            .filter(id -> button.isEmpty() || id.equals(button.get().completionChatExecutionId()))
+            .map(id -> {
+                Long conversationId = executions.findById(id).filter(run -> row.userId().equals(run.userId()))
+                    .map(AgentExecution::conversationId).orElse(null);
+                return new Start(conversationId, false, id);
+            });
     }
 
 

@@ -55,6 +55,12 @@ public record StartDetail(String startText, Started started, Proposal proposal, 
     }
 
 
+    /** 되돌린 제안을 새 대화에서 시작했으면 새 실행에만 완료 권한을 준다. 단추의 진행 자리는 보존한다. */
+    public StartDetail completionFromChat(long executionId) {
+        return startedAt(new Started(started.conversationId(), started.afterMessageId(), true, executionId));
+    }
+
+
     /** 적을 것이 없는가. 시작 글이 없는 할 일의 시작 표시를 지운 뒤다. */
     public boolean blank() {
         return !hasStartText() && started == null;
@@ -106,13 +112,19 @@ public record StartDetail(String startText, Started started, Proposal proposal, 
      *
      * @param conversationId 넣은 대화 번호
      * @param afterMessageId 넣을 때 그 대화의 마지막 메시지 번호. 보낸 메시지는 이 번호 뒤에 있다
-     * @param completionConfirmationRequired 제목이나 기한만 고쳐 비서가 시작한 일로 바로 끝낼 수 없는가. 값이 없으면 그대로 완료할 수 있다
+     * @param completionConfirmationRequired 제목이나 기한만 고쳐 단추의 완료 권한을 거두었는가. 값이 없으면 그대로 완료할 수 있다
+     * @param completionChatExecutionId 그 뒤에 새로 받아들인 대화 시작의 실행 번호. 없으면 확인이 필요하다
      */
     @JsonInclude(JsonInclude.Include.NON_NULL)
-    public record Started(long conversationId, long afterMessageId, @Nullable Boolean completionConfirmationRequired) {
+    public record Started(long conversationId, long afterMessageId, @Nullable Boolean completionConfirmationRequired, @Nullable Long completionChatExecutionId) {
 
         public Started(long conversationId, long afterMessageId) {
-            this(conversationId, afterMessageId, null);
+            this(conversationId, afterMessageId, null, null);
+        }
+
+
+        public Started(long conversationId, long afterMessageId, @Nullable Boolean completionConfirmationRequired) {
+            this(conversationId, afterMessageId, completionConfirmationRequired, null);
         }
 
 

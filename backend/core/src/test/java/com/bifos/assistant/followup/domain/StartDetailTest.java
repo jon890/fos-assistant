@@ -16,5 +16,10 @@ class StartDetailTest {
         StartDetail revised = original.requireCompletionConfirmation();
         assertThat(StartDetail.decode(revised.encode())).contains(original.startedAt(new StartDetail.Started(1, 2, true)));
         assertThat(revised.startedAt(new StartDetail.Started(1, 3)).started().requiresCompletionConfirmation()).isFalse();
+
+        StartDetail chat = revised.completionFromChat(4);
+        assertThat(StartDetail.decode(chat.encode())).contains(original.startedAt(new StartDetail.Started(1, 2, true, 4L)));
+        assertThat(chat.requireCompletionConfirmation()).isEqualTo(revised);
+        assertThat(chat.startedAt(new StartDetail.Started(1, 3)).started().completionChatExecutionId()).isNull();
     }
 }

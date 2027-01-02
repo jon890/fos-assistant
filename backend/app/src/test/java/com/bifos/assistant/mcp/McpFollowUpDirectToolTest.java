@@ -1127,6 +1127,42 @@ class McpFollowUpDirectToolTest {
 
 
     @Test
+    @DisplayName("되돌린 제안을 다른 대화에서 새로 맡기면 고친 단추의 시작 자리는 보존하고 새 대화의 완료를 받는다")
+    void revisedButtonAllowsNewChatStartAfterUndo() throws Exception {
+        askedByHuman();
+        call(PROPOSE, suggested(TITLE));
+        UUID id = onlyRow().publicId();
+        String key = "follow-up:" + id;
+        assertThat(text(call(DONE, startedInChat(key)))).contains("\"status\":\"started\"");
+        FollowUp pressed = onlyRow();
+        startDetails.write(pressed, startDetails.read(pressed).orElseThrow().startedAt(new StartDetail.Started(conversation.id(), 0)));
+        followUps.saveAndFlush(pressed);
+        assertThat(text(call(DONE, json.createObjectNode().put("follow_up", key).put("title", OTHER_TITLE)))).contains("\"status\":\"revised\"");
+        // 이미 챙기는 할 일을 같은 대화가 다시 부르는 것은 새 시작이 아니다.
+        call(DONE, startedInChat(key));
+        toolStarted(run.id(), "web_search");
+        assertConfirmedOnly(call(DONE, json.createObjectNode().put("follow_up", key)));
+
+        chatStarts.undo(current(dad), id, run.id());
+        Conversation next = conversations.save(Conversation.startedBy(dad.id(), "다른 대화", agent.id(), Instant.now()));
+        String nextRoot = McpCallSigner.newRoot();
+        AgentExecution another = McpCallSigner.running(executions, agents, dad.id(), next.id(), PROFILE, nextRoot);
+        questions.link(another.id(), messages.save(ChatMessage.fromUser(next.id(), dad.id(), "다시 해 줘", Instant.now())).id());
+        assertThat(text(call(DONE, startedInChat(key), nextRoot))).contains("\"status\":\"started\"");
+        StartDetail.Started retained = startDetails.read(onlyRow()).orElseThrow().started();
+        assertThat(retained.conversationId()).isEqualTo(conversation.id());
+        assertThat(retained.afterMessageId()).isZero();
+        toolStarted(another.id(), "web_search");
+        assertThat(text(call(DONE, json.createObjectNode().put("follow_up", key), nextRoot))).contains("\"status\":\"done\"");
+        assertThat(onlyRow().status()).isEqualTo(FollowUpStatus.OPEN);
+        saveAnswer(run);
+        assertThat(onlyRow().status()).isEqualTo(FollowUpStatus.OPEN);
+        saveAnswer(another);
+        assertThat(onlyRow().status()).isEqualTo(FollowUpStatus.DONE);
+    }
+
+
+    @Test
     @DisplayName("지금 하기로 시작한 일이 예약 작업을 만드는 것으로 끝나면 비서가 그 할 일을 끝내고, 예약 작업은 남는다")
     void finishesAfterSchedulingStartedWork() throws Exception {
         askedByHuman();
