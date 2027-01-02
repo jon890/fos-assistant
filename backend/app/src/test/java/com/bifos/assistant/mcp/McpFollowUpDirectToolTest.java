@@ -1075,6 +1075,36 @@ class McpFollowUpDirectToolTest {
         followUps.saveAndFlush(started);
         assertThat(text(call(DONE, json.createObjectNode().put("follow_up", idOf(OTHER_TITLE)).put("due_at", "2027-01-06")))).contains("\"status\":\"revised\"");
         assertThat(rows()).allMatch(row -> row.dueAt() != null && row.status() == FollowUpStatus.OPEN);
+        assertThat(startDetails.read(rows().getLast())).isEmpty();
+    }
+
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"title", "due_at"})
+    @DisplayName("다르게 하기로 시작했지만 제목이나 기한만 고쳤으면 시작 글은 보존하고 다음 답에서 확인 없이 끝내지 않는다")
+    void revisedButtonStartNeedsConfirmation(String field) throws Exception {
+        askedByHuman();
+        call(PROPOSE, suggested(TITLE));
+        FollowUp pressed = onlyRow();
+        pressed.accept(Instant.now());
+        StartDetail original = startDetails.read(pressed).orElseThrow();
+        startDetails.write(pressed, original.startedAt(new StartDetail.Started(conversation.id(), 0)));
+        followUps.saveAndFlush(pressed);
+        String id = pressed.publicId().toString();
+
+        ObjectNode patch = json.createObjectNode().put("follow_up", id)
+            .put(field, "title".equals(field) ? OTHER_TITLE : "2027-01-05");
+        assertThat(text(call(DONE, patch))).contains("\"status\":\"revised\"");
+        saveAnswer(run);
+
+        String nextRoot = McpCallSigner.newRoot();
+        AgentExecution next = McpCallSigner.running(executions, agents, dad.id(), conversation.id(), PROFILE, nextRoot);
+        questions.link(next.id(), messages.save(ChatMessage.fromUser(conversation.id(), dad.id(), "이제 어떻게 됐어?", Instant.now())).id());
+        toolStarted(next.id(), "web_search");
+        assertConfirmedOnly(call(DONE, json.createObjectNode().put("follow_up", id), nextRoot));
+        saveAnswer(next);
+        assertThat(onlyRow().status()).isEqualTo(FollowUpStatus.OPEN);
+        assertThat(startDetails.read(onlyRow())).contains(original);
     }
 
 
@@ -1117,6 +1147,7 @@ class McpFollowUpDirectToolTest {
         assertThat(text(call(DONE, json.createObjectNode().put("follow_up", idOf(TITLE))))).contains("\"status\":\"confirm\"");
         assertThat(onlyRow().status()).isEqualTo(FollowUpStatus.OPEN);
         assertThat(text(call(DONE, json.createObjectNode().put("follow_up", idOf(TITLE)).put("due_at", "2027-01-05")))).as("미루기는 한다").contains("\"status\":\"revised\"");
+        assertThat(startDetails.read(onlyRow()).orElseThrow().started()).isNotNull();
     }
 
 
