@@ -2,7 +2,11 @@ package com.bifos.assistant.browser.login.application;
 
 import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.verifyNoInteractions;
 
+import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.browser.login.application.dto.ReceivedLogin;
 import com.bifos.assistant.browser.login.application.dto.LoginCardState;
 import com.bifos.assistant.browser.login.application.dto.LoginJudgeAsk;
@@ -20,6 +24,8 @@ import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 @DisplayName("간편 로그인 복귀 때의 제공자 값 분리")
 class LoginEntryProviderReturnTest {
@@ -114,6 +120,64 @@ class LoginEntryProviderReturnTest {
         entry.savedValuesSite = "example.com";
         entry.submitted(JudgeDoubles.sent("momo-id.net", "accounts.momo-id.net", "other-user", null, AT));
         assertThat(entry.savedValuesSite).isEqualTo("example.com");
+    }
+
+
+    /** 받은 값을 앞 단계에 내고 다음 비밀번호 화면을 기다리는 기록이다. */
+    private List<byte[]> staged() {
+        entry.site = "example.com";
+        entry.tab = site;
+        entry.hold(credentials("first-user", "first-secret"), entry.site, AT);
+        entry.stagedPassword = new LoginEntry.StagedPassword(entry.site, site.tab(), site.loginHost(), 1);
+        entry.submits = 1;
+        return entry.receivedToMask();
+    }
+
+
+    @ParameterizedTest
+    @ValueSource(strings = {"화면 열기", "다른 누르기", "만료", "닫기", "다른 사이트"})
+    @DisplayName("다음 화면에 넣기 전 자동 이어 넣기가 끝나면 쥔 비밀번호 바이트가 지워진다")
+    void cancelsStagedPassword(String action) {
+        List<byte[]> held = staged();
+        switch (action) {
+            case "화면 열기" -> entry.screenOpened();
+            case "다른 누르기" -> entry.pressed();
+            case "만료" -> entry.wipeOutlived(AT.plusSeconds(1));
+            case "닫기" -> entry.wipe();
+            default -> entry.heldFor("other.example.net");
+        }
+        assertThat(entry.stagedPassword).isNull();
+        assertThat(held).allSatisfy(value -> assertThat(value).containsOnly((byte)0));
+    }
+
+
+    @Test
+    @DisplayName("다른 일이 카드에서 이어 넣으려 해도 앞 일의 비밀번호를 쓰지 않고 지운다")
+    void otherWorkCancelsStagedPassword() {
+        List<byte[]> held = staged();
+        BrowserLogins logins = mock(BrowserLogins.class);
+        LoginCardState state = new LoginCardState(entry.site, entry.site, LoginStep.JUDGING, List.of(), null, site.tab());
+
+        assertThat(LoginCards.resumeStagedPassword(logins, entry, new BrowserKey(1L, "another-work"), state)).isSameAs(state);
+
+        verifyNoInteractions(logins);
+        assertThat(entry.stagedPassword).isNull();
+        assertThat(held).allSatisfy(value -> assertThat(value).containsOnly((byte)0));
+    }
+
+
+    @Test
+    @DisplayName("정기 정리 전에 받은 값의 수명이 지나도 넣지 않고 지운다")
+    void expiredStagedPasswordIsNotResumed() {
+        List<byte[]> held = staged();
+        BrowserLogins logins = mock(BrowserLogins.class);
+        when(logins.now()).thenReturn(AT.plus(BrowserLogins.LIFETIME));
+        LoginCardState state = new LoginCardState(entry.site, entry.site, LoginStep.JUDGING, List.of(), null, site.tab());
+
+        assertThat(LoginCards.resumeStagedPassword(logins, entry, entry.browserKey, state)).isSameAs(state);
+
+        assertThat(entry.stagedPassword).isNull();
+        assertThat(held).allSatisfy(value -> assertThat(value).containsOnly((byte)0));
     }
 
 

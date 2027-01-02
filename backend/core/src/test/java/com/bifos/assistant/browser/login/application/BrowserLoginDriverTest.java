@@ -720,6 +720,27 @@ class BrowserLoginDriverTest {
 
 
     @Test
+    @DisplayName("판단 없이 실제 칸으로 넣을 때는 카드에서 미리 받는 비밀번호를 아이디 화면에 보내지 않는다")
+    void usernameFirstUsesOnlyActualFields() {
+        onNavigate = url -> page(LOGIN, "username");
+        onSubmit = page -> page("https://nid.naver.com/password", "password");
+        LoginTab tab = open();
+
+        Judged refused = driver.fill(browser(OWNER), tab, LoginForm.Progress.FRESH, values("username", USER, "password", SECRET), SITE);
+        assertThat(refused.submitted()).isFalse();
+        assertThat(typed).isEmpty();
+        Judged username = driver.fill(browser(OWNER), tab, LoginForm.Progress.FRESH, values("username", USER), SITE);
+        assertThat(username.submitted()).isTrue();
+        assertThat(typed.get(tab.tab())).containsExactly(USER);
+
+        onSubmit = page -> page("https://nid.naver.com/code", "code");
+        Judged password = driver.fill(browser(OWNER), tab, username.progress(), values("password", SECRET), SITE);
+        assertThat(password.step()).isEqualTo(LoginStep.CODE);
+        assertThat(typed.get(tab.tab())).containsExactly(USER, SECRET);
+    }
+
+
+    @Test
     @DisplayName("같은 문서에 aria-invalid 가 뜨면 WRONG 이고 넣은 칸을 비운다")
     void wrongOnSameDocumentClearsFields() {
         onSubmit = page -> {

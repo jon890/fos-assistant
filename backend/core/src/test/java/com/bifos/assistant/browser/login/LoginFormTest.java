@@ -47,7 +47,9 @@ class LoginFormTest {
     @Test
     @DisplayName("아이디만 받는 화면은 USERNAME, 비밀번호만 남은 다음 화면은 비밀번호 칸 하나다")
     void usernameFirst() {
-        assertThat(form(LOGIN, FIRST, false, "username").step(LoginForm.Progress.FRESH)).isEqualTo(LoginStep.USERNAME);
+        LoginForm first = form(LOGIN, FIRST, false, "username");
+        assertThat(first.step(LoginForm.Progress.FRESH)).isEqualTo(LoginStep.USERNAME);
+        assertThat(first.cardFields(LoginStep.USERNAME)).containsExactly("username", "password");
 
         LoginForm next = form(LOGIN, FIRST + 5, false, "password");
         assertThat(next.step(submitted(LoginStep.USERNAME, "username"))).isEqualTo(LoginStep.CREDENTIALS);

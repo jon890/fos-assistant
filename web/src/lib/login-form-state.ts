@@ -7,6 +7,42 @@ import {
 
 export type LoginValues = Partial<Record<LoginField, string>>;
 
+/** 첫 아이디 화면에서만 비밀번호를 미리 넣을 수 있다. 비밀번호 없이 진행할 수도 있다. */
+export function optionalPassword(card: LoginCardState | null): boolean {
+  return card?.step === "USERNAME" && card.fields.includes("username");
+}
+
+/** 안내된 필수 칸을 모두 입력했는지 검사한다. 선택 칸은 공란이어도 된다. */
+export function loginValuesReady(
+  card: LoginCardState | null,
+  values: LoginValues,
+): boolean {
+  return (
+    card !== null &&
+    card.fields.length > 0 &&
+    card.fields.every(
+      (field) =>
+        (field === "password" && optionalPassword(card)) ||
+        Boolean(values[field]),
+    )
+  );
+}
+
+/** 선택 비밀번호를 쓰지 않았으면 빈 값 자체를 전송하지 않는다. */
+export function submittedLoginValues(
+  card: LoginCardState,
+  values: LoginValues,
+): LoginValues {
+  return Object.fromEntries(
+    card.fields
+      .filter(
+        (field) =>
+          !(field === "password" && optionalPassword(card) && !values[field]),
+      )
+      .map((field) => [field, values[field] ?? ""]),
+  );
+}
+
 /** 로그인 카드의 칸에 넣던 값과, 그 값을 비울 때 필요한 기록이다. 새로 받은 카드마다 `receiveCard` 를 한 번 부른다. */
 export type LoginForm = {
   values: LoginValues;

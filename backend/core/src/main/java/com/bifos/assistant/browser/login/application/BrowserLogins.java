@@ -238,6 +238,12 @@ public class BrowserLogins {
 
 
     private LoginCardState viewTab(LoginEntry entry, BrowserKey browserKey, boolean judgeNow) {
+        if (entry.stagedPassword != null && !entry.browserKey.equals(browserKey)) {
+            // 다른 일이 카드 상태를 읽어도 앞 일에서 받은 비밀번호를 이어 넣지 않는다
+            entry.dropHeld();
+            entry.step = LoginStep.UNKNOWN;
+            return LoginCards.state(entry, null).withScreen(LoginCardState.PRIMARY);
+        }
         if (entry.dialogOpen) {
             // 닫지 않은 확인 창이 떠 있으면 탭의 스크립트가 멈춰 화면을 읽지 못한다. 사람이 원격 화면에서 답을 고른다
             entry.step = LoginStep.UNKNOWN;
@@ -264,6 +270,18 @@ public class BrowserLogins {
         LoginCardState card = judgeNow ? judgedEnd(entry, state) : readEnd(entry, state);
         if (entry.firstWaiting && !entry.finished) {
             card = resumeFirst(entry, browserKey, card);
+        }
+        if (entry.stagedPassword != null && !entry.finished) {
+            boolean submitting = entry.submitting;
+            entry.submitting = true;
+            try {
+                card = LoginCards.resumeStagedPassword(this, entry, browserKey, card);
+            } finally {
+                entry.submitting = submitting;
+                if (entry.pressedKind == null && !submitting) {
+                    entry.stopDialogs();
+                }
+            }
         }
         // 접힌 카드를 뒤 따라가기가 정할 때도 이 길이다. 제출 요청 안의 판단과 같이 한 번만 다시 넣는다
         return notDone(entry, unpressed(entry, unfilled(entry, card)));
@@ -525,7 +543,9 @@ public class BrowserLogins {
             finish(entry);
             return LoginCards.state(entry, null);
         }
-        return fillAndApply(entry, browserKey, values, clock.instant());
+        Instant at = clock.instant();
+        return cards.splitCredentials(this, judging, entry, browserKey, values, at)
+            .orElseGet(() -> fillAndApply(entry, browserKey, values, at));
     }
 
 
@@ -610,6 +630,10 @@ public class BrowserLogins {
 
     /** 판단 없이 판정 식으로 넣는다. 새로 열지 않은 계정 화면이면 지금 열린 주소가 어디든 넣지 않는다. */
     private Judged fillUnjudged(LoginEntry entry, LoginValues values) {
+        if (entry.stagedFillHost != null) {
+            log.warn("login fill skipped reason=staged_password_unjudged site={}", entry.workingSite());
+            return new Judged(LoginStep.UNKNOWN, null, entry.progress);
+        }
         if (entry.provider != null && entry.provider.notFresh()) {
             log.warn("login fill skipped reason=account_not_fresh site={}", entry.workingSite());
             return new Judged(LoginStep.UNKNOWN, null, entry.progress);

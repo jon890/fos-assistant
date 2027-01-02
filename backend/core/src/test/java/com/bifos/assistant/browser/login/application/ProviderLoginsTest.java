@@ -1619,6 +1619,205 @@ class ProviderLoginsTest {
     }
 
 
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    @DisplayName("아이디부터 받는 사이트와 제공자는 로그인 카드 한 장에서 두 값을 받고 순서대로 넣은 뒤 인증번호만 따로 묻는다")
+    void oneCardForUsernameThenPassword(boolean provider) {
+        accountText = USER;
+        String tab = provider ? POPUP : LOGIN_TAB;
+        String url = provider ? ACCOUNT_LOGIN : SITE_LOGIN;
+        LoginCardState initial;
+        if (provider) {
+            onProviderPress = () -> openPopup(POPUP, page(url, List.of("username"), List.of()));
+            initial = choose(LABEL);
+        } else {
+            pages.put("STUCK", page(url, List.of("username"), List.of(LABEL)));
+            initial = card();
+        }
+        assertThat(initial.fields()).containsExactly("username", "password");
+        String codeUrl = url + "/code";
+        answers.put(codeUrl, "{\"login\": true, \"stage\": \"code\", \"code\": 0, \"service\": \"" + (provider ? "provider" : "site") + "\"}");
+        onFormSubmit = () -> {
+            if (typed.size() == 1) {
+                pages.put(tab, page(url, List.of("password"), List.of()));
+            } else {
+                pages.put(tab, page(codeUrl, List.of("code"), List.of()));
+                replaceTarget(tab, codeUrl);
+            }
+        };
+
+        LoginCardState code = CardFollows.unfold(logins, OWNER, KEY,
+            logins.submit(browser(OWNER), KEY, "STUCK", values("username", USER, "password", SECRET), 41L));
+
+        assertThat(typed).containsExactly(tab + ":" + USER, tab + ":" + SECRET);
+        assertThat(code.step()).isEqualTo(LoginStep.CODE);
+        assertThat(code.fields()).containsExactly("code");
+        assertThat(judgeInputs).noneMatch(input -> input.contains(SECRET));
+    }
+
+
+    @Test
+    @DisplayName("아이디를 낸 뒤 다른 제공자 사이트로 옮겨 가면 앞서 받은 비밀번호를 넣지 않는다")
+    void stagedPasswordNeverFollowsDifferentProviderSite() {
+        onProviderPress = () -> openPopup(POPUP, page(ACCOUNT_LOGIN, List.of("username"), List.of()));
+        assertThat(choose(LABEL).fields()).containsExactly("username", "password");
+        onFormSubmit = () -> {
+            pages.put(POPUP, page(WRONG_LOGIN, List.of("password"), List.of()));
+            replaceTarget(POPUP, WRONG_LOGIN);
+        };
+
+        CardFollows.unfold(logins, OWNER, KEY,
+            logins.submit(browser(OWNER), KEY, "STUCK", values("username", USER, "password", SECRET), 41L));
+        card();
+
+        assertThat(typed).containsExactly(POPUP + ":" + USER);
+        assertThat(logins.entry(browser(OWNER), KEY).orElseThrow().holds("momo-id.net", "password")).isFalse();
+        assertThat(judgeInputs).noneMatch(input -> input.contains(SECRET));
+    }
+
+
+    @ParameterizedTest
+    @ValueSource(strings = {"같은 계정", "다른 계정", "계정 없음"})
+    @DisplayName("비밀번호 화면을 로그인하려는 계정으로 판단하지 못하면 쥔 비밀번호를 버리고 새로 묻는다")
+    void stagedPasswordRequiresSignedOutAccount(String account) {
+        String next = ACCOUNT_LOGIN + "/password-account-unconfirmed";
+        answers.put(next, "{\"login\": true, \"stage\": \"credentials\", \"passwordField\": 0, \"submit\": 1, \"service\": \"provider\"}");
+        accountText = switch (account) {
+            case "같은 계정" -> USER;
+            case "다른 계정" -> "other-user";
+            default -> null;
+        };
+        onProviderPress = () -> openPopup(POPUP, page(ACCOUNT_LOGIN, List.of("username"), List.of()));
+        assertThat(choose(LABEL).fields()).containsExactly("username", "password");
+        popupMovesOnSubmit(page(next, List.of("password"), List.of()));
+
+        LoginCardState state = CardFollows.unfold(logins, OWNER, KEY,
+            logins.submit(browser(OWNER), KEY, "STUCK", values("username", USER, "password", SECRET), 41L));
+
+        assertThat(state.step()).isEqualTo(LoginStep.CREDENTIALS);
+        assertThat(state.fields()).containsExactly("password");
+        assertThat(card().fields()).containsExactly("password");
+        assertThat(typed).containsExactly(POPUP + ":" + USER);
+        assertThat(logins.entry(browser(OWNER), KEY).orElseThrow().holds("momo-id.net", "password")).isFalse();
+        assertThat(judgeInputs).noneMatch(input -> input.contains(SECRET));
+        assertThat(savedSites).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("판단이 고른 로그인 계정의 글이 판단 뒤 바뀌면 자동 제출하지 않는다")
+    void stagedPasswordNeverFollowsTextChangeAfterJudgment() {
+        String next = ACCOUNT_LOGIN + "/password";
+        answers.put(next, "{\"login\": true, \"stage\": \"credentials\", \"passwordField\": 0, \"submit\": 1, \"service\": \"provider\", \"signedOutAccount\": 0}");
+        accountText = "account-123";
+        onProviderPress = () -> openPopup(POPUP, page(ACCOUNT_LOGIN, List.of("username"), List.of()));
+        assertThat(choose(LABEL).fields()).containsExactly("username", "password");
+        popupMovesOnSubmit(page(next, List.of("password"), List.of()));
+        onJudge = screen -> {
+            if (screen.url.equals(next)) {
+                // 숫자를 지운 판단 지문은 같지만 실제 보이는 계정은 달라졌다
+                accountText = "account-456";
+            }
+        };
+
+        CardFollows.unfold(logins, OWNER, KEY,
+            logins.submit(browser(OWNER), KEY, "STUCK", values("username", "account-123", "password", SECRET), 41L));
+
+        assertThat(typed).containsExactly(POPUP + ":account-123");
+        assertThat(logins.entry(browser(OWNER), KEY).orElseThrow().holds("momo-id.net", "password")).isFalse();
+        assertThat(savedSites).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("아이디를 낸 직후 로그인됐으면 미리 받은 비밀번호를 제출하거나 저장하지 않는다")
+    void stagedPasswordNeverStoredOnImmediateDone() {
+        pages.put("STUCK", page(SITE_LOGIN, List.of("username"), List.of(LABEL)));
+        assertThat(card().fields()).containsExactly("username", "password");
+        String done = SITE_LOGIN + "/done";
+        answers.put(done, "{\"login\": true, \"stage\": \"done\", \"service\": \"site\"}");
+        onFormSubmit = () -> {
+            pages.put(LOGIN_TAB, page(done, List.of(), List.of()));
+            replaceTarget(LOGIN_TAB, done);
+        };
+
+        LoginCardState state = CardFollows.unfold(logins, OWNER, KEY,
+            logins.submit(browser(OWNER), KEY, "STUCK", values("username", USER, "password", SECRET), 41L));
+
+        assertThat(state.step()).isEqualTo(LoginStep.DONE);
+        assertThat(typed).containsExactly(LOGIN_TAB + ":" + USER);
+        assertThat(savedSites).isEmpty();
+        assertThat(judgeInputs).noneMatch(input -> input.contains(SECRET));
+    }
+
+
+    @Test
+    @DisplayName("아이디만 제출해 인증번호로 진행할 때 선택 비밀번호를 요구하거나 저장하지 않는다")
+    void optionalPasswordAllowsPasswordless() {
+        onProviderPress = () -> openPopup(POPUP, page(ACCOUNT_LOGIN, List.of("username"), List.of()));
+        LoginCardState first = choose(LABEL);
+        assertThat(first.step()).isEqualTo(LoginStep.USERNAME);
+        assertThat(first.fields()).containsExactly("username", "password");
+        String next = ACCOUNT_LOGIN + "/code";
+        answers.put(next, "{\"login\": true, \"stage\": \"code\", \"code\": 0, \"service\": \"provider\"}");
+        popupMovesOnSubmit(page(next, List.of("code"), List.of()));
+
+        LoginCardState state = CardFollows.unfold(logins, OWNER, KEY,
+            logins.submit(browser(OWNER), KEY, "STUCK", values("username", USER), 41L));
+
+        assertThat(state.fields()).containsExactly("code");
+        assertThat(typed).containsExactly(POPUP + ":" + USER);
+        assertThat(savedSites).isEmpty();
+    }
+
+
+    @ParameterizedTest
+    @ValueSource(strings = {"다른 계정", "다른 호스트", "비밀번호 없는 인증", "결제 화면"})
+    @DisplayName("비밀번호를 미리 받은 차례라도 같은 계정과 호스트의 정상 로그인 화면이 아니면 넣지 않고 지운다")
+    void stagedPasswordRefusesOtherScope(String kind) {
+        onProviderPress = () -> openPopup(POPUP, page(ACCOUNT_LOGIN, List.of("username"), List.of()));
+        assertThat(choose(LABEL).fields()).containsExactly("username", "password");
+        accountText = kind.equals("다른 계정") ? "other-user" : USER;
+        String next = kind.equals("다른 호스트") ? "https://new.momo-id.net/password" : ACCOUNT_LOGIN + "/next";
+        boolean code = kind.equals("비밀번호 없는 인증");
+        if (code) {
+            answers.put(next, "{\"login\": true, \"stage\": \"code\", \"code\": 0, \"service\": \"provider\"}");
+        }
+        paymentScreen = kind.equals("결제 화면");
+        popupMovesOnSubmit(page(next, List.of(code ? "code" : "password"), List.of()));
+
+        CardFollows.unfold(logins, OWNER, KEY,
+            logins.submit(browser(OWNER), KEY, "STUCK", values("username", USER, "password", SECRET), 41L));
+
+        assertThat(typed).containsExactly(POPUP + ":" + USER);
+        assertThat(logins.entry(browser(OWNER), KEY).orElseThrow().holds("momo-id.net", "password")).isFalse();
+        assertThat(judgeInputs).noneMatch(input -> input.contains(SECRET));
+        assertThat(savedSites).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("아이디 다음에 로그인 비밀번호가 아닌 2차 비밀번호 화면이면 쥔 로그인 비밀번호를 넣지 않는다")
+    void stagedPasswordNeverFillsSecondPasswordScreen() {
+        String pin = ACCOUNT_LOGIN + "/pin";
+        answers.put(pin, "{\"login\": true, \"stage\": \"human\", \"secondPasswordScreen\": true, \"service\": \"provider\"}");
+        onProviderPress = () -> openPopup(POPUP, page(ACCOUNT_LOGIN, List.of("username"), List.of()));
+        assertThat(choose(LABEL).fields()).containsExactly("username", "password");
+        onFormSubmit = () -> {
+            pages.put(POPUP, page(pin, List.of("password"), List.of()));
+            replaceTarget(POPUP, pin);
+        };
+
+        LoginCardState state = CardFollows.unfold(logins, OWNER, KEY,
+            logins.submit(browser(OWNER), KEY, "STUCK", values("username", USER, "password", SECRET), 41L));
+
+        assertThat(state.step()).isEqualTo(LoginStep.HUMAN);
+        assertThat(typed).containsExactly(POPUP + ":" + USER);
+        assertThat(logins.entry(browser(OWNER), KEY).orElseThrow().holds("momo-id.net", "password")).isFalse();
+        assertThat(judgeInputs).noneMatch(input -> input.contains(SECRET));
+    }
+
+
     @Test
     @DisplayName("제공자 아이디와 비밀번호를 다른 화면에서 받으면 복귀 뒤에도 둘 다 제공자 사이트에 저장한다")
     void providerCredentialsAcrossScreensAreSavedTogether() {

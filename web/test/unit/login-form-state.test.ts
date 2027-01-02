@@ -6,7 +6,9 @@ import {
 } from "../../src/lib/handoff-login.ts";
 import {
   EMPTY_LOGIN_FORM,
+  loginValuesReady,
   receiveCard,
+  submittedLoginValues,
   type LoginForm,
 } from "../../src/lib/login-form-state.ts";
 
@@ -84,4 +86,27 @@ test("사이트가 연달아 바뀌면 마지막에 비운 종류가 남고, 화
     card({ site: "third.net", step: "CODE", fields: ["code"] }),
   );
   assert.equal(asked.cleared, null);
+});
+
+test("아이디 화면에서 비밀번호를 넣지 않고 로그인하면 빈 비밀번호를 보내지 않는다", () => {
+  const first = card({ step: "USERNAME" });
+  assert.equal(loginValuesReady(first, { username: "me" }), true);
+  assert.equal(loginValuesReady(first, { password: "합성값" }), false);
+  assert.deepEqual(submittedLoginValues(first, { username: "me" }), {
+    username: "me",
+  });
+  assert.deepEqual(
+    submittedLoginValues(first, { username: "me", password: "합성값" }),
+    { username: "me", password: "합성값" },
+  );
+  assert.equal(loginValuesReady(card(), { username: "me" }), false);
+  const code = card({ step: "CODE", fields: ["code"] });
+  assert.deepEqual(
+    submittedLoginValues(code, {
+      username: "me",
+      password: "합성값",
+      code: "123456",
+    }),
+    { code: "123456" },
+  );
 });

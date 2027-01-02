@@ -153,6 +153,11 @@ public class LoginFill {
         LoginForm.Progress progress = driver.progress(entry.browserKey, tab.loginHost(), before.submitted(), before.submittedOrigin(), before.filled());
         Judged current = new Judged(form.step(progress), form, progress);
         JudgeSlot.Result source = entry.shown;
+        LoginScreenDigest stagedScreen = entry.stagedFillHost == null ? null : source.digest();
+        if (stagedScreen != null && !stagedScreen.equals(digest)) {
+            skipped(entry, "staged_password_screen_changed");
+            return current;
+        }
         Optional<Picks> picks = picks(source, digest, values.fields());
         String missed = null;
         if (picks.isEmpty()) {
@@ -176,6 +181,12 @@ public class LoginFill {
                     // 저장한 값을 서버가 넣던 때가 아니라 사람이 낸 값일 때만 카드에 까닭을 알린다
                     entry.refuse(entry.workingSite());
                 }
+            } else if (stagedScreen != null && (!stagedScreen.equals(digest) || !entry.stagedFillHost.equals(digest.host())
+                || source == null || source.judgment() == null || !source.judgment().login()
+                || source.judgment().stage() != JudgeStage.CREDENTIALS || source.judgment().username() != null
+                || source.judgment().password() == null || source.judgment().captcha() != null || source.judgment().flow().secondPassword()
+                || !LoginCards.stagedAccountMatches(entry, source, digest))) {
+                blocked = new Blocked("staged_password_scope_changed", null, null, false);
             } else if (picks.isEmpty()) {
                 blocked = new Blocked(missed, null, null, true);
             } else if (account != null && !(SignedOutAccount.matches(source, account) && SignedOutAccount.matches(source, digest, account))) {
@@ -183,7 +194,7 @@ public class LoginFill {
                 blocked = new Blocked("account_unmatched", null, null, false);
             } else {
                 blocked = check(entry, source, digest, picks.get(), values.fields());
-                if (blocked == null && account != null) {
+                if (blocked == null && (account != null || entry.stagedFillHost != null)) {
                     blocked = passwordOnlyRefusal(target, tab, picks.get());
                 }
             }

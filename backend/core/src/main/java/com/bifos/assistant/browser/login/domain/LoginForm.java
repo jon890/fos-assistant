@@ -57,8 +57,20 @@ public record LoginForm(String url, double timeOrigin, boolean newPassword, List
     }
 
 
-    /** 카드에 보일 칸이다. 단계에 따라 아이디, 비밀번호, 인증번호 가운데 화면에 있는 것만이다. */
+    /** 첫 로그인 카드에 보일 칸이다. 아이디만 먼저 받는 화면도 다음 비밀번호를 함께 받는다. */
     public List<String> cardFields(LoginStep step) {
+        return cardFields(step, true);
+    }
+
+
+    /** 제출 뒤 다시 아이디를 묻는 화면은 실제 칸만 보인다. */
+    public List<String> cardFields(LoginStep step, boolean first) {
+        return first && step == LoginStep.USERNAME ? List.of("username", "password") : screenFields(step);
+    }
+
+
+    /** 실제 화면에서 넣을 칸이다. 카드에서 미리 받은 값과 분리한다. */
+    public List<String> screenFields(LoginStep step) {
         return switch (step) {
             case CREDENTIALS, WRONG -> count("username") > 0 ? List.of("username", "password") : List.of("password");
             case USERNAME -> List.of("username");

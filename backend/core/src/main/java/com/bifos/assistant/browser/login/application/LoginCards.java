@@ -18,6 +18,7 @@ import com.bifos.assistant.browser.login.domain.LoginJudgment;
 import com.bifos.assistant.browser.login.domain.LoginMethod;
 import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
 import com.bifos.assistant.browser.login.domain.LoginSites;
+import com.bifos.assistant.browser.login.domain.SignedOutAccount;
 import com.bifos.assistant.browser.login.domain.type.JudgeStage;
 import com.bifos.assistant.browser.login.domain.type.JudgeStatus;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
@@ -159,7 +160,7 @@ public class LoginCards {
             // 같은 탭이 이미 사람이 풀어야 하는 화면으로 판단됐다. 아이디 칸을 먼저 받지 않고 무엇이 떴는지 알린다
             return Optional.of(human(waiting.site(), stuckTab, human.message(), human.method()));
         }
-        return Optional.of(new LoginCardState(waiting.site(), LoginSites.name(waiting.site()), LoginStep.CREDENTIALS, List.of("username", "password"),
+        return Optional.of(new LoginCardState(waiting.site(), LoginSites.name(waiting.site()), LoginStep.USERNAME, List.of("username", "password"),
             null, stuckTab).withScreen(LoginCardState.SECONDARY));
     }
 
@@ -320,19 +321,118 @@ public class LoginCards {
             return Optional.of(fillHeld(logins, entry, browserKey, "username", "password"));
         }
         if (credentials && judgment.username() != null && judgment.password() == null && entry.holds(site, "username")) {
-            LoginCardState state = fillHeld(logins, entry, browserKey, "username");
-            if (!entry.finished && entry.holds(entry.workingSite(), "password") && entry.progress.submitted().isPresent() && state.step() == LoginStep.JUDGING) {
-                // 아이디 뒤 화면의 판단이 뒤에서 돈다. 새 판단을 부르지 않고 그 판단이 끝나기를 기다려 카드를 다시 만든다
-                judging.nowOn(entry, entry.working().tab());
-                state = logins.viewTab(entry, browserKey);
-            }
-            if (!entry.finished && entry.holds(entry.workingSite(), "password") && entry.progress.submitted().isPresent() && state.fields().equals(List.of("password"))) {
-                // 아이디를 먼저 받는 사이트다. 다음 화면의 비밀번호 칸에 받은 비밀번호를 넣는다
-                state = fillHeld(logins, entry, browserKey, "password");
-            }
-            return Optional.of(state);
+            return Optional.of(fillHeldUsername(logins, judging, entry, browserKey));
         }
         return Optional.empty();
+    }
+
+
+    /** 판단한 첫 아이디 화면의 카드에서도 받은 두 값을 먼저 쥐고 아이디만 낸다. 실제로 고른 칸과 판단이 없으면 기존 넣기를 쓴다. */
+    Optional<LoginCardState> splitCredentials(BrowserLogins logins, LoginJudging judging, LoginEntry entry, BrowserKey browserKey,
+        LoginValues values, Instant at) {
+        if (!values.fields().equals(Set.of("username", "password")) || entry.submittedInFlow() || entry.newPassword
+            || entry.secondPasswordSeen || entry.onlySecondPassword) {
+            return Optional.empty();
+        }
+        LoginJudgment judgment = entry.shown == null ? null : entry.shown.judgment();
+        boolean usernameFirst = judgment == null ? entry.step == LoginStep.USERNAME || entry.stuckStep == LoginStep.USERNAME
+            : judgment.login() && judgment.stage() == JudgeStage.CREDENTIALS && judgment.username() != null && judgment.password() == null
+                && judgment.captcha() == null;
+        if (!usernameFirst) {
+            return Optional.empty();
+        }
+        if (!entry.browserKey.equals(browserKey)) {
+            entry.dropHeld();
+            entry.step = LoginStep.UNKNOWN;
+            return Optional.of(state(entry, null).withScreen(LoginCardState.PRIMARY));
+        }
+        entry.hold(values, entry.workingSite(), at);
+        return Optional.of(fillHeldUsername(logins, judging, entry, browserKey));
+    }
+
+
+    /** 아이디를 먼저 실제로 낸 뒤 같은 로그인 탭의 비밀번호 칸이 정해질 때까지 받은 비밀번호를 쥔다. */
+    private static LoginCardState fillHeldUsername(BrowserLogins logins, LoginJudging judging, LoginEntry entry, BrowserKey browserKey) {
+        String site = entry.workingSite();
+        String tab = entry.working().tab();
+        String host = entry.shown == null ? entry.working().loginHost() : entry.shown.digest().host();
+        int before = entry.submits;
+        // 아이디 제출이 곧바로 끝이나 승인으로 이어져도 내지 않은 비밀번호를 저장 후보로 옮기지 않는다
+        entry.heldOnlyForStagedPassword = true;
+        LoginCardState state = fillHeld(logins, entry, browserKey, "username");
+        if (entry.finished || !entry.holds(site, "password")) {
+            return state;
+        }
+        if (entry.unfilled || entry.submits != before + 1 || !site.equals(entry.workingSite()) || !tab.equals(entry.working().tab())) {
+            entry.dropHeld();
+            return state;
+        }
+        entry.stagedPassword = new LoginEntry.StagedPassword(site, tab, host, entry.submits);
+        if (state.step() == LoginStep.JUDGING && !entry.screenHeld && !entry.taken.getAsBoolean()) {
+            // 아이디 뒤 화면의 판단이 뒤에서 돈다. 끝나지 않았으면 다음 카드 읽기가 같은 차례를 이어 간다
+            judging.nowOn(entry, tab);
+            return logins.viewTab(entry, browserKey);
+        }
+        return resumeStagedPassword(logins, entry, browserKey, state);
+    }
+
+
+    /** 아직 내지 않은 비밀번호를 그 차례의 다음 로그인 비밀번호 칸에만 한 번 넣는다. 화면을 읽지 못하거나 사람이 할 단계면 다시 넣지 않는다. */
+    static LoginCardState resumeStagedPassword(BrowserLogins logins, LoginEntry entry, BrowserKey browserKey, LoginCardState state) {
+        LoginEntry.StagedPassword pending = entry.stagedPassword;
+        if (pending == null) {
+            return state;
+        }
+        if (!entry.browserKey.equals(browserKey) || entry.finished || entry.screenHeld || entry.taken.getAsBoolean() || entry.newPassword
+            || entry.secondPasswordSeen || entry.onlySecondPassword || entry.submits != pending.submits() || entry.tab == null
+            || !pending.host().equals(entry.working().loginHost()) || !pending.site().equals(entry.workingSite()) || !pending.tab().equals(entry.working().tab())
+            || !entry.holds(pending.site(), "password") || !entry.heldAt().plus(BrowserLogins.LIFETIME).isAfter(logins.now())) {
+            entry.dropHeld();
+            return state;
+        }
+        if (state.step() == LoginStep.JUDGING) {
+            return state;
+        }
+        LoginJudgment judgment = entry.shown == null ? null : entry.shown.judgment();
+        boolean password = state.step() == LoginStep.CREDENTIALS && state.fields().equals(List.of("password"))
+            && entry.progress.submitted().isPresent() && entry.lastFilled.equals(Set.of("username"))
+            && judgment != null && judgment.login() && judgment.stage() == JudgeStage.CREDENTIALS && judgment.username() == null
+            && judgment.password() != null && judgment.captcha() == null && !judgment.flow().secondPassword()
+            && pending.tab().equals(entry.shownTab) && pending.host().equals(entry.shown.digest().host());
+        if (!password) {
+            entry.dropHeld();
+            return state;
+        }
+        // 이 뒤의 실패나 늦은 카드 읽기로 같은 비밀번호를 자동 제출하지 않는다
+        entry.stagedPassword = null;
+        entry.stagedFillHost = pending.host();
+        try {
+            if (!stagedAccountMatches(entry, entry.shown, entry.shown.digest())) {
+                return state;
+            }
+            return fillHeld(logins, entry, browserKey, "password");
+        } finally {
+            entry.stagedFillHost = null;
+            entry.dropHeld();
+        }
+    }
+
+
+    /** 로그인하려는 계정이 먼저 낸 아이디와 정확히 같아야 한다. 판단이 계정 글을 고르지 않으면 재확인인지 알 수 없어 이어 넣지 않는다. */
+    static boolean stagedAccountMatches(LoginEntry entry, JudgeSlot.Result shown, LoginScreenDigest now) {
+        if (shown == null || shown.judgment() == null || shown.judgment().flow() == null || shown.judgment().flow().signedOutAccount() == null) {
+            return false;
+        }
+        Optional<LoginValues> username = entry.heldCopy(entry.workingSite(), "username");
+        if (username.isEmpty()) {
+            return false;
+        }
+        try {
+            return username.get().get("username").filter(value -> SignedOutAccount.matches(shown, value)
+                && SignedOutAccount.matches(shown, now, value)).isPresent();
+        } finally {
+            username.get().wipe();
+        }
     }
 
 
@@ -785,7 +885,7 @@ public class LoginCards {
      */
     static LoginCardState state(LoginEntry entry, LoginForm form, LoginApproval approval) {
         LoginStep step = entry.finished ? LoginStep.DONE : entry.step;
-        List<String> fields = form == null ? List.of() : form.cardFields(step);
+        List<String> fields = form == null ? List.of() : form.cardFields(step, !entry.submittedInFlow());
         String tab = entry.tab == null || entry.finished ? null : entry.judgedTab().tab();
         return new LoginCardState(entry.site, LoginSites.name(entry.site), step, fields, entry.notice, tab, entry.finished ? null : approval, List.of(),
             provider(entry), null);

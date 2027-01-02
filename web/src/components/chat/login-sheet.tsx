@@ -11,6 +11,7 @@ import { Label } from "@/components/ui/label";
 import type { LoginFace } from "@/lib/login-face";
 import type { ServiceMark } from "@/lib/service-marks";
 import { BRAND_BUTTON, LoginDomain } from "./login-card-parts";
+import { optionalPassword } from "@/lib/login-form-state";
 import { FIELD_LABEL, FieldInput } from "./login-fields";
 import {
   FormNotice,
@@ -139,6 +140,9 @@ export function LoginSheet({
                 className="text-sm font-semibold text-foreground-soft"
               >
                 {FIELD_LABEL[field]}
+                {field === "password" && optionalPassword(login.state)
+                  ? " (선택)"
+                  : ""}
               </Label>
             )}
             <FieldInput
