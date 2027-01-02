@@ -4,8 +4,10 @@
 // 대역은 화면이 값을 어떻게 그리고 요청에 무엇을 넣는지만 증명한다. 묶음 경계와 단계별 다시 묶기는 서버 테스트가 갖는다.
 import type { Page, Route } from "../../node_modules/@playwright/test/index.js";
 import { SignJWT } from "../../node_modules/jose/dist/webapi/index.js";
-import { expect, setSession, test } from "./fixtures.ts";
-import { isolatedUser } from "./helpers.ts";
+import { CONVERSATION_URL, expect, setSession, test } from "./fixtures.ts";
+import { clearPrimary, isolatedUser, usePrimary } from "./helpers.ts";
+import { SCRIPT_PAUSE_EVENT } from "../../../test/e2e/fake-hermes.ts";
+import { script } from "./new-person.ts";
 import { CONTROL_PLANE_BASE_URL, JWT_SECRET, TEST_EMAIL } from "./settings.ts";
 
 const ROUTE = "/api/admin/usage/response-times";
@@ -42,6 +44,7 @@ async function freshAdmin(
     `검사용 관리자를 만들지 못했다: ${created.status()}`,
   ).toBeTruthy();
   await setSession(page.context(), user);
+  return user;
 }
 
 function metric(
@@ -196,6 +199,126 @@ test("화면에서 보낸 질문이 끝나면 응답 시간 탭의 그 종류 �
   const latest = visibleBundles(page, grown as Kind).first();
   await expect(latest).toBeVisible();
   await expect(latest).toContainText(/[1-9]\d*건/);
+});
+
+test("질문 카드의 실제 표시와 서버 응답 시간 기록을 구별한다 @both", async ({
+  page,
+  hermes,
+}, testInfo) => {
+  const user = await freshAdmin(page, testInfo, "response-card");
+  const created = await page.request.post("/api/agents", {
+    data: { name: "응답 시간 검사 비서" },
+  });
+  expect(created.status()).toBe(201);
+  const agent = (await created.json()) as { code: string };
+  let paused = 0;
+  try {
+    await usePrimary(user.email, agent.code);
+    const readBundles = async () => {
+      const response = await page.request.get(ROUTE);
+      expect(response.ok()).toBeTruthy();
+      const body = (await response.json()) as {
+        kinds: {
+          kind: Kind;
+          bundles: {
+            number: number;
+            count: number;
+            failed: number;
+            cancelled: number;
+            firstDisplay: ReturnType<typeof metric>;
+            firstAnswer: ReturnType<typeof metric>;
+            completed: ReturnType<typeof metric>;
+          }[];
+        }[];
+      };
+      return body.kinds.flatMap(({ kind, bundles }) =>
+        bundles.map((entry) => ({ kind, ...entry })),
+      );
+    };
+    expect(await readBundles()).toEqual([]);
+
+    const input = `질문 카드 응답 시간 검사 ${user.email}`;
+    const question = "어느 색으로 할까요?";
+    const first = `<ask>\n<question header="색">${question}</question>\n`;
+    const rest = "<option>파랑</option>\n</ask>";
+    const answerText = "원하는 색을 골라 주세요.";
+    const last = `\n\n${answerText}`;
+    await script(input, first + rest + last, [
+      { event: "message.delta", delta: first },
+      { event: SCRIPT_PAUSE_EVENT },
+      { event: "message.delta", delta: rest },
+      { event: SCRIPT_PAUSE_EVENT },
+      { event: "message.delta", delta: last },
+      { event: SCRIPT_PAUSE_EVENT },
+    ]);
+
+    await page.goto("/");
+    await expect(page).toHaveURL(CONVERSATION_URL);
+    const composer = page.getByRole("textbox", { name: "메시지" });
+    await expect(composer).toBeEnabled();
+    await composer.fill(input);
+    paused = 3;
+    await page.getByRole("button", { name: "보내기", exact: true }).click();
+    const row = page.getByTestId("assistant-message").last();
+    // 첫 서버 글 조각은 닫히지 않은 카드라 보이는 답이 아니다.
+    await expect(row).toHaveAttribute("data-live-answer", "");
+    await expect(row.getByTestId("waiting-indicator")).toBeVisible();
+    await expect(row.getByTestId("ask-card")).toHaveCount(0);
+    await expect(row.getByText(question, { exact: true })).toHaveCount(0);
+    await expect(row.getByText(answerText, { exact: true })).toHaveCount(0);
+
+    await hermes.releaseLongActivity();
+    paused -= 1;
+    await expect(row.getByTestId("ask-card").getByText(question)).toBeVisible();
+    await expect(row.getByTestId("ask-card").getByText("파랑")).toBeVisible();
+    await expect(page.getByTestId("waiting-indicator")).toHaveCount(0);
+    await expect(row.getByText(answerText, { exact: true })).toHaveCount(0);
+    await expect(row).toHaveAttribute("data-live-answer", "");
+
+    await hermes.releaseLongActivity();
+    paused -= 1;
+    await expect(row.getByText(answerText, { exact: true })).toBeVisible();
+    await expect(row.getByTestId("ask-card")).toBeVisible();
+    await expect(row).toHaveAttribute("data-live-answer", "");
+
+    await hermes.releaseLongActivity();
+    paused -= 1;
+    await expect(row.getByRole("button", { name: "답 복사" })).toBeVisible({
+      timeout: 30_000,
+    });
+    // 서버는 DOM 표시 시각이 아니라 첫 전달 조각의 시각을 기록한다.
+    // 벽시계 간격을 단정하지 않고 분리된 세 기록이 한 성공 실행에 있는지만 본다.
+    await expect.poll(async () => (await readBundles()).length).toBe(1);
+    const [record] = await readBundles();
+    expect(record.kind).toBe("CHAT");
+    expect(record.count).toBe(1);
+    expect(record.failed).toBe(0);
+    expect(record.cancelled).toBe(0);
+    for (const value of [
+      record.firstDisplay,
+      record.firstAnswer,
+      record.completed,
+    ]) {
+      expect(value.count).toBe(1);
+      expect(value.medianMs).not.toBeNull();
+      expect(value.medianMs!).toBeGreaterThanOrEqual(0);
+      expect(value.p90Ms).toBe(value.medianMs);
+    }
+    expect(record.firstDisplay.medianMs!).toBeLessThanOrEqual(
+      record.completed.medianMs!,
+    );
+    expect(record.firstAnswer.medianMs!).toBeLessThanOrEqual(
+      record.completed.medianMs!,
+    );
+    await page.goto("/admin/usage?tab=response-times");
+    await expect(visibleBundles(page, "CHAT")).toHaveCount(1);
+    await expect(visibleBundles(page, "CHAT").first()).toContainText("1건");
+  } finally {
+    for (; paused > 0; paused -= 1) await hermes.releaseLongActivity();
+    await clearPrimary(user.email);
+    const removed = await page.request.delete(`/api/agents/${agent.code}`);
+    expect(removed.status()).toBe(204);
+  }
 });
 
 test("단계를 고르면 그 단계로 다시 읽고 종류마다 더 보기가 앞 묶음을 붙이며 단계를 바꾸면 커서가 처음으로 돈다", async ({
