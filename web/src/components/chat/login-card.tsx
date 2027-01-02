@@ -112,7 +112,10 @@ export function LoginCard({
     conversationId,
     handoff.handoffId,
     (automatic) => onDone(handoff, automatic ? DONE_AUTO : done),
-    () => onScreenChange(true),
+    () => {
+      onErrorClear?.();
+      onScreenChange(true);
+    },
     expanded,
     screenOpen,
     shared,
@@ -175,8 +178,13 @@ export function LoginCard({
   const opening = login.openingScreen && !screenOpen;
   const openingNotice = <ScreenOpeningNotice opening={opening} />;
   const stopCard = () => {
-    login.cancelOpeningScreen();
-    login.finish.stopping(onDone(handoff, stop));
+    const allowRetry = login.cancelOpeningScreen();
+    const stopped = onDone(handoff, stop);
+    login.finish.stopping(stopped);
+    if (allowRetry)
+      void stopped.then((end) => {
+        if (!end.closed) allowRetry();
+      });
   };
   // 서비스 색은 표마다 다른 값이라 클래스로 만들 수 없어 카드 틀과 휴대폰 입력창에 CSS 변수로 둔다
   const markStyle = serviceMarkVars(mark) as CSSProperties;

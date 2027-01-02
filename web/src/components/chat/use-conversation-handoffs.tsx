@@ -31,7 +31,13 @@ import { FoldAway } from "./fold-away";
 import { InChatHandoffCard } from "./in-chat-handoff-card";
 import { useHandoffResumes } from "./use-handoff-resumes";
 import { loginCardSlots } from "./login-card-slots";
-import { EMPTY_SHARE, mergeShare, type LoginShare } from "./use-login-share";
+import {
+  EMPTY_SHARE,
+  mergeShare,
+  type LoginShare,
+  type LoginSharePatch,
+  useLoginScreenRequests,
+} from "./use-login-share";
 import { finishReopened, type FinishEnd } from "./use-auto-finish";
 
 /** 대화마다 마지막으로 읽은 목록이다. `ok` 는 읽기에 성공했는지다. 실패한 첫 읽기는 빈 목록으로 둔다. */
@@ -136,8 +142,9 @@ export function useConversationHandoffs({
   const [loginShares, setLoginShares] = useState<Record<string, LoginShare>>(
     {},
   );
+  const screenRequests = useLoginScreenRequests();
   const patchLogin = useCallback(
-    (id: string, patch: Partial<LoginShare>) =>
+    (id: string, patch: LoginSharePatch) =>
       setLoginShares((previous) => ({
         ...previous,
         [id]: mergeShare(previous[id] ?? EMPTY_SHARE, patch),
@@ -545,6 +552,7 @@ export function useConversationHandoffs({
             shared={{
               value: loginShares[handoff.handoffId] ?? EMPTY_SHARE,
               patch: (patch) => patchLogin(handoff.handoffId, patch),
+              screenRequests,
             }}
             error={
               loginError?.id === handoff.handoffId

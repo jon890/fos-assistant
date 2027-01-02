@@ -115,14 +115,13 @@ export function useLoginCard(
   // 서버가 로그인 탭을 열고 제출 감지를 건 뒤 화면을 연다. 서버가 감지 없이 멈춘 탭을 돌려주면 그 탭으로 열고, 요청이 실패하면 열지 않고
   // 오류를 보여 「화면 열기」 로 다시 요청하게 한다. 감지 없이 연 화면에서 넣은 값은 저장할 기회가 없기 때문이다
   const openScreen = useCallback(() => {
-    if (!startOpeningScreen()) return;
+    const started = startOpeningScreen();
+    if (!started) return;
     setFailure(null);
     forgetCleared();
+    if (started === "resumed") return;
     void callLoginStep(conversationId, handoffId, "screen").then((result) => {
-      const active = finishOpeningScreen(
-        result.ok ? null : result.message,
-        state?.step,
-      );
+      const active = finishOpeningScreen(result.ok ? null : result.message);
       if (active && result.ok) latest.current.onScreen();
     });
   }, [
@@ -132,7 +131,6 @@ export function useLoginCard(
     forgetCleared,
     startOpeningScreen,
     finishOpeningScreen,
-    state?.step,
   ]);
 
   const accept = useCallback(
