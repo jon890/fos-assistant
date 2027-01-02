@@ -254,6 +254,21 @@ test("플러그인 README 는 존재 여부를 확인하는 hermes 검사만 돌
   assert.deepEqual(running([".github/CODEOWNERS"]), ["hermes"]);
 });
 
+test("런타임 결합 검사와 기준선만 바꾸면 품질 검사만 돌고 운영 코드의 검사 선택은 그대로다", () => {
+  const checks = [
+    "scripts/checks/runtime-coupling.ts",
+    "scripts/checks/runtime-coupling-baseline.json",
+  ];
+  for (const path of checks) {
+    assert.deepEqual(running([path]), ["quality"], path);
+    assert.equal(needsGradleQuality([path]), true, path);
+  }
+  const production =
+    "backend/core/src/main/java/com/bifos/assistant/chat/Agent.java";
+  assert.deepEqual(running([...checks, production]), running([production]));
+  assert.deepEqual(running(["scripts/checks/runtime-coupling-other.ts"]), JOBS);
+});
+
 test("모듈 코드는 그 모듈과 그것을 띄우는 job 을 돌린다", () => {
   assert.deepEqual(running(["backend/src/main/java/A.java"]), [
     "backend",

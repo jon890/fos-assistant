@@ -76,6 +76,25 @@ test("주석, 문자열, 선언만 있는 RuntimeKind 를 빼고 직접 비교�
   );
 });
 
+test("이스케이프된 따옴표 세 개는 텍스트 블록을 끝내지 않고 실제 코드만 센다", () => {
+  const text = [
+    'String block = """',
+    String.raw`\"""`,
+    dto,
+    "if (kind == RuntimeKind.ACP) {}",
+    '""";',
+    "if (kind != RuntimeKind.HERMES) {}",
+  ].join("\n");
+  assert.deepEqual(
+    total(measure([file("chat/application/Rule")], () => text)),
+    {
+      hermesImportFiles: 0,
+      applicationDtoImportFiles: 0,
+      runtimeKindComparisons: 1,
+    },
+  );
+});
+
 test("새 업무 패키지와 줄어든 기준선 패키지 모두 비교 표에 남긴다", () => {
   const one = {
     hermesImportFiles: 1,

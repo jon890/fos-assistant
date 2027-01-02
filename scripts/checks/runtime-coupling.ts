@@ -4,6 +4,7 @@ import { execFileSync } from "node:child_process";
 import { appendFileSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { sourceCode } from "./untyped-code/java-source.ts";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 const SOURCE =
@@ -26,14 +27,6 @@ const empty = (): Counts => ({
   applicationDtoImportFiles: 0,
   runtimeKindComparisons: 0,
 });
-
-/** 주석과 문자열 안에 적은 예를 코드의 의존으로 세지 않는다. Java 타입을 해석하는 검사는 아니다. */
-function sourceCode(text: string): string {
-  return text.replace(
-    /"""[\s\S]*?"""|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\/\*[\s\S]*?\*\/|\/\/[^\r\n]*/g,
-    (part) => part.replace(/[^\r\n]/g, " "),
-  );
-}
 
 /** 운영 Java 파일만 최상위 업무 패키지별로 센다. Hermes 패키지 자신의 의존은 뺀다. */
 export function measure(

@@ -187,6 +187,7 @@ export const RULES = [
     /^scripts\/checks\/repo\/(quality\.ts|quality-report\.mjs|check-doc-length\.mjs)$/,
     ["quality"],
   ],
+  [/^scripts\/checks\/runtime-coupling(?:\.ts|-baseline\.json)$/, ["quality"]],
   [/^scripts\/ci\/browser\/browser-[^/]+\.mjs$/, ["browser"]],
   // 정기 E2E 실패 이슈 스크립트는 e2e-failures job 이 부른다. 그 job 은 정기·수동 실행에서만 돈다.
   [/^scripts\/ci\/browser\/e2e-ci\.mjs$/, ["e2e"]],
