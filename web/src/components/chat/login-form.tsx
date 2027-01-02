@@ -17,6 +17,7 @@ import {
   Divider,
   FootLink,
   LARGE_OUTLINE,
+  ScreenOpeningNotice,
 } from "./login-card-parts";
 import { FIELD_LABEL, FieldInput } from "./login-fields";
 import { hasProviderPick, ProviderPick } from "./login-consent";
@@ -173,6 +174,7 @@ export function LoginForm({
       ) : null}
       <MainButtons
         cannot={wideScreen}
+        openingScreen={login.openingScreen}
         finish={
           (settled && !(approval && expired)) ||
           state?.step === "NOT_LOGIN" ||
@@ -197,6 +199,7 @@ export function LoginForm({
       ) : null}
       <FormFoot
         cannot={wideScreen}
+        openingScreen={login.openingScreen}
         reenter={reenter}
         stopLabel={stopLabel}
         onFinished={onFinished}
@@ -292,12 +295,14 @@ export function NoticeLive({
  */
 function MainButtons({
   cannot,
+  openingScreen,
   finish,
   onFinished,
   onContinue,
   onScreen,
 }: {
   cannot: boolean;
+  openingScreen: boolean;
   /** 사람이 로그인을 마쳤다고 알릴 수 있는 단계다 */
   finish: boolean;
   onFinished: () => void;
@@ -307,14 +312,17 @@ function MainButtons({
   return (
     <>
       {cannot ? (
-        <Button
-          type="button"
-          data-screen-open=""
-          className={BRAND_BUTTON}
-          onClick={onScreen}
-        >
-          화면 열기
-        </Button>
+        <>
+          <ScreenOpeningNotice opening={openingScreen} />
+          <Button
+            type="button"
+            data-screen-open=""
+            className={BRAND_BUTTON}
+            onClick={onScreen}
+          >
+            화면 열기
+          </Button>
+        </>
       ) : null}
       {finish ? (
         <Button
@@ -346,6 +354,7 @@ function MainButtons({
  */
 function FormFoot({
   cannot,
+  openingScreen,
   reenter,
   stopLabel,
   onFinished,
@@ -353,6 +362,7 @@ function FormFoot({
   onStop,
 }: {
   cannot: boolean;
+  openingScreen: boolean;
   reenter: boolean;
   stopLabel: string;
   onFinished: () => void;
@@ -361,6 +371,9 @@ function FormFoot({
 }) {
   return (
     <>
+      {!cannot && !reenter ? (
+        <ScreenOpeningNotice opening={openingScreen} />
+      ) : null}
       <div className="flex items-center justify-between gap-2">
         {reenter ? (
           // 원격 화면으로 로그인을 마쳤다. 저장하지 않고 맡긴 일을 이어 간다

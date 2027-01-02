@@ -3,7 +3,12 @@
 import { Button } from "@/components/ui/button";
 import type { LoginCardState } from "@/lib/handoff-login";
 import { loginCardText } from "@/lib/handoff-login";
-import { BRAND_BUTTON, FootLink, LARGE_OUTLINE } from "./login-card-parts";
+import {
+  BRAND_BUTTON,
+  FootLink,
+  LARGE_OUTLINE,
+  ScreenOpeningNotice,
+} from "./login-card-parts";
 
 /**
  * 사이트가 로그인을 받지 않은 카드(`REJECTED`)다. 정해 둔 문장 뒤에 사이트 문구를
@@ -13,6 +18,7 @@ import { BRAND_BUTTON, FootLink, LARGE_OUTLINE } from "./login-card-parts";
 export function LoginRefused({
   state,
   busy,
+  openingScreen,
   stopLabel,
   onScreen,
   onRetry,
@@ -20,6 +26,7 @@ export function LoginRefused({
 }: {
   state: LoginCardState;
   busy: boolean;
+  openingScreen: boolean;
   stopLabel: string;
   onScreen: () => void;
   onRetry: () => void;
@@ -39,6 +46,7 @@ export function LoginRefused({
           카드를 닫으면 아이디와 비밀번호를 저장해 둘게요(확인 안 됨).
         </p>
       ) : null}
+      <ScreenOpeningNotice opening={openingScreen} />
       <Button
         type="button"
         className={BRAND_BUTTON}

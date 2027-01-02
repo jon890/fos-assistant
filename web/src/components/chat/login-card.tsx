@@ -46,6 +46,7 @@ import {
   LoginCollapsed,
   LoginLine,
   PENDING_DOMAIN,
+  ScreenOpeningNotice,
   focusScreenOpen,
 } from "./login-card-parts";
 import { LoginForm, NoticeLive, type FormText } from "./login-form";
@@ -124,7 +125,7 @@ export function LoginCard({
   const waiting =
     WAITING_STEPS.includes(state?.step ?? "UNKNOWN") ||
     state?.step === "WORKING";
-  if (waiting && !expanded) setExpanded(true);
+  if ((waiting || login.openingScreen) && !expanded) setExpanded(true);
   const close = () => {
     onScreenChange(false);
     focusScreenOpen(card.current);
@@ -172,17 +173,11 @@ export function LoginCard({
   const step = state?.step;
   // 제출 감지를 준비하는 요청의 응답을 기다리는 동안만 보인다. 화면 연결 상태와 별개다.
   const opening = login.openingScreen && !screenOpen;
-  const openingNotice = (
-    <div
-      role="status"
-      className={
-        opening ? "text-sm wrap-anywhere text-foreground-soft" : "sr-only"
-      }
-    >
-      {opening ? "로그인 화면을 준비하고 있어요" : null}
-    </div>
-  );
-  const stopCard = () => login.finish.stopping(onDone(handoff, stop));
+  const openingNotice = <ScreenOpeningNotice opening={opening} />;
+  const stopCard = () => {
+    login.cancelOpeningScreen();
+    login.finish.stopping(onDone(handoff, stop));
+  };
   // 서비스 색은 표마다 다른 값이라 클래스로 만들 수 없어 카드 틀과 휴대폰 입력창에 CSS 변수로 둔다
   const markStyle = serviceMarkVars(mark) as CSSProperties;
   const frame = {
@@ -295,7 +290,6 @@ export function LoginCard({
     >
       <div className="space-y-3 p-4">
         {!screenOpen && shown ? <Notice variant="error">{shown}</Notice> : null}
-        {openingNotice}
         {screenOpen ? null : (
           <LoadFailure message={login.loadFailure} onReload={login.reload} />
         )}
@@ -317,6 +311,7 @@ export function LoginCard({
           <LoginRefused
             state={state}
             busy={login.sending}
+            openingScreen={opening}
             stopLabel={stop.label}
             onScreen={login.openScreen}
             onRetry={login.retryApproval}

@@ -229,6 +229,20 @@ export function LoginLine({
   );
 }
 
+/** 준비 요청의 진행 안내는 누른 화면 열기 단추 곁에서 읽는다. */
+export function ScreenOpeningNotice({ opening }: { opening: boolean }) {
+  return (
+    <div
+      role="status"
+      className={
+        opening ? "text-sm wrap-anywhere text-foreground-soft" : "sr-only"
+      }
+    >
+      {opening ? "로그인 화면을 준비하고 있어요" : null}
+    </div>
+  );
+}
+
 /** 카드 맨 아래의 작은 글 단추다. 「화면 열기」 와 「그만할래요」 에 쓴다. */
 export function FootLink({ className, ...props }: ComponentProps<"button">) {
   return (
