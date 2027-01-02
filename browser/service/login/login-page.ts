@@ -212,6 +212,7 @@ export class LoginPage {
   readonly drop: () => Promise<void>;
   docs: Doc[] = [];
   private truncated = false;
+  private modelRead = false;
   /** 있으면 다른 렌더러의 끼워진 화면도 읽는다. 비서의 조작을 판정하는 읽기만 준다. 값 넣기와 누르기는 창의 세션으로만 한다. */
   private readonly whole?: Page;
   constructor(
@@ -241,6 +242,8 @@ export class LoginPage {
     return this.docs.map((d) => d.document);
   }
   result() {
+    // 실제 조작을 확인한 화면은 모델이 읽는 결과로 내보내지 않는다.
+    check(this.modelRead);
     return {
       documents: this.documents,
       frames: this.docs.map(({ document, form, screen }) => ({
@@ -277,12 +280,15 @@ export class LoginPage {
   }
   // 광고가 문서를 바꾸는 순간에 걸리면 읽지 못한다. 문서를 빼지 않고 전부 다시 읽으며, 끝내 읽지 못하면 거절한다.
   // 간편인증과 결제 창은 바뀐 화면에 이어서 넣지 않도록 다시 읽지 않는다.
-  async read(anchors?: number[], httpRead = false) {
+  async read(anchors?: number[], httpRead = false, actionCheck = false) {
+    this.modelRead = false;
     const { purpose } = this.request;
     const once = purpose === "auth" || purpose === "payment";
     for (let left = once ? 0 : 5; ; left--) {
       try {
-        return await this.readOnce(anchors, httpRead);
+        const read = await this.readOnce(anchors, httpRead, actionCheck);
+        this.modelRead = !actionCheck && !anchors;
+        return read;
       } catch (error) {
         const changed =
           !(error instanceof ScreenFailure) || error.code === "page_changed";
@@ -291,7 +297,11 @@ export class LoginPage {
       }
     }
   }
-  private async readOnce(anchors?: number[], httpRead = false) {
+  private async readOnce(
+    anchors?: number[],
+    httpRead = false,
+    actionCheck = false,
+  ) {
     this.signal.throwIfAborted();
     this.truncated = false;
     const r = this.request;
@@ -351,6 +361,7 @@ export class LoginPage {
         authRefs: own(r.authRefs),
         appRefs: own(r.appRefs),
         anchorNumbers: id === r.frameId ? anchors : undefined,
+        actionCheck,
       };
       const reply = await session.send("Runtime.callFunctionOn", {
         executionContextId: context,
@@ -450,7 +461,8 @@ export class LoginPage {
     return this;
   }
   async verify(anchors?: number[]) {
-    await this.read(anchors);
+    // 조작 확인에서만 실제 선택지의 켜짐과 누를 수 있는지를 읽는다. 이 읽기는 result() 로 전달하지 않는다.
+    await this.read(anchors, false, true);
     const expected = this.request.documents;
     check(!this.truncated);
     if (this.request.purpose === "login") {

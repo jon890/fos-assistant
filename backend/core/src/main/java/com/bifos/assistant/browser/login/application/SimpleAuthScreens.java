@@ -310,10 +310,10 @@ public class SimpleAuthScreens {
 
     private static boolean genderWithheld(SimpleAuthRequest.Field field, Map<String, LoginScreenDigest.Element> found) {
         if (field.ref() != null) {
-            return "가린 선택지".equals(found.get(field.ref()).label());
+            return found.get(field.ref()).withheld();
         }
-        return field.gender() != null && ("가린 선택지".equals(found.get(field.gender().male()).label())
-            || "가린 선택지".equals(found.get(field.gender().female()).label()));
+        return field.gender() != null && (found.get(field.gender().male()).withheld()
+            || found.get(field.gender().female()).withheld());
     }
 
 

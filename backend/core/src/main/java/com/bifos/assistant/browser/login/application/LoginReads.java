@@ -330,7 +330,7 @@ class LoginReads {
                     cut(row.path("name").asString(""), 40), cut(row.path("id").asString(""), 40), row.path("form").asInt(-1),
                     cut(row.path("href").asString(""), 253), row.path("disabled").asBoolean(false), 0,
                     row.path("pressable").asBoolean(true) ? null : false,
-                    row.path("checked").isBoolean() ? row.path("checked").asBoolean() : null));
+                    row.path("checked").isBoolean() ? row.path("checked").asBoolean() : null, row.path("withheld").asBoolean(false)));
             }
         }
         List<LoginScreenDigest.Frame> frames = new ArrayList<>();

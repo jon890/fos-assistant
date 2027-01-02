@@ -15,6 +15,9 @@ import { selectors, chromium } from "playwright-core";
 import { safeClose } from "../../service/act/dialogs.ts";
 import { KeptFrames } from "../../service/act/followed-frames.ts";
 import { LoginService } from "../../service/login/login-service.ts";
+import { LoginPage } from "../../service/login/login-page.ts";
+import { press } from "../../service/login/login-fill.ts";
+import type { LoginRequest } from "../../service/login/login-request.ts";
 import {
   loginForm,
   passwordFieldHash,
@@ -107,6 +110,183 @@ const base = {
   purpose: "login",
 };
 const executablePath = process.env.TEST_CHROMIUM;
+
+for (const [shape, controls, labels] of [
+  [
+    "라디오",
+    '<label><input type="radio" id="first" name="gender">가온</label><label><input type="radio" id="second" name="gender" checked>누리</label>',
+    ["가온", "누리"],
+  ],
+  [
+    "역할 라디오",
+    '<button type="button" role="radio" aria-checked="false" id="first">가온</button><button type="button" role="radio" aria-checked="true" id="second">누리 선택됨</button>',
+    ["가린 선택지", "가린 선택지"],
+  ],
+] as const) {
+  test(
+    `로그인 요약에서 본인 정보 ${shape}의 켜짐은 안 보이고 내부 확인과 다른 선택지는 그대로다`,
+    { skip: !executablePath },
+    async (t) => {
+      const browser = await chromium.launch({
+        executablePath,
+        args: ["--no-sandbox", "--disable-dev-shm-usage", "--no-proxy-server"],
+      });
+      t.after(() => browser.close());
+      const page = await browser.newPage();
+      await page.route("https://example.test/", (route) =>
+        route.fulfill({
+          contentType: "text/html; charset=utf-8",
+          body: `<form>${controls}
+        <label><input type="checkbox" id="agree" checked>약관 동의</label>
+        <label><input type="radio" name="method" id="email" checked>이메일</label>
+        <label><input type="radio" name="method" id="phone">전화</label>
+        <button id="submit">인증 요청</button></form>`,
+        }),
+      );
+      await page.goto("https://example.test/");
+      await page.evaluate(() =>
+        document.documentElement.setAttribute(
+          "data-fos-gender-choices",
+          JSON.stringify(["가온", "누리"]),
+        ),
+      );
+      const digest = await page.evaluate(loginScreenExpression({ pin: true }));
+      const choices = digest.elements.filter((el) =>
+        ["first", "second"].includes(el.id),
+      );
+      assert.deepEqual(
+        choices.map((el) => el.label),
+        labels,
+      );
+      for (const choice of choices) assert.ok(!("checked" in choice));
+      for (const [id, checked] of [
+        ["agree", true],
+        ["email", true],
+        ["phone", false],
+      ])
+        assert.equal(
+          digest.elements.find((el) => el.id === id).checked,
+          checked,
+        );
+      assert.ok(
+        !("checked" in digest.elements.find((el) => el.id === "submit")),
+      );
+      const anchors = await page.evaluate(
+        loginScreenExpression({
+          pin: true,
+          anchorNumbers: [
+            ...choices.map((el) => el.n),
+            digest.elements.find((el) => el.id === "submit").n,
+          ],
+        }),
+      );
+      const picked = anchors.elements.filter((el) =>
+        ["first", "second"].includes(el.id),
+      );
+      assert.deepEqual(
+        picked.map((el) => el.checked),
+        [false, true],
+      );
+      assert.deepEqual(
+        picked.map((el) => el.identity),
+        choices.map((el) => el.identity),
+      );
+      assert.ok(picked.every((el) => el.label !== "가린 선택지"));
+      assert.ok(
+        [...anchors.authFields, ...anchors.authControls].includes(choices[0].n),
+      );
+    },
+  );
+}
+
+for (const attribute of ["disabled", "aria-disabled"] as const) {
+  test(
+    `로그인 요약에서 본인 정보 단추의 ${attribute} 표시로 선택한 쪽을 구별할 수 없다`,
+    { skip: !executablePath },
+    async (t) => {
+      const browser = await chromium.launch({
+        executablePath,
+        args: ["--no-sandbox", "--disable-dev-shm-usage", "--no-proxy-server"],
+      });
+      t.after(() => browser.close());
+      const page = await browser.newPage();
+      await page.route("https://example.test/", (route) =>
+        route.fulfill({
+          contentType: "text/html; charset=utf-8",
+          body: `<button type="button" id="first" onclick="window.presses=(window.presses||0)+1">가온</button>
+          <button type="button" id="second" onclick="window.presses=(window.presses||0)+1">누리</button>
+          <button type="button" id="ordinary" ${attribute}="true">다른 단추</button>
+          <button type="button" id="safe" onclick="window.presses=(window.presses||0)+1">계속</button>`,
+        }),
+      );
+      await page.goto("https://example.test/");
+      await page.evaluate(() =>
+        document.documentElement.setAttribute(
+          "data-fos-gender-choices",
+          JSON.stringify(["가온", "누리"]),
+        ),
+      );
+      // 실제 읽기와 누르기 경계를 같은 격리된 문서에서 검사한다.
+      const request = {
+        site: "example.test",
+        host: "example.test",
+        purpose: "work",
+      } as LoginRequest;
+      const login = new LoginPage(
+        await page.context().newCDPSession(page),
+        new AbortController().signal,
+        request,
+        new Set(),
+        async () => {},
+      );
+      await login.read();
+      request.documents = login.documents;
+      request.frameId = login.top.document.id;
+      const observed = [];
+      for (const id of ["first", "second"]) {
+        await page.evaluate(
+          ({ attribute, id }) => {
+            for (const choice of ["first", "second"]) {
+              const button = document.getElementById(choice)!;
+              if (choice === id) button.setAttribute(attribute, "true");
+              else button.removeAttribute(attribute);
+            }
+          },
+          { attribute, id },
+        );
+        await login.read();
+        const digest = login.result().frames[0].screen;
+        const choices = digest.elements.filter((el) =>
+          ["first", "second"].includes(el.id),
+        );
+        assert.equal(choices.length, 2);
+        assert.ok(
+          choices.every((el) => el.disabled === false && el.pressable === true),
+        );
+        observed.push(choices);
+        request.target = choices.find((el) => el.id === id)!;
+        await assert.rejects(press(login), { code: "page_changed" });
+        assert.throws(() => login.result(), { code: "page_changed" });
+        const selected = login.target.screen.elements.find(
+          (el) => el.id === id,
+        );
+        if (attribute === "disabled") assert.equal(selected, undefined);
+        else assert.equal(selected.disabled, true);
+        const ordinary = digest.elements.find((el) => el.id === "ordinary");
+        if (attribute === "disabled") assert.equal(ordinary, undefined);
+        else assert.equal(ordinary.disabled, true);
+      }
+      assert.deepEqual(observed[0], observed[1]);
+      assert.equal(await page.evaluate(() => window.presses || 0), 0);
+      await login.read();
+      request.target = login
+        .result()
+        .frames[0].screen.elements.find((el) => el.id === "safe")!;
+      assert.deepEqual(await press(login), { pressed: true });
+      assert.equal(await page.evaluate(() => window.presses), 1);
+    },
+  );
+}
 
 test("결과에서 입력값을 찾을 때 브라우저가 붙인 번호와 시각은 빼고, 글과 짧은 숫자에 남은 값은 찾는다", () => {
   const code = samples[1];
@@ -3246,6 +3426,24 @@ test(
             );
           }
           if (select) assert.deepEqual(choices[0].options, ["가온", "누리"]);
+          if (shape === "단추") {
+            const digest = (await read("auth")).frames[0].screen;
+            const buttons = digest.elements.filter((row) =>
+              ["first", "second"].includes(row.id),
+            );
+            assert.equal(buttons.length, 2);
+            for (const button of buttons) {
+              assert.equal(button.withheld, true);
+              assert.equal(button.value, undefined);
+              assert.equal(button.checked, undefined);
+              assert.equal(button.disabled, false);
+            }
+            assert.doesNotMatch(JSON.stringify(buttons), /가온|누리|선택됨/);
+            assert.equal(
+              digest.elements.find((row) => row.id === "app").withheld,
+              undefined,
+            );
+          }
           if (shape === "단추 비활성화") {
             const [first, second] = choices.map(
               ({ ref: _ref, ...state }) => state,

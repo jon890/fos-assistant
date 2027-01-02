@@ -8,7 +8,7 @@ import { screenParts } from "../page/screen-parts.ts";
 // 쓸 수 있는 입력 칸에 우리가 넣은 표시(data-fos-login)를 남기고 초점을 준다. choose 는 고를 칸(select)에서 글이 같은 선택지를 고른다. 모두 같은 문서(origin)이고 같은 번호의 요소가 같은 태그,
 // 이름표(남은 시간처럼 바뀌는 숫자는 빼고 비교한다), 명령에 담긴 type, name, id, autocomplete 일 때만 다룬다. 이름표가 없는 칸 앞에 숨은 요소가 끼어
 // 번호가 밀려도 다른 칸에 넣지 않는다. clear 는 번호 목록의 입력 칸을 비운다. 칸의 값, 고른 선택지, 글쓰기 칸의 안 글은 돌려주지 않는다. 체크 상자, 스위치,
-// 라디오는 지금 켜짐(checked)만 돌려준다. 누르기는 서버가 CDP 로 한다.
+// 라디오는 지금 켜짐(checked)만 돌려준다. 본인 정보 선택지는 판단 요약에 켜짐과 누를 수 있는지를 주지 않는다. 누르기는 서버가 CDP 로 한다.
 // 같은 등록 도메인의 끼워진 화면에서도 그 화면의 격리된 실행 공간에서 같은 식이 돈다(설계 「PR9 같은 등록 도메인의 끼워진 화면」).
 // keep 은 로그인 상태 유지 선택 하나의 켜짐을 읽고, 꺼져 있으면 누를 좌표를 돌려준다.
 // markKeep 은 서버가 켠 유지 선택에 표시(data-fos-keep)를 남긴다(docs/features/browser/login-keep/design.md 의 「화면 요약」, 「원격 화면」).
@@ -593,10 +593,13 @@ export const loginScreen = (command, parts) => {
     const entry = (n, el) => {
       const form = dom.get(el, "form");
       const label = labelOf(el);
+      const privateChoice = parts.privateChoice(el, label);
       const withheld =
         !order.anchorNumbers &&
-        parts.privateChoice(el, label) &&
+        privateChoice &&
         !parts.shownChoiceNames(el, label).length;
+      const hideState =
+        !order.actionCheck && !order.anchorNumbers && privateChoice;
       return {
         n,
         ...(order.pin
@@ -610,20 +613,32 @@ export const loginScreen = (command, parts) => {
         ...attrs(el),
         role: dom.attr(el, "role") || "",
         label: withheld ? "가린 선택지" : label,
+        ...(withheld ? { withheld: true } : {}),
         form: form ? forms.indexOf(form) : -1,
         href: el.tagName === "A" ? host(dom.attr(el, "href")) : "",
         disabled:
-          !withheld &&
+          !hideState &&
           (Boolean(dom.get(el, "disabled")) ||
             dom.attr(el, "aria-disabled") === "true"),
-        // 숨은 체크 상자는 누르기가 그 label 을 누른다
-        pressable: !parts.blockOf(visible(el) ? el : labelBox(el) || el),
-        ...(toggle(el) ? { checked: on(el) } : {}),
+        // 숨은 체크 상자는 누르기가 그 label 을 누른다. 판단에는 본인 정보 선택지의 실제 누를 수 있는지를 주지 않는다
+        pressable:
+          hideState || !parts.blockOf(visible(el) ? el : labelBox(el) || el),
+        ...(toggle(el) && !hideState ? { checked: on(el) } : {}),
       };
     };
     // 보이는 요소가 200개를 넘으면 떠 있는 창(대화 상자, 고정 위치)의 요소, 글자 칸, 단추, 링크, 그 밖의 차례로 골라 문서 차례로 담는다.
     // 링크가 많은 화면 끝에 붙은 로그인 창도 판단에 보이게 하려는 것이다. 번호는 문서 차례 그대로다
-    const visibleAll = Array.from(all.entries()).filter(([, el]) => shown(el));
+    // 고른 쪽만 꺼진 단추가 요약에서 빠져도 고른 값을 알 수 있다. 판단 요약에서만 보이는 본인 정보 선택지를 모두 둔다.
+    // 실제 조작의 shown 검사는 바꾸지 않는다.
+    const visibleAll = Array.from(all.entries()).filter(
+      ([, el]) =>
+        shown(el) ||
+        (!order.actionCheck &&
+          !order.anchorNumbers &&
+          !dom.closest(el, "[aria-hidden=true]") &&
+          parts.visible(el) &&
+          parts.privateChoice(el, labelOf(el))),
+    );
     const floating = (el) => {
       if (
         dom.closest(

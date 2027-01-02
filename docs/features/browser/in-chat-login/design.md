@@ -729,7 +729,7 @@ PR6, PR7 이 함께 고칠 다른 문서다. 그 기능의 PR 이 먼저 머지�
 | --- | --- |
 | `url`, `title`, `timeOrigin` | 최상위 주소(쿼리와 조각을 뺀 것), 문서 제목, 문서 시작 시각 |
 | `texts` | 보이는 글 덩어리 `{n, text}`. 화면 차례이고 덩어리마다 200자, 모두 150개까지다 |
-| `elements` | 보이는 누를 수 있는 요소와 입력 칸 `{n, tag, type, role, label, autocomplete, name, form, href, disabled, pressable, checked}`. `label` 은 `aria-label`, 연결된 `label`, `placeholder`, 보이는 글, `title`, 그림의 `alt` 와 그림 파일 이름 차례로 처음 있는 것이고 80자까지다. `href` 는 링크의 호스트만이고, 갈 곳이 없는 링크면 비운다. `pressable` 은 다른 요소에 덮이거나 접힌 곳 안에 있거나 꺼져 지금 눌리지 않을 때만 `false` 로 넣고, 눌리면 뺀다. `checked` 는 체크 상자, 스위치, 라디오의 지금 켜짐이고 그 밖의 요소에는 없다. 200개까지 |
+| `elements` | 보이는 누를 수 있는 요소와 입력 칸 `{n, tag, type, role, label, autocomplete, name, form, href, disabled, pressable, checked}`. `label` 은 `aria-label`, 연결된 `label`, `placeholder`, 보이는 글, `title`, 그림의 `alt` 와 그림 파일 이름 차례로 처음 있는 것이고 80자까지다. `href` 는 링크의 호스트만이고, 갈 곳이 없는 링크면 비운다. `pressable` 은 다른 요소에 덮이거나 접힌 곳 안에 있거나 꺼져 지금 눌리지 않을 때만 `false` 로 넣고, 눌리면 뺀다. `checked` 는 체크 상자, 스위치, 라디오의 지금 켜짐이고 그 밖의 요소에는 없다. 본인 정보 선택지는 판단에 켜짐과 누를 수 있는지를 주지 않으며, 실제 조작 직전에는 다시 확인한다. 200개까지 |
 | `within` | 글 덩어리와 요소마다 그것을 품은 가장 가까운 누를 수 있는 요소의 번호. 계정 항목처럼 단추 안에 여러 글 덩어리가 든 것을 코드가 묶을 때 쓴다 |
 | `frames` | 다른 출처의 보이는 끼워진 화면의 호스트와 크기. 안은 읽지 않는다. 같은 등록 도메인의 끼워진 화면은 PR9 부터 `innerFrames` 와 요소, 글의 `frame` 칸으로 안을 더한다 |
 
