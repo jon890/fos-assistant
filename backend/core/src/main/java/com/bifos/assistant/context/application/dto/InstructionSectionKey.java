@@ -27,7 +27,7 @@ public enum InstructionSectionKey {
     LINKED_RECORDS,
     NEXT_STEP_HABIT,
     WORK_WRAPUP,
-    INTERIM_UTTERANCE;
+    QUERY_REVISION;
 
 
     /**
