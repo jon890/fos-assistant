@@ -5,6 +5,7 @@ import com.bifos.assistant.browser.login.application.dto.Judged;
 import com.bifos.assistant.browser.login.application.dto.LoginCardMarks;
 import com.bifos.assistant.browser.login.application.dto.OfferedProvider;
 import com.bifos.assistant.browser.login.application.dto.LoginCardState;
+import com.bifos.assistant.browser.login.application.dto.LoginProviderPressFailure;
 import com.bifos.assistant.browser.login.domain.LoginMethod;
 import com.bifos.assistant.browser.login.domain.LoginSites;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
@@ -67,6 +68,7 @@ public class ProviderLogins {
             }
             entry.unfilled = false;
             entry.unpressed = null;
+            entry.unpressedReason = null;
             entry.refusedReason = null;
             List<OfferedProvider> shown = LoginJudging.offered(entry, entry.shown);
             List<LoginMethod.Option> options = shown.stream().map(OfferedProvider::option).toList();
@@ -79,7 +81,8 @@ public class ProviderLogins {
                 }
                 // 사람이 고른 단추를 누를 탭이 없다. 카드를 다시 읽어도 같은 선택지로 조용히 돌아가지 않게 안내를 남긴다
                 entry.unpressed = picked.get().choice().name();
-                entry.viewed = unopened.withUnpressed(entry.unpressed);
+                entry.unpressedReason = LoginProviderPressFailure.TAB_UNAVAILABLE;
+                entry.viewed = unopened.withUnpressed(entry.unpressed, entry.unpressedReason);
                 return entry.viewed;
             }
             Optional<LoginMethod.Option> chosen = picked.map(OfferedProvider::option);
@@ -96,6 +99,7 @@ public class ProviderLogins {
             if (picked.isPresent()) {
                 return refused(entry, browserKey, picked.get().choice().name());
             }
+            entry.unpressedReason = null;
             Judged judged = driver.judge(browserKey, entry.tab, entry.progress);
             entry.step = judged.step();
             LoginCardState state = LoginCards.state(entry, judged.form());
@@ -115,7 +119,7 @@ public class ProviderLogins {
     private LoginCardState refused(LoginEntry entry, BrowserKey browserKey, String name) {
         entry.shown = null;
         entry.unpressed = name;
-        entry.viewed = new LoginCardState(entry.site, LoginSites.name(entry.site), LoginStep.JUDGING, List.of(), null, null).withUnpressed(name);
+        entry.viewed = new LoginCardState(entry.site, LoginSites.name(entry.site), LoginStep.JUDGING, List.of(), null, null).withUnpressed(name, entry.unpressedReason);
         return shown(entry, browserKey);
     }
 

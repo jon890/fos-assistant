@@ -5,6 +5,7 @@ import com.bifos.assistant.browser.login.application.dto.ReceivedLogin;
 import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.browser.login.application.dto.LoginCardMarks;
 import com.bifos.assistant.browser.login.application.dto.LoginCardState;
+import com.bifos.assistant.browser.login.application.dto.LoginProviderPressFailure;
 import com.bifos.assistant.browser.login.application.dto.LoginApproval;
 import com.bifos.assistant.browser.login.application.dto.LoginTab;
 import com.bifos.assistant.browser.login.application.dto.LoginValues;
@@ -339,6 +340,8 @@ final class LoginEntry {
     volatile boolean unfilled;
     /** 사람이 카드에서 고른 간편 로그인 단추를 누르지 못했으면 그 방식의 이름이다. 다음 누르기나 넣기, 원격 화면 열기에 비운다. 없으면 null 이다. */
     volatile String unpressed;
+    /** 고른 방식의 실패 단계다. 이름과 함께 지우고 이름 없는 자동 시도에는 두지 않는다. */
+    volatile LoginProviderPressFailure unpressedReason;
     /**
      * 사람이 낸 값을 사이트에 넣지 않은 까닭의 code({@link LoginCardState.RefusedReason#SITE_CHANGED})다. 카드 읽기마다 붙이고 사람의 다음 제출이나 누르기,
      * 원격 화면 열기, "다 했어요" 에 비운다. 서버가 스스로 단추를 누르거나 저장한 값을 넣을 때는 둔다. 없으면 null 이다.
@@ -451,6 +454,7 @@ final class LoginEntry {
         cleared = null;
         unfilled = false;
         unpressed = null;
+        unpressedReason = null;
         notDone = false;
         unanswered = false;
         screenUsed = false;

@@ -52,6 +52,7 @@ class LoginCardStateTest {
         assertThat(working.faviconDataUri()).isEqualTo(ICON);
         assertThat(working.publicSiteName()).isEqualTo(PUBLIC_NAME);
         assertThat(working.unpressed()).isNull();
+        assertThat(working.unpressedReason()).isNull();
         assertThat(working.hint()).isNull();
         assertThat(working.refusedReason()).isNull();
         assertThat(working.refusedSite()).isNull();
@@ -93,6 +94,7 @@ class LoginCardStateTest {
         softly.assertThat(card.faviconDataUri()).as(method).isEqualTo(ICON);
         softly.assertThat(card.publicSiteName()).as(method).isEqualTo(PUBLIC_NAME);
         softly.assertThat(card.unpressed()).as(method).isEqualTo(UNPRESSED);
+        softly.assertThat(card.unpressedReason()).as(method).isEqualTo(LoginProviderPressFailure.PRESS_UNCONFIRMED);
         softly.assertThat(card.refusedReason()).as(method).isEqualTo(REFUSED);
         softly.assertThat(card.refusedSite()).as(method).isEqualTo(REFUSED_SITE);
         softly.assertThat(card.hint()).as(method).isEqualTo(HINT);
@@ -100,7 +102,7 @@ class LoginCardStateTest {
 
 
     private static LoginCardState filled() {
-        return base().withDisplay(PUBLIC_NAME, ICON, null).withUnpressed(UNPRESSED);
+        return base().withDisplay(PUBLIC_NAME, ICON, null).withUnpressed(UNPRESSED, LoginProviderPressFailure.PRESS_UNCONFIRMED);
     }
 
 

@@ -7,6 +7,7 @@ import {
   type LoginApprovalAction,
   type LoginButtonUse,
   type LoginCardState,
+  type LoginProviderPressFailure,
   type LoginProvider,
 } from "./handoff-login.ts";
 
@@ -81,6 +82,7 @@ export const LOGIN_CARD_CONTRACT_FIELDS: [
   ContractFieldsCovered<S["Action"], LoginApprovalAction>,
   ContractFieldsCovered<NonNullable<S["Provider"]>, LoginProvider>,
   SameValues<S["LoginScreenWeight"], LoginCardState["screen"]>,
+  SameValues<S["LoginProviderPressFailure"], LoginProviderPressFailure>,
   SameValues<S["LoginButtonUse"], LoginButtonUse>,
   SameValues<S["Action"]["use"], LoginApprovalAction["use"]>,
-] = [{}, {}, {}, {}, true, true, true];
+] = [{}, {}, {}, {}, true, true, true, true];

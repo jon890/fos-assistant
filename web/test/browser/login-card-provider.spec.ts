@@ -79,7 +79,11 @@ test("사이트 칸과 간편 로그인 단추를 함께 보이고, 고르면 �
     await show({ ...STATE, providers });
     // 누른 뒤 처음 다시 읽는 동안은 화면을 읽는 중이다
     let judging = true;
-    const notice = { unpressed: "모모", screen: "primary" };
+    const notice = {
+      unpressed: "모모",
+      unpressedReason: "PRESS_UNCONFIRMED",
+      screen: "primary",
+    };
     const reading = { ...STATE, ...notice, step: "JUDGING", fields: [] };
     await page.route(`**/handoffs/${ID}/login/method`, (route) =>
       route.fulfill({ json: reading }),
@@ -91,7 +95,7 @@ test("사이트 칸과 간편 로그인 단추를 함께 보이고, 고르면 �
 
     const text = card.getByTestId("login-card-text");
     await expect(text).toHaveText(
-      "모모 단추를 누르지 못했어요. 화면을 열어 직접 로그인해 주세요.",
+      "모모 로그인 버튼을 눌렀는지 확인하지 못했어요. 화면을 열어 직접 로그인해 주세요.",
     );
     await expect(text).toHaveAttribute("role", "alert");
     await expect(card.getByTestId("login-card-judging")).toBeVisible();
@@ -126,7 +130,9 @@ test("사이트 칸과 간편 로그인 단추를 함께 보이고, 고르면 �
     // 다시 읽은 화면이 인증번호 단계여도 안내는 한 번만 보이고, 머리 띠는 지금 할 일을 알린다
     await show({ ...STATE, ...notice, step: "CODE", fields: ["code"] });
     await expect(card).toContainText("문자로 받은 인증번호를 넣어 주세요");
-    await expect(card.getByText("모모 단추를 누르지 못했어요")).toHaveCount(1);
+    await expect(
+      card.getByText("모모 로그인 버튼을 눌렀는지 확인하지 못했어요"),
+    ).toHaveCount(1);
 
     await show({ ...STATE, providers });
     await expect(text).toHaveCount(0);

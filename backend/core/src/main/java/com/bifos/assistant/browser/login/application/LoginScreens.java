@@ -8,6 +8,7 @@ import com.bifos.assistant.browser.domain.BrowserScreenLink;
 import com.bifos.assistant.browser.domain.BrowserLoginLink;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.Target;
 import com.bifos.assistant.browser.login.application.dto.LoginElementPick;
+import com.bifos.assistant.browser.login.application.dto.LoginProviderPressFailure;
 import com.bifos.assistant.browser.login.application.dto.LoginServiceScreen;
 import com.bifos.assistant.browser.login.application.dto.LoginTab;
 import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
@@ -167,22 +168,29 @@ public class LoginScreens {
 
     /**
      * 같은 글의 단추 모양 요소가 하나뿐일 때 그 요소를 누른다. 기억한 간편 로그인 단추를 다시 누를 때 쓴다. 누르는 순간의 최상위 화면이 그 사이트(등록
-     * 도메인) 아래가 아니면 누르지 않는다. 사람 없이 누르는 간편 로그인 단추의 경계다(스펙 REQ30). 어긋나면 누르지 않고 거짓이다.
+     * 도메인) 아래가 아니면 누르지 않는다. 사람 없이 누르는 간편 로그인 단추의 경계다(스펙 REQ30). 어긋나면 누르지 않고 확인한 까닭을 내며, 눌렀으면 빈 값이다.
      *
      * @param site 로그인 탭의 사이트(등록 도메인)
      */
-    public boolean pressLabel(BrowserKey browserKey, LoginTab tab, String site, String name, String label) {
+    public Optional<LoginProviderPressFailure> pressLabel(BrowserKey browserKey, LoginTab tab, String site, String name, String label) {
         if (!loginHold.guarded(browserKey).contains(tab.tab())) {
-            return false;
+            return Optional.of(LoginProviderPressFailure.TAB_UNAVAILABLE);
         }
         try (BrowserUsageHandle ignored = driver.agentHold(browserKey, tab.tab())) {
             return driver.onService(browserKey, target -> {
                 LoginServiceScreen screen = screen(browserKey, target, tab.tab());
                 if (!LoginSites.belongs(screen.digest().host(), site)) {
-                    return false;
+                    return Optional.of(LoginSites.site(screen.digest().host()).isPresent()
+                        ? LoginProviderPressFailure.SITE_CHANGED : LoginProviderPressFailure.SCREEN_UNAVAILABLE);
                 }
-                return button(screen.digest(), name, label).map(element -> click(target, tab.tab(), screen, element)).orElse(false);
-            }).orElse(false);
+                Optional<LoginScreenDigest.Element> found = button(screen.digest(), name, label);
+                if (found.isEmpty()) {
+                    return Optional.of(LoginProviderPressFailure.BUTTON_NOT_IDENTIFIED);
+                }
+                // 응답이 거절되거나 눌렸다는 답이 없으면 실제 클릭 여부를 단정하지 않는다.
+                return click(target, tab.tab(), screen, found.get()) ? Optional.<LoginProviderPressFailure>empty()
+                    : Optional.of(LoginProviderPressFailure.PRESS_UNCONFIRMED);
+            }).orElse(Optional.of(LoginProviderPressFailure.PRESS_UNCONFIRMED));
         }
     }
 

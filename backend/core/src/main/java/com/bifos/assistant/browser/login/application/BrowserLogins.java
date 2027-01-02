@@ -393,13 +393,14 @@ public class BrowserLogins {
         boolean reading = state.step() == LoginStep.JUDGING || state.step() == LoginStep.UNKNOWN || state.step() == LoginStep.NOT_LOGIN;
         if (entry.finished || state.step() == LoginStep.DONE || (!reading && state.fields().isEmpty() && state.providers().isEmpty())) {
             entry.unpressed = null;
+            entry.unpressedReason = null;
             return state;
         }
         if (entry.shown == null && !reading) {
             // 지금 로그인 탭의 판단이 아직 없다. 화면 요약을 읽지 못해 판정 식이 찾은 칸을 보이지 않고 읽는 중으로 둔다
-            return new LoginCardState(state.site(), state.siteName(), LoginStep.JUDGING, List.of(), null, state.tab()).withUnpressed(entry.unpressed);
+            return new LoginCardState(state.site(), state.siteName(), LoginStep.JUDGING, List.of(), null, state.tab()).withUnpressed(entry.unpressed, entry.unpressedReason);
         }
-        return state.withUnpressed(entry.unpressed);
+        return state.withUnpressed(entry.unpressed, entry.unpressedReason);
     }
 
 
@@ -510,6 +511,7 @@ public class BrowserLogins {
             entry.step = LoginStep.UNKNOWN;
             // 사람이 값을 냈으므로 앞서 단추를 누르지 못한 안내는 탭을 열지 못해도 지운다
             entry.unpressed = null;
+            entry.unpressedReason = null;
             return new LoginCardState(entry.site, LoginSites.name(entry.site), LoginStep.UNKNOWN, List.of(), null, stuckTab);
         }
         if (values.shownSite().filter(shown -> LoginCards.elsewhere(entry, shown)).isPresent()) {
@@ -828,6 +830,7 @@ public class BrowserLogins {
             entry.unfilled = false;
             entry.forgetCleared();
             entry.unpressed = null;
+            entry.unpressedReason = null;
             entry.notDone = false;
             entry.refusedReason = null;
             // 원격 화면으로 직접 로그인하는 동안도 카드가 사람 차지로 남게 마지막 요청 시각을 갱신한다(browser-lock 설계 「주인 판정」)

@@ -23,6 +23,7 @@ const STATE: LoginCardState = {
   fields: ["username", "password"],
   notice: null,
   unpressed: null,
+  unpressedReason: null,
   hint: null,
   refusedReason: null,
   refusedSite: null,
@@ -481,6 +482,45 @@ test("누르지 못한 간편 로그인의 이름은 안내에 넣고, 칸이 �
       safeLoginCardState({ ...STATE, unpressed: broken })?.unpressed,
       null,
     );
+});
+
+test("고른 간편 로그인의 실패 단계와 누르기 결과 미확인을 구별하고 모르는 까닭은 단정하지 않는다", () => {
+  const cases = {
+    TAB_UNAVAILABLE: "로그인 화면을 준비하지 못했어요.",
+    SCREEN_UNAVAILABLE: "로그인 화면을 읽지 못했어요.",
+    BUTTON_NOT_IDENTIFIED: "로그인 버튼을 확실하게 찾지 못했어요.",
+    BUTTON_UNAVAILABLE: "로그인 버튼을 누를 수 있는 상태로 만들지 못했어요.",
+    SITE_CHANGED: "로그인 화면이 다른 사이트로 바뀌어 버튼을 누르지 않았어요.",
+    PRESS_UNCONFIRMED: "로그인 버튼을 눌렀는지 확인하지 못했어요.",
+  };
+  for (const [unpressedReason, expected] of Object.entries(cases)) {
+    const card = safeLoginCardState({
+      ...STATE,
+      unpressed: "Google",
+      unpressedReason,
+    });
+    assert.ok(card);
+    assert.equal(
+      unpressedText(card),
+      `Google ${expected} 화면을 열어 직접 로그인해 주세요.`,
+    );
+  }
+  const unknown = safeLoginCardState({
+    ...STATE,
+    unpressed: "Google",
+    unpressedReason: "UNKNOWN",
+  });
+  assert.ok(unknown);
+  assert.equal(unknown.unpressedReason, null);
+  assert.equal(
+    unpressedText(unknown),
+    "Google 단추를 누르지 못했어요. 화면을 열어 직접 로그인해 주세요.",
+  );
+  assert.equal(
+    safeLoginCardState({ ...STATE, unpressedReason: "SITE_CHANGED" })
+      ?.unpressedReason,
+    null,
+  );
 });
 
 test("값을 넣지 않은 까닭은 아는 값만 받고, 없거나 모르는 값이면 까닭 없이 카드를 그린다", () => {
