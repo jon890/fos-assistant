@@ -161,6 +161,7 @@ test("기록과 게시에서 명시적 소진만 경고하고 오류, 결과 누
   const comments = join(cwd, "comments.json");
   const threads = join(cwd, "threads.json");
   const calls = join(cwd, "gh-calls.txt");
+  const postedReview = join(cwd, "posted-review.json");
   writeFileSync(comments, "[]");
   writeFileSync(threads, "[]");
   const run = (command: string, env: Record<string, string> = {}) => {
@@ -187,6 +188,7 @@ test("기록과 게시에서 명시적 소진만 경고하고 오류, 결과 누
           FIXTURE_COMMENTS: comments,
           FIXTURE_THREADS: threads,
           FIXTURE_CALLS: calls,
+          FIXTURE_POSTED_REVIEW: postedReview,
           ...env,
         },
       },
@@ -197,10 +199,17 @@ test("기록과 게시에서 명시적 소진만 경고하고 오류, 결과 누
     join(cwd, "gh"),
     `#!/usr/bin/env node
  const args=process.argv.slice(2).join(" ");
- const {readFileSync,appendFileSync} = require("node:fs");
+ const {readFileSync,appendFileSync,writeFileSync} = require("node:fs");
  const priorCalls=readFileSync(process.env.FIXTURE_CALLS,"utf8");
  appendFileSync(process.env.FIXTURE_CALLS,args+"\\n");
- if(args.includes("--method"))process.exit(1);
+ if(args.includes("--method")) {
+   if(process.env.FIXTURE_ALLOW_REVIEW_POST==="1" && args.endsWith("/reviews --method POST --input -")) {
+     writeFileSync(process.env.FIXTURE_POSTED_REVIEW,readFileSync(0,"utf8"));
+     console.log(JSON.stringify({html_url:"https://example.invalid/review"}));
+     process.exit(0);
+   }
+   process.exit(1);
+ }
  if(args.includes("graphql"))console.log(JSON.stringify([{data:{repository:{pullRequest:{reviewThreads:{nodes:JSON.parse(readFileSync(process.env.FIXTURE_THREADS,"utf8"))}}}}}]));
  else if(args.includes("/comments?")) {
    if(process.env.FIXTURE_COMMENTS_ERROR==="1")process.exit(1);
@@ -209,7 +218,7 @@ test("기록과 게시에서 명시적 소진만 경고하고 오류, 결과 누
  else if(args.includes("reviews?"))console.log("[]");
  else {
    const changed=process.env.FIXTURE_NEW_HEAD && priorCalls.includes("/comments?");
-   console.log(JSON.stringify({head:{sha:changed?process.env.FIXTURE_NEW_HEAD:"${head}"},base:{sha:"${head}"},labels:[]}));
+   console.log(JSON.stringify({head:{sha:changed?process.env.FIXTURE_NEW_HEAD:"${head}"},base:{sha:"${head}"},labels:[],title:"합성 PR"}));
  }
  `,
     { mode: 0o755 },
@@ -218,6 +227,7 @@ test("기록과 게시에서 명시적 소진만 경고하고 오류, 결과 누
     join(cwd, "git"),
     `#!/usr/bin/env node
  if(process.argv.includes("merge-base"))console.log("${head}");
+ if(process.argv.includes("--unified=3"))console.log(${JSON.stringify("diff --git a/a.ts b/a.ts\n--- a/a.ts\n+++ b/a.ts\n@@ -0,0 +1 @@\n+1")});
  `,
     { mode: 0o755 },
   );
@@ -234,6 +244,8 @@ test("기록과 게시에서 명시적 소진만 경고하고 오류, 결과 누
   writeFileSync(execution, JSON.stringify([event, error, result]));
   assert.equal(run("record", { CLAUDE_OUTCOME: "success" }).status, 1);
   assert.equal(run("record", { REVIEW_RESULT: ok.result }).status, 1);
+  // 고정 이름의 파일이 있어도 action 출력이 비면 이번 실행에서 남긴 기록인지 추정하지 않는다.
+  assert.equal(run("record", { EXECUTION_FILE: "" }).status, 1);
   assert.equal(run("record").status, 0);
   assert.equal(
     JSON.parse(readFileSync(join(cwd, "result/result-1.json"), "utf8"))
@@ -343,6 +355,34 @@ test("기록과 게시에서 명시적 소진만 경고하고 오류, 결과 누
   const unresolved = run("publish");
   assert.equal(unresolved.status, 1, unresolved.stdout);
   assert.match(unresolved.stdout, /needs_review/);
+  // 닫았지만 Claude가 고친 것을 확인하지 않은 차단 지적은 Codex 요약만으로 통과하지 않는다.
+  writeFileSync(
+    threads,
+    JSON.stringify([
+      {
+        isResolved: true,
+        path: "a.ts",
+        line: 1,
+        comments: {
+          nodes: [
+            {
+              databaseId: 9,
+              url: "",
+              body: "**🟠 P2 - 적극적으로 고려해주세요 (머지 전 반영 권장)**",
+              author: { login: "github-actions", __typename: "Bot" },
+              authorAssociation: "NONE",
+            },
+          ],
+        },
+      },
+    ]),
+  );
+  const unchecked = run("publish", {
+    REVIEW_PARTS: JSON.stringify([{ number: 1, threads: [9] }]),
+  });
+  assert.equal(unchecked.status, 1, unchecked.stdout);
+  assert.match(unchecked.stdout, /닫혔지만.*Claude.*재확인/);
+  assert.match(unchecked.stdout, /needs_review/);
   writeFileSync(threads, "[]");
   const failures: Record<string, string>[] = [
     { REVIEW_JOB: "failure" },
@@ -355,6 +395,39 @@ test("기록과 게시에서 명시적 소진만 경고하고 오류, 결과 누
     assert.equal(stopped.status, 1);
     assert.doesNotMatch(stopped.stdout, /::warning|orch-claude-review:/);
   }
+  const finding = {
+    severity: "P2",
+    path: "a.ts",
+    line: 1,
+    title: "차단 지적",
+    rules: [],
+    body: "실패한다.",
+  };
+  writeFileSync(
+    join(cwd, "result/result-2.json"),
+    JSON.stringify({
+      ...ok,
+      files: ["a.ts"],
+      result: JSON.stringify({
+        ...JSON.parse(ok.result),
+        findings: [finding],
+      }),
+    }),
+  );
+  const partial = run("publish", {
+    REVIEW_PARTS: JSON.stringify(parts),
+    FIXTURE_ALLOW_REVIEW_POST: "1",
+  });
+  assert.equal(partial.status, 1, partial.stdout);
+  assert.match(partial.stdout, /리뷰를 게시했다:[\s\S]*orch-claude-review:v1/);
+  const posted = JSON.parse(readFileSync(postedReview, "utf8"));
+  assert.equal(posted.commit_id, head);
+  assert.match(posted.comments[0].body, /차단 지적/);
+  assert.equal(readMark(posted.body)?.reviewed, null);
+  // 게시 실패는 소진만으로 덮지 않는다.
+  const failedPost = run("publish", { REVIEW_PARTS: JSON.stringify(parts) });
+  assert.equal(failedPost.status, 1, failedPost.stdout);
+  assert.doesNotMatch(failedPost.stdout, /orch-claude-review:v1/);
 });
 
 test("기본 브랜치가 사용량 판정을 지원할 때만 실패한 단계의 상태를 기록기로 넘긴다", () => {

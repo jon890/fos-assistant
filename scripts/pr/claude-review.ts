@@ -603,7 +603,18 @@ function readParts(directory: string, threads: Thread[]) {
   const result = reviewForPublish(parts, results, threads);
   if (env.REVIEW_JOB !== "success")
     throw new Error(`리뷰 작업이 성공하지 못했다(${env.REVIEW_JOB})`);
-  return { result, used };
+  return {
+    result,
+    used,
+    quotaExhausted: [...results.values()].some(
+      (r) => r.quotaExhausted === true,
+    ),
+  };
+}
+
+function quotaWarning(number: string, head: string): void {
+  const warning = `Claude 사용량 소진 · PR #${number} · ${head} · 대체 요청 미발송`;
+  summary(warning, `orch-claude-review:v1 ${warning}`);
 }
 
 function publish(directory: string): void {
@@ -638,9 +649,15 @@ function publish(directory: string): void {
     summary(`${env.REVIEW_SKIPPED}.`);
     return;
   }
-  const { result, used } = readParts(directory, threads);
+  const { result, used, quotaExhausted } = readParts(directory, threads);
   if (!result) {
-    const warning = `Claude 사용량 소진 · PR #${number} · ${head} · 대체 요청 미발송`;
+    const unchecked = threads.filter(({ resolved }) => resolved).length;
+    if (unchecked > 0) {
+      quotaWarning(number, head);
+      throw new Error(
+        `needs_review: 닫혔지만 Claude 가 아직 재확인하지 않은 P1·P2 지적이 ${unchecked}건 있다. 사용량이 돌아오면 실행 전체를 다시 돌린다`,
+      );
+    }
     // 사용량 소진은 검토 결과가 아니다. 다른 모델의 완료 증거를 읽기만 하고
     // 새 검토를 요청하거나 Claude 완료 기록을 남기지 않는다.
     let reviewed = false;
@@ -660,7 +677,7 @@ function publish(directory: string): void {
       }
     }
     if (!reviewed) {
-      summary(warning, `orch-claude-review:v1 ${warning}`);
+      quotaWarning(number, head);
       throw new Error(
         "needs_review: 현재 커밋의 완료된 Codex 리뷰와 해결된 스레드를 확인하지 못했다",
       );
@@ -703,10 +720,13 @@ function publish(directory: string): void {
     ),
   ) as { html_url: string };
   summary(`리뷰를 게시했다: ${posted.html_url}`);
-  if (!result.complete)
+  if (!result.complete) {
+    // 일부 지적을 성공적으로 게시했더라도 남은 부분은 사용량 소진이다.
+    if (quotaExhausted) quotaWarning(number, head);
     throw new Error(
       `모델이 볼 범위를 끝까지 보지 못했다(파일 ${result.unfinished.length}개, 리뷰를 시작한 뒤 생긴 앞 지적 ${result.late}건). 다시 돌린다.`,
     );
+  }
 }
 
 function target(): { repo: string; number: string } {
