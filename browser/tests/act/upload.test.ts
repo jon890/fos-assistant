@@ -387,6 +387,63 @@ test(
 );
 
 test(
+  "고르는 창이 열리기 전에 쓰는 요청은 막고 별도 파일 칸 창은 일반 화면 조작으로 열어 넣을 수 있다",
+  { skip: !process.env.TEST_CHROMIUM, timeout: 90_000 },
+  async (t) => {
+    const { browser, read, open, act, upload, text } = await site(t, {
+      "/needs-write": `<button type="button" onclick="fetch('/sent', { method: 'POST' }).then(() => pick.click()).catch(() => {})">파일 선택</button><input id="pick" type="file" hidden>`,
+      "/sent": "<p>서버 요청</p>",
+      "/popup-start": `<button type="button" onclick="window.open('/popup-field', '_blank')">첨부 창 열기</button>`,
+      "/popup-field": `<label>첨부 <input type="file" accept=".pdf" onchange="show(this)"></label>${SHOW}`,
+    });
+
+    const blocked = await open("/needs-write");
+    assert.equal((await upload("파일 선택", [PDF])).refused, "no_chooser");
+    assert.equal((await read()).tabId, blocked.tabId);
+    assert.ok(!browser.requests.includes("POST /sent"));
+
+    const start = await open("/popup-start");
+    const before = (await browser.tabs()).map(({ id }) => id);
+    assert.equal((await upload("첨부 창 열기", [PDF])).refused, "no_chooser");
+    assert.equal((await read()).tabId, start.tabId);
+    assert.deepEqual(
+      (await browser.tabs()).map(({ id }) => id),
+      before,
+    );
+
+    const pressed = await act("첨부 창 열기", { action: "click" });
+    assert.ok(pressed.ok, JSON.stringify(pressed));
+    assert.equal(pressed.result?.done, 1);
+    const until = Date.now() + 5_000;
+    while (Date.now() < until) {
+      const current = await read();
+      if (
+        current.page.url.endsWith("/popup-field") &&
+        current.page.elements.some((element) => element.label === "첨부")
+      )
+        break;
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+    const popup = await read();
+    assert.notEqual(popup.tabId, start.tabId);
+    assert.equal(popup.page.url, SHOP + "popup-field");
+    assert.equal((await upload("첨부", [PDF])).done, 1);
+    const shown = Date.now() + 5_000;
+    let displayed = await text();
+    while (
+      Date.now() < shown &&
+      !displayed.includes("받음 연습 문서.pdf=가나다")
+    ) {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      displayed = await text();
+    }
+    assert.match(displayed, /받음 연습 문서.pdf=가나다/);
+    assert.ok(!browser.requests.some((request) => request.startsWith("POST ")));
+    assert.doesNotMatch(browser.output, /연습|가나다/);
+  },
+);
+
+test(
   "파일을 넣자마자 보내는 화면이면 알리고, 고르기 창이 열리기 전에는 아무것도 보내지 않는다",
   { skip: !process.env.TEST_CHROMIUM, timeout: 90_000 },
   async (t) => {
