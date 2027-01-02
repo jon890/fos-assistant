@@ -130,11 +130,13 @@ public class LoginScreens {
             return driver.onService(browserKey, target -> {
                 LoginServiceScreen screen = screen(browserKey, target, tab.tab());
                 boolean same = screen.digest().element(element.n()).filter(element::equals).flatMap(screen.digest()::docOf).filter(doc::equals).isPresent();
-                if (!same || screen.pick(element.n()).isEmpty()) {
+                Optional<LoginElementPick> pick = screen.pick(element.n());
+                if (!same || pick.isEmpty()) {
                     return PressOutcome.NOT_SENT;
                 }
+                Map<String, Object> request = request(tab.tab(), screen, pick.get());
                 sent[0] = true;
-                return click(target, tab.tab(), screen, element) ? PressOutcome.PRESSED : PressOutcome.UNKNOWN;
+                return click(target, request) ? PressOutcome.PRESSED : PressOutcome.UNKNOWN;
             }).orElse(sent[0] ? PressOutcome.UNKNOWN : PressOutcome.NOT_SENT);
         }
     }
@@ -176,6 +178,7 @@ public class LoginScreens {
         if (!loginHold.guarded(browserKey).contains(tab.tab())) {
             return Optional.of(LoginProviderPressFailure.TAB_UNAVAILABLE);
         }
+        boolean[] sent = {false};
         try (BrowserUsageHandle ignored = driver.agentHold(browserKey, tab.tab())) {
             return driver.onService(browserKey, target -> {
                 LoginServiceScreen screen = screen(browserKey, target, tab.tab());
@@ -187,10 +190,16 @@ public class LoginScreens {
                 if (found.isEmpty()) {
                     return Optional.of(LoginProviderPressFailure.BUTTON_NOT_IDENTIFIED);
                 }
-                // 응답이 거절되거나 눌렸다는 답이 없으면 실제 클릭 여부를 단정하지 않는다.
-                return click(target, tab.tab(), screen, found.get()) ? Optional.<LoginProviderPressFailure>empty()
+                Optional<LoginElementPick> pick = screen.pick(found.get().n());
+                if (pick.isEmpty()) {
+                    return Optional.of(LoginProviderPressFailure.BUTTON_UNAVAILABLE);
+                }
+                Map<String, Object> request = request(tab.tab(), screen, pick.get());
+                sent[0] = true;
+                // 요청 전에는 누르지 않았다. 요청을 보낸 뒤의 거절이나 응답 없음은 실제 클릭 여부를 단정하지 않는다.
+                return click(target, request) ? Optional.<LoginProviderPressFailure>empty()
                     : Optional.of(LoginProviderPressFailure.PRESS_UNCONFIRMED);
-            }).orElse(Optional.of(LoginProviderPressFailure.PRESS_UNCONFIRMED));
+            }).orElse(Optional.of(sent[0] ? LoginProviderPressFailure.PRESS_UNCONFIRMED : LoginProviderPressFailure.SCREEN_UNAVAILABLE));
         }
     }
 
@@ -223,13 +232,9 @@ public class LoginScreens {
 
 
     /** 그 요소를 누른다. 서비스가 거절하면 거짓이다. */
-    private boolean click(Target target, String tab, LoginServiceScreen screen, LoginScreenDigest.Element element) {
-        Optional<LoginElementPick> pick = screen.pick(element.n());
-        if (pick.isEmpty()) {
-            return false;
-        }
+    private boolean click(Target target, Map<String, Object> request) {
         try {
-            return service.call(target, BrowserLoginLink.Action.PRESS, request(tab, screen, pick.get())).path("pressed").asBoolean(false);
+            return service.call(target, BrowserLoginLink.Action.PRESS, request).path("pressed").asBoolean(false);
         } catch (BrowserLoginLink.Refused refused) {
             log.info("login press refused code={}", refused.code());
             return false;

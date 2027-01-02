@@ -271,7 +271,13 @@ public class LoginApprovals {
         LoginCardState offered = entry.provider != null || judged.form() == null ? state
             : cards.offer(entry.browserKey, entry.site, state, judged.form(), false, LoginJudging.providers(entry, entry.shown), true);
         // 앞서 본 판단은 승인 화면의 것이다. 다시 연 로그인 화면을 바로 판단해 그 화면의 단추로 선택지를 고른다
-        return judging.card(entry, entry.working().tab(), judged.form(), offered, true);
+        LoginCardState refreshed = judging.card(entry, entry.working().tab(), judged.form(), offered, true);
+        if (entry.unpressed != null) {
+            // 사람이 고른 방식의 다시 누르기에 실패하면 응답과 잠금 사이의 읽기에도 같은 이름과 까닭, 새 화면의 칸을 보인다
+            entry.viewed = BrowserLogins.unpressed(entry, refreshed);
+            return entry.viewed;
+        }
+        return refreshed;
     }
 
 

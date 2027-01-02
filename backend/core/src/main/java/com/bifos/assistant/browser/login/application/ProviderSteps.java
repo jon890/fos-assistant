@@ -102,7 +102,7 @@ public class ProviderSteps {
         BrowserKey browserKey = entry.browserKey;
         Optional<RunningBrowser> running = tabs.running(browserKey);
         if (running.isEmpty()) {
-            return failedPress(entry, userSelected, LoginProviderPressFailure.TAB_UNAVAILABLE);
+            return failedPress(entry, chosen.name(), userSelected, LoginProviderPressFailure.TAB_UNAVAILABLE);
         }
         Optional<LoginScreenDigest> digest = elements.digest(browserKey, entry.tab.tab());
         Optional<LoginScreenDigest.Element> button = digest.flatMap(screen -> LoginScreens.button(screen, chosen.name(), chosen.label()));
@@ -117,13 +117,14 @@ public class ProviderSteps {
         }
         LoginProviderPressFailure reason = button.isPresent() ? LoginProviderPressFailure.BUTTON_UNAVAILABLE
             : digest.isEmpty() ? LoginProviderPressFailure.SCREEN_UNAVAILABLE : LoginProviderPressFailure.BUTTON_NOT_IDENTIFIED;
-        return failedPress(entry, userSelected, reason);
+        return failedPress(entry, chosen.name(), userSelected, reason);
     }
 
 
     /** 사람이 실제로 고른 방식에만 까닭을 남긴다. 기억한 방식의 자동 재로그인 흐름은 그대로 둔다. */
-    private static Optional<Judged> failedPress(LoginEntry entry, boolean userSelected, LoginProviderPressFailure reason) {
+    private static Optional<Judged> failedPress(LoginEntry entry, String name, boolean userSelected, LoginProviderPressFailure reason) {
         if (userSelected) {
+            entry.unpressed = name;
             entry.unpressedReason = reason;
         }
         return Optional.empty();
@@ -175,20 +176,20 @@ public class ProviderSteps {
         BrowserKey browserKey = entry.browserKey;
         Optional<LoginForm> before = driver.inspect(browserKey, entry.tab.tab());
         if (before.isEmpty()) {
-            return failedPress(entry, userSelected, LoginProviderPressFailure.SCREEN_UNAVAILABLE);
+            return failedPress(entry, chosen.name(), userSelected, LoginProviderPressFailure.SCREEN_UNAVAILABLE);
         }
         try (BrowserUsageHandle ignored = usage.open(browser.browser().id());
             ProviderWatch watch = ProviderWatch.open(service, browser.target(), entry.tab.tab(), entry.site,
                 System::nanoTime)) {
             // 비서의 다시 로그인이면 간편 로그인 단추를 누르기 전에 사람이 카드의 화면을 열었는지 다시 본다. 카드에서 사람이 고른 누르기는 늘 지나간다
             if (!watch.ready() || entry.taken.getAsBoolean()) {
-                return failedPress(entry, userSelected, LoginProviderPressFailure.TAB_UNAVAILABLE);
+                return failedPress(entry, chosen.name(), userSelected, LoginProviderPressFailure.TAB_UNAVAILABLE);
             }
             Optional<Instant> inputBefore = screenInput(entry.browserKey);
             entry.pressed();
             Optional<LoginProviderPressFailure> failure = elements.pressLabel(browserKey, entry.tab, entry.site, chosen.name(), chosen.label());
             if (failure.isPresent()) {
-                return failedPress(entry, userSelected, failure.get());
+                return failedPress(entry, chosen.name(), userSelected, failure.get());
             }
             entry.choseProvider(new ProviderStage(chosen, options, before.get().timeOrigin(), userSelected));
             entry.provider.inputBefore = inputBefore;

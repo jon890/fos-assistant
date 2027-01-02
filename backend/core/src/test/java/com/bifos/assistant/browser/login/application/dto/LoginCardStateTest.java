@@ -26,20 +26,22 @@ class LoginCardStateTest {
     @Test
     @DisplayName("공개 이름과 그림을 붙이면 누르지 못함 안내가 남고, 안내를 붙이면 그림과 공개 이름이 남는다")
     void displayAndUnpressedKeepTheOtherFields() {
-        LoginCardState shown = base().withUnpressed(UNPRESSED).withDisplay(OTHER_PUBLIC_NAME, OTHER_ICON, null);
+        LoginCardState shown = base().withUnpressed(UNPRESSED, LoginProviderPressFailure.SCREEN_UNAVAILABLE).withDisplay(OTHER_PUBLIC_NAME, OTHER_ICON, null);
         assertThat(shown.unpressed()).isEqualTo(UNPRESSED);
+        assertThat(shown.unpressedReason()).isEqualTo(LoginProviderPressFailure.SCREEN_UNAVAILABLE);
         assertThat(shown.faviconDataUri()).isEqualTo(OTHER_ICON);
         assertThat(shown.publicSiteName()).isEqualTo(OTHER_PUBLIC_NAME);
 
-        LoginCardState sameName = base().withUnpressed(UNPRESSED).withDisplay("example.com", OTHER_ICON, null);
+        LoginCardState sameName = base().withUnpressed(UNPRESSED, LoginProviderPressFailure.SCREEN_UNAVAILABLE).withDisplay("example.com", OTHER_ICON, null);
         assertThat(sameName.unpressed()).isEqualTo(UNPRESSED);
         assertThat(sameName.faviconDataUri()).isEqualTo(OTHER_ICON);
         assertThat(sameName.publicSiteName()).isNull();
 
-        LoginCardState pressed = filled().withUnpressed(OTHER_UNPRESSED);
+        LoginCardState pressed = filled().withUnpressed(OTHER_UNPRESSED, LoginProviderPressFailure.BUTTON_UNAVAILABLE);
         assertThat(pressed.faviconDataUri()).isEqualTo(ICON);
         assertThat(pressed.publicSiteName()).isEqualTo(PUBLIC_NAME);
         assertThat(pressed.unpressed()).isEqualTo(OTHER_UNPRESSED);
+        assertThat(pressed.unpressedReason()).isEqualTo(LoginProviderPressFailure.BUTTON_UNAVAILABLE);
         assertThat(pressed.screen()).isEqualTo(LoginCardState.PRIMARY);
     }
 
@@ -78,7 +80,7 @@ class LoginCardStateTest {
         keepsAll(softly, "withSite", card.withSite("거절 문구", "unverified"));
         softly.assertThat(card.withHint(LoginCardMarks.CHECKING).refusedReason()).as("withHint").isEqualTo(REFUSED);
         softly.assertThat(card.withHint(LoginCardMarks.CHECKING).refusedSite()).as("withHint").isEqualTo(REFUSED_SITE);
-        LoginCardState unpressed = card.withUnpressed(OTHER_UNPRESSED);
+        LoginCardState unpressed = card.withUnpressed(OTHER_UNPRESSED, LoginProviderPressFailure.BUTTON_UNAVAILABLE);
         softly.assertThat(unpressed.hint()).as("withUnpressed").isEqualTo(HINT);
         softly.assertThat(unpressed.refusedReason()).as("withUnpressed").isEqualTo(REFUSED);
         softly.assertThat(unpressed.refusedSite()).as("withUnpressed").isEqualTo(REFUSED_SITE);

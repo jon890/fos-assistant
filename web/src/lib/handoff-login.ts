@@ -446,7 +446,8 @@ export function safeLoginCardState(value: unknown): LoginCardState | null {
       ? row.unpressed
       : null,
     unpressedReason: isText(row.unpressed, LOGIN_OPTION_LENGTH)
-      ? (UNPRESSED_REASONS.find((known) => known === row.unpressedReason) ?? null)
+      ? (UNPRESSED_REASONS.find((known) => known === row.unpressedReason) ??
+        null)
       : null,
     hint: HINTS.find((known) => known === row.hint) ?? null,
     refusedReason:
@@ -499,18 +500,19 @@ export function loginErrorMessage(code: string): string {
 /** 고른 간편 로그인 단추를 누르지 못했다는 안내다. 머리 띠의 단계 안내를 가리지 않게 칸 위에서만 쓴다. */
 export function unpressedText(state: LoginCardState): string | null {
   if (!state.unpressed) return null;
+  const button = `${state.unpressed} 로그인 버튼`;
   const explanations: Record<LoginProviderPressFailure, string> = {
-    TAB_UNAVAILABLE: "로그인 화면을 준비하지 못했어요.",
-    SCREEN_UNAVAILABLE: "로그인 화면을 읽지 못했어요.",
-    BUTTON_NOT_IDENTIFIED: "로그인 버튼을 확실하게 찾지 못했어요.",
-    BUTTON_UNAVAILABLE: "로그인 버튼을 누를 수 있는 상태로 만들지 못했어요.",
-    SITE_CHANGED: "로그인 화면이 다른 사이트로 바뀌어 버튼을 누르지 않았어요.",
-    PRESS_UNCONFIRMED: "로그인 버튼을 눌렀는지 확인하지 못했어요.",
+    TAB_UNAVAILABLE: `사이트의 로그인 화면을 준비하지 못해 ${button}을 누르지 못했어요.`,
+    SCREEN_UNAVAILABLE: `사이트의 로그인 화면을 읽지 못해 ${button}을 누르지 못했어요.`,
+    BUTTON_NOT_IDENTIFIED: `${button}을 확실하게 찾지 못했어요.`,
+    BUTTON_UNAVAILABLE: `${button}을 누를 수 있는 상태로 만들지 못했어요.`,
+    SITE_CHANGED: `로그인 화면이 다른 사이트로 바뀌어 ${button}을 누르지 않았어요.`,
+    PRESS_UNCONFIRMED: `${button}을 눌렀는지 확인하지 못했어요.`,
   };
   const reason = state.unpressedReason
     ? explanations[state.unpressedReason]
-    : "단추를 누르지 못했어요.";
-  return `${state.unpressed} ${reason} 화면을 열어 직접 로그인해 주세요.`;
+    : `${state.unpressed} 단추를 누르지 못했어요.`;
+  return `${reason} 화면을 열어 직접 로그인해 주세요.`;
 }
 
 /**

@@ -2887,7 +2887,7 @@ class ProviderLoginsTest {
     @ParameterizedTest
     @ValueSource(strings = {"REOPEN", "MISSING", "PRESS"})
     @DisplayName("승인 대기에서 다시 요청했는데 로그인 탭을 다시 열지 못하거나, 같은 글의 단추가 없거나, 단추 누르기가 실패해도 카드로 낸 계정 값은 카드가 닫힌 뒤 확인 안 됨으로 저장한다")
-    void failedProviderRetryKeepsAccountValues(String failure) {
+    void failedProviderRetryKeepsAccountValues(String failure) throws Exception {
         StoredLogins stored = StoredLogins.behind(saved, Clock.systemUTC());
         onProviderPress = () -> openPopup(POPUP, page(ACCOUNT_LOGIN, List.of("username", "password"), List.of()));
         choose(LABEL);
@@ -2902,8 +2902,26 @@ class ProviderLoginsTest {
             default -> refusePress = true;
         }
 
-        approvals.retry(browser(OWNER), KEY, "STUCK");
+        LoginCardState retried = approvals.retry(browser(OWNER), KEY, "STUCK");
 
+        if (!failure.equals("REOPEN")) {
+            LoginProviderPressFailure reason = failure.equals("PRESS") ? LoginProviderPressFailure.PRESS_UNCONFIRMED
+                : LoginProviderPressFailure.BUTTON_NOT_IDENTIFIED;
+            assertThat(retried.unpressed()).isEqualTo("momo-id.net");
+            assertThat(retried.unpressedReason()).isEqualTo(reason);
+            LoginCardState locked = viewWhileLocked(retried.step());
+            assertThat(locked.unpressed()).isEqualTo("momo-id.net");
+            assertThat(locked.unpressedReason()).isEqualTo(reason);
+            assertThat(locked.fields()).isEqualTo(retried.fields());
+            assertThat(locked.providers()).isEqualTo(retried.providers());
+            LoginCardState refreshed = card();
+            assertThat(refreshed.fields()).containsExactly("username", "password");
+            assertThat(refreshed.providers()).isNotEmpty();
+            assertThat(refreshed.unpressed()).isEqualTo("momo-id.net");
+            assertThat(refreshed.unpressedReason()).isEqualTo(reason);
+            assertThat(viewWhileLocked(refreshed.step()).fields()).isEqualTo(refreshed.fields());
+            assertThat(viewWhileLocked(refreshed.step()).providers()).isEqualTo(refreshed.providers());
+        }
         assertThat(providerPresses() - presses).isEqualTo(failure.equals("PRESS") ? 1 : 0);
         assertThat(stored.row("momo-id.net")).as("도중에는 저장하지 않는다").isNull();
         logins.end(KEY, false);

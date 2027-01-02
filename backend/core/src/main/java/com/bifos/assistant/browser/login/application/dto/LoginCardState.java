@@ -242,11 +242,6 @@ public record LoginCardState(
 
 
     /** 고른 간편 로그인 단추를 누르지 못했다는 안내를 더한 카드다. 선택지와 칸은 그대로 두고 "화면 열기" 를 큰 단추로 둔다. */
-    public LoginCardState withUnpressed(String name) {
-        return withUnpressed(name, null);
-    }
-
-
     public LoginCardState withUnpressed(String name, LoginProviderPressFailure reason) {
         return new LoginCardState(site, siteName, step, fields, notice, tab, approval, providers, provider, method, PRIMARY, codeRequests, question, captcha,
             consent, accounts, working, siteMessage, saved, humanMethod, humanTitle, choices, faviconDataUri, publicSiteName, name, hint, refusedReason, refusedSite, savesLogin, reason);
