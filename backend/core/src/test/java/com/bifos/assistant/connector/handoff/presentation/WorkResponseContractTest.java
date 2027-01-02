@@ -24,6 +24,7 @@ import static org.hamcrest.Matchers.nullValue;
 import com.bifos.assistant.agent.application.dto.AgentLabel;
 import com.bifos.assistant.browser.login.application.dto.LoginApproval;
 import com.bifos.assistant.browser.login.application.dto.LoginCardState;
+import com.bifos.assistant.browser.login.application.dto.LoginProviderPressFailure;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
 import com.bifos.assistant.chat.artifact.application.ArtifactAutoVault;
 import com.bifos.assistant.chat.artifact.application.dto.ArtifactAutoVaultStatus;
@@ -219,11 +220,11 @@ class WorkResponseContractTest {
         when(logins.done(USER, 10L, HANDOFF)).thenReturn(bare);
         when(logins.retry(USER, 10L, HANDOFF)).thenReturn(expiredApproval());
         when(logins.action(USER, 10L, HANDOFF, "a1a1a1a1")).thenReturn(full);
-        when(logins.method(USER, 10L, HANDOFF, "c1c1c1c1")).thenReturn(full.withUnpressed("네이버"));
+        when(logins.method(USER, 10L, HANDOFF, "c1c1c1c1")).thenReturn(full.withUnpressed("네이버", LoginProviderPressFailure.PRESS_UNCONFIRMED));
         when(logins.submit(eq(USER), eq(10L), eq(HANDOFF), any())).thenReturn(full.withRefusedReason(LoginCardState.RefusedReason.SITE_CHANGED, "example.net"));
 
         String login = "/api/v1/chat/conversations/{id}/handoffs/{handoffId}/login";
-        mvc.perform(get(login, CONVERSATION, HANDOFF)).andExpect(status().isOk()).andExpect(jsonPath("$.unpressed").doesNotExist())
+        mvc.perform(get(login, CONVERSATION, HANDOFF)).andExpect(status().isOk()).andExpect(jsonPath("$.unpressed").doesNotExist()).andExpect(jsonPath("$.unpressedReason").doesNotExist())
             .andExpect(jsonPath("$.refusedReason").doesNotExist()).andExpect(jsonPath("$.refusedSite").doesNotExist());
         mvc.perform(get(login, CONVERSATION, HANDOFF)).andExpect(status().isOk());
         mvc.perform(post(login, CONVERSATION, HANDOFF).contentType(MediaType.APPLICATION_JSON).content("{\"username\":\"u\"}"))
@@ -234,7 +235,7 @@ class WorkResponseContractTest {
         mvc.perform(post(login + "/action", CONVERSATION, HANDOFF).contentType(MediaType.APPLICATION_JSON).content("{\"action\":\"a1a1a1a1\"}"))
             .andExpect(status().isOk());
         mvc.perform(post(login + "/method", CONVERSATION, HANDOFF).contentType(MediaType.APPLICATION_JSON).content("{\"id\":\"c1c1c1c1\"}"))
-            .andExpect(status().isOk()).andExpect(jsonPath("$.unpressed").value("네이버"));
+            .andExpect(status().isOk()).andExpect(jsonPath("$.unpressed").value("네이버")).andExpect(jsonPath("$.unpressedReason").value("PRESS_UNCONFIRMED"));
     }
 
 

@@ -11,6 +11,7 @@ import com.bifos.assistant.browser.domain.BrowserWindow;
 import com.bifos.assistant.browser.domain.BrowserLoginLink;
 import com.bifos.assistant.browser.lock.application.BrowserOwnership;
 import com.bifos.assistant.browser.login.application.dto.Judged;
+import com.bifos.assistant.browser.login.application.dto.LoginProviderPressFailure;
 import com.bifos.assistant.browser.login.application.dto.ProviderFill;
 import com.bifos.assistant.browser.login.application.dto.LoginTab;
 import com.bifos.assistant.browser.login.application.dto.OfferedProvider;
@@ -101,15 +102,32 @@ public class ProviderSteps {
         BrowserKey browserKey = entry.browserKey;
         Optional<RunningBrowser> running = tabs.running(browserKey);
         if (running.isEmpty()) {
-            return Optional.empty();
+            return failedPress(entry, chosen.name(), userSelected, LoginProviderPressFailure.TAB_UNAVAILABLE);
         }
-        Optional<LoginScreenDigest.Element> button = elements.digest(browserKey, entry.tab.tab())
-            .flatMap(digest -> LoginScreens.button(digest, chosen.name(), chosen.label()));
+        Optional<LoginScreenDigest> digest = elements.digest(browserKey, entry.tab.tab());
+        Optional<LoginScreenDigest.Element> button = digest.flatMap(screen -> LoginScreens.button(screen, chosen.name(), chosen.label()));
         boolean folded = button.isPresent() ? !open(button.get()) : entry.remembered != null;
         if (folded) {
-            return unfold(entry, chosen).flatMap(found -> pressOpen(entry, running.get(), found.chosen(), found.options(), count, userSelected));
+            Optional<Unfolded> found = unfold(entry, chosen);
+            if (found.isPresent()) {
+                return pressOpen(entry, running.get(), found.get().chosen(), found.get().options(), count, userSelected);
+            }
+        } else if (button.isPresent()) {
+            return pressOpen(entry, running.get(), chosen, options, count, userSelected);
         }
-        return button.flatMap(ignored -> pressOpen(entry, running.get(), chosen, options, count, userSelected));
+        LoginProviderPressFailure reason = button.isPresent() ? LoginProviderPressFailure.BUTTON_UNAVAILABLE
+            : digest.isEmpty() ? LoginProviderPressFailure.SCREEN_UNAVAILABLE : LoginProviderPressFailure.BUTTON_NOT_IDENTIFIED;
+        return failedPress(entry, chosen.name(), userSelected, reason);
+    }
+
+
+    /** 사람이 실제로 고른 방식에만 까닭을 남긴다. 기억한 방식의 자동 재로그인 흐름은 그대로 둔다. */
+    private static Optional<Judged> failedPress(LoginEntry entry, String name, boolean userSelected, LoginProviderPressFailure reason) {
+        if (userSelected) {
+            entry.unpressed = name;
+            entry.unpressedReason = reason;
+        }
+        return Optional.empty();
     }
 
 
@@ -158,19 +176,20 @@ public class ProviderSteps {
         BrowserKey browserKey = entry.browserKey;
         Optional<LoginForm> before = driver.inspect(browserKey, entry.tab.tab());
         if (before.isEmpty()) {
-            return Optional.empty();
+            return failedPress(entry, chosen.name(), userSelected, LoginProviderPressFailure.SCREEN_UNAVAILABLE);
         }
         try (BrowserUsageHandle ignored = usage.open(browser.browser().id());
             ProviderWatch watch = ProviderWatch.open(service, browser.target(), entry.tab.tab(), entry.site,
                 System::nanoTime)) {
             // 비서의 다시 로그인이면 간편 로그인 단추를 누르기 전에 사람이 카드의 화면을 열었는지 다시 본다. 카드에서 사람이 고른 누르기는 늘 지나간다
             if (!watch.ready() || entry.taken.getAsBoolean()) {
-                return Optional.empty();
+                return failedPress(entry, chosen.name(), userSelected, LoginProviderPressFailure.TAB_UNAVAILABLE);
             }
             Optional<Instant> inputBefore = screenInput(entry.browserKey);
             entry.pressed();
-            if (!elements.pressLabel(browserKey, entry.tab, entry.site, chosen.name(), chosen.label())) {
-                return Optional.empty();
+            Optional<LoginProviderPressFailure> failure = elements.pressLabel(browserKey, entry.tab, entry.site, chosen.name(), chosen.label());
+            if (failure.isPresent()) {
+                return failedPress(entry, chosen.name(), userSelected, failure.get());
             }
             entry.choseProvider(new ProviderStage(chosen, options, before.get().timeOrigin(), userSelected));
             entry.provider.inputBefore = inputBefore;

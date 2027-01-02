@@ -4,6 +4,7 @@ import com.bifos.assistant.connector.handoff.application.dto.LoginReopen;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bifos.assistant.browser.login.application.dto.LoginCardState;
+import com.bifos.assistant.browser.login.application.dto.LoginProviderPressFailure;
 import com.bifos.assistant.browser.login.domain.type.ButtonUse;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
 import com.bifos.assistant.chat.delivery.domain.type.DeliveryStatus;
@@ -94,6 +95,7 @@ class ChatWorkEnumContractTest {
             Map.entry("DeliveryStatus", DeliveryStatus.class),
             Map.entry("SubtaskStatus", SubtaskStatus.class),
             Map.entry("LoginButtonUse", ButtonUse.class),
+            Map.entry("LoginProviderPressFailure", LoginProviderPressFailure.class),
             Map.entry("LoginReopenView", LoginReopen.class),
             Map.entry("FinishedKindView", FinishedKind.class),
             Map.entry("FinishedStateView", FinishedState.class),
@@ -117,6 +119,7 @@ class ChatWorkEnumContractTest {
             Arguments.of("ConnectionCardView", "actionSummary", "ConnectionActionSummary"),
             Arguments.of("ConnectionStartView", "result", "ConnectionStartResult"),
             Arguments.of("LoginCardState", "screen", "LoginScreenWeight"),
+            Arguments.of("LoginCardState", "unpressedReason", "LoginProviderPressFailure"),
             Arguments.of("SubtaskReportField", "state", "SubtaskReportFieldState"),
             Arguments.of("Action", "use", "LoginButtonUse"),
             Arguments.of("FinishedItem", "kind", "FinishedKindView"),

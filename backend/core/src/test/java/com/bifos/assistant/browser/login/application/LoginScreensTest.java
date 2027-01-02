@@ -15,6 +15,7 @@ import com.bifos.assistant.browser.domain.BrowserLoginLink;
 import com.bifos.assistant.browser.domain.BrowserRef;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.Target;
 import com.bifos.assistant.browser.login.application.dto.LoginElementPick;
+import com.bifos.assistant.browser.login.application.dto.LoginProviderPressFailure;
 import com.bifos.assistant.browser.login.application.dto.LoginServiceScreen;
 import com.bifos.assistant.browser.login.application.dto.LoginTab;
 import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
@@ -108,9 +109,64 @@ class LoginScreensTest {
         LoginTab tab = new LoginTab("T1", "login.shop.example.com", null);
         LoginScreenDigest moved = new LoginScreenDigest("https://accounts.momo-id.net/login", "", 1, List.of(), List.of(button), List.of());
 
-        assertThat(actions(moved, button, service).pressLabel(browser(7L), tab, "shop.example.com", "momo-id.net", button.label())).isFalse();
+        assertThat(actions(moved, button, service).pressLabel(browser(7L), tab, "shop.example.com", "momo-id.net", button.label())).contains(LoginProviderPressFailure.SITE_CHANGED);
         assertThat(service.calls).isEmpty();
-        assertThat(actions(screen(button), button, service).pressLabel(browser(7L), tab, "shop.example.com", "momo-id.net", button.label())).isTrue();
+        assertThat(actions(screen(button), button, service).pressLabel(browser(7L), tab, "shop.example.com", "momo-id.net", button.label())).isEmpty();
+        assertThat(service.requests(BrowserLoginLink.Action.PRESS)).hasSize(1);
+    }
+
+
+    @Test
+    @DisplayName("고른 버튼을 유일하게 찾지 못한 때와 누르기 결과를 확인하지 못한 때를 구별한다")
+    void providerPressReasonsDoNotInventClickOutcome() {
+        Element button = new Element(1, "button", "button", "", "모모로 로그인");
+        FakeLoginLink service = new FakeLoginLink();
+        LoginTab tab = new LoginTab("T1", "login.shop.example.com", null);
+        assertThat(actions(screen(button), button, service).pressLabel(browser(7L), tab, "shop.example.com", "momo-id.net", "없는 버튼"))
+            .contains(LoginProviderPressFailure.BUTTON_NOT_IDENTIFIED);
+        Element duplicate = new Element(2, "button", "button", "", button.label());
+        assertThat(actions(screen(button, duplicate), button, service).pressLabel(browser(7L), tab, "shop.example.com", "momo-id.net", button.label()))
+            .contains(LoginProviderPressFailure.BUTTON_NOT_IDENTIFIED);
+        assertThat(service.calls).isEmpty();
+
+        service.handler = (action, request) -> Map.of("pressed", false);
+        assertThat(actions(screen(button), button, service).pressLabel(browser(7L), tab, "shop.example.com", "momo-id.net", button.label()))
+            .contains(LoginProviderPressFailure.PRESS_UNCONFIRMED);
+        assertThat(service.requests(BrowserLoginLink.Action.PRESS)).hasSize(1);
+    }
+
+
+    @Test
+    @DisplayName("화면을 못 읽거나 요소의 누를 위치가 없으면 누르기 요청 전 실패로 알린다")
+    void providerPressBeforeRequestFailure() {
+        Element button = new Element(1, "button", "button", "", "모모로 로그인");
+        FakeLoginLink service = new FakeLoginLink();
+        LoginTab tab = new LoginTab("T1", "login.shop.example.com", null);
+        BrowserLoginDriver driver = mock(BrowserLoginDriver.class);
+        when(driver.onService(any(), any())).thenReturn(Optional.empty());
+        BrowserLoginHold hold = BrowserHolds.login();
+        hold.guard(browser(7L), "T1");
+
+        LoginScreens unreadable = new LoginScreens(driver, mock(LoginReads.class), service, hold);
+        assertThat(unreadable.pressLabel(browser(7L), tab, "shop.example.com", "momo-id.net", button.label()))
+            .contains(LoginProviderPressFailure.SCREEN_UNAVAILABLE);
+        Element unrelated = new Element(2, "button", "button", "", "다른 버튼");
+        assertThat(actions(screen(button), unrelated, service).pressLabel(browser(7L), tab, "shop.example.com", "momo-id.net", button.label()))
+            .contains(LoginProviderPressFailure.BUTTON_UNAVAILABLE);
+        assertThat(service.calls).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("누르기 요청을 한 번 보낸 뒤 응답을 받지 못하면 확인되지 않았다고 알린다")
+    void providerPressAfterRequestFailure() {
+        Element button = new Element(1, "button", "button", "", "모모로 로그인");
+        FakeLoginLink service = new FakeLoginLink();
+        service.handler = (action, request) -> Map.of("pressed", true);
+        LoginTab tab = new LoginTab("T1", "login.shop.example.com", null);
+
+        assertThat(pressable(button, service, false).pressLabel(browser(7L), tab, "shop.example.com", "momo-id.net", button.label()))
+            .contains(LoginProviderPressFailure.PRESS_UNCONFIRMED);
         assertThat(service.requests(BrowserLoginLink.Action.PRESS)).hasSize(1);
     }
 

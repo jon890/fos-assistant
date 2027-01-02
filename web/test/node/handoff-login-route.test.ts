@@ -18,6 +18,7 @@ const STATE = {
   fields: ["code"],
   notice: null,
   unpressed: null,
+  unpressedReason: null,
   hint: null,
   refusedReason: null,
   refusedSite: null,
@@ -362,6 +363,47 @@ test("간편 로그인 라우트는 고른 선택지의 번호만 다시 만들�
       body: JSON.stringify({ id: "0123456789abcdef" }),
     },
   ]);
+});
+
+test("간편 로그인 다시 요청 라우트는 확인된 실패 까닭을 보존하고, 없거나 모르는 까닭은 null 로 돌려준다", async () => {
+  const { unpressedReason: _omitted, ...base } = {
+    ...STATE,
+    unpressed: "모모",
+    screen: "primary",
+  };
+  const at = {
+    params: Promise.resolve({
+      conversationId: CONVERSATION,
+      handoffId: HANDOFF,
+      step: "retry",
+    }),
+  };
+  for (const [data, reason] of [
+    [{ ...base, unpressedReason: "PRESS_UNCONFIRMED" }, "PRESS_UNCONFIRMED"],
+    [base, null],
+    [{ ...base, unpressedReason: "UNKNOWN" }, null],
+  ] as const) {
+    const forwarded: Forwarded[] = [];
+    const { POST } = await route(
+      Response.json(data),
+      forwarded,
+      "[step]/route.ts",
+      { ok: true, status: 200, data },
+    );
+    const response = await POST(post(""), at);
+
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), {
+      ...base,
+      unpressedReason: reason,
+    });
+    assert.deepEqual(forwarded, [
+      {
+        path: `/api/v1/chat/conversations/${CONVERSATION}/handoffs/${HANDOFF}/login/retry`,
+        body: "POST",
+      },
+    ]);
+  }
 });
 
 test("다시 열기 라우트는 본문 없이 넘기고 204 로 답하며, 다른 출처와 틀린 번호는 넘기지 않는다", async () => {
