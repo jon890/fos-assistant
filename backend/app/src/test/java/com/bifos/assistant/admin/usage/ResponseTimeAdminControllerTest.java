@@ -94,6 +94,8 @@ class ResponseTimeAdminControllerTest {
             .andExpect(jsonPath("$.kinds[0].kind").value("TOOL"))
             .andExpect(jsonPath("$.kinds[0].awaitingResults").value(1))
             .andExpect(jsonPath("$.kinds[0].bundles[0].firstDisplay.medianMs").value(1500))
+            .andExpect(jsonPath("$.kinds[0].bundles[0].firstAnswer.medianMs").value(3000))
+            .andExpect(jsonPath("$.kinds[0].bundles[0].completed.medianMs").value(8000))
             .andExpect(jsonPath("$.kinds[0].bundles[0].roundTrips.cacheReadRatio").isEmpty())
             .andExpect(jsonPath("$.kinds[0].nextBefore").value(2));
         signIn(OTHER_ADMIN);

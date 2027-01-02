@@ -36,6 +36,8 @@ import com.bifos.assistant.testsupport.TestClock;
 import com.bifos.assistant.testsupport.TestPrimaryAgents;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.usage.responsetime.application.ExecutionResponseTimes;
+import com.bifos.assistant.usage.responsetime.application.ResponseTimeBundles;
+import com.bifos.assistant.usage.responsetime.application.dto.ResponseTimeMetric;
 import com.bifos.assistant.usage.responsetime.domain.SentInstructions;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import java.sql.Timestamp;
@@ -87,6 +89,8 @@ class ChatResponseTimeTest {
     ChatMessageRepository messages;
     @Autowired
     ExecutionResponseTimes responseTimes;
+    @Autowired
+    ResponseTimeBundles responseTimeBundles;
 
     private CurrentUser user;
     private String agentCode;
@@ -105,14 +109,16 @@ class ChatResponseTimeTest {
 
 
     @Test
-    @DisplayName("도구를 먼저 부른 turn 은 첫 표시가 도구 줄의 시각이고 첫 글자는 뒤의 답 조각 시각이다")
+    @DisplayName("도구를 먼저 부른 turn 은 첫 표시, 첫 글자, 답 저장 시각을 서로 다르게 기록하고 묶음에도 각각 돌려준다")
     void toolFirstShowsBeforeFirstAnswer() {
         ChatEvent done = streamLast("""
                 data: {"event":"tool.started","tool":"web_search","preview":"찾기"}
 
                 data: {"event":"tool.completed","tool":"web_search","duration":0.1,"error":false,"preview":""}
 
-                data: {"event":"message.delta","delta":"찾은 답이에요."}
+                data: {"event":"message.delta","delta":"찾은 답"}
+
+                data: {"event":"message.delta","delta":"이에요."}
 
                 """, "completed", "찾은 답이에요.");
 
@@ -121,7 +127,17 @@ class ChatResponseTimeTest {
         assertThat(instant(id, "response_started_at")).isEqualTo(T0);
         assertThat(instant(id, "response_first_display_at")).isEqualTo(T0.plusSeconds(1));
         assertThat(instant(id, "response_first_answer_at")).isEqualTo(T0.plusSeconds(3));
-        assertThat(instant(id, "response_answered_at")).isEqualTo(T0.plusSeconds(3));
+        assertThat(instant(id, "response_answered_at")).isEqualTo(T0.plusSeconds(4));
+
+        // DB 에서 읽어 만드는 실제 묶음도 첫 표시, 첫 글자, 답 저장을 같은 완료 시각으로 덮지 않는다.
+        assertThat(responseTimeBundles.view(user.id(), null, "TOOL", null)).singleElement().satisfies(kind ->
+            assertThat(kind.bundles()).singleElement().satisfies(bundle -> {
+                assertThat(kind.kind()).isEqualTo("TOOL");
+                assertThat(bundle.count()).isEqualTo(1);
+                assertThat(bundle.firstDisplay()).isEqualTo(new ResponseTimeMetric(1000L, 1000L, 1));
+                assertThat(bundle.firstAnswer()).isEqualTo(new ResponseTimeMetric(3000L, 3000L, 1));
+                assertThat(bundle.completed()).isEqualTo(new ResponseTimeMetric(4000L, 4000L, 1));
+            }));
     }
 
 
