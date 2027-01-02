@@ -1075,7 +1075,7 @@ class McpFollowUpDirectToolTest {
         followUps.saveAndFlush(started);
         assertThat(text(call(DONE, json.createObjectNode().put("follow_up", idOf(OTHER_TITLE)).put("due_at", "2027-01-06")))).contains("\"status\":\"revised\"");
         assertThat(rows()).allMatch(row -> row.dueAt() != null && row.status() == FollowUpStatus.OPEN);
-        assertThat(startDetails.read(rows().getLast())).isEmpty();
+        assertThat(startDetails.read(rows().getLast()).orElseThrow().started().requiresCompletionConfirmation()).isTrue();
     }
 
 
@@ -1104,7 +1104,25 @@ class McpFollowUpDirectToolTest {
         assertConfirmedOnly(call(DONE, json.createObjectNode().put("follow_up", id), nextRoot));
         saveAnswer(next);
         assertThat(onlyRow().status()).isEqualTo(FollowUpStatus.OPEN);
-        assertThat(startDetails.read(onlyRow())).contains(original);
+        assertThat(startDetails.read(onlyRow())).contains(original.startedAt(new StartDetail.Started(conversation.id(), 0, true)));
+    }
+
+
+    @Test
+    @DisplayName("단추로 다시 시작해 고친 할 일은 옛 대화에서 시작한 기록을 남기지만 그 기록으로 바로 끝내지 않는다")
+    void revisedButtonDoesNotReuseOlderChatStart() throws Exception {
+        askedByHuman();
+        call(PROPOSE, suggested(TITLE));
+        UUID id = onlyRow().publicId();
+        String key = "follow-up:" + id;
+        assertThat(text(call(DONE, startedInChat(key)))).contains("\"status\":\"started\"");
+        FollowUp pressed = onlyRow();
+        startDetails.write(pressed, startDetails.read(pressed).orElseThrow().startedAt(new StartDetail.Started(conversation.id(), 0)));
+        followUps.saveAndFlush(pressed);
+        assertThat(text(call(DONE, json.createObjectNode().put("follow_up", key).put("title", OTHER_TITLE)))).contains("\"status\":\"revised\"");
+        toolStarted(run.id(), "web_search");
+        assertConfirmedOnly(call(DONE, json.createObjectNode().put("follow_up", key)));
+        assertThat(chatStarts.list(current(dad), conversation.publicId())).singleElement().satisfies(start -> assertThat(start.followUpId()).isEqualTo(id));
     }
 
 
@@ -1147,7 +1165,7 @@ class McpFollowUpDirectToolTest {
         assertThat(text(call(DONE, json.createObjectNode().put("follow_up", idOf(TITLE))))).contains("\"status\":\"confirm\"");
         assertThat(onlyRow().status()).isEqualTo(FollowUpStatus.OPEN);
         assertThat(text(call(DONE, json.createObjectNode().put("follow_up", idOf(TITLE)).put("due_at", "2027-01-05")))).as("미루기는 한다").contains("\"status\":\"revised\"");
-        assertThat(startDetails.read(onlyRow()).orElseThrow().started()).isNotNull();
+        assertThat(startDetails.read(onlyRow()).orElseThrow().started().requiresCompletionConfirmation()).isFalse();
     }
 
 
