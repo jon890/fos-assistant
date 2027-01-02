@@ -15,6 +15,8 @@ import com.bifos.assistant.connector.connection.domain.type.ToolApproval;
 import com.bifos.assistant.connector.connection.domain.type.ToolRisk;
 import com.bifos.assistant.connector.offer.application.LastChoiceOffers;
 import com.bifos.assistant.connector.offer.application.port.HandedSheets;
+import com.bifos.assistant.connector.offer.domain.LastChoice;
+import com.bifos.assistant.connector.payment.application.support.OrderDoubts;
 import com.bifos.assistant.connector.payment.domain.ChoicePayment;
 import com.bifos.assistant.connector.payment.domain.PaymentEntry;
 import com.bifos.assistant.connector.payment.domain.PaymentFlow;
@@ -44,6 +46,7 @@ public class ChoiceSubmissions implements PurchaseSubmissions, HandedSheets {
     private final ConnectorActionRepository actions;
     private final PaymentFlows flows;
     private final OrderChecks checks;
+    private final OrderDoubts doubts;
     private final HandoffOpenings openings;
     private final ConnectorActionBodies bodies;
     private final Clock clock;
@@ -54,6 +57,8 @@ public class ChoiceSubmissions implements PurchaseSubmissions, HandedSheets {
      * 동안의 인증은 예전 시도의 화면이라 넘기지 않는다. 넘기면 새 승인 카드가 묶음 없는 승인이 되어 두 번째 결제가 추적 없이 나갈 수 있다.
      */
     static final Set<PaymentPhase> AFTER_SENT = EnumSet.of(PaymentPhase.CHECKING, PaymentPhase.WRAPPING, PaymentPhase.LOOKUP);
+    private static final String DOUBT_CLOSED = "새 카드를 만들지 않았다. 답을 기다리는 시간이 지나 이 구매를 이미 닫았다. 앞 결제가 됐는지는 확인하지 못했다. 결제하거나 화면을 넘기지 않는다. "
+        + "사용자에게 앞 결제의 결과를 모른다고 알리고, 주문 내역을 먼저 직접 확인한 뒤 계속 사려면 새로 부탁해 달라고 하고 끝낸다.";
     private static final String CHECK_ORDERS_FIRST = "할 일에서 이어 간 결제의 주문 내역을 아직 확인하지 않았다. 받은 지시대로 내역을 읽고 payment_orders_report 로 먼저 보고한다. "
         + "보고한 답이 새 카드를 열라고 할 때만 다시 연다. 새로 주문하거나 결제하지 않는다.";
 
@@ -222,7 +227,28 @@ public class ChoiceSubmissions implements PurchaseSubmissions, HandedSheets {
     @Override
     @Transactional(readOnly = true)
     public Optional<String> maybeOrdered(AgentExecution caller) {
-        return offers.maybeOrdered(caller.subtaskId()).map(OrderChecks::askNext);
+        return closedDoubt(caller).or(() -> doubts.next(caller.subtaskId()));
+    }
+
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<DoubtfulOrders> doubtfulOrders(AgentExecution caller) {
+        return offers.doubtful(caller.subtaskId()).map(check -> new DoubtfulOrders(check.lookupId(), check.asked().stream().map(LastChoice.AskedOrder::shown).toList()));
+    }
+
+
+    @Override
+    public Optional<String> doubtRefusal(AgentExecution caller) {
+        return closedDoubt(caller).or(() -> doubts.refusal(caller.subtaskId()));
+    }
+
+
+    /** 답을 기다리는 사이 앞 결제가 결과 모름으로 닫혔으면 새로 승인해도 제출하지 못한다. 결제되지 않을 카드를 열지 않고 새로 부탁하게 한다. */
+    private Optional<String> closedDoubt(AgentExecution caller) {
+        // 이번 주문이라고 답했으면 이미 주문됐다고 알리는 글을 준다. 새로 부탁하라고 하면 두 번 산다
+        return offers.doubtful(caller.subtaskId()).isEmpty() || doubts.toldSame(caller.subtaskId()).isPresent() ? Optional.empty()
+            : offers.previousPayment(caller).flatMap(flows::peek).filter(root -> root.flow().phase() == PaymentPhase.UNKNOWN).map(root -> DOUBT_CLOSED);
     }
 
 

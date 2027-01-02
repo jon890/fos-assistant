@@ -6,7 +6,9 @@ import java.time.temporal.ChronoUnit;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Set;
+import java.util.function.Predicate;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 /**
  * 비서가 결제 내역과 주문 내역을 읽어 보고한 주문 후보다. 글은 모델이 화면에서 읽은 값이다.
@@ -55,12 +57,27 @@ public record PaymentOrderReport(boolean readable, List<Line> orders, Boolean or
     }
 
 
+    /** 사용자가 다른 주문이라고 고른 줄을 뺀 보고다. 비었는지는 빼기 전의 줄로 정하므로, 뺀 줄이 있던 내역은 비었다고 본 근거를 다시 묻지 않는다. */
+    public PaymentOrderReport without(Predicate<Line> told) {
+        var left = orders.stream().filter(told.negate()).toList();
+        var unread = asked.stream().filter(source -> !sees(source) || left.stream().anyMatch(line -> line.source() == source))
+            .collect(Collectors.toSet());
+        return new PaymentOrderReport(readable, left, ordersReadable, paymentsReadable, emptyHistories, unread, otherOrders + orders.size() - left.size());
+    }
+
+
+    /** 읽은 내역에 그 출처의 줄이 있는가. */
+    public boolean sees(Source source) {
+        return orders.stream().anyMatch(line -> line.source() == source);
+    }
+
+
     /**
      * 읽으라고 한 내역 가운데 줄이 없는 것마다 비었다고 본 근거가 있는가. 근거가 이번 결제가 보여야 할 화면을 본 것인지는 판정 모델이 정한다
      * ({@code PaymentOrderJudge}).
      */
     public boolean emptyGrounded() {
-        return asked.stream().filter(source -> orders.stream().noneMatch(line -> line.source() == source))
+        return asked.stream().filter(source -> !sees(source))
             .allMatch(source -> emptyHistories.stream().anyMatch(empty -> empty.source() == source && empty.grounded()));
     }
 

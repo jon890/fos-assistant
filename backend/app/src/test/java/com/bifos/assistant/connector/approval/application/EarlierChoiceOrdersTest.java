@@ -8,6 +8,7 @@ import com.bifos.assistant.shared.contract.common.ChoiceIntent;
 import com.bifos.assistant.connector.payment.domain.PaymentPhase;
 import com.bifos.assistant.mcp.application.port.PurchaseSubmissions.Order;
 import com.bifos.assistant.mcp.payment.application.port.PaymentHandoffs;
+import com.bifos.assistant.orchestration.subtask.domain.OrderDoubt;
 import com.bifos.assistant.testsupport.OwnCasesOnly;
 import java.time.Duration;
 import java.util.List;
@@ -178,7 +179,7 @@ class EarlierChoiceOrdersTest extends ChoiceSubmissionTest {
 
     @ParameterizedTest(name = "모두 엶={0}")
     @ValueSource(booleans = {true, false})
-    @DisplayName("애매한 주문을 물을 때도 확인할 범위를 앞 선택까지 맞추고, 화면을 다시 읽을 때도 같은 글을 준다")
+    @DisplayName("앞 가게를 확인하지 못했으면 화면을 다시 읽어도 그 가게를 안내하고, 다른 주문이라고 답한 뒤에도 내역을 다시 확인한다")
     void ambiguousOrderAsksAboutEarlierShop(boolean all) throws Exception {
         movedToOtherShop("일반 화면");
         assertThat(pay()).isFalse();
@@ -199,11 +200,19 @@ class EarlierChoiceOrdersTest extends ChoiceSubmissionTest {
         }
         assertThat(pay()).as("거둔 승인").isFalse();
         assertThat(clicks).hasValue(0);
+
+        picksDoubt(OrderDoubt.Answer.OTHER);
+        approves(new Listing("컵", "옆 가게", "example.net", 18900, false));
+        assertThat(pay()).as("모든 가게의 내역을 확인한 경우에만 결제한다").isEqualTo(all);
+        if (!all) {
+            assertThat(refusal).contains(EARLIER_TOO, "example.com");
+        }
+        assertThat(clicks).hasValue(all ? 1 : 0);
     }
 
 
     @Test
-    @DisplayName("판매처와 상품이 앞과 같으면 애매한 주문을 묻게 하는 글과 화면을 다시 읽을 때의 글도 글자까지 처음 승인 때와 같다")
+    @DisplayName("판매처와 상품이 같고 새 주문이 보이면 확인 번호만 바꿔 같은 안내로 다시 묻는다")
     void sameItemKeepsQuestion() {
         approvedOnTab();
         plainReturned(HandoffNeed.UNEXPECTED_PAGE);
@@ -213,11 +222,17 @@ class EarlierChoiceOrdersTest extends ChoiceSubmissionTest {
         String first = checked(true, List.of(ordered));
         String firstNext = screenNext();
         clock.advance(Duration.ofMinutes(1));
+        picksDoubt(OrderDoubt.Answer.OTHER);
         approves(new Listing("컵", "가게", "example.com", 19800, false));
+        plainReturned(HandoffNeed.UNEXPECTED_PAGE);
         assertThat(click(order("컵", 0, 19800, false), false)).isFalse();
+        noneJudged();
 
-        assertThat(checked(true, List.of(ordered))).isEqualTo(first);
-        assertThat(screenNext()).isEqualTo(firstNext);
+        String again = checked(true, List.of(seen("다른 이름", 19800L)));
+        assertThat(again).isNotEqualTo(first);
+        assertThat(withoutNumbers(again)).isEqualTo(withoutNumbers(first));
+        assertThat(withoutNumbers(screenNext())).isEqualTo(withoutNumbers(firstNext));
+        assertThat(clicks).hasValue(0);
     }
 
 
@@ -262,7 +277,7 @@ class EarlierChoiceOrdersTest extends ChoiceSubmissionTest {
     void answeredOrderIsNotCheckedAgain() {
         ambiguous();
         clock.advance(Duration.ofMinutes(1));
-        answered(clock.instant());
+        picksDoubt(OrderDoubt.Answer.OTHER);
         approves(new Listing("컵", "가게", "example.com", 19800, false));
 
         assertThat(click(order("컵", 0, 19800, false), false)).as(refusal).isTrue();
@@ -270,22 +285,21 @@ class EarlierChoiceOrdersTest extends ChoiceSubmissionTest {
     }
 
 
-    @ParameterizedTest(name = "답한 때={0}")
-    @ValueSource(strings = {"답하지 않음", "확인을 시작하기 전", "새 카드를 승인한 뒤"})
-    @DisplayName("애매한 주문을 물은 답이 아니면, 금액이 달라진 새 카드를 승인한 뒤 내역을 다시 확인해야 결제한다")
-    void unansweredOrderIsCheckedAgain(String when) {
+    @ParameterizedTest(name = "다른 질문에 답한 때={0}")
+    @ValueSource(strings = {"답하지 않음", "확인을 시작하기 전", "확인을 마친 뒤"})
+    @DisplayName("애매한 주문의 선택지를 고르지 않으면 다른 질문에 답해도 새 카드를 열거나 결제할 수 없다")
+    void unrelatedAnswerDoesNotOpenCard(String when) {
         if ("확인을 시작하기 전".equals(when)) {
             answered(clock.instant());
         }
         ambiguous();
         clock.advance(Duration.ofMinutes(1));
-        approves(new Listing("컵", "가게", "example.com", 19800, false));
-        if ("새 카드를 승인한 뒤".equals(when)) {
+        if ("확인을 마친 뒤".equals(when)) {
             answered(clock.instant());
         }
 
-        assertThat(click(order("컵", 0, 19800, false), false)).isFalse();
-        assertThat(refusal).contains("lookupId=");
+        assertThat(candidates.receive(caller, cupListing())).contains("새 카드를 만들지 않았다", "orderCheckId");
+        assertThat(pay()).isFalse();
         assertThat(clicks).hasValue(0);
     }
 
@@ -295,7 +309,7 @@ class EarlierChoiceOrdersTest extends ChoiceSubmissionTest {
     void screenAfterAnswerIsChecked() {
         ambiguous();
         clock.advance(Duration.ofMinutes(1));
-        answered(clock.instant());
+        picksDoubt(OrderDoubt.Answer.OTHER);
         approves(new Listing("컵", "가게", "example.com", 19800, false));
         plainReturned(HandoffNeed.UNEXPECTED_PAGE);
 

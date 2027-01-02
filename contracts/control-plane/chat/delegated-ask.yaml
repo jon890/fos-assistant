@@ -57,6 +57,15 @@ components:
             type: array
             items:
               type: string
+        selectedOptionIndexes:
+          type: array
+          description: 질문마다 카드에서 고른 선택지 번호(0부터 시작)다. 직접 입력은 번호가 없고 선택을 전혀 하지 않았으면 이 칸을 생략한다. 주문 확인은 해당 질문의 번호 하나와 답 문구가 일치해야 선택으로 인정한다.
+          items:
+            type: array
+            items:
+              type: integer
+              format: int32
+              minimum: 0
     AskAnswerResponse:
       type: object
       required: [askId, state, answers]

@@ -55,6 +55,7 @@ import java.util.Optional;
 import java.util.function.BiConsumer;
 import java.util.function.Supplier;
 import java.util.function.Function;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -66,6 +67,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 /** 기본 비서가 브라우저에서 확인한 후보를 하위 작업마다 한 카드에 담는다. */
 @Slf4j
@@ -89,6 +91,10 @@ public class LastChoiceOffers implements PurchaseCandidates {
         + "결제가 됐는지 확인되지 않았으면 주문 내역부터 확인하고, 확인한 만큼만 사용자에게 알린다.";
     /** 카드를 끝낼 때 남기는, 넘긴 화면을 주문 내역으로 확인한 때와 금액이다. */
     private static final String CHECKED = "orders_checked";
+    /** 이번 주문인지 가리지 못해 거둔 카드에, 그 뒤에 시작한 내역 확인에서 주문이 없는 것으로 정해졌다고 남긴다. 값은 그 확인을 시작한 때다. */
+    private static final String ABSENT_LATER = "orders_absent_at";
+    /** 그 확인에서 주문이 없다고 나왔지만 사용자가 이번 주문이라고 답해 둔 카드에 남긴다. 값은 그렇게 답한 질문의 번호다. */
+    private static final String DISPUTED = "orders_disputed_ask";
     /** 금액을 모르는 회차를 고른 카드의 기한이 지났다. 새 카드는 사람이 다시 찾기를 눌러야 받는다. */
     private static final String PICK_EXPIRED = "사람이 회차를 고른 카드의 기한이 지나 새 카드를 만들지 않았다. 카드를 표시했다거나 새 카드가 떠 있다고 말하지 않는다. "
         + "고르는 시간이 지났고 결제하지 않았다고 알린다. 계속하려면 그 카드의 「다시 찾기」를 눌러 달라고 하고 끝낸다.";
@@ -211,7 +217,7 @@ public class LastChoiceOffers implements PurchaseCandidates {
             }
         }
         // 넘긴 주문서로 이미 결제됐을 수 있다. 새 카드를 받으면 같은 주문을 두 번 결제할 수 있다
-        var refusal = sheets.getObject().refusal(caller, differentOrder);
+        var refusal = sheets.getObject().refusal(caller, differentOrder).or(() -> sheets.getObject().doubtRefusal(caller));
         if (refusal.isPresent()) {
             return refusal.get();
         }
@@ -848,14 +854,84 @@ public class LastChoiceOffers implements PurchaseCandidates {
     }
 
 
-    /** 읽은 주문이 이번 주문인지 가릴 수 없어 승인을 거둔 뒤 아직 새 카드를 열지 않았으면 그 확인이다. */
+    /** 읽은 주문이 이번 주문인지 가릴 수 없어 승인을 거둔 확인이다. 새 카드를 열었거나, 그 뒤에 시작한 확인에서 주문이 없는 것으로 정해졌으면 비어 있다. */
     @Transactional(readOnly = true)
-    public Optional<LastChoice.OrderCheck> maybeOrdered(Long subtaskId) {
+    public Optional<LastChoice.OrderCheck> doubtful(Long subtaskId) {
+        return openDoubt(subtaskId).flatMap(this::doubt);
+    }
+
+
+    private Optional<ProductOffer> openDoubt(Long subtaskId) {
         var rows = subtaskId == null ? List.<ProductOffer>of() : offers.findOfSubtask(subtaskId);
-        if (rows.isEmpty() || !rows.getLast().lastChoice() || rows.getLast().status() != OfferStatus.RETRIED) {
-            return Optional.empty();
-        }
-        return Optional.ofNullable(cards.read(rows.getLast()).orderCheck()).filter(LastChoice.OrderCheck::maybeOrdered);
+        return rows.isEmpty() ? Optional.empty() : Optional.of(rows.getLast())
+            .filter(row -> doubt(row).isPresent() && note(row, ABSENT_LATER).isEmpty());
+    }
+
+
+    /**
+     * 이번 주문인지 가리지 못해 거둔 카드의 물음을 푼다. 새 카드를 열 수 있게 된다. 풀어도 되는지는 답을 아는 {@code OrderDoubts} 가 정하고, 사용자 줄을 잠근 쪽에서 부른다.
+     *
+     * @param startedAt 주문이 없는 것으로 정해진 확인을 시작한 때
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void settleDoubt(Long subtaskId, Instant startedAt) {
+        openDoubt(subtaskId).ifPresent(row -> row.noteAfterRetry(noted(row, ABSENT_LATER, startedAt.toString())));
+    }
+
+
+    /** 이번 주문이라는 답과 그 뒤의 확인이 다르다고 남긴다. 물음은 풀지 않는다. {@link #settleDoubt} 와 같은 쪽에서 부른다. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void disputeDoubt(Long subtaskId, Long askId) {
+        openDoubt(subtaskId).ifPresent(row -> row.noteAfterRetry(noted(row, DISPUTED, askId.toString())));
+    }
+
+
+    /** 이 일에서 이번 주문이라는 답과 그 뒤의 확인이 달랐던 확인의 번호와, 그렇게 답한 질문의 번호다. */
+    @Transactional(readOnly = true)
+    public Map<UUID, Long> disputes(Long subtaskId) {
+        return offers.findOfSubtask(subtaskId).stream().filter(row -> doubt(row).isPresent() && note(row, DISPUTED).isPresent())
+            .collect(Collectors.toMap(row -> doubt(row).orElseThrow().lookupId(), row -> Long.valueOf(note(row, DISPUTED).orElseThrow())));
+    }
+
+
+    /** 거둔 카드에 남은 값이다. 없으면 비어 있다. */
+    private static Optional<String> note(ProductOffer row, String key) {
+        return Optional.ofNullable(JsonMapper.shared().readTree(row.choice()).path(key).asString(null));
+    }
+
+
+    /** 거둔 카드의 JSON 에 값을 더한 글이다. */
+    private static String noted(ProductOffer row, String key, String value) {
+        return ((ObjectNode)JsonMapper.shared().readTree(row.choice())).put(key, value).toString();
+    }
+
+
+    /** 이번 주문인지 물은 구매에서 앞서 보낸 결제 묶음의 번호다. 보낸 결제가 없거나 묻지 않았으면 비어 있다. */
+    @Transactional(readOnly = true)
+    public Optional<Long> doubtfulPayment(Long subtaskId) {
+        return doubtful(subtaskId).flatMap(check -> offers.findOfSubtask(subtaskId).stream().filter(row -> row.lastChoice() && row.actionId() != null)
+            .map(ProductOffer::actionId).reduce((first, last) -> last));
+    }
+
+
+    /** 이번 주문인지 묻는 동안 기다릴 수 있는 때다. 승인을 거둔 카드의 기한이고, {@link #doubtful} 이 비어 있으면 이것도 비어 있다. */
+    @Transactional(readOnly = true)
+    public Optional<Instant> doubtfulUntil(Long subtaskId) {
+        return openDoubt(subtaskId).map(row -> cards.read(row).expiresAt());
+    }
+
+
+    /** 이 일에서 이번 주문인지 가릴 수 없어 승인을 거둔 선택들이다. 앞선 것부터 준다. 그 뒤에 물음이 풀렸어도 사용자의 답은 남아 함께 준다. */
+    @Transactional(readOnly = true)
+    public List<LastChoice> doubts(Long subtaskId) {
+        return offers.findOfSubtask(subtaskId).stream().filter(row -> doubt(row).isPresent()).map(cards::read).toList();
+    }
+
+
+    /** 물을 주문이 적혀 있지 않으면 사람이 고를 것이 없어 묻지 않는다. */
+    private Optional<LastChoice.OrderCheck> doubt(ProductOffer row) {
+        return row.lastChoice() && row.status() == OfferStatus.RETRIED
+            ? Optional.ofNullable(cards.read(row).orderCheck()).filter(check -> check.maybeOrdered() && !check.asked().isEmpty()) : Optional.empty();
     }
 
 
@@ -979,6 +1055,12 @@ public class LastChoiceOffers implements PurchaseCandidates {
         var latest = rows.getLast();
         return latest.lastChoice() && latest.actionId() == null && rows.stream().anyMatch(row -> rootId.equals(row.actionId()))
             ? Optional.of(latest) : Optional.empty();
+    }
+
+
+    /** 새 카드에서 고른 뒤 아직 결제에 쓰지 않은 선택을 읽는다. */
+    public Optional<LastChoice> chosenSelection(ProductOffer row) {
+        return row.status() == OfferStatus.CHOSEN ? Optional.of(cards.read(row)) : Optional.empty();
     }
 
 

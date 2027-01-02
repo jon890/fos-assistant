@@ -104,22 +104,26 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
      * @param maybeOrdered 읽은 주문이 이번 주문인지 가릴 수 없었는가. 새 카드를 열기 전에 사람에게 먼저 묻거나, 돌려받은 주문서의 구매면 새 카드를 열지 않는다
      * @param earlierUnread 앞 선택의 가게까지 모두 열어 본 기록 없이 가리지 못했는가. 사용자에게 물을 때 앞 선택의 가게도 봐 달라고 한다
      * @param price 내역에서 찾은 금액. 제출하려는 금액이 이와 다르면 그 금액으로 다시 확인한다. 이 칸이 없던 카드는 null 이고 다시 확인한다
+     * @param asked 애매해서 질문에 적을 주문들. 사용자의 답은 이 주문들에만 통한다
+     * @param partial 읽은 주문을 질문에 다 적지 못했는가
      */
-    public record OrderCheck(UUID lookupId, Instant startedAt, boolean absent, Boolean maybeOrdered, Boolean earlierUnread, Price price) {
+    public record OrderCheck(UUID lookupId, Instant startedAt, boolean absent, Boolean maybeOrdered, Boolean earlierUnread, Price price, List<AskedOrder> asked, Boolean partial) {
         /** 이 칸이 없던 카드도 읽는다. */
         public OrderCheck {
             maybeOrdered = Boolean.TRUE.equals(maybeOrdered);
+            asked = asked == null ? List.of() : List.copyOf(asked);
+            partial = Boolean.TRUE.equals(partial);
             earlierUnread = Boolean.TRUE.equals(earlierUnread);
         }
 
 
         public static OrderCheck of(UUID lookupId, Instant startedAt, boolean absent, Price price) {
-            return new OrderCheck(lookupId, startedAt, absent, false, false, price);
+            return new OrderCheck(lookupId, startedAt, absent, false, false, price, List.of(), false);
         }
 
 
-        public OrderCheck doubtful(boolean unread) {
-            return new OrderCheck(lookupId, startedAt, false, true, unread, price);
+        public OrderCheck doubtful(List<AskedOrder> orders, boolean partial, boolean unread) {
+            return new OrderCheck(lookupId, startedAt, false, true, unread, price, orders, partial);
         }
 
 
@@ -127,6 +131,15 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
         public boolean absentSince(Instant returned) {
             return absent && startedAt.isAfter(returned);
         }
+    }
+
+    /**
+     * 이번 주문인지 사람에게 묻는 주문 한 줄이다.
+     *
+     * @param key 다시 읽었을 때 알아볼 표식. 주문 번호가 보이지 않았으면 null 이고, 다시 보여도 새 줄로 본다
+     * @param shown 질문에 적는 글
+     */
+    public record AskedOrder(String key, String shown) {
     }
 
 
@@ -276,6 +289,7 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
         }
     }
 
+
     /**
      * 실제로 읽은 서로 다른 구성의 비교 결과다. 빠진 수치는 미확인이고 추천이나 승인 권한을 만들지 않는다.
      *
@@ -323,7 +337,6 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
             return expectedTotalKrw == total || discountKrw != null && expectedTotalKrw == total - discountKrw;
         }
     }
-
 
     /**
      * 비서가 화면에서 읽은 구매 후보다.

@@ -271,8 +271,10 @@ class WorkResponseContractTest {
         when(reads.steps(USER, 10L, 7L, 8L, null)).thenReturn(new SubtaskStepsView(List.of(
             new SubtaskStepView("shop_search", new ConnectorToolName("쇼핑", "검색", "shop"), "찾기", "두유", 1200L, false, false),
             new SubtaskStepView(null, null, null, null, null, true, true)), true));
-        when(answers.answer(anyLong(), anyLong(), anyLong(), anyLong(), any())).thenReturn(
-            new DelegatedAskView(9L, 8L, 2L, List.of(question()), AskState.ANSWERED, null, List.of(List.of("예")), NOW));
+        var chosen = List.of(List.of("예"));
+        var answered = new DelegatedAskView(9L, 8L, 2L, List.of(question()), AskState.ANSWERED, null, chosen, NOW);
+        when(answers.answer(USER.id(), 10L, 7L, 9L, chosen, null)).thenReturn(answered);
+        when(answers.answer(USER.id(), 10L, 7L, 9L, chosen, List.of(List.of(0)))).thenReturn(answered);
 
         mvc.perform(get("/api/v1/chat/conversations/{id}/works/{workId}/subtasks/{subtaskId}/result", CONVERSATION, 7L, 8L))
             .andExpect(status().isOk());
@@ -280,6 +282,8 @@ class WorkResponseContractTest {
             .andExpect(status().isOk());
         mvc.perform(post("/api/v1/chat/conversations/{id}/works/{workId}/asks/{askId}/answer", CONVERSATION, 7L, 9L)
             .contentType(MediaType.APPLICATION_JSON).content("{\"answers\":[[\"예\"]]}")).andExpect(status().isOk());
+        mvc.perform(post("/api/v1/chat/conversations/{id}/works/{workId}/asks/{askId}/answer", CONVERSATION, 7L, 9L)
+            .contentType(MediaType.APPLICATION_JSON).content("{\"answers\":[[\"예\"]],\"selectedOptionIndexes\":[[0]]}")).andExpect(status().isOk());
     }
 
 

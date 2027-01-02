@@ -14,6 +14,10 @@ public interface HandedSheets {
     Optional<String> refusal(AgentExecution caller, boolean differentOrder);
 
 
+    /** 앞선 확인에서 이번 주문인지 애매했는데 사용자가 카드에서 다른 주문이라고 고르지 않아 새 카드를 받지 않을 까닭이다. 받아도 되면 비어 있다. */
+    Optional<String> doubtRefusal(AgentExecution caller);
+
+
     /**
      * 승인한 뒤 주문서를 돌려받아 그 승인으로는 결제하지 못하는 구매의 앞 승인을 거둔다. 돌려받은 뒤 주문 내역에 이 주문이 없음을 확인했고 사용자가 질문에 답했을 때만 거둔다.
      * 사용자 줄을 잠근 트랜잭션 안에서 부른다.

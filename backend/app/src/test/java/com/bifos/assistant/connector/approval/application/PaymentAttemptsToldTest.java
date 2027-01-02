@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bifos.assistant.connector.payment.domain.PaymentPhase;
 import com.bifos.assistant.mcp.payment.application.port.PaymentHandoffs;
+import com.bifos.assistant.orchestration.subtask.domain.OrderDoubt;
 import com.bifos.assistant.testsupport.OwnCasesOnly;
 import com.bifos.assistant.testsupport.PaymentReports;
 import java.time.Duration;
@@ -69,7 +70,7 @@ class PaymentAttemptsToldTest extends ChoiceSubmissionTest {
 
 
     @Test
-    @DisplayName("앞 시도의 주문일 수 있는 줄이 나와 승인을 거둔 뒤 새로 골라 제출했으면, 완료로 확인해도 앞 시도의 결과를 확인하지 못했다고 적는다")
+    @DisplayName("앞 시도의 주문일 수 있는 줄이 나와 승인을 거둔 뒤 사용자가 다른 주문이라고 고르고 새로 승인해 제출했으면, 완료로 확인해도 앞 시도의 결과를 확인하지 못했다고 적는다")
     void withdrawnApprovalLeavesAttemptUnknown() {
         loginCardDone(loginCardViewedWhileReopening());
         judgeRuns.answer("{\"verdict\": \"FOUND\", \"matchedLine\": 1, \"matchedOrder\": 1, \"reason\": \"테스트 판정\"}");
@@ -77,12 +78,13 @@ class PaymentAttemptsToldTest extends ChoiceSubmissionTest {
             "ORDER_TOTAL")).toList())).contains("앞선 승인을 거뒀다");
         assertThat(flow().phase()).isEqualTo(PaymentPhase.REAPPROVING);
         clock.advance(Duration.ofMinutes(1));
+        picksDoubt(OrderDoubt.Answer.OTHER);
         approvesAgain();
         if (!pay()) {
             assertThat(checked(true, List.of())).contains("이 주문이 없다");
             assertThat(pay()).as(refusal).isTrue();
         }
-        foundOrder(seen("컵", 18900L));
+        foundOrder(line(clock.instant(), "ORDERS", "new"));
 
         assertThat(paymentFact()).contains(TWICE, UNKNOWN).doesNotContain(UNPAID);
     }

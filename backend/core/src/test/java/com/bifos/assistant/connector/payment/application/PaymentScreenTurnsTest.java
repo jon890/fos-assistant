@@ -25,6 +25,7 @@ import com.bifos.assistant.connector.action.domain.type.HandoffOutcome;
 import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
 import com.bifos.assistant.connector.handoff.application.HandoffLoginContinuation;
 import com.bifos.assistant.connector.offer.application.LastChoiceOffers;
+import com.bifos.assistant.connector.payment.application.support.OrderDoubts;
 import com.bifos.assistant.connector.payment.application.support.OriginStops;
 import com.bifos.assistant.connector.payment.application.support.PaymentLeftScreens;
 import com.bifos.assistant.connector.payment.domain.PaymentEntry;
@@ -99,7 +100,7 @@ class PaymentScreenTurnsTest {
         AppUser user = mock(AppUser.class);
         when(user.id()).thenReturn(OWNER);
         when(users.findById(OWNER)).thenReturn(Optional.of(user));
-        continuations = new PaymentContinuations(actions, codec, mock(LastChoiceOffers.class), users, conversations, subtasks,
+        continuations = new PaymentContinuations(actions, codec, mock(LastChoiceOffers.class), mock(OrderDoubts.class), users, conversations, subtasks,
             new ServiceTimeProperties("Asia/Seoul"), mock(BackgroundTasks.class), mock(SubtaskExecutionRepository.class), provider, mock(UserBrowserRepository.class), mock(CardBrowserKeys.class),
             mock(PlatformTransactionManager.class), Clock.fixed(NOW, ZoneOffset.UTC), events, new PaymentLeftScreens(), mock(OriginStops.class));
         turns = new PaymentScreenTurns(screens, actions, codec, flows, continuations, background, new PaymentLeftScreens());

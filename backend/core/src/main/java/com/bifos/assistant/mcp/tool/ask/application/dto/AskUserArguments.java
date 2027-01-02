@@ -4,10 +4,12 @@ import com.bifos.assistant.mcp.registry.domain.McpArgumentsRejected;
 import com.bifos.assistant.mcp.registry.domain.ToolBody;
 import com.bifos.assistant.orchestration.subtask.domain.AskContent;
 import com.bifos.assistant.orchestration.subtask.domain.AskSave;
+import com.bifos.assistant.orchestration.subtask.domain.OrderDoubt;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 import tools.jackson.databind.JsonNode;
 
 /**
@@ -19,7 +21,7 @@ public record AskUserArguments(JsonNode body) {
     /** 받는 질문과 선택지 수의 겉 상한이다. 카드 상한을 넘는 목록은 도구가 고칠 칸으로 답하도록 여기서는 넉넉히 받는다. */
     private static final int LIST_PARSE_MAX = 20;
     private static final Set<String> ASK_FIELDS = Set.of("questions");
-    private static final Set<String> QUESTION_FIELDS = Set.of("header", "text", "why", "multiple", "options", "reason");
+    private static final Set<String> QUESTION_FIELDS = Set.of("header", "text", "why", "multiple", "options", "reason", "orderCheckId");
     private static final Set<String> OPTION_FIELDS = Set.of("label", "description", "emoji", "recommended", "save");
     private static final Set<String> SAVE_FIELDS = Set.of("title", "content", "collection");
 
@@ -42,6 +44,28 @@ public record AskUserArguments(JsonNode body) {
     }
 
 
+    /**
+     * 내역의 주문이 이번 주문인지 묻는 질문들이다. {@link #content()} 로 모양을 확인한 뒤에 부른다.
+     *
+     * @throws McpArgumentsRejected 확인 번호가 번호 꼴이 아닐 때
+     */
+    public List<OrderDoubt> doubts() {
+        List<OrderDoubt> doubts = new ArrayList<>();
+        JsonNode questions = body.path("questions");
+        for (int at = 0; at < questions.size(); at++) {
+            String check = blankToNull(textOrNull(questions.get(at), "orderCheckId"));
+            if (check != null) {
+                try {
+                    doubts.add(OrderDoubt.asked(at, UUID.fromString(check)));
+                } catch (IllegalArgumentException ex) {
+                    throw new McpArgumentsRejected();
+                }
+            }
+        }
+        return doubts;
+    }
+
+
     /** 사람에게 묻는 글과 저장할 내용을 로그에 남기지 않는다. */
     @Override
     public String toString() {
@@ -52,7 +76,7 @@ public record AskUserArguments(JsonNode body) {
     /** 질문 하나다. 틀린 모양이면 비어 있다. 빈 글과 빠진 칸은 그대로 넘겨 도구가 고칠 칸으로 답한다. */
     private static Optional<AskContent.Question> questionOf(JsonNode node) {
         if (!node.isObject() || !QUESTION_FIELDS.containsAll(node.propertyNames()) || !optionalText(node, "header")
-            || !optionalText(node, "text") || !optionalText(node, "why") || !optionalText(node, "reason")
+            || !optionalText(node, "text") || !optionalText(node, "why") || !optionalText(node, "reason") || !optionalText(node, "orderCheckId")
             || !optionalBoolean(node.get("multiple"))) {
             return Optional.empty();
         }

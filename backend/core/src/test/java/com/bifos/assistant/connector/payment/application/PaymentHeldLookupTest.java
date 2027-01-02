@@ -21,6 +21,7 @@ import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
 import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
 import com.bifos.assistant.connector.handoff.application.HandoffLoginContinuation;
 import com.bifos.assistant.connector.offer.application.LastChoiceOffers;
+import com.bifos.assistant.connector.payment.application.support.OrderDoubts;
 import com.bifos.assistant.connector.payment.application.support.OriginStops;
 import com.bifos.assistant.connector.payment.application.support.PaymentLeftScreens;
 import com.bifos.assistant.connector.payment.domain.PaymentEntry;
@@ -140,7 +141,7 @@ class PaymentHeldLookupTest {
             }
             return true;
         });
-        continuations = new PaymentContinuations(actions, codec, mock(LastChoiceOffers.class), users, conversations, mock(SubtaskScheduler.class),
+        continuations = new PaymentContinuations(actions, codec, mock(LastChoiceOffers.class), mock(OrderDoubts.class), users, conversations, mock(SubtaskScheduler.class),
             time, background, mock(SubtaskExecutionRepository.class), provider, browsers, keys, mock(PlatformTransactionManager.class),
             Clock.fixed(NOW, ZoneOffset.UTC), mock(ApplicationEventPublisher.class), new PaymentLeftScreens(), stops);
         ConnectorAction first = root(FIRST);

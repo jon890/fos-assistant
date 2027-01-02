@@ -14,7 +14,6 @@ import com.bifos.assistant.mcp.application.dto.McpCallContext;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.application.port.PurchaseSubmissions;
 import com.bifos.assistant.mcp.browser.application.BrowserPurchaseGrant;
-import com.bifos.assistant.mcp.payment.application.port.PaymentHandoffs;
 import com.bifos.assistant.runtime.application.BrowserToolSites;
 import com.bifos.assistant.testsupport.OwnCasesOnly;
 import com.bifos.assistant.user.infra.AppUserRepository;
@@ -24,7 +23,6 @@ import java.util.UUID;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
-import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -166,25 +164,6 @@ class EarlierPaymentScreenTest extends ChoiceSubmissionTest {
 
 
     @Test
-    @DisplayName("앞 결제 화면을 연 뒤 이번 주문인지 가릴 수 없는 주문이 내역에 보이면, 결제하지 않고 사용자에게 이번 주문이 맞는지 묻게 하며, 새로 승인해도 내역부터 확인한다")
-    void doubtfulHistoryDoesNotPay() {
-        choosingAgain();
-        openedAndClosed();
-        approvesAgain();
-        assertThat(pay()).isFalse();
-        judgeRuns.answer("{\"verdict\": \"UNSURE\", \"matchedLine\": null, \"matchedOrder\": null, \"reason\": \"테스트 판정\"}");
-
-        assertThat(checked(true, Stream.of("one", "two").map(key -> new PaymentHandoffs.Line("컵", 18900L, 1, clock.instant(), null, "ORDERS", "CONFIRMED", key, List.of(),
-            "ORDER_TOTAL")).toList())).contains("결제하지 않는다", "이번 주문이 맞는지 ask_user 로 한 번 묻는다");
-        assertThat(pay()).as("거둔 승인").isFalse();
-        approvesAgain();
-
-        assertThat(pay()).as("새 승인").isFalse();
-        assertThat(clicks).hasValue(1);
-    }
-
-
-    @Test
     @DisplayName("앞 결제 화면에서 이미 주문한 것이 내역에 보이면, 새로 승인했어도 결제하지 않고 이미 주문됐다고 알리며 완료로 마무리한다")
     void orderedOnEarlierScreen() {
         choosingAgain();
@@ -273,27 +252,12 @@ class EarlierPaymentScreenTest extends ChoiceSubmissionTest {
     }
 
 
-    /** 첫 결제가 만료되고 다시 보낼 시간도 지나 새로 고르기를 기다린다. */
-    private void choosingAgain() {
-        approvedOnTab();
-        assertThat(click(order("컵", 0, 18900, true), true)).isTrue();
-        clock.advance(Duration.ofMinutes(31));
-        empty(expired());
-        assertThat(flow().phase()).isEqualTo(PaymentPhase.REAPPROVING);
-    }
-
-
     private void waitUntilViewing(UUID card) {
         long limit = System.nanoTime() + Duration.ofSeconds(10).toNanos();
         while (!browserScreens.viewing(user.id(), card) && System.nanoTime() < limit) {
             Thread.onSpinWait();
         }
         assertThat(browserScreens.viewing(user.id(), card)).isTrue();
-    }
-
-
-    private void openedAndClosed() {
-        openedAndClosed(handoff().publicId());
     }
 
 

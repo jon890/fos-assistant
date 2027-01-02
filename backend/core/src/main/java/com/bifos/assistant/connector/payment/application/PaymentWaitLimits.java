@@ -85,7 +85,7 @@ public class PaymentWaitLimits {
                 // 사람이 오른 금액을 확인하거나 비서의 질문에 답하는 동안은 카드 기한까지 기다리고, 답한 뒤에는 그때부터 다시 센다
                 // 다시 열지 않고 끝난 하위 작업에는 한 번 더 시키므로 그 실행도 기다린다. 로그인 같은 다른 카드를 사람이 쥔 동안도 상한까지 기다린다
                 if (continuations.reopeningAgain(locked.first(), flow, before) || continuations.reopeningHeldSince(locked.first(), flow, before, properties.deferAfter())
-                    || flows.awaitingPerson(locked, now) || flows.reopenedAt(locked, now).filter(at -> !at.isBefore(before)).isPresent()) {
+                    || awaitsPerson(locked, before, now)) {
                     return false;
                 }
                 close(locked, now);
@@ -96,7 +96,7 @@ public class PaymentWaitLimits {
                 }
             }
             case REAPPROVING -> {
-                if (flows.awaitingChoice(locked, now)) {
+                if (flows.awaitingChoice(locked, now) || awaitsPerson(locked, before, now)) {
                     return false;
                 }
                 if (flow.reapprovalCard()) {
@@ -115,6 +115,12 @@ public class PaymentWaitLimits {
             }
         }
         return false;
+    }
+
+
+    /** 사람이 오른 금액을 확인하거나 비서의 질문에 답하는 동안은 카드 기한까지 기다리고, 답한 뒤에는 그때부터 다시 센다. */
+    private boolean awaitsPerson(PaymentRoot locked, Instant before, Instant now) {
+        return flows.awaitingPerson(locked, now) || flows.resumedAt(locked, now).filter(at -> !at.isBefore(before)).isPresent();
     }
 
 

@@ -18,8 +18,9 @@ import java.util.stream.Collectors;
  *
  * @param answers 질문마다 고른 값. 답하기 전에는 null 이다
  * @param saves 고르면 기억에 남길 선택지와 그 내용. 없으면 빈 목록이다. 질문 모양은 카드 응답에 그대로 실리므로 거기 넣지 않는다
+ * @param doubt 이번 주문인지 묻는 질문. 없으면 null 이다
  */
-public record AskContent(int version, List<Question> questions, List<List<String>> answers, List<AskSave> saves) {
+public record AskContent(int version, List<Question> questions, List<List<String>> answers, List<AskSave> saves, OrderDoubt doubt) {
 
 
     public static final int VERSION = 1;
@@ -47,7 +48,7 @@ public record AskContent(int version, List<Question> questions, List<List<String
 
     /** 고르면 저장할 선택지가 있는 질문이다. {@link #showing} 으로 저장할 내용을 카드에 보인 뒤에 올린다. */
     public static AskContent of(List<Question> questions, List<AskSave> saves) {
-        return new AskContent(VERSION, questions, null, saves);
+        return new AskContent(VERSION, questions, null, saves, null);
     }
 
 
@@ -66,7 +67,28 @@ public record AskContent(int version, List<Question> questions, List<List<String
             }
             shown.add(new Question(question.header(), question.text(), question.why(), question.multiple(), options, question.reason()));
         }
-        return new AskContent(version, shown, answers, placed);
+        return new AskContent(version, shown, answers, placed, doubt);
+    }
+
+
+    /** 이번 주문인지 묻는 질문을 붙인 것이다. 묻는 문장과 선택지, 권장을 서버의 것으로 바꾼다. 비서가 일부만 적으면 사용자가 보지 못한 주문에도 답이 통한다. */
+    public AskContent doubting(OrderDoubt asked, List<String> orders) {
+        List<Question> shown = new ArrayList<>(questions);
+        Question question = questions.get(asked.question());
+        shown.set(asked.question(), new Question(question.header(), OrderDoubt.text(orders), question.why(), false, OrderDoubt.options(), OrderDoubt.REASON));
+        return new AskContent(version, shown, answers, saves.stream().filter(save -> save.question() != asked.question()).toList(), asked);
+    }
+
+
+    /** 사용자가 카드에서 직접 고른 답이라고 적은 것이다. 비서가 넘긴 답에는 부르지 않는다. */
+    public AskContent pickedOnCard(List<List<Integer>> selectedOptionIndexes) {
+        if (doubt == null) {
+            return this;
+        }
+        int question = doubt.question();
+        List<Integer> selected = selectedOptionIndexes != null && selectedOptionIndexes.size() == questions.size()
+            ? selectedOptionIndexes.get(question) : null;
+        return new AskContent(version, questions, answers, saves, doubt.picked(answers.get(question), selected));
     }
 
 
@@ -80,7 +102,7 @@ public record AskContent(int version, List<Question> questions, List<List<String
     public AskContent settling(Function<AskSave, AskSaveResult> settle) {
         return new AskContent(version, questions, answers, saves.stream()
             .map(save -> answers.get(save.question()).contains(optionOf(save).label()) ? save.settled(settle.apply(save)) : save)
-            .toList());
+            .toList(), doubt);
     }
 
 
@@ -97,7 +119,7 @@ public record AskContent(int version, List<Question> questions, List<List<String
 
     /** 답을 더한 것이다. 답의 모양은 {@link #answerProblem} 이 먼저 본다. */
     public AskContent answered(List<List<String>> chosen) {
-        return new AskContent(version, questions, chosen, saves);
+        return new AskContent(version, questions, chosen, saves, doubt);
     }
 
 

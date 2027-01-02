@@ -57,7 +57,7 @@
 
 | 항목 | 값 |
 | --- | --- |
-| 받는 것 | `questions`(1~4개). 질문마다 `header`, `text`, `why`, `multiple`, `options`(0~6개, 각각 `label`, `emoji`, `description`, `recommended`, `save`), `reason`. `save` 는 고르면 기억에 남길 `title`, `content`, `collection`(선택)이다(아래 "카드에서 고른 저장") |
+| 받는 것 | `questions`(1~4개). 질문마다 `header`, `text`, `why`, `multiple`, `options`(0~6개, 각각 `label`, `emoji`, `description`, `recommended`, `save`), `reason`. `save` 는 고르면 기억에 남길 `title`, `content`, `collection`(선택)이다(아래 "카드에서 고른 저장"). `orderCheckId` 는 주문 내역의 주문이 이번 주문인지 물을 때만 넣고, 그 질문의 문장과 선택지는 서버가 적는다([애매한 주문의 답](../../connectors/purchase-flow/design.md#화면을-돌려받은-뒤의-내역-확인)) |
 | 길이 상한 | 지금 `AskFormat` 과 `web/src/lib/ask.ts` 의 값과 같다. `why` 는 묻는 문장과 같은 400자, `reason` 은 `description` 과 같은 240자다 |
 | 검사 | 질문마다 `why` 가 비지 않는다. 선택지가 있는 질문은 `recommended` 가 하나 이상이고 `multiple` 이 아니면 하나뿐이며 `reason` 이 비지 않는다. 선택지가 없는 질문은 `recommended` 와 `reason` 을 받지 않는다. 한 질문 안에 같은 `label` 이 없다. 어기면 아무것도 저장하지 않고 고칠 칸을 적은 글로 거절한다(스펙 DECISION4, DECISION9) |
 | 부를 수 있는 실행 | 위임 키(`delegation_key`)나 하위 작업 번호(`subtask_id`)가 있는 실행. `agent_delegate` 의 자식과 손자, 하위 작업, `/` 스킬 맡기기와 예약 작업의 스킬 맡기기(부모 없는 위임 실행)가 든다. 대화 turn, 예약 작업 turn, 살펴보기 turn 의 루트는 위임 키가 비어 있어 거절하고 "대화 답에서는 `<ask>` 형식으로 묻는다" 를 안내한다 |
@@ -80,7 +80,7 @@
 
 | 칸 | 뜻 |
 | --- | --- |
-| `ask_text` | 질문과 답의 JSON 을 사용자 데이터 key 로 암호화한 글. 모양은 `{"version":1,"questions":[...],"answers":[[...]],"saves":[...]}` 이고 `answers` 는 답한 뒤에만 있다. `saves` 는 저장 선택지의 자리와 저장할 내용, 고른 뒤의 결과다. 카드 응답에 실리는 `questions` 에 넣지 않는다. AAD 는 `agent_execution:<id>:ask:user:<user_id>` 다 |
+| `ask_text` | 질문과 답의 JSON 을 사용자 데이터 key 로 암호화한 글. 모양은 `{"version":1,"questions":[...],"answers":[[...]],"saves":[...],"doubt":{...}}` 이고 `answers` 는 답한 뒤에만 있다. `saves` 는 저장 선택지의 자리와 저장할 내용, 고른 뒤의 결과다. `doubt` 는 이번 주문인지 묻는 질문의 자리와 내역 확인의 번호, 사용자가 카드에서 고른 답이다. 둘 다 카드 응답에 실리는 `questions` 에 넣지 않는다. AAD 는 `agent_execution:<id>:ask:user:<user_id>` 다 |
 | `ask_key_id` | 그 key |
 | `asked_at` | 질문을 올린 시각 |
 | `ask_notified_at` | 질문 알림 줄을 만든 시각. 조용한 시간에 미룬 질문은 비어 있다가 07시 뒤 훑기가 적는다 |
@@ -267,7 +267,7 @@ Hermes 가 바빴거나 제출 전에 멈춘 시도는 손자가 답을 보지 �
 
 | 항목 | 값 |
 | --- | --- |
-| 본문 | `answers`: 질문마다 고른 선택지 이름이나 직접 입력한 글의 배열. 화면의 `initialChoices` 와 같은 모양이다 |
+| 본문 | `answers`: 질문마다 고른 선택지 이름이나 직접 입력한 글의 배열. `selectedOptionIndexes` 는 질문마다 고른 선택지의 번호(0부터 시작)다. 직접 입력은 번호를 넣지 않고, 모두 직접 입력했으면 이 칸을 생략한다 |
 | 검사 | 요청자의 그 대화의 일이고 그 일의 하위 작업 실행의 질문이다(아니면 지금처럼 `CONVERSATION_NOT_FOUND`, rule-47). 모든 질문에 답이 있다. 여러 개 고르기가 아닌 질문은 하나다. 직접 입력 길이는 묻는 문장 상한과 같다 |
 | 저장 | 사용자 잠금 안에서 하위 작업이 끝 상태가 아닌지 보고 `ask_answered_at is null` 조건부 update 로 답을 적고 알림을 읽음으로 바꾼다. 그만두기도 같은 사용자 잠금에서 줄을 바꾸므로 그만둔 뒤 답이 적히지 않는다 |
 | 답 | 성공은 그 질문의 상태(`askId`, `state`, `answers`)다. 화면은 지금 카드 조회로 카드를 다시 읽는다. 이미 답했으면 409 와 "이미 답했어요", 끝난 일이면 409 와 닫힘 문구 |

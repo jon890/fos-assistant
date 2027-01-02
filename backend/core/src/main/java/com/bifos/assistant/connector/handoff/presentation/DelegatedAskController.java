@@ -39,6 +39,6 @@ public class DelegatedAskController {
         }
         CurrentUser user = currentUser.require();
         Long id = conversations.requireOwnId(user, conversationId);
-        return AskAnswerResponse.from(answers.answer(user.id(), id, workId, askId, request.answers()));
+        return AskAnswerResponse.from(answers.answer(user.id(), id, workId, askId, request.answers(), request.selectedOptionIndexes()));
     }
 }

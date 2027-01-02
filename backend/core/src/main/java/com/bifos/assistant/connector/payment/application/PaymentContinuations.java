@@ -15,6 +15,7 @@ import com.bifos.assistant.connector.handoff.application.HandoffLoginContinuatio
 import com.bifos.assistant.connector.handoff.application.port.PaymentSubtaskInputs;
 import com.bifos.assistant.connector.approval.domain.PaymentBundleHandoffs;
 import com.bifos.assistant.connector.payment.application.port.PaymentOrderLookup;
+import com.bifos.assistant.connector.payment.application.support.OrderDoubts;
 import com.bifos.assistant.connector.payment.application.support.OriginStops;
 import com.bifos.assistant.connector.payment.application.support.PaymentLeftScreens;
 import com.bifos.assistant.connector.payment.domain.PaymentEntry;
@@ -22,6 +23,7 @@ import com.bifos.assistant.connector.payment.domain.PaymentFlow;
 import com.bifos.assistant.connector.payment.domain.PaymentKind;
 import com.bifos.assistant.connector.payment.domain.PaymentOrderReport;
 import com.bifos.assistant.connector.payment.domain.PaymentPhase;
+import com.bifos.assistant.connector.payment.domain.PaymentSettlement;
 import com.bifos.assistant.connector.payment.infra.PaymentFlowCodec;
 import com.bifos.assistant.orchestration.subtask.application.SubtaskScheduler;
 import com.bifos.assistant.orchestration.subtask.application.dto.SentPayment;
@@ -112,6 +114,7 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
     private final ConnectorActionRepository actions;
     private final PaymentFlowCodec codec;
     private final LastChoiceOffers choices;
+    private final OrderDoubts doubts;
     private final AppUserRepository users;
     private final HandoffLoginContinuation conversations;
     private final SubtaskScheduler subtasks;
@@ -586,6 +589,8 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
             }
             roots.add(first.id());
             boolean told = !pressed && delivered(subtaskId, first) && !(reopensAfterAnswer(flow) && succeededSince(subtaskId, first) < REOPEN_INPUTS);
+            var fresh = flow.kind() == PaymentKind.LAST_CHOICE && flow.phase() == PaymentPhase.REAPPROVING
+                ? choices.freshSelection(subtaskId, first.id()).orElse(null) : null;
             // 할 일로 내린 묶음은 할 일이 닫히거나 "지금 하기" 를 누를 때까지 하위 작업을 끝내지 않고 붙잡는다(설계 「다시 알림 시계와 할 일로 내리기(REQ7, REQ8, PR2)」)
             if (flow.phase() == PaymentPhase.CHECKING || flow.phase() == PaymentPhase.RESUBMITTING || held(first, flow)) {
                 busy = true;
@@ -594,14 +599,17 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
             } else if (flow.phase() == PaymentPhase.WRAPPING && told) {
                 // 정리는 한 번만 시킨다. 그 실행이 끝나면 서버가 화면을 판단해 완료나 내역 읽기로 넘긴다
                 busy = true;
-            } else if (flow.kind() == PaymentKind.LAST_CHOICE && flow.phase() == PaymentPhase.REAPPROVING
-                && choices.freshSelection(subtaskId, first.id()).isPresent()) {
-                // 새 카드가 붙으면 해당 카드의 사람 대기와 재개 입력을 따른다.
+            } else if (fresh != null && !(flow.resumed() && doubts.awaitsAnswerOrRecheck(subtaskId))) {
+                // 조회 지시만으로 다시 실행하지 않는다. 새 답이나 화면 반환이 오면 이어 갈 수 있도록 미보고 지시로 남긴다.
+                if (input == null && flow.resumed() && choices.chosenSelection(fresh).filter(choice -> awaitingOrderReport(first.userId(), subtaskId, choice)).isPresent()) {
+                    input = "결제 전 주문 내역 확인 결과를 아직 보고하지 않았다. 결제를 다시 제출하지 않는다.";
+                    delivered = true;
+                }
                 continue;
             } else if (input == null || delivered) {
                 // 아직 시키지 않은 묶음이 있으면 그것부터 시킨다. 보고 없이 끝난 일은 다시 시키지 않고 시간 제한이 닫는다
                 // 내역에 애매한 주문이 있어 승인을 거뒀으면 "내역에 없다" 는 글로 새 카드를 열게 하지 않는다
-                String text = inDoubt(flow, subtaskId).map(OrderChecks::askNext).orElseGet(() -> text(first, flow));
+                String text = inDoubt(flow, subtaskId).isPresent() ? doubts.next(subtaskId).orElse(null) : text(first, flow);
                 if (text != null && (input == null || !told)) {
                     input = text;
                     delivered = told;
@@ -610,6 +618,18 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
             }
         }
         return roots.isEmpty() ? Optional.empty() : Optional.of(new State(roots, busy || deferred && !resumed, input, delivered, resumed));
+    }
+
+
+    /** 조회 번호를 받지 않았거나 이전 확인 뒤 화면을 다시 돌려받았어도, 새 확인 없이 성공으로 끝내지 않는다. */
+    private boolean awaitingOrderReport(Long userId, Long subtaskId, LastChoice choice) {
+        var check = choice.orderCheck();
+        if (check != null && !check.absent()) {
+            return !check.maybeOrdered();
+        }
+        return actions.findPlainHandoffs(userId, subtaskId, PaymentFlows.tabsOf(choice)).stream()
+            .map(row -> row.handoff().closedAt())
+            .anyMatch(at -> at != null && (choice.chosenAt() == null || !at.isBefore(choice.chosenAt())) && (check == null || !check.absentSince(at)));
     }
 
 
@@ -627,7 +647,7 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
 
     /** 내역에 이번 주문인지 가릴 수 없는 줄이 있어 새 카드를 열기 전에 사람에게 묻는 중이면 그 확인이다. 새 카드가 열리면 비어 있다. */
     private Optional<LastChoice.OrderCheck> inDoubt(PaymentFlow flow, Long subtaskId) {
-        return flow.kind() == PaymentKind.LAST_CHOICE && flow.phase() == PaymentPhase.REAPPROVING ? choices.maybeOrdered(subtaskId) : Optional.empty();
+        return flow.kind() == PaymentKind.LAST_CHOICE && flow.phase() == PaymentPhase.REAPPROVING ? choices.doubtful(subtaskId) : Optional.empty();
     }
 
 
@@ -662,14 +682,15 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
     @Override
     @Transactional(readOnly = true)
     public Optional<String> noRetryReason(Long subtaskId, Instant since) {
-        return paymentReason(subtaskId, since, (first, flow) -> reason(first, flow, false));
+        // 내역의 주문이 이번 주문이거나 모르겠다고 답한 구매를 다시 시키면 비서가 같은 것을 또 묻는다
+        return paymentReason(subtaskId, since, (first, flow) -> reason(first, flow, false)).or(() -> doubts.ended(subtaskId));
     }
 
 
     @Override
     @Transactional(readOnly = true)
     public Optional<String> failureReason(Long subtaskId, Instant since) {
-        return paymentReason(subtaskId, since, (first, flow) -> reason(first, flow, true));
+        return results(subtaskId, since, false, (first, flow) -> reason(first, flow, true));
     }
 
 
@@ -711,12 +732,65 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
     @Override
     @Transactional(readOnly = true)
     public Optional<String> paymentFacts(Long subtaskId, Instant since) {
-        return paymentReason(subtaskId, since, (first, flow) -> switch (flow.phase()) {
+        return results(subtaskId, since, true, (first, flow) -> switch (flow.phase()) {
             case DONE, PAYMENT_CONFIRMED -> Reason.of(flow.orderSince(), flow, confirmedText(flow));
             case UNKNOWN -> reason(first, flow, true);
             case TODO_DONE, TODO_CLOSED, STOPPED -> Reason.of(flow.stoppedAt(), flow, endedText(flow));
             default -> Optional.empty();
         });
+    }
+
+
+    /**
+     * 결제마다의 결과에 사용자가 답한 사실을 더한다. 결제를 보내지 않고 끝나 묶음이 없는 구매도 같다.
+     *
+     * <p>모르겠다고 답한 뒤에 결제를 확인했거나 사용자가 닫았으면 옛 사실이라 넣지 않는다. 결과 모름으로 닫힌 구매나 재개 후 성공한 구매에서 이번 주문이라고 답했으면, 물었던 그 결제의 글에만 그 답을 넣는다.
+     */
+    private Optional<String> results(Long subtaskId, Instant since, boolean includeResumed, BiFunction<ConnectorAction, PaymentFlow, Optional<Reason>> reasonOf) {
+        var same = doubts.toldSame(subtaskId);
+        Long asked = same.flatMap(fact -> choices.doubtfulPayment(subtaskId)).orElse(null);
+        var payments = paymentReason(subtaskId, since, (first, flow) -> {
+            if (first.id().equals(asked) && flow.kind() == PaymentKind.LAST_CHOICE) {
+                if (flow.phase() == PaymentPhase.UNKNOWN) {
+                    return answeredSame(flow, same.orElseThrow());
+                }
+                if (includeResumed && resumedAnswer(subtaskId, flow)) {
+                    // 재승인 때 상품이 바뀔 수 있어 이전 제출의 상품과 금액을 사용자 답에 붙이지 않는다.
+                    return Optional.of(new Reason(flow.choice().current().sentAt(), "재개 뒤 물어본 주문", null,
+                        flow.submitCountFact() + "앞서 결제를 제출했지만 그 결과는 확인하지 못했다. " + answerText(flow, same.orElseThrow())));
+                }
+            }
+            return reasonOf.apply(first, flow);
+        });
+        var unsure = doubts.told(subtaskId).filter(fact -> choices.doubtful(subtaskId).filter(check -> settledSince(subtaskId, check.startedAt())).isEmpty());
+        var parts = Stream.of(payments, unsure).flatMap(Optional::stream).toList();
+        return parts.isEmpty() ? Optional.empty() : Optional.of(String.join("\n", parts));
+    }
+
+
+    /** 재개한 구매는 답을 전한 뒤에도 재승인 단계에 남는다. 질문한 내역을 읽은 뒤 다시 제출했으면 앞선 답으로 결과를 알리지 않는다. */
+    private boolean resumedAnswer(Long subtaskId, PaymentFlow flow) {
+        return flow.phase() == PaymentPhase.REAPPROVING && flow.resumed() && flow.choice() != null
+            && choices.doubtful(subtaskId).filter(check -> !flow.choice().current().sentAt().isAfter(check.startedAt())).isPresent();
+    }
+
+
+    /** 이번 주문이라고 답한 사실이다. 두 번 이상 제출했으면 다른 시도도 주문됐을 수 있어 중복을 봐 달라는 말을 잇는다. */
+    private static Optional<Reason> answeredSame(PaymentFlow flow, String answer) {
+        return Reason.of(flow.choice() == null ? flow.orderSince() : flow.choice().current().sentAt(), flow,
+            flow.submitCountFact() + SUBMITTED + answerText(flow, answer));
+    }
+
+
+    private static String answerText(PaymentFlow flow, String answer) {
+        return answer + (flow.submitCountFact().isEmpty() ? "" : " " + PaymentSettlement.Earlier.UNKNOWN.fact());
+    }
+
+
+    private boolean settledSince(Long subtaskId, Instant since) {
+        return actions.findPaymentRootsOfSubtask(subtaskId).stream().map(codec::open).flatMap(Optional::stream)
+            .map(flow -> flow.phase().confirmed() ? flow.confirmedAt() : flow.phase().closedByUser() ? flow.stoppedAt() : null)
+            .anyMatch(at -> at != null && at.isAfter(since));
     }
 
 

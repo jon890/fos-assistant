@@ -3,6 +3,7 @@ package com.bifos.assistant.mcp.tool.ask.application.service;
 import com.bifos.assistant.shared.domain.type.McpToolName;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.application.McpCaptureJudge;
+import com.bifos.assistant.mcp.application.port.PurchaseSubmissions;
 import com.bifos.assistant.mcp.domain.McpToolRule;
 import com.bifos.assistant.mcp.registry.application.dto.McpToolResult;
 import com.bifos.assistant.mcp.registry.application.dto.ToolVariant;
@@ -51,6 +52,7 @@ public class McpAskTool implements McpTool<AskUserArguments> {
     private final DelegatedAskOpening askOpening;
     private final CardMemories cardMemories;
     private final McpCaptureJudge judge;
+    private final PurchaseSubmissions purchases;
 
 
     @Override
@@ -93,6 +95,14 @@ public class McpAskTool implements McpTool<AskUserArguments> {
     @Override
     public McpToolResult call(McpCaller caller, AskUserArguments arguments) {
         AskContent content = arguments.content();
+        var doubts = arguments.doubts();
+        if (!doubts.isEmpty()) {
+            var waiting = purchases.doubtfulOrders(caller.originExecution());
+            if (doubts.size() > 1 || waiting.isEmpty() || !waiting.get().checkId().equals(doubts.getFirst().checkId())) {
+                return invalid(List.of("questions[].orderCheckId: 이번 주문인지 물으라고 한 글의 번호를 질문 하나에만 넣는다. 그런 글을 받지 않았으면 뺀다"));
+            }
+            content = content.doubting(doubts.getFirst(), waiting.get().orders());
+        }
         List<String> problems = content.problems();
         if (!problems.isEmpty()) {
             return invalid(problems);

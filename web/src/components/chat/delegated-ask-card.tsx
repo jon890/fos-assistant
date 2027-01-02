@@ -55,12 +55,20 @@ export function DelegatedAskCard({
   const showAsker =
     ask.agent !== null && ask.agent.code !== (lineAgent?.code ?? null);
 
-  async function submit(answers: string[][]) {
+  async function submit(
+    answers: string[][],
+    selectedOptionIndexes: number[][],
+  ) {
     if (inFlight.current || !actions.onAnswerAsk) return;
     inFlight.current = true;
     setSending(true);
     setError(null);
-    const outcome = await actions.onAnswerAsk(card, ask.askId, answers);
+    const outcome = await actions.onAnswerAsk(
+      card,
+      ask.askId,
+      answers,
+      selectedOptionIndexes,
+    );
     inFlight.current = false;
     setSending(false);
     if (outcome.ok) setSent(outcome.answers ?? answers);
@@ -85,7 +93,7 @@ export function DelegatedAskCard({
         ask={ask}
         state={state}
         answered={answered}
-        onSubmit={(answers) => void submit(answers)}
+        onSubmit={submit}
         closedText={delegatedAskClosedText(ask.closedReason)}
         sending={sending}
         inputMaxLength={MAX_TEXT}

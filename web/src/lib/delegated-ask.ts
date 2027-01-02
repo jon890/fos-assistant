@@ -121,6 +121,26 @@ export function safeAnswersBody(value: unknown): string[][] | null {
   return answers;
 }
 
+/** 번호는 질문별로 받고, 그 질문에 실제로 있는 선택지인지는 서버가 확인한다. */
+export function validOptionIndexes(
+  value: unknown,
+  questions: number,
+): value is number[][] {
+  return (
+    Array.isArray(value) &&
+    value.length === questions &&
+    value.every(
+      (row) =>
+        Array.isArray(row) &&
+        row.length <= MAX_OPTIONS &&
+        row.every(
+          (index) =>
+            Number.isInteger(index) && index >= 0 && index < MAX_OPTIONS,
+        ),
+    )
+  );
+}
+
 function safeDelegatedAsk(value: unknown): DelegatedAsk | null {
   const row = record(value);
   if (row === null) return null;

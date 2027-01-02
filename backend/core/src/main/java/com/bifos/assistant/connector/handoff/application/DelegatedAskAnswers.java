@@ -49,11 +49,18 @@ public class DelegatedAskAnswers implements WaitingAskReplies {
      * {@code VALIDATION_FAILED}, 그 하위 작업이 끝났으면 {@code ASK_CLOSED}, 이미 답했으면 {@code ASK_ALREADY_ANSWERED}
      */
     public DelegatedAskView answer(Long userId, Long conversationId, Long workId, Long askId, List<List<String>> chosen) {
-        return answer(userId, conversationId, workId, askId, chosen, replies::answerOnCard);
+        return answer(userId, conversationId, workId, askId, chosen, List.of());
     }
 
 
-    private DelegatedAskView answer(
+    /** 카드에서 실제로 선택한 번호를 질문 순서로 받는다. 직접 입력에는 번호가 없다. */
+    public DelegatedAskView answer(Long userId, Long conversationId, Long workId, Long askId, List<List<String>> chosen, List<List<Integer>> selectedOptionIndexes) {
+        return writeAnswer(userId, conversationId, workId, askId, chosen,
+            (user, ask, answered) -> replies.answerOnCard(user, ask, answered, selectedOptionIndexes));
+    }
+
+
+    private DelegatedAskView writeAnswer(
         Long userId, Long conversationId, Long workId, Long askId, List<List<String>> chosen, AnswerWriter writer) {
         DelegatedAskRow ask = find(userId, conversationId, workId, askId);
         AskContent content = asks.content(ask).orElseThrow(DelegatedAskAnswers::notFound);
@@ -79,7 +86,7 @@ public class DelegatedAskAnswers implements WaitingAskReplies {
         if (!saidAfterAsk) {
             return false;
         }
-        answer(userId, conversationId, workId, askId, answers, (user, ask, answered) -> replies.answer(user, ask, answered, replier));
+        writeAnswer(userId, conversationId, workId, askId, answers, (user, ask, answered) -> replies.answer(user, ask, answered, replier));
         return true;
     }
 

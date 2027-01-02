@@ -12,6 +12,7 @@ import com.bifos.assistant.crypto.domain.TextCipher;
 import com.bifos.assistant.orchestration.subtask.application.dto.AskClosedReason;
 import com.bifos.assistant.orchestration.subtask.application.dto.AskState;
 import com.bifos.assistant.orchestration.subtask.application.dto.DelegatedAskView;
+import com.bifos.assistant.orchestration.subtask.application.dto.PickedDoubt;
 import com.bifos.assistant.orchestration.subtask.application.dto.WorkSubtaskView;
 import com.bifos.assistant.orchestration.subtask.application.dto.AnsweredAsk;
 import com.bifos.assistant.orchestration.subtask.domain.AskContent;
@@ -33,6 +34,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -276,6 +278,16 @@ public class DelegatedAsks implements WaitingAsksSource {
     /** 그 하위 작업의 그 질문이다. 질문이 없거나 그 하위 작업의 실행이 아니면 비어 있다. */
     public Optional<DelegatedAskRow> find(Long subtaskId, Long askId) {
         return asks.findBySubtask(subtaskId).stream().filter(row -> row.getExecutionId().equals(askId)).findFirst();
+    }
+
+
+    /** 그 내역 확인이 이번 주문인지 묻는 질문에 사용자가 카드에서 마지막으로 고른 답이다. 글로 쓴 답이나 비서가 넘긴 답은 세지 않는다. */
+    public Optional<PickedDoubt> pickedDoubt(Long subtaskId, UUID checkId) {
+        return asks.findBySubtask(subtaskId).stream().filter(row -> row.getAnsweredAt() != null)
+            .sorted(Comparator.comparing(DelegatedAskRow::getAnsweredAt))
+            .flatMap(row -> content(row).map(AskContent::doubt).filter(doubt -> doubt.checkId().equals(checkId) && doubt.picked() != null)
+                .map(doubt -> new PickedDoubt(doubt.picked(), row.getExecutionId(), row.getAnsweredAt())).stream())
+            .reduce((first, last) -> last);
     }
 
 

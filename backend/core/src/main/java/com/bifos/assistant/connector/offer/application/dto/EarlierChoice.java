@@ -15,20 +15,14 @@ import java.time.Instant;
  */
 public record EarlierChoice(LastChoice choice, Order order, Instant checkedAt, LastChoice.Price checkedPrice, boolean answered, boolean absent) {
 
-    /** 그때 돌려받은 화면까지 이 금액으로 확인했는가. 다른 금액으로 직접 결제했을 수 있어 금액이 다르면 확인하지 않은 것이다. 사용자의 답도 받았으면 금액을 가리지 않는다. */
+    /** 그때 돌려받은 화면까지 이 금액으로 확인했는가. 다른 금액으로 직접 결제했을 수 있어 금액이 다르면 확인하지 않은 것이다. 사용자의 답도 받았으면 금액을 가리지 않는다. 이번 주문인지 가리지 못한 확인은 세지 않는다. 사용자가 모두 다른 주문이라고 고른 확인은 부르는 쪽이 따로 본다. */
     public boolean checked(Instant returnedAt, LastChoice.Price price) {
-        return checkedAt != null && returnedAt != null && checkedAt.isAfter(returnedAt) && (answered || price.equals(checkedPrice));
+        return checkedAt != null && returnedAt != null && checkedAt.isAfter(returnedAt) && !undecided() && (answered || price.equals(checkedPrice));
     }
 
 
-    /** 그 확인에서 읽은 주문이 이번 주문인지 가리지 못해 사용자에게 묻게 했는가. */
-    public boolean maybeOrdered() {
-        return checkedAt != null && choice.orderCheck() != null && choice.orderCheck().maybeOrdered();
-    }
-
-
-    public EarlierChoice withAnswer() {
-        return new EarlierChoice(choice, order, checkedAt, checkedPrice, true, absent);
+    private boolean undecided() {
+        return choice.orderCheck() != null && choice.orderCheck().maybeOrdered();
     }
 
 

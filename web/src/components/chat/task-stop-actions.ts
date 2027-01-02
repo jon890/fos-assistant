@@ -98,6 +98,7 @@ export function taskStopActions({
       card: TaskCard,
       askId: number,
       answers: string[][],
+      selectedOptionIndexes: number[][],
     ): Promise<AskAnswerOutcome> => {
       if (conversationId === null || card.workId === null)
         return { ok: false, message: "대화를 찾지 못했어요." };
@@ -106,6 +107,7 @@ export function taskStopActions({
         card.workId,
         askId,
         answers,
+        selectedOptionIndexes,
       );
       applyCard(taskCardKey(card), null);
       return result.ok
