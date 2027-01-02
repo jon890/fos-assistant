@@ -1,0 +1,85 @@
+{
+  "sourceCommit": "872ac67f1493f71553790171d76a7ba541a74276",
+  "packages": {
+    "(root)": {
+      "hermesImportFiles": 1,
+      "applicationDtoImportFiles": 0,
+      "runtimeKindComparisons": 0
+    },
+    "admin": {
+      "hermesImportFiles": 2,
+      "applicationDtoImportFiles": 1,
+      "runtimeKindComparisons": 0
+    },
+    "agent": {
+      "hermesImportFiles": 8,
+      "applicationDtoImportFiles": 1,
+      "runtimeKindComparisons": 3
+    },
+    "chat": {
+      "hermesImportFiles": 19,
+      "applicationDtoImportFiles": 12,
+      "runtimeKindComparisons": 3
+    },
+    "connector": {
+      "hermesImportFiles": 110,
+      "applicationDtoImportFiles": 16,
+      "runtimeKindComparisons": 2
+    },
+    "mcp": {
+      "hermesImportFiles": 3,
+      "applicationDtoImportFiles": 1,
+      "runtimeKindComparisons": 0
+    },
+    "model": {
+      "hermesImportFiles": 1,
+      "applicationDtoImportFiles": 1,
+      "runtimeKindComparisons": 0
+    },
+    "proactive": {
+      "hermesImportFiles": 6,
+      "applicationDtoImportFiles": 0,
+      "runtimeKindComparisons": 0
+    },
+    "quality": {
+      "hermesImportFiles": 3,
+      "applicationDtoImportFiles": 1,
+      "runtimeKindComparisons": 0
+    },
+    "runtime": {
+      "hermesImportFiles": 0,
+      "applicationDtoImportFiles": 0,
+      "runtimeKindComparisons": 1
+    },
+    "skill": {
+      "hermesImportFiles": 5,
+      "applicationDtoImportFiles": 2,
+      "runtimeKindComparisons": 0
+    },
+    "subscription": {
+      "hermesImportFiles": 6,
+      "applicationDtoImportFiles": 5,
+      "runtimeKindComparisons": 4
+    },
+    "task": {
+      "hermesImportFiles": 5,
+      "applicationDtoImportFiles": 1,
+      "runtimeKindComparisons": 1
+    },
+    "taskcatalog": {
+      "hermesImportFiles": 1,
+      "applicationDtoImportFiles": 0,
+      "runtimeKindComparisons": 0
+    },
+    "usage": {
+      "hermesImportFiles": 4,
+      "applicationDtoImportFiles": 2,
+      "runtimeKindComparisons": 2
+    },
+    "usecase": {
+      "hermesImportFiles": 1,
+      "applicationDtoImportFiles": 0,
+      "runtimeKindComparisons": 0
+    }
+  }
+}

@@ -55,6 +55,7 @@ test("경로 판정이 고른 품질과 웹 검사만 더하고, Gradle 은 뺀�
     "계약 lint",
     "품질 검사",
     "패키지 크기 알림",
+    "런타임 결합 알림",
     "포맷 회귀 테스트",
   ]);
   assert.deepEqual(added({ RUN_QUALITY: "true", RUN_GRADLE: "false" }), [
@@ -79,6 +80,7 @@ test("경로 판정이 고른 품질과 웹 검사만 더하고, Gradle 은 뺀�
       "계약 lint",
       "품질 검사",
       "패키지 크기 알림",
+      "런타임 결합 알림",
       "포맷 회귀 테스트",
       WEB_CHECK,
     ],

@@ -43,6 +43,21 @@ port 가 무엇을 감싸야 하는지 정하려고 지금 기대는 곳을 모�
 | 모델 | provider 와 모델 목록, 실행마다 모델 지정, reasoning effort | `RunCommand`, 모델 조회 |
 | 그 밖 | gateway 기동 시각, 플러그인 사건 목록 | `HermesGatewayClient`, `HermesEventFeedClient` |
 
+## 런타임 결합을 재는 기준선
+
+[#3760](https://github.com/jon890/fos-assistant/issues/3760) 의 관리 평면 이전에 앞서 운영 Java 소스의 결합을 같은 기준으로 잰다.
+`node scripts/checks/runtime-coupling.ts` 는 현재 값을 기록한 기준선과 함께 출력하고 백엔드 품질 검사가 실행 요약에 같은 표를 남긴다.
+기준선 원본은 [runtime-coupling-baseline.json](../../../../scripts/checks/runtime-coupling-baseline.json) 이 갖는다.
+
+| 값 | 세는 것 |
+| --- | --- |
+| Hermes import 파일 | Hermes 패키지 밖 운영 Java 파일에 Hermes 하위 패키지를 직접 import 한 파일 수. 업무 패키지마다 모으며 여러 import 가 있어도 파일 하나다 |
+| application DTO import 파일 | 위 파일 중 application 층에서 Hermes 의 application.dto 패키지를 직접 import 한 파일 수 |
+| RuntimeKind 직접 비교 | Hermes 패키지 밖에서 RuntimeKind 상수와 == 또는 != 로 직접 비교한 횟수 |
+
+생성물과 테스트 소스는 제외한다. 주석과 문자열을 세지 않는다. 값은 소스 결합을 좁히는 지표이지, DTO 의 공개 API 노출이나 모든 런타임 분기를 정확하게 판별하는 타입 검사는 아니다.
+기준보다 늘면 요약에 숫자를 알리고, 이 단계에서는 PR 의 통과를 막지 않는다. 구조 규칙으로 새 결합을 막거나 기준선을 내리는 일은 후속 단계에서 정한다.
+
 ## 조사
 
 Codex app-server 의 동작은 2026-11-21 에 공식 문서([app-server](https://learn.chatgpt.com/docs/app-server))를 읽은 것이고 직접 돌려 확인하지 않았다.

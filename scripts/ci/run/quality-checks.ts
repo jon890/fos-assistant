@@ -251,6 +251,11 @@ function qualityChecks(input: Input): Check[] {
               commands: [node("scripts/checks/package-size.ts")],
             },
             {
+              // 런타임 결합의 기준선과 현재 값을 실행 요약에 알린다(#3760).
+              name: "런타임 결합 알림",
+              commands: [node("scripts/checks/runtime-coupling.ts")],
+            },
+            {
               // 포맷 위반을 넣어 Gradle 을 일부러 실패시키는 테스트다. setup-gradle 은 실패한 빌드가 하나라도 있으면 저장 전 청소를 건너뛰어,
               // 쓰지 않는 빌드 결과까지 push 마다 다시 저장했다(2026-12-24, 826MB). 이 테스트의 결과만 집계에서 뺀다.
               // 품질 검사와 겹치면 Gradle 데몬을 하나 더 띄워 10여 초이던 것이 84초가 된다. 뒤에 돌려 같은 데몬을 쓴다.
