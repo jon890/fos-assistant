@@ -2256,7 +2256,7 @@ test("플러그인 버전만 바꾼 PR 은 quality 가 Python 을 준비해 버�
   }
 });
 
-test("Gradle을 뺄 때만 Java 준비와 포맷 회귀, 패키지 크기 알림을 함께 빼고 계약과 웹 품질 검사는 유지한다", () => {
+test("Gradle을 뺄 때만 Java 준비와 포맷 회귀, 패키지 크기·런타임 결합 알림을 함께 빼고 계약과 웹 품질 검사는 유지한다", () => {
   const jobs = workflowJobs();
   assert.match(
     jobs.get("changes")!,
@@ -2280,7 +2280,7 @@ test("Gradle을 뺄 때만 Java 준비와 포맷 회귀, 패키지 크기 알림
     );
   assert.deepEqual(
     names("true").filter((name) => !names("false").includes(name)),
-    ["패키지 크기 알림", "포맷 회귀 테스트"],
+    ["패키지 크기 알림", "런타임 결합 알림", "포맷 회귀 테스트"],
   );
   for (const name of ["계약 lint", "품질 검사", WEB_CHECK])
     assert.ok(names("false").includes(name), name);
