@@ -169,9 +169,11 @@ class HermesModelCallsContractTest(unittest.TestCase):
                 scope = next(n for n in functions if isinstance(n, ast.FunctionDef) and n.name == "_scope")
                 session_scope = next(n for n in functions if isinstance(n, ast.FunctionDef) and n.name == "_session_scope")
                 prefixes = [n for n in functions if isinstance(n, ast.Assign) and any(
-                    isinstance(target, ast.Name) and target.id in {"PREFIX", "CONTROL_PLANE_PREFIX", "REVIEW_ORIGIN"} for target in n.targets)]
+                    isinstance(target, ast.Name) and target.id in {"PREFIX", "CONTROL_PLANE_PREFIX"} for target in n.targets)]
+                diagnostics = ast.parse((plugin / "model_diagnostics.py").read_bytes()).body
+                turn_key = next(n for n in diagnostics if isinstance(n, ast.FunctionDef) and n.name == "_turn_key")
                 namespace.update(Any=object, contextlib=contextlib)
-                exec(compile(ast.Module(body=[bind, *prefixes, session_scope, scope, owner, child_runner], type_ignores=[]),
+                exec(compile(ast.Module(body=[bind, *prefixes, session_scope, scope, turn_key, owner, child_runner], type_ignores=[]),
                              "model-calls-contract", "exec"), namespace)
                 scope_of = namespace[scope.name]
                 trace_scope_of = namespace[session_scope.name]
@@ -195,6 +197,8 @@ class HermesModelCallsContractTest(unittest.TestCase):
                             self.assertEqual(trace_scope_of(session), traced)
                             with facade.bind_detached_fork_origin("background_review"):
                                 self.assertIsNone(trace_scope_of(session), "되돌아보기 턴은 보내지 않는다")
+                                self.assertIsNone(namespace["_turn_key"]("turn", "api_server"), "되돌아보기 오류를 진단하지 않는다")
+                            self.assertIsNotNone(namespace["_turn_key"]("turn", "api_server"))
                             child = SimpleNamespace(session_id="registered-child")
                             child.run_conversation = lambda **_: (
                                 delegation.is_delegated_child_context(), scope_of(child.session_id))
@@ -215,6 +219,10 @@ class HermesModelCallsContractTest(unittest.TestCase):
         padding = [None] * (len(builder.args.args) - len(builder.args.defaults))
         defaults = dict(zip([arg.arg for arg in named], [*padding, *builder.args.defaults, *builder.args.kw_defaults]))
         self.assertEqual(ast.unparse(defaults["write_origin"]), "'background_review'")
+        fork_kwargs = next(n for n in review.body if isinstance(n, ast.FunctionDef) and n.name == "_fork_init_kwargs")
+        self.assertTrue(any(isinstance(node, ast.Dict) and any(isinstance(k, ast.Constant) and k.value == "platform"
+                            and ast.unparse(v) == "agent.platform" for k, v in zip(node.keys, node.values))
+                            for node in ast.walk(fork_kwargs)), "되돌아보기는 부모 플랫폼을 이어받는다")
 
         facade = self.parse("agent/turn_facade.py")
         scopes = [n for n in ast.walk(facade) if isinstance(n, ast.With) and any(
@@ -302,6 +310,38 @@ class HermesModelCallsContractTest(unittest.TestCase):
                     and isinstance(n.args[0], ast.Constant) and n.args[0].value == "post_api_request")
         self.assertLessEqual({"session_id", "turn_id", "api_request_id", "started_at", "ended_at", "api_duration",
                               "usage", "provider", "api_mode", "assistant_message"}, {kw.arg for kw in call.keywords})
+
+    def test_diagnostic_hooks_carry_attempt_and_terminal_fields(self):
+        """오류 훅과 종료 훅은 각 진단에 필요한 다른 값을 준다."""
+        def hook(relative, name):
+            return next(n for n in ast.walk(self.parse(relative)) if isinstance(n, ast.Call) and n.args
+                        and isinstance(n.args[0], ast.Constant) and n.args[0].value == name)
+
+        attempt = hook("agent/api_request_hooks.py", "api_request_error")
+        self.assertLessEqual({"platform", "turn_id", "status_code", "reason", "retry_count", "max_retries", "retryable"},
+                             {kw.arg for kw in attempt.keywords})
+        for relative in ("agent/turn_finalizer.py", "agent/turn_observer_lifecycle.py"):
+            end = hook(relative, "on_session_end")
+            self.assertLessEqual({"completed", "failed", "interrupted"}, {kw.arg for kw in end.keywords})
+            if relative == "agent/turn_finalizer.py":
+                self.assertLessEqual({"platform", "turn_id"}, {kw.arg for kw in end.keywords})
+            else:
+                # 이른 종료는 mark_turn_started 가 보관한 식별자 묶음을 펼쳐 넘긴다.
+                self.assertTrue(any(kw.arg is None and ast.unparse(kw.value) == "observation.pending" for kw in end.keywords))
+                context = self.parse("agent/turn_context.py")
+                start = next(n for n in ast.walk(context) if isinstance(n, ast.Call)
+                             and ast.unparse(n.func) == "mark_turn_started")
+                self.assertLessEqual({"platform", "turn_id"}, {kw.arg for kw in start.keywords})
+                observer = self.parse(relative)
+                mark = next(n for n in observer.body if isinstance(n, ast.FunctionDef) and n.name == "mark_turn_started")
+                self.assertTrue(any(isinstance(n, ast.Assign) and ast.unparse(n) == "observation.pending = identity"
+                                    for n in ast.walk(mark)))
+            self.assertTrue(any(kw.arg is None and isinstance(kw.value, ast.Call)
+                                and ast.unparse(kw.value.func) == "turn_failure_fields" for kw in end.keywords))
+        tree = self.parse("agent/turn_observer_lifecycle.py")
+        fields = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "turn_failure_fields")
+        self.assertLessEqual({"failure_class", "failure_attempts"}, {n.value for n in ast.walk(fields)
+                                                                   if isinstance(n, ast.Constant) and isinstance(n.value, str)})
 
     def test_tool_call_carries_its_name(self):
         """응답의 `tool_calls` 항목이 도구 이름을 `name` 에 담는다. 이름 `tool_describe` 는 `TOOL_GUARD_BRIDGE` 검사가 본다."""

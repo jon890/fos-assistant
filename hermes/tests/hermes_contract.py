@@ -558,6 +558,7 @@ ANSWER_REDACTOR = ("agent.redact_phone_policy", "redact_assistant_reply")
 # fos-ctx 가 import 하는 Hermes 모듈과 이름이다. plugin 검사는 이 표가 코드와 같은지 보고,
 # 소스 계약 테스트는 모듈이 연결 파일이 아닌 실제 파일이고 이름이 정의까지 풀리는지 본다.
 FOS_CTX_IMPORTS = {
+    "agent.error_classifier": ("FailoverReason",),
     "agent.delegation_context": ("is_delegated_child_context",),
     "agent.file_safety": ("write_approval_key",),
     "agent.secret_scope": ("get_secret",),

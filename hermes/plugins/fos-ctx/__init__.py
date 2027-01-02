@@ -248,6 +248,7 @@ from .subagent import (
 
 from .stdout_log import ensure_stdout_log_policy
 from .model_calls import on_session_end, post_api_request
+from .model_diagnostics import api_request_error
 from .run_trace import (
     TRACE_PATH,
     build_tool_record,
@@ -275,6 +276,7 @@ def register(ctx):
     ctx.register_hook("transform_tool_result", transform_tool_result)
     ctx.register_hook("post_tool_call", post_tool_call)
     ctx.register_hook("post_api_request", post_api_request)
+    ctx.register_hook("api_request_error", api_request_error)
     ctx.register_hook("on_session_end", on_session_end)
     ctx.register_hook("post_compaction", post_compaction)
     logger.info("fos-ctx: Control Plane MCP 호출에 _fos_ctx 를 서명해 붙이고 skill_manage 를 막고 자식 session 을 등록하고 끝 소식을 보내고 "

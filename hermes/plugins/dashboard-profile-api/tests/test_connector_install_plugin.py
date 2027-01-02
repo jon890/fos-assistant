@@ -5,7 +5,7 @@ import json
 import shutil
 import yaml
 import shared_path  # noqa: F401
-from plugin_loading import patch_plugin, set_plugin
+from plugin_loading import load_plugin, patch_plugin, set_plugin
 from dashboard_profile_api_support import DEMO, OTHER
 import dashboard_profile_api_support as support
 
@@ -225,6 +225,36 @@ class ProfileApiConnectorInstallPluginTest(support.ProfileApiRouteTest):
                     self.assertIs(repaired.body["plugin_updated"], True)
                     self.assertEqual(target.read_bytes(), original)
                     self.assertIs(self.policy_hook(), True)
+
+    def test_existing_profile_gets_model_diagnostic_module_before_import(self):
+        """옛 profile 이 빠진 모듈을 복원한 뒤 새 hook 과 도구 판정 hook 을 함께 적재한다."""
+        self.bind_fixture()
+        self.assertEqual(self.bind().status_code, 200)
+        installed = self.root / "alice/plugins/fos-ctx"
+        (installed / "model_diagnostics.py").unlink()
+        self.assertIs(self.policy_hook(), False)
+        (installed / "__init__.py").write_bytes(b"# previous plugin\n")
+
+        repaired = self.bind()
+        self.assertEqual(repaired.status_code, 200)
+        self.assertIs(repaired.body["plugin_updated"], True)
+        self.assertEqual((installed / "model_diagnostics.py").read_bytes(),
+                         (self.profile_plugins / "fos-ctx/model_diagnostics.py").read_bytes())
+        ctx = load_plugin("fos_ctx_diagnostic_installed", installed / "__init__.py", self.addCleanup)
+        hooks = {}
+
+        class Context:
+            def register_tool(self, **kwargs):
+                pass
+
+            def register_hook(self, name, callback):
+                hooks[name] = callback
+
+        with patch_plugin(ctx, "watch_provider_checks"), patch_plugin(ctx, "ensure_stdout_log_policy"):
+            ctx.register(Context())
+        for name in ("pre_tool_call", "transform_tool_result", "api_request_error", "on_session_end"):
+            self.assertIs(hooks[name], getattr(ctx, name))
+        self.assertIs(self.policy_hook(), True)
 
     def test_binding_install_writes_profile_entrypoint_after_modules(self):
         self.bind_fixture()
