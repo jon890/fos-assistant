@@ -123,6 +123,8 @@ export function useConversationHandoffs({
     id: string;
     message: string;
     code?: string;
+    /** 닫기를 거절한 응답이 어떤 동작의 것이었는지 남긴다 */
+    outcome?: HandoffAction["outcome"];
     /** 카드의 단계가 바뀌어도 남긴다. 서버가 다시 연 카드는 새 단계로 바뀌지만 다시 눌러야 하는 까닭은 그대로다. 사람이 새로 누르면 지운다 */
     kept?: boolean;
   } | null>(null);
@@ -401,7 +403,12 @@ export function useConversationHandoffs({
             cancelResume(handoff);
             forget();
             const message = handoffCloseError(action, result);
-            setLoginError({ id, message, code: result.code });
+            setLoginError({
+              id,
+              message,
+              code: result.code,
+              outcome: action.outcome,
+            });
             if (!inChat)
               setHidden((previous) => {
                 const ids = idsFor(previous, conversationId);
@@ -569,9 +576,13 @@ export function useConversationHandoffs({
                   : previous,
               )
             }
-            onActed={() =>
+            onActed={(action) =>
               setLoginError((previous) =>
-                previous?.id === handoff.handoffId && previous.kept
+                previous?.id === handoff.handoffId &&
+                (previous.kept ||
+                  (action === "screen" &&
+                    previous.outcome === "STOP" &&
+                    previous.code !== "BROWSER_LOGIN_UNCONFIRMED"))
                   ? null
                   : previous,
               )

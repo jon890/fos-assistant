@@ -96,7 +96,7 @@ export function LoginCard({
   /** 마침이 거절된 뒤 서버가 다시 끝을 알리면 지난 거절 오류를 지우게 부른다 */
   onErrorClear?: () => void;
   /** 사람이 카드에서 새로 보내거나 눌렀을 때 부른다. 다시 열린 카드의 까닭을 지운다 */
-  onActed?: () => void;
+  onActed?: (action?: "screen") => void;
   /** 위쪽이 넘기기 번호별로 들고 있는 카드 상태다. 카드가 지워졌다 새로 그려져도 이어받는다 */
   shared?: LoginShared;
   onScreenChange: (open: boolean) => void;
@@ -112,10 +112,7 @@ export function LoginCard({
     conversationId,
     handoff.handoffId,
     (automatic) => onDone(handoff, automatic ? DONE_AUTO : done),
-    () => {
-      onErrorClear?.();
-      onScreenChange(true);
-    },
+    () => onScreenChange(true),
     expanded,
     screenOpen,
     shared,

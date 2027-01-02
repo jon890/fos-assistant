@@ -60,7 +60,7 @@ export function useLoginCard(
   screenOpen: boolean,
   shared?: LoginShared,
   /** 사람이 새로 보내거나 눌렀을 때 부른다 */
-  onActed?: () => void,
+  onActed?: (action?: "screen") => void,
 ) {
   const {
     state,
@@ -102,9 +102,13 @@ export function useLoginCard(
   });
   // 사람의 요청은 모두 지난 오류를 지우고 시작한다. 그때 위쪽이 들고 있는 다시 열린 까닭도 지운다
   const setFailure = useCallback(
-    (message: string | null, at?: LoginCardState["step"]) => {
+    (
+      message: string | null,
+      at?: LoginCardState["step"],
+      action?: "screen",
+    ) => {
       if (message === null) {
-        latest.current.onActed?.();
+        latest.current.onActed?.(action);
         clearScreenFailure();
       }
       setStepFailure(message, at);
@@ -117,7 +121,7 @@ export function useLoginCard(
   const openScreen = useCallback(() => {
     const started = startOpeningScreen();
     if (!started) return;
-    setFailure(null);
+    setFailure(null, undefined, "screen");
     forgetCleared();
     if (started === "resumed") return;
     void callLoginStep(conversationId, handoffId, "screen").then((result) => {
